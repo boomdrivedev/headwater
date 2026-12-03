@@ -75,6 +75,11 @@ spells a tag, and never its pin (3, C.1, C.2).
 - **WHEN** one directory's `bun.lock`, another's `pnpm-lock.yaml` and a third's `yarn.lock` each resolve `react` at `^18.2.0` to `18.3.1`
 - **THEN** each declaration of `react` is pinned at `18.3.1`
 
+#### Scenario: An alias in pnpm-lock.yaml
+
+- **WHEN** `package.json` names `react` at `npm:preact@^10.24.0` and `pnpm-lock.yaml` gives its importer's `react` the version `preact@10.24.3`
+- **THEN** `pkg:npm/preact`, labelled `react`, is pinned at `10.24.3`
+
 #### Scenario: No lockfile
 
 - **WHEN** a `package.json` names `react` and no lockfile stands in its directory or above it

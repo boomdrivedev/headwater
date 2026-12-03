@@ -1,7 +1,8 @@
 //! `pnpm-lock.yaml`: each importer, `.` for the root and its directory
 //! for a workspace member, names the version it resolved for each of its
 //! dependencies, a peer suffix after it cut off: `18.3.1(react@18.3.1)`
-//! of the sixth version on, `18.3.1_react@18.3.1` of the fifth.
+//! of the sixth version on, `18.3.1_react@18.3.1` of the fifth. An alias's
+//! version names its package first, `preact@10.24.3`.
 
 use serde_yaml_ng::Value;
 
@@ -38,7 +39,17 @@ impl Lock {
             Value::String(version) => version.as_str(),
             entry => entry.get("version")?.as_str()?,
         };
-        let version = version.split(['(', '_']).next()?;
+        let version = if version.starts_with(|c: char| c.is_ascii_digit()) {
+            version.split(['(', '_']).next()?
+        } else {
+            // An alias: the version after its package's name, a scope's
+            // leading `@` kept with the name.
+            let version = version.split('(').next()?;
+            match version.rfind('@') {
+                Some(at) if at > 0 => &version[at + 1..],
+                _ => return None,
+            }
+        };
         version
             .starts_with(|c: char| c.is_ascii_digit())
             .then(|| version.to_string())
@@ -107,5 +118,48 @@ packages:
                 .as_deref(),
             Some("16.14.0")
         );
+    }
+
+    /// 3, C.2: an alias's version names its package, and the pin is the
+    /// version after the package's name.
+    #[test]
+    fn c2_pnpm_lock_resolves_an_alias() {
+        let lock = "lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      react:
+        specifier: npm:preact@^10.24.0
+        version: preact@10.24.3
+      ui:
+        specifier: npm:@acme/ui@^2.0.0
+        version: '@acme/ui@2.1.0(react@18.3.1)'
+      cli:
+        specifier: github:acme/cli
+        version: https://codeload.github.com/acme/cli/tar.gz/4b7bdae
+";
+        let files = Files::inline([
+            (
+                "package.json",
+                r#"{"dependencies": {"react": "npm:preact@^10.24.0", "ui": "npm:@acme/ui@^2.0.0"}}"#,
+            ),
+            ("pnpm-lock.yaml", lock),
+        ]);
+        let deps = crate::npm::read(&files).unwrap();
+        let pins: Vec<(String, Pin)> = deps
+            .dependencies
+            .iter()
+            .map(|d| (d.identity.to_string(), d.pin()))
+            .collect();
+        assert_eq!(
+            pins,
+            vec![
+                ("pkg:npm/preact".to_string(), Pin::Known("10.24.3".into())),
+                ("pkg:npm/%40acme/ui".to_string(), Pin::Known("2.1.0".into())),
+            ]
+        );
+        assert_eq!(Lock::parse(lock).unwrap().resolve("", "cli"), None);
     }
 }
