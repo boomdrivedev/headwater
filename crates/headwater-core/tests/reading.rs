@@ -167,5 +167,123 @@ fn thirty_one_a_description_reads_only_tracked_files() {
 
     let reading = read_repository(repo);
     assert!(reading.state.changes);
-    assert!(!reading.descriptions.contains(&"nix-flake".to_string()));
+    assert_eq!(reading.descriptions, vec!["npm", "go"]);
+    let react = reading
+        .deps
+        .dependencies
+        .iter()
+        .find(|d| d.identity.to_string() == "pkg:npm/react")
+        .unwrap();
+    assert_eq!(react.declarations.len(), 1);
+    assert_eq!(
+        react.declarations[0].location,
+        "package.json#/dependencies/react"
+    );
+    let cobra = reading
+        .deps
+        .dependencies
+        .iter()
+        .find(|d| d.identity.to_string() == "pkg:golang/github.com/spf13/cobra")
+        .unwrap();
+    assert_eq!(cobra.pin(), Pin::Known("1.8.1".into()));
+}
+
+/// A checkout whose git tracks each file given, and a tiers declaration
+/// where one is given.
+fn tracked(files: &[(&str, &str)], config: Option<&str>) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    git(repo, &["init", "-q", "-b", "main"]);
+    for (path, text) in files {
+        let file = repo.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+        git(repo, &["add", path]);
+    }
+    if let Some(config) = config {
+        std::fs::create_dir_all(repo.join(".config")).unwrap();
+        std::fs::write(repo.join(".config/headwater.toml"), config).unwrap();
+    }
+    dir
+}
+
+const PACKAGE_JSON: &str = r#"{"dependencies": {"react": "^18.2.0"}}"#;
+const CARGO_TOML: &str =
+    "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nserde = \"1\"\n";
+const WATCH: &str =
+    "[[entry]]\nname = \"mise\"\npurl = \"pkg:github/jdx/mise\"\npin = \"2026.10.10\"\n";
+
+fn identities(reading: &headwater_core::Reading) -> Vec<String> {
+    reading
+        .deps
+        .dependencies
+        .iter()
+        .map(|d| d.identity.to_string())
+        .collect()
+}
+
+/// 51, C.2: with no binding, every description that recognises a tracked
+/// file reads it, and the reading names each.
+#[test]
+fn fifty_one_a_reading_names_every_recognising_description() {
+    let dir = tracked(
+        &[
+            ("flake.lock", LOCK),
+            ("package.json", PACKAGE_JSON),
+            ("Cargo.toml", CARGO_TOML),
+        ],
+        None,
+    );
+    let reading = read_repository(dir.path());
+    assert_eq!(reading.descriptions, vec!["nix-flake", "npm", "cargo"]);
+    assert_eq!(
+        identities(&reading),
+        vec![
+            "pkg:cargo/serde",
+            "pkg:github/boomdrivedev/sluice",
+            "pkg:npm/react"
+        ]
+    );
+
+    let empty = tracked(&[("README.md", "# nothing\n")], None);
+    let reading = read_repository(empty.path());
+    assert!(reading.descriptions.is_empty());
+    assert!(reading.deps.dependencies.is_empty());
+}
+
+/// 51, 67: a binding that names one description binds it alone.
+#[test]
+fn sixty_seven_a_binding_names_one_description() {
+    let dir = tracked(
+        &[
+            ("flake.lock", LOCK),
+            ("package.json", PACKAGE_JSON),
+            ("Cargo.toml", CARGO_TOML),
+        ],
+        Some("[binding]\ndependency_descriptions = [\"npm\"]\n"),
+    );
+    let reading = read_repository(dir.path());
+    assert_eq!(reading.descriptions, vec!["npm"]);
+    assert_eq!(identities(&reading), vec!["pkg:npm/react"]);
+}
+
+/// C.7, 67: the binding names the dependency descriptions by their
+/// profiles' names, and no other is read.
+#[test]
+fn sixty_seven_the_binding_names_the_dependency_descriptions() {
+    let dir = tracked(
+        &[
+            ("flake.lock", LOCK),
+            ("package.json", PACKAGE_JSON),
+            ("Cargo.toml", CARGO_TOML),
+            (".config/headwater-watch.toml", WATCH),
+        ],
+        Some("[binding]\ndependency_descriptions = [\"npm\", \"watch-list\"]\n"),
+    );
+    let reading = read_repository(dir.path());
+    assert_eq!(reading.descriptions, vec!["npm", "watch-list"]);
+    assert_eq!(
+        identities(&reading),
+        vec!["pkg:github/jdx/mise", "pkg:npm/react"]
+    );
 }

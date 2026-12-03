@@ -13,7 +13,21 @@ use serde::Serialize;
 use crate::config::{self, Config};
 use crate::declaration::{Deps, Unread};
 use crate::files::Files;
-use crate::flake;
+use crate::{actions, cargo, container, flake, golang, mise, npm, python, watch};
+
+/// The dependency descriptions of C.2, by their profiles' names, in the
+/// order a reading names them (51, 67).
+pub const DESCRIPTIONS: [(&str, fn(&Files) -> Option<Deps>); 9] = [
+    (flake::PROFILE, flake::read),
+    (npm::PROFILE, npm::read),
+    (python::PROFILE, python::read),
+    (cargo::PROFILE, cargo::read),
+    (golang::PROFILE, golang::read),
+    (mise::PROFILE, mise::read),
+    (actions::PROFILE, actions::read),
+    (container::PROFILE, container::read),
+    (watch::PROFILE, watch::read),
+];
 
 /// The repository state a report is of (31).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -31,8 +45,9 @@ pub struct Reading {
     pub state: RepositoryState,
     pub deps: Deps,
     pub config: Config,
-    /// The dependency descriptions bound: each that recognised one of the
-    /// repository's declarations, or those the binding names (51).
+    /// The dependency descriptions bound: those the binding names, or,
+    /// where it names none, each that recognised a file the checkout
+    /// tracks (51, 67).
     pub descriptions: Vec<String>,
 }
 
@@ -68,9 +83,12 @@ pub fn read_repository(path: &Path) -> Reading {
     let mut descriptions = Vec::new();
     let mut parts = Vec::new();
     let files = Files::tracked(path);
-    if binds(flake::PROFILE) {
-        if let Some(deps) = flake::read(&files) {
-            descriptions.push(flake::PROFILE.to_string());
+    for (profile, read) in DESCRIPTIONS {
+        if !binds(profile) {
+            continue;
+        }
+        if let Some(deps) = read(&files) {
+            descriptions.push(profile.to_string());
             parts.push(deps);
         }
     }
