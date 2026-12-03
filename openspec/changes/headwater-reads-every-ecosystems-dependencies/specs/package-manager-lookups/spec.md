@@ -71,8 +71,8 @@ pkg.go.dev, in its normal spelling (8, 10, 43, C.1, C.3).
 
 #### Scenario: A retracted version
 
-- **WHEN** Go's recorded answer for `github.com/spf13/cobra` lists `v1.8.0` and `v1.8.1`, with `v1.8.0` retracted
-- **THEN** the lookup lists `1.8.0` marked withdrawn and `1.8.1`, each dated and linked to `https://pkg.go.dev/github.com/spf13/cobra@v1.8.1` for the second
+- **WHEN** Go's recorded answer for `github.com/klauspost/compress` lists `v1.18.1` and `v1.18.2`, with `v1.18.1` retracted
+- **THEN** the lookup lists `1.18.1` marked withdrawn and `1.18.2`, each dated and linked to `https://pkg.go.dev/github.com/klauspost/compress@v1.18.2` for the second
 
 ### Requirement: mise's versions
 
