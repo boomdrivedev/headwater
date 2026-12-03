@@ -28,6 +28,7 @@ pub mod reading;
 pub mod report;
 pub mod seams;
 pub mod version;
+pub mod watch;
 
 pub use config::{Binding, Config, ConfigError, TierDeclaration, TimberBinding};
 pub use declaration::{Declaration, Dependency, Pin, Unread};
