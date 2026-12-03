@@ -232,19 +232,81 @@ fn unread(location: &str, reason: String) -> Unread {
     }
 }
 
-/// The nearest `Cargo.toml` at or above `path` that declares a
-/// `[workspace]`.
+/// The workspace of the package at `path` as Cargo finds it: the root its
+/// `package.workspace` names, else the nearest `Cargo.toml` at or above it
+/// that declares a `[workspace]` and does not exclude it; none where the
+/// package is its own, its lock beside it.
 fn workspace_of<'a>(manifests: &'a BTreeMap<String, Manifest>, path: &str) -> Option<&'a Manifest> {
-    let mut dir = Some(files::parent(path));
-    while let Some(at) = dir {
-        if let Some(manifest) = manifests.get(&files::join(at, MANIFEST)) {
-            if manifest.table.contains_key("workspace") {
+    let dir = files::parent(path);
+    let named = manifests
+        .get(path)
+        .and_then(|m| m.table.get("package")?.get("workspace")?.as_str());
+    if let Some(root) = named {
+        return manifests.get(&files::join(&resolved(&files::join(dir, root)), MANIFEST));
+    }
+    let mut at = Some(dir);
+    while let Some(here) = at {
+        if let Some(manifest) = manifests.get(&files::join(here, MANIFEST)) {
+            let workspace = manifest.table.get("workspace").and_then(Value::as_table);
+            if workspace.is_some_and(|w| !excludes(w, here, dir)) {
                 return Some(manifest);
             }
         }
-        dir = (!at.is_empty()).then(|| files::parent(at));
+        at = (!here.is_empty()).then(|| files::parent(here));
     }
     None
+}
+
+/// Whether the `[workspace]` of the `Cargo.toml` in `root` excludes the
+/// package in `dir`, as Cargo reads it: a path of its `exclude` holds the
+/// package, and none of its `members` holds it outright.
+fn excludes(workspace: &Table, root: &str, dir: &str) -> bool {
+    let within = if root.is_empty() {
+        dir
+    } else if dir == root {
+        ""
+    } else {
+        match dir
+            .strip_prefix(root)
+            .and_then(|rest| rest.strip_prefix('/'))
+        {
+            Some(within) => within,
+            None => return false,
+        }
+    };
+    let holds = |field: &str| {
+        workspace
+            .get(field)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(resolved)
+            .any(|held| {
+                held.is_empty()
+                    || within == held
+                    || within
+                        .strip_prefix(held.as_str())
+                        .is_some_and(|r| r.starts_with('/'))
+            })
+    };
+    holds("exclude") && !holds("members")
+}
+
+/// A relative path with each `.` and `..` resolved, as `crates/a/../..`
+/// is the checkout's root, the empty string.
+fn resolved(path: &str) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            part => parts.push(part),
+        }
+    }
+    parts.join("/")
 }
 
 /// One entry of a dependency table, and the package that names it.
@@ -667,6 +729,81 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
             crate::moves::describe_move(&weir.identity, &weir.declarations[0], "0.4.0", None)
                 .as_deref(),
             Some("cargo update -p weir-capture")
+        );
+    }
+
+    /// 3, C.2: a package its workspace excludes is its own workspace,
+    /// pinned by the lock beside it, and one whose `package.workspace`
+    /// names a root is pinned by that root's lock.
+    #[test]
+    fn three_a_package_its_workspace_excludes() {
+        let root = "[workspace]\nmembers = [\"crates/a\", \"nested/inner\"]\nexclude = [\"fuzz\", \"./nested\"]\n";
+        let root_lock = r#"
+version = 4
+
+[[package]]
+name = "a"
+version = "0.1.0"
+dependencies = ["serde"]
+
+[[package]]
+name = "inner"
+version = "0.1.0"
+dependencies = ["anyhow"]
+
+[[package]]
+name = "anyhow"
+version = "1.0.93"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "serde"
+version = "1.0.215"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+"#;
+        let fuzz_lock = r#"
+version = 4
+
+[[package]]
+name = "a-fuzz"
+version = "0.0.0"
+dependencies = ["libfuzzer-sys"]
+
+[[package]]
+name = "libfuzzer-sys"
+version = "0.4.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+"#;
+        let deps = read_files(&[
+            ("Cargo.toml", root),
+            ("Cargo.lock", root_lock),
+            (
+                "crates/a/Cargo.toml",
+                "[package]\nname = \"a\"\n\n[dependencies]\nserde = \"1\"\n",
+            ),
+            (
+                "fuzz/Cargo.toml",
+                "[package]\nname = \"a-fuzz\"\n\n[dependencies]\nlibfuzzer-sys = \"0.4\"\n",
+            ),
+            ("fuzz/Cargo.lock", fuzz_lock),
+            ("nested/Cargo.toml", "[workspace]\nmembers = []\n"),
+            (
+                "nested/inner/Cargo.toml",
+                "[package]\nname = \"inner\"\nworkspace = \"../..\"\n\n[dependencies]\nanyhow = \"1\"\n",
+            ),
+        ]);
+        assert!(deps.unread.is_empty(), "{deps:?}");
+        assert_eq!(
+            find(&deps, "pkg:cargo/libfuzzer-sys").pin(),
+            Pin::Known("0.4.7".into())
+        );
+        assert_eq!(
+            find(&deps, "pkg:cargo/serde").pin(),
+            Pin::Known("1.0.215".into())
+        );
+        assert_eq!(
+            find(&deps, "pkg:cargo/anyhow").pin(),
+            Pin::Known("1.0.93".into())
         );
     }
 
