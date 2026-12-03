@@ -28,6 +28,10 @@ const PYPROJECT: &str = "pyproject.toml";
 /// directory.
 const LOCKS: [&str; 2] = ["uv.lock", "poetry.lock"];
 
+/// The one version a lock resolves for a name and the index it came from,
+/// or every version where it resolves several.
+type Resolved = Result<(String, Option<String>), Vec<String>>;
+
 /// What a lock resolves: each package's versions, and the index each came
 /// from where the lock names one.
 struct Lock {
@@ -69,7 +73,7 @@ impl Lock {
 
     /// The one version the lock resolves for `name`, and its index; an
     /// error where it resolves several.
-    fn resolve(&self, name: &str) -> Option<Result<(String, Option<String>), Vec<String>>> {
+    fn resolve(&self, name: &str) -> Option<Resolved> {
         let found = self.resolved.get(&normalise(name))?;
         let mut versions: Vec<String> = found.iter().map(|(v, _)| v.clone()).collect();
         versions.dedup();

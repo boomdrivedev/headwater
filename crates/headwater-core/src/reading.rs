@@ -15,9 +15,13 @@ use crate::declaration::{Deps, Unread};
 use crate::files::Files;
 use crate::{actions, cargo, container, flake, golang, mise, npm, python, watch};
 
+/// A dependency description: what it reads of the files the checkout
+/// tracks, none where it recognises none (design D2).
+pub type Description = fn(&Files) -> Option<Deps>;
+
 /// The dependency descriptions of C.2, by their profiles' names, in the
 /// order a reading names them (51, 67).
-pub const DESCRIPTIONS: [(&str, fn(&Files) -> Option<Deps>); 9] = [
+pub const DESCRIPTIONS: [(&str, Description); 9] = [
     (flake::PROFILE, flake::read),
     (npm::PROFILE, npm::read),
     (python::PROFILE, python::read),

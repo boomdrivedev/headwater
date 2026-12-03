@@ -204,6 +204,9 @@ pub fn key(call: &str) -> String {
     format!("{}-{digest}", &plain[..80])
 }
 
+/// A URL asked, with each header's name and value.
+pub type Request = (String, Vec<(String, String)>);
+
 /// Answers recorded under one directory: each call's answer in
 /// `<lookup>/<key>.json` of any lookup's directory beneath it. A command's
 /// is `{"exit": 0, "stdout": …, "stderr": "…"}`, or `{"not_found": true}`,
@@ -217,7 +220,7 @@ pub struct Recorded {
     /// Every command run, as a person writes it, with its directory.
     pub runs: Mutex<Vec<(String, PathBuf)>>,
     /// Every URL asked, with its headers.
-    pub requests: Mutex<Vec<(String, Vec<(String, String)>)>>,
+    pub requests: Mutex<Vec<Request>>,
 }
 
 impl Recorded {

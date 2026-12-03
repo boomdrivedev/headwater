@@ -20,7 +20,7 @@ rule no-credential-in-the-repository).
 
 - [x] 2.1 Make the reading ask git once, `git --no-optional-locks ls-files -z`, and hand each description a `Files` view of the tracked paths and their bytes as they stand; move `flake::read` onto it; give `Declaration` the fields `registry` and `tool` and `Query` the fields `upstream`, `registry` and `tool`, each taken from the dependency's first declaration that states it (repository-reading spec, "A description reads the files the checkout tracks"; design D2, D3). Write `thirty_one_a_description_reads_only_tracked_files` in `crates/headwater-core/tests/reading.rs`, keeping its two tests. Check with `devenv shell -- cargo test -p headwater-core --test reading`.
 - [x] 2.2 Give `headwater_core` the module `moves` with `describe_move(declaration, version, inside)`, keyed by the declaration's description, answering none for the Nix flake (66; design D3). Write the unit test `sixty_six_a_flake_input_has_no_move`. Check with `devenv shell -- cargo test -p headwater-core moves::`.
-- [ ] 2.3 Name the reading's description and a Python lock's resolution by a `type` each, `reading::Description` and `python::Resolved`, so clippy's `type_complexity` passes at `-D warnings` in every crate (the whole checks). Check with `devenv shell -- moon run core:lint lookups:lint cli:lint plugin-boomdrive:lint`.
+- [x] 2.3 Name the reading's description, a Python lock's resolution and a recorded request by a `type` each, `reading::Description`, `python::Resolved` and `seams::Request`, so clippy's `type_complexity` passes at `-D warnings` in every crate (the whole checks). Check with `devenv shell -- moon run core:lint lookups:lint cli:lint plugin-boomdrive:lint`.
 
 ## 3. The dependency descriptions
 
