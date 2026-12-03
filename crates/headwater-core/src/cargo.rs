@@ -67,25 +67,57 @@ impl Lock {
 
     /// The package `dependent`'s entry names for `name`: its version and
     /// its source. The workspace's own member is the entry with no source.
-    fn resolve(&self, dependent: &str, name: &str) -> Option<(&str, Option<&str>)> {
+    /// Where the entry names the crate at several versions, the one
+    /// `requirement` admits, as Cargo reads it.
+    fn resolve(
+        &self,
+        dependent: &str,
+        name: &str,
+        requirement: &str,
+    ) -> Option<(&str, Option<&str>)> {
         let member = self
             .packages
             .iter()
             .filter(|p| p.name == dependent)
             .min_by_key(|p| p.source.is_some())?;
-        let named = member.dependencies.iter().find_map(|d| {
-            let mut words = d.split(' ');
-            (words.next() == Some(name)).then(|| words.next())
-        })?;
-        let mut candidates = self
-            .packages
+        // Each entry the member names for `name`: `name`, `name version`
+        // or `name version (source)`, as the lock writes it.
+        let found: Vec<&LockedPackage> = member
+            .dependencies
             .iter()
-            .filter(|p| p.name == name && named.is_none_or(|v| p.version == v));
-        let found = candidates.next()?;
-        candidates
-            .next()
-            .is_none()
-            .then_some((found.version.as_str(), found.source.as_deref()))
+            .filter_map(|d| {
+                let mut words = d.split(' ');
+                if words.next() != Some(name) {
+                    return None;
+                }
+                let version = words.next();
+                let source = words.next().map(|s| s.trim_matches(['(', ')']));
+                let mut candidates = self.packages.iter().filter(|p| {
+                    p.name == name
+                        && version.is_none_or(|v| p.version == v)
+                        && source.is_none_or(|s| p.source.as_deref() == Some(s))
+                });
+                let found = candidates.next()?;
+                candidates.next().is_none().then_some(found)
+            })
+            .collect();
+        let chosen: Vec<&LockedPackage> = match found.as_slice() {
+            [_] => found,
+            several => {
+                let admits = semver::VersionReq::parse(requirement).ok()?;
+                several
+                    .iter()
+                    .copied()
+                    .filter(|p| {
+                        semver::Version::parse(&p.version).is_ok_and(|v| admits.matches(&v))
+                    })
+                    .collect()
+            }
+        };
+        match chosen.as_slice() {
+            [one] => Some((one.version.as_str(), one.source.as_deref())),
+            _ => None,
+        }
     }
 }
 
@@ -327,7 +359,8 @@ impl Written<'_> {
             Some((lock_path, Err(reason))) => {
                 return Err(format!("the lock {lock_path} does not parse: {reason}"))
             }
-            Some((lock_path, Ok(lock))) => match lock.resolve(self.dependent, package) {
+            Some((lock_path, Ok(lock))) => match lock.resolve(self.dependent, package, requirement)
+            {
                 Some((version, source)) => (
                     Pin::Known(Rules::Semver.normal(version)),
                     source.map(str::to_string),
@@ -521,6 +554,50 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
             syn.registry.as_deref(),
             Some("registry+https://github.com/rust-lang/crates.io-index")
         );
+    }
+
+    /// 3, C.2: a package that depends on two versions of one crate has
+    /// each declaration pinned at the version its requirement admits.
+    #[test]
+    fn three_two_versions_of_one_crate_in_one_member() {
+        let deps = read_files(&[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"solo\"\nversion = \"0.1.0\"\n\n[dependencies]\nrand = \"0.8\"\nrand07 = { package = \"rand\", version = \"0.7\" }\n",
+            ),
+            (
+                "Cargo.lock",
+                r#"
+version = 4
+
+[[package]]
+name = "solo"
+version = "0.1.0"
+dependencies = ["rand 0.7.3", "rand 0.8.5"]
+
+[[package]]
+name = "rand"
+version = "0.7.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "rand"
+version = "0.8.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+"#,
+            ),
+        ]);
+        let rand = find(&deps, "pkg:cargo/rand");
+        let pin = |label: &str| {
+            rand.declarations
+                .iter()
+                .find(|d| d.label.as_deref() == Some(label))
+                .unwrap()
+                .pin
+                .clone()
+        };
+        assert_eq!(pin("rand"), Pin::Known("0.8.5".into()));
+        assert_eq!(pin("rand07"), Pin::Known("0.7.3".into()));
     }
 
     #[test]

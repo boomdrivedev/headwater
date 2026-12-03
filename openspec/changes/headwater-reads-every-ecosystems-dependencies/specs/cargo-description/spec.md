@@ -70,6 +70,11 @@ names as its source (3, 40, 56, C.2).
 - **WHEN** `Cargo.lock` holds `syn 1.0.109` and `syn 2.0.87`, and the member's entry names `syn 2.0.87` among its dependencies
 - **THEN** the member's declaration of `syn` is pinned at `2.0.87`
 
+#### Scenario: One package depending on two versions of a crate
+
+- **WHEN** a package's `Cargo.toml` names `rand = "0.8"` and `rand07 = { package = "rand", version = "0.7" }`, and its entry in `Cargo.lock` names `rand 0.7.3` and `rand 0.8.5`
+- **THEN** `rand` is pinned at `0.8.5` and `rand07` at `0.7.3`, each at the version its requirement admits
+
 #### Scenario: No lock
 
 - **WHEN** a package's `Cargo.toml` names `serde = "1"` and no `Cargo.lock` stands beside its workspace
