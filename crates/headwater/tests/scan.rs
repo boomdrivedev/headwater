@@ -1,14 +1,20 @@
-//! A scan from the command line's own code, over a checkout on disk and
-//! recorded lookups: the binding gives each identity its lookup (51; C.3),
+//! A scan from the command line's own code, over a checkout on disk or a
+//! reading built here, and recorded lookups: the binding gives each
+//! identity its lookup (51; C.3), every known pin is asked of OSV (59),
 //! and the binary's capture of a repository no lookup is asked about.
 
-use std::path::Path;
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use headwater::scan::{scan, Lookups};
-use headwater_core::report::Status;
-use headwater_core::Options;
+use headwater::render;
+use headwater::scan::{report, scan, Lookups};
+use headwater_core::config::Config;
+use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
+use headwater_core::report::{AdvisoriesStatus, Status};
+use headwater_core::{Identity, Options, Reading, RepositoryState, TagScheme};
 use headwater_lookups::github::GraphQl;
+use headwater_lookups::osv::OsvApi;
 use headwater_lookups::timber::StatusSource;
 use serde_json::{json, Value};
 
@@ -72,6 +78,152 @@ impl StatusSource for TimberHost {
     }
 }
 
+/// OSV, asked of nothing: a scan of a flake's inputs alone never reaches
+/// it, since it knows no `pkg:github` identity (C.5).
+struct NoOsv;
+
+impl OsvApi for NoOsv {
+    fn post(&self, _: &str, body: &Value) -> Result<Value, String> {
+        panic!("OSV was asked {body}")
+    }
+    fn get(&self, path: &str) -> Result<Value, String> {
+        panic!("OSV was asked {path}")
+    }
+}
+
+/// OSV answering every batched request with `batch` and GHSA-35jh-r3h4-6jhm
+/// as it gives it, keeping each request's body.
+struct RecordedOsv {
+    batch: Value,
+    sent: RefCell<Vec<Value>>,
+}
+
+impl OsvApi for &RecordedOsv {
+    fn post(&self, path: &str, body: &Value) -> Result<Value, String> {
+        assert_eq!(path, "/v1/querybatch");
+        self.sent.borrow_mut().push(body.clone());
+        Ok(self.batch.clone())
+    }
+    fn get(&self, path: &str) -> Result<Value, String> {
+        assert_eq!(path, "/v1/vulns/GHSA-35jh-r3h4-6jhm");
+        Ok(
+            json!({"id": "GHSA-35jh-r3h4-6jhm", "summary": "Command Injection in lodash",
+            "aliases": ["CVE-2021-23337"], "database_specific": {"severity": "HIGH"},
+            "severity": [{"type": "CVSS_V3", "score": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H"}]}),
+        )
+    }
+}
+
+/// OSV, answering every batched request with HTTP 503.
+struct Unavailable;
+
+impl OsvApi for Unavailable {
+    fn post(&self, _: &str, _: &Value) -> Result<Value, String> {
+        Err("HTTP 503".into())
+    }
+    fn get(&self, path: &str) -> Result<Value, String> {
+        panic!("OSV was asked {path} after it answered HTTP 503")
+    }
+}
+
+/// GitHub, answering every repository asked with no release.
+struct NoReleases;
+
+impl GraphQl for NoReleases {
+    fn query(&self, query: &str) -> Result<Value, String> {
+        let empty = json!({"releases": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": []}});
+        let n = query.matches("repository(").count();
+        let data: serde_json::Map<String, Value> =
+            (0..n).map(|i| (format!("r{i}"), empty.clone())).collect();
+        Ok(json!({ "data": data }))
+    }
+}
+
+/// timber, never asked: the readings built here bind it nothing.
+struct NoTimber;
+
+impl StatusSource for NoTimber {
+    fn status(&self, owner: &str, name: &str) -> Result<Value, String> {
+        panic!("timber was asked of {owner}/{name}")
+    }
+}
+
+fn declared(location: &str, pin: Pin) -> Declaration {
+    Declaration {
+        description: "fixture".into(),
+        location: location.into(),
+        says: String::new(),
+        pin,
+        label: None,
+        tag_scheme: Some(TagScheme::default()),
+        range: None,
+        claims: vec![],
+        upstream: None,
+    }
+}
+
+/// A reading of lodash at 4.17.20 and 4.17.21, named alike by two tiers;
+/// left-pad at an unknown pin; and sluice on GitHub at 0.97.2.
+fn npm_reading(config: &str) -> Reading {
+    let npm = |name: &str, declarations| Dependency {
+        identity: Identity::parse(&format!("pkg:npm/{name}")).unwrap(),
+        declarations,
+    };
+    Reading {
+        state: RepositoryState {
+            path: PathBuf::from("/work/fixture"),
+            commit: Some("4f2e9c1".into()),
+            changes: false,
+        },
+        deps: Deps {
+            dependencies: vec![
+                npm(
+                    "lodash",
+                    vec![
+                        declared(
+                            "package-lock.json#/packages/a",
+                            Pin::Known("4.17.20".into()),
+                        ),
+                        declared(
+                            "package-lock.json#/packages/b",
+                            Pin::Known("4.17.21".into()),
+                        ),
+                        declared(
+                            "apps/package-lock.json#/packages/a",
+                            Pin::Known("4.17.20".into()),
+                        ),
+                    ],
+                ),
+                npm(
+                    "left-pad",
+                    vec![declared(
+                        "package.json#/dependencies/left-pad",
+                        Pin::Unknown("a git branch".into()),
+                    )],
+                ),
+                Dependency {
+                    identity: Identity::github("boomdrivedev", "sluice"),
+                    declarations: vec![declared(
+                        "flake.lock#/nodes/sluice",
+                        Pin::Known("0.97.2".into()),
+                    )],
+                },
+            ],
+            unread: vec![],
+        },
+        config: Config::parse(config).unwrap(),
+        descriptions: vec!["fixture".into()],
+    }
+}
+
+const ALIKE: &str = r#"
+[tiers.a]
+identities = ["pkg:npm/lodash"]
+
+[tiers.b]
+identities = ["pkg:npm/lodash"]
+"#;
+
 fn options() -> Options {
     Options {
         notes_bytes: None,
@@ -92,6 +244,7 @@ fn s17_the_binding_gives_each_identity_its_lookup() {
         Lookups {
             github: GitHub,
             timber: TimberHost,
+            osv: NoOsv,
         },
         &options(),
     );
@@ -143,10 +296,135 @@ fn fifty_one_the_binding_names_its_lookups() {
         Lookups {
             github: Both,
             timber: Nobody,
+            osv: NoOsv,
         },
         &options(),
     );
     assert_eq!(report.binding.release_lookups, vec!["github-releases"]);
+}
+
+/// 59, 18: OSV is asked about each distinct known pin of every dependency
+/// it knows, whichever tier names it, and about no unknown pin and no
+/// identity it does not know; and the unplaced lodash carries its
+/// advisories.
+#[test]
+fn fifty_nine_every_known_pin_is_asked_of_osv() {
+    let recorded = RecordedOsv {
+        batch: json!({"results": [
+            {"vulns": [{"id": "GHSA-35jh-r3h4-6jhm", "modified": "2026-10-17T02:55:38.085813Z"}]},
+            {}
+        ]}),
+        sent: RefCell::new(vec![]),
+    };
+    let report = report(
+        &npm_reading(ALIKE),
+        Lookups {
+            github: NoReleases,
+            timber: NoTimber,
+            osv: &recorded,
+        },
+        &options(),
+    );
+    assert_eq!(
+        *recorded.sent.borrow(),
+        vec![json!({"queries": [
+            {"package": {"purl": "pkg:npm/lodash"}, "version": "4.17.20"},
+            {"package": {"purl": "pkg:npm/lodash"}, "version": "4.17.21"}
+        ]})]
+    );
+    let lodash = &report.unplaced[0];
+    assert_eq!(lodash.identity.to_string(), "pkg:npm/lodash");
+    assert_eq!(
+        lodash.advisories.status,
+        AdvisoriesStatus::Read { affected: true }
+    );
+    assert_eq!(lodash.advisories.named[0].advisory, "GHSA-35jh-r3h4-6jhm");
+    assert_eq!(lodash.advisories.named[0].pins, vec!["4.17.20"]);
+    assert_eq!(report.binding.advisory_lookups, vec!["osv"]);
+}
+
+/// 51, C.7: `[binding] advisory_lookups = []` binds no advisory lookup:
+/// OSV is asked nothing, though it knows lodash, and the report's binding
+/// names no advisory lookup.
+#[test]
+fn fifty_one_the_binding_names_its_advisory_lookups() {
+    let config = format!("{ALIKE}\n[binding]\nadvisory_lookups = []\n");
+    let report = report(
+        &npm_reading(&config),
+        Lookups {
+            github: NoReleases,
+            timber: NoTimber,
+            osv: NoOsv,
+        },
+        &options(),
+    );
+    assert!(report.binding.advisory_lookups.is_empty());
+    assert_eq!(
+        report.unplaced[0].advisories.status,
+        AdvisoriesStatus::KnownToNoLookup
+    );
+}
+
+/// The lines of the text under the dependency `identity`, up to the next.
+fn under(text: &str, identity: &str) -> String {
+    text.split("\n\n")
+        .find(|block| block.lines().next().is_some_and(|l| l.contains(identity)))
+        .unwrap_or_else(|| panic!("{identity} is not in the text:\n{text}"))
+        .to_string()
+}
+
+/// 35, 18: the text gives, under an affected dependency, each advisory
+/// with its identity, aliases, severity, the pins it names, its summary
+/// and link; and says where a dependency's advisories are unread, and why.
+#[test]
+fn thirty_five_the_text_gives_each_advisory() {
+    let recorded = RecordedOsv {
+        batch: json!({"results": [
+            {"vulns": [{"id": "GHSA-35jh-r3h4-6jhm", "modified": "2026-10-17T02:55:38.085813Z"}]},
+            {}
+        ]}),
+        sent: RefCell::new(vec![]),
+    };
+    let affected = report(
+        &npm_reading(""),
+        Lookups {
+            github: NoReleases,
+            timber: NoTimber,
+            osv: &recorded,
+        },
+        &options(),
+    );
+    let lodash = under(&render::text(&affected), "pkg:npm/lodash");
+    for said in [
+        "GHSA-35jh-r3h4-6jhm",
+        "CVE-2021-23337",
+        "HIGH",
+        "names 4.17.20 ",
+        "Command Injection in lodash",
+        "https://osv.dev/vulnerability/GHSA-35jh-r3h4-6jhm",
+    ] {
+        assert!(
+            lodash.contains(said),
+            "{said} is not under lodash:\n{lodash}"
+        );
+    }
+    assert!(!lodash.contains("4.17.21 "), "{lodash}");
+
+    let unread = report(
+        &npm_reading(""),
+        Lookups {
+            github: NoReleases,
+            timber: NoTimber,
+            osv: Unavailable,
+        },
+        &options(),
+    );
+    let lodash = under(&render::text(&unread), "pkg:npm/lodash");
+    assert!(
+        lodash.contains("advisories unread: osv: HTTP 503"),
+        "{lodash}"
+    );
+    assert!(!lodash.contains("advisory GHSA"), "{lodash}");
 }
 
 /// The binary says its version, revision and build, as the family's do.

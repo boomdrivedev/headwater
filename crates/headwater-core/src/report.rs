@@ -14,7 +14,7 @@ use crate::config::Placed;
 use crate::declaration::{Declaration, Dependency, Pin, Unread};
 use crate::identity::Identity;
 use crate::reading::{Reading, RepositoryState};
-use crate::seams::{Listed, Listing, NotesAnswer};
+use crate::seams::{Advisories, Listed, Listing, NotesAnswer, Severity};
 use crate::version::{grammar_marks_prerelease, level, order, Level, Order};
 
 /// What the asker chose (model section 1).
@@ -35,6 +35,15 @@ pub struct Answered {
     pub lookup: String,
     pub notes_lookup: Option<String>,
     pub listing: Listing,
+}
+
+/// One advisory lookup's answer for one identity at one version, by the
+/// lookup's name (47).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AdvisoryAnswered {
+    pub lookup: String,
+    pub version: String,
+    pub answer: Advisories,
 }
 
 /// The lookups asked and the descriptions read, as a report names them.
@@ -95,10 +104,53 @@ pub struct LookupReport {
     pub reason: Option<String>,
 }
 
+/// How a dependency's advisories were read: whether it is affected only
+/// where they were, else why they could not be, never not affected then
+/// (18).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum AdvisoriesStatus {
+    Read { affected: bool },
+    Unread { reason: String },
+    KnownToNoLookup,
+    PinUnknown,
+}
+
+/// One advisory lookup's account of a dependency: the versions it was
+/// asked about, and whether it answered (47).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct AdvisoryLookupReport {
+    pub lookup: String,
+    pub answer: &'static str,
+    pub versions: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// One advisory naming a dependency's pins, as its lookup gave it, once
+/// per lookup (18, 47).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct NamedAdvisory {
+    pub advisory: String,
+    pub aliases: Vec<String>,
+    pub summary: Option<String>,
+    pub severity: Vec<Severity>,
+    pub database_severity: Option<String>,
+    pub withdrawn: Option<String>,
+    pub link: String,
+    pub lookup: String,
+    /// The dependency's pins it names, in version order.
+    pub pins: Vec<String>,
+}
+
+/// A dependency's advisories (18, 35).
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct AdvisoriesReport {
-    pub status: &'static str,
-    pub reason: String,
+    #[serde(flatten)]
+    pub status: AdvisoriesStatus,
+    pub lookups: Vec<AdvisoryLookupReport>,
+    /// Each advisory naming one of its pins, ordered by its identity.
+    pub named: Vec<NamedAdvisory>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -178,11 +230,14 @@ pub struct ReleaseReport {
     pub upstream_facts: BTreeMap<String, BTreeMap<String, Value>>,
 }
 
-/// The report of `reading` from `answers`, each identity's lookups'
-/// answers; an identity with none is known to no lookup (58).
+/// The report of `reading` from `answers`, each identity's release
+/// lookups' answers, and `advisories`, each identity's advisory lookups'
+/// answers by version; an identity with no answer of a kind is known to no
+/// lookup of that kind (18, 58).
 pub fn derive(
     reading: &Reading,
     answers: &BTreeMap<Identity, Vec<Answered>>,
+    advisories: &BTreeMap<Identity, Vec<AdvisoryAnswered>>,
     options: &Options,
 ) -> Report {
     let mut tiers: BTreeMap<String, TierReport> = BTreeMap::new();
@@ -190,10 +245,19 @@ pub fn derive(
     for dependency in &reading.deps.dependencies {
         let none = Vec::new();
         let answered = answers.get(&dependency.identity).unwrap_or(&none);
+        let none = Vec::new();
+        let advised = advisories.get(&dependency.identity).unwrap_or(&none);
+        let advisories = advisories_report(dependency, advised);
         match reading.config.place(&dependency.identity) {
             Placed::Tier { name, prereleases } => {
-                let report =
-                    dependency_report(dependency, Some(&name), prereleases, answered, options);
+                let report = dependency_report(
+                    dependency,
+                    Some(&name),
+                    prereleases,
+                    answered,
+                    advisories,
+                    options,
+                );
                 tiers
                     .entry(name.clone())
                     .or_insert_with(|| TierReport {
@@ -206,7 +270,8 @@ pub fn derive(
                     .push(report);
             }
             Placed::NamedAlike(names) => {
-                let mut report = dependency_report(dependency, None, false, answered, options);
+                let mut report =
+                    dependency_report(dependency, None, false, answered, advisories, options);
                 report.status = Status::Unread {
                     reason: format!("named alike by the tiers {} (57)", names.join(" and ")),
                 };
@@ -224,6 +289,13 @@ pub fn derive(
         .collect();
     notes_lookups.sort();
     notes_lookups.dedup();
+    let mut advisory_lookups: Vec<String> = advisories
+        .values()
+        .flatten()
+        .map(|a| a.lookup.clone())
+        .collect();
+    advisory_lookups.sort();
+    advisory_lookups.dedup();
     Report {
         answer: "scan",
         headwater: options.headwater.clone(),
@@ -233,7 +305,7 @@ pub fn derive(
             dependency_descriptions: reading.descriptions.clone(),
             release_lookups,
             notes_lookups,
-            advisory_lookups: vec![],
+            advisory_lookups,
         },
         unread_declarations: reading.deps.unread.clone(),
         unplaced,
@@ -252,6 +324,7 @@ fn dependency_report(
     tier: Option<&str>,
     tier_prereleases: bool,
     answered: &[Answered],
+    advisories: AdvisoriesReport,
     options: &Options,
 ) -> DependencyReport {
     let pin = dependency.pin();
@@ -273,19 +346,25 @@ fn dependency_report(
             },
         })
         .collect();
-    let unreached: Vec<String> = answered
+    // Unread where any lookup asked, release or advisory, was not reached,
+    // naming each; known to no lookup where no release lookup was asked
+    // (16, 58; vocabulary: *unread*).
+    let mut unreached: Vec<String> = answered
         .iter()
         .filter_map(|a| match &a.listing {
             Listing::Unreached(reason) => Some(format!("{}: {reason}", a.lookup)),
             Listing::Listed(_) => None,
         })
         .collect();
-    let status = if answered.is_empty() {
-        Status::KnownToNoLookup
-    } else if !unreached.is_empty() {
+    if let AdvisoriesStatus::Unread { reason } = &advisories.status {
+        unreached.push(reason.clone());
+    }
+    let status = if !unreached.is_empty() {
         Status::Unread {
             reason: unreached.join("; "),
         }
+    } else if answered.is_empty() {
+        Status::KnownToNoLookup
     } else {
         Status::Read
     };
@@ -308,11 +387,13 @@ fn dependency_report(
         }
     }
 
+    let advisories_fact = advisories_fact(&advisories);
     let context = Context {
         dependency,
         labels: &labels,
         tier,
         pin: pin.version(),
+        advisories: &advisories_fact,
         options,
     };
     let mut newer = Vec::new();
@@ -359,14 +440,149 @@ fn dependency_report(
             },
         },
         lookups,
-        advisories: AdvisoriesReport {
-            status: "unread",
-            reason: "no advisory lookup is bound".to_string(),
-        },
+        advisories,
         newer: (matches!(pin, Pin::Known(_)) && any_listed).then_some(newer),
         undecided,
         newest,
         prereleases_left_out,
+    }
+}
+
+/// A dependency's advisories from what its advisory lookups answered of
+/// each version asked (18, 47): of unknown pin where no declaration gives
+/// a known pin; known to no lookup where none answered; unread, naming
+/// each reason, where a lookup was not reached or not asked about a known
+/// pin; and read otherwise, affected where an advisory not withdrawn names
+/// a pin.
+fn advisories_report(dependency: &Dependency, answered: &[AdvisoryAnswered]) -> AdvisoriesReport {
+    let mut pins: Vec<String> = Vec::new();
+    for declaration in &dependency.declarations {
+        if let Pin::Known(version) = &declaration.pin {
+            if !pins.contains(version) {
+                pins.push(version.clone());
+            }
+        }
+    }
+    let mut by_lookup: BTreeMap<&str, Vec<&AdvisoryAnswered>> = BTreeMap::new();
+    for a in answered {
+        by_lookup.entry(a.lookup.as_str()).or_default().push(a);
+    }
+    let mut lookups = Vec::new();
+    let mut reasons: Vec<String> = Vec::new();
+    let mut named: BTreeMap<(String, String), NamedAdvisory> = BTreeMap::new();
+    for (lookup, answers) in &by_lookup {
+        let mut versions: Vec<String> = answers.iter().map(|a| a.version.clone()).collect();
+        versions.sort_by(|a, b| oldest_first(a, b));
+        versions.dedup();
+        let mut unreached: Vec<String> = Vec::new();
+        for a in answers {
+            match &a.answer {
+                Advisories::Unreached(why) => {
+                    if !unreached.contains(why) {
+                        unreached.push(why.clone());
+                    }
+                }
+                Advisories::Read(read) => {
+                    for advisory in read {
+                        let entry = named
+                            .entry((advisory.id.clone(), lookup.to_string()))
+                            .or_insert_with(|| NamedAdvisory {
+                                advisory: advisory.id.clone(),
+                                aliases: advisory.aliases.clone(),
+                                summary: advisory.summary.clone(),
+                                severity: advisory.severity.clone(),
+                                database_severity: advisory.database_severity.clone(),
+                                withdrawn: advisory.withdrawn.clone(),
+                                link: advisory.link.clone(),
+                                lookup: lookup.to_string(),
+                                pins: vec![],
+                            });
+                        if !entry.pins.contains(&a.version) {
+                            entry.pins.push(a.version.clone());
+                        }
+                    }
+                }
+            }
+        }
+        for pin in &pins {
+            if !versions.contains(pin) {
+                unreached.push(format!("not asked about {pin}"));
+            }
+        }
+        for why in &unreached {
+            let reason = format!("{lookup}: {why}");
+            if !reasons.contains(&reason) {
+                reasons.push(reason);
+            }
+        }
+        lookups.push(AdvisoryLookupReport {
+            lookup: lookup.to_string(),
+            answer: if unreached.is_empty() {
+                "read"
+            } else {
+                "unreached"
+            },
+            versions,
+            reason: (!unreached.is_empty()).then(|| unreached.join("; ")),
+        });
+    }
+    let mut named: Vec<NamedAdvisory> = named.into_values().collect();
+    for advisory in &mut named {
+        advisory.pins.sort_by(|a, b| oldest_first(a, b));
+    }
+    let status = if pins.is_empty() {
+        AdvisoriesStatus::PinUnknown
+    } else if answered.is_empty() {
+        AdvisoriesStatus::KnownToNoLookup
+    } else if !reasons.is_empty() {
+        AdvisoriesStatus::Unread {
+            reason: reasons.join("; "),
+        }
+    } else {
+        // A withdrawn advisory no longer names a version as unsafe: it is
+        // given, and affects nothing (vocabulary: *advisory*).
+        AdvisoriesStatus::Read {
+            affected: named.iter().any(|a| a.withdrawn.is_none()),
+        }
+    };
+    AdvisoriesReport {
+        status,
+        lookups,
+        named,
+    }
+}
+
+/// The `advisories` fact (71): the identities of the advisories, not
+/// withdrawn, naming the dependency's pins; else a word a recorder's rule
+/// can match, never a list of no values, which weir refuses.
+fn advisories_fact(advisories: &AdvisoriesReport) -> Value {
+    match &advisories.status {
+        AdvisoriesStatus::Read { .. } => {
+            let mut ids: Vec<&str> = advisories
+                .named
+                .iter()
+                .filter(|a| a.withdrawn.is_none())
+                .map(|a| a.advisory.as_str())
+                .collect();
+            ids.dedup();
+            if ids.is_empty() {
+                json!("none")
+            } else {
+                json!(ids)
+            }
+        }
+        AdvisoriesStatus::Unread { .. } => json!("unread"),
+        AdvisoriesStatus::KnownToNoLookup => json!("known to no lookup"),
+        AdvisoriesStatus::PinUnknown => json!("pin unknown"),
+    }
+}
+
+/// Oldest first by Semantic Versioning's precedence, then by spelling.
+fn oldest_first(a: &str, b: &str) -> Ordering {
+    match order(a, b) {
+        Order::Older => Ordering::Less,
+        Order::Newer => Ordering::Greater,
+        Order::Same | Order::Undecided => a.cmp(b),
     }
 }
 
@@ -384,6 +600,8 @@ struct Context<'a> {
     labels: &'a [String],
     tier: Option<&'a str>,
     pin: Option<&'a str>,
+    /// The `advisories` fact every release of the dependency carries.
+    advisories: &'a Value,
     options: &'a Options,
 }
 
@@ -470,7 +688,7 @@ impl Context<'_> {
         if let Some(day) = date.as_deref().and_then(|d| d.get(..10)) {
             facts.insert("date".into(), json!(day));
         }
-        facts.insert("advisories".into(), json!("unread"));
+        facts.insert("advisories".into(), self.advisories.clone());
         facts.insert("lookup".into(), json!(lookups));
         ReleaseReport {
             release: self.dependency.identity.release(&version),
