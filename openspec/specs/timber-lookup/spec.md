@@ -49,12 +49,12 @@ unread with the reason (43, 55).
 - **WHEN** the binding names the channel `beta` and timber's status declares none of that name
 - **THEN** the identity is unreached, saying timber's policy declares no channel `beta`
 
-### Requirement: Timber alone answers what the binding names for it
+### Requirement: The binding gives each identity one lookup
 
 A scan SHALL ask the timber lookup alone for an identity the binding names
-for it, while the binding binds it, and SHALL ask no other release lookup
-about that identity. Every other identity SHALL be asked of the lookups
-the lookup-binding capability gives it (51, C.3).
+for it, while the binding binds it; every other `pkg:github` identity
+SHALL be asked of the GitHub releases lookup, while bound; and an identity
+neither answers for SHALL be asked of none (51, C.3).
 
 #### Scenario: A flake's tool bound to timber
 
