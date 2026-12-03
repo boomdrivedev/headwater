@@ -9,6 +9,7 @@
 
 pub mod github;
 pub mod golang;
+pub mod mise;
 pub mod npm;
 pub mod seams;
 pub mod timber;

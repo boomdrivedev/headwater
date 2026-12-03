@@ -8,6 +8,7 @@ use headwater_core::seams::{Listing, NotesAnswer, Query, ReleaseLookup};
 use headwater_core::Identity;
 use headwater_lookups::github::{GitHubReleases, GraphQl};
 use headwater_lookups::golang::Go;
+use headwater_lookups::mise::Mise;
 use headwater_lookups::npm::Npm;
 use headwater_lookups::seams::{key, Recorded as Answers};
 use headwater_lookups::timber::{Bound, StatusSource, Timber};
@@ -384,4 +385,37 @@ fn c3_go_lists_retracted_versions_withdrawn() {
     assert_eq!(fix.link, "https://pkg.go.dev/github.com/spf13/cobra@v1.8.1");
     assert!(fix.date.is_some());
     assert!(recorded.ran()[0] == "go version");
+}
+
+/// 43, 65, C.3: mise lists a core tool's versions for the tool as its
+/// declaration writes it, with mise's dates, linked to its release.
+#[test]
+fn c3_mise_lists_a_core_tools_versions() {
+    let recorded = recorded();
+    let mise = Mise {
+        run: &recorded,
+        checkout: CHECKOUT.into(),
+    };
+    let node = Query {
+        tool: Some("node".into()),
+        ..Query::of_identity(Identity::github("nodejs", "node"))
+    };
+    let listed = mise.list_releases(&[node]);
+    assert_eq!(listed[0].0.to_string(), "pkg:github/nodejs/node");
+    let Listing::Listed(versions) = &listed[0].1 else {
+        panic!("node was not listed: {:?}", listed[0].1)
+    };
+    let release = |version: &str| versions.iter().find(|r| r.version == version).unwrap();
+    assert_eq!(
+        release("22.11.0").date.as_deref(),
+        Some("2024-10-29T00:00:00.0Z")
+    );
+    assert_eq!(
+        release("22.12.0").link,
+        "https://github.com/nodejs/node/releases/tag/v22.12.0"
+    );
+    assert_eq!(
+        recorded.ran(),
+        vec!["mise --version", "mise ls-remote --json --prerelease node"]
+    );
 }
