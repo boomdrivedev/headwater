@@ -710,3 +710,42 @@ fn eighteen_never_none_for_an_unknown_pin() {
     assert_eq!(json["status"], "pin_unknown");
     assert!(json.get("affected").is_none(), "{json}");
 }
+
+/// 19, 11: notes that name a CVE make nothing affected, and are given as
+/// upstream wrote them, whatever OSV answered.
+#[test]
+fn nineteen_advisories_stand_apart_from_notes() {
+    let r = reading(
+        vec![dependency_of(
+            "pkg:npm/lodash",
+            vec![declared(
+                "package-lock.json#/packages/a",
+                Pin::Known("4.17.20".into()),
+                "lodash",
+                None,
+            )],
+        )],
+        "",
+    );
+    let notes = "## 4.17.21\n\nFixes CVE-2021-23337\n";
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        Identity::parse("pkg:npm/lodash").unwrap(),
+        listed(vec![release("4.17.21", false, text(notes))]),
+    );
+    let mut advisories = BTreeMap::new();
+    advisories.insert(
+        Identity::parse("pkg:npm/lodash").unwrap(),
+        vec![osv("4.17.20", Advisories::Read(vec![]))],
+    );
+    let report = derive(&r, &answers, &advisories, &options(None));
+    let lodash = find(&report, "pkg:npm/lodash");
+    assert_eq!(
+        lodash.advisories.status,
+        AdvisoriesStatus::Read { affected: false }
+    );
+    assert!(lodash.advisories.named.is_empty());
+    let release = &lodash.newer.as_ref().unwrap()[0];
+    assert_eq!(release.notes[0].text.as_deref(), Some(notes));
+    assert_eq!(release.notes[0].whole, Some(true));
+}
