@@ -343,3 +343,54 @@ fn seventy_one_a_captures_facts_name_its_advisories() {
         vec![serde_json::json!("none")]
     );
 }
+
+/// 18, 16, millpond C.1: OSV unreached for lodash fails it in the
+/// completion naming `osv: HTTP 503`, while its newer release is still
+/// captured, its advisories `unread`, and the pack finds no breach.
+#[test]
+fn eighteen_an_unreached_advisory_lookup_fails_its_dependency_and_keeps_its_captures() {
+    let answers: BTreeMap<Identity, Vec<Answered>> = [listed_at("pkg:npm/lodash", "4.17.21")]
+        .into_iter()
+        .collect();
+    let mut advisories = BTreeMap::new();
+    advisories.insert(
+        Identity::parse("pkg:npm/lodash").unwrap(),
+        vec![AdvisoryAnswered {
+            lookup: "osv".into(),
+            version: "4.17.20".into(),
+            answer: Advisories::Unreached("HTTP 503".into()),
+        }],
+    );
+    let reading = Reading {
+        deps: Deps {
+            dependencies: packages_reading().deps.dependencies[..1].to_vec(),
+            unread: vec![],
+        },
+        ..packages_reading()
+    };
+    let report = derive(&reading, &answers, &advisories, &options());
+    let raw = tempfile::tempdir().unwrap();
+    let mut out = Vec::new();
+    run(&report).print(raw.path(), &mut out).unwrap();
+    let text = String::from_utf8(out).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    let breaches = check_lines(&lines, RawPlace::Folder(raw.path()), true);
+    assert!(breaches.is_empty(), "the pack found breaches: {breaches:?}");
+
+    let Line::Offer(offer) = read_line(lines[0]).unwrap() else {
+        panic!("the first line is no offer");
+    };
+    assert_eq!(offer.key.as_str(), "release/npm/lodash/4.17.21");
+    assert_eq!(offer.facts.to_json()["advisories"], "unread");
+
+    let Line::Done(done) = read_line(lines.last().unwrap()).unwrap() else {
+        panic!("the last line is no completion");
+    };
+    let failed: Vec<(&str, &str)> = done
+        .failed
+        .iter()
+        .map(|f| (f.what.as_str(), f.why.as_str()))
+        .collect();
+    assert_eq!(failed, vec![("pkg:npm/lodash", "osv: HTTP 503")]);
+    assert_eq!(done.listed, 2);
+}
