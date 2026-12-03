@@ -90,7 +90,8 @@ boomdrivedev/blueprints `design/capture/plan.md`:
 - `repository-reading`: a reading is made by every description of C.2
   that recognises a file the checkout tracks, not by the Nix flake alone.
 - `scan-report`: newer, level and range marks follow the dependency's own
-  version rules, not Semantic Versioning alone.
+  version rules, not Semantic Versioning alone; a dependency one lookup
+  leaves unreached gives the newer releases another lookup listed.
 - `timber-lookup`: the requirement that gave each identity one lookup now
   says only that timber alone answers what the binding names for it;
   `lookup-binding` gives every other identity its lookups.

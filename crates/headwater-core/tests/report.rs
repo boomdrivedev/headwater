@@ -240,6 +240,56 @@ fn s3_an_unreached_lookup_is_unread_with_its_reason() {
     );
 }
 
+/// 16, 39, S3: a dependency one lookup leaves unreached and another lists
+/// is unread with the unreached lookup's reason alone, and gives the newer
+/// releases the listing lookup gave.
+#[test]
+fn sixteen_a_lookup_unreached_beside_one_that_lists() {
+    let r = reading(
+        vec![dependency(
+            "cli",
+            "cli",
+            vec![declared("m", Pin::Known("2.62.0".into()), "gh", None)],
+        )],
+        "",
+    );
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        Identity::github("cli", "cli"),
+        vec![
+            Answered {
+                lookup: "mise".into(),
+                notes_lookup: None,
+                listing: Listing::Unreached("mise.toml is not trusted".into()),
+            },
+            Answered {
+                lookup: "github-releases".into(),
+                notes_lookup: Some("fixture-notes".into()),
+                listing: Listing::Listed(vec![
+                    release("2.62.0", false, text("the pin's own")),
+                    release("2.63.0", false, text("fix")),
+                ]),
+            },
+        ],
+    );
+    let report = derive(&r, &answers, &options(None));
+    let cli = find(&report, "pkg:github/cli/cli");
+    assert_eq!(
+        cli.status,
+        Status::Unread {
+            reason: "mise: mise.toml is not trusted".into()
+        }
+    );
+    let newer: Vec<&str> = cli
+        .newer
+        .as_ref()
+        .expect("the listing lookup's newer releases")
+        .iter()
+        .map(|r| r.version.as_str())
+        .collect();
+    assert_eq!(newer, vec!["2.63.0"]);
+}
+
 /// 7: a release whose order against the pin cannot be decided is beside the
 /// newer ones, never among them and never left out.
 #[test]

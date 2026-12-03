@@ -18,6 +18,30 @@ decided SHALL be given apart as undecided, never left out (6, 7, 8, 45).
 - **WHEN** `pkg:pypi/fastapi` is pinned at `0.115.0` and lists `0.115.0.post1`, `0.115.4` and `0.114.2`
 - **THEN** the newer releases are `0.115.4` then `0.115.0.post1`, and `0.114.2` is not held
 
+### Requirement: Each dependency says how it was read
+
+Each dependency SHALL be read where every lookup asked listed it; unread,
+with each unreached lookup's reason, where a lookup was not reached, its
+newer releases then those the lookups that listed it gave, and null where
+none listed it; and known to no lookup where no lookup was asked, its
+newer releases null. Every other dependency SHALL be reported as usual
+(16, 39, 55, 58, S3).
+
+#### Scenario: A lookup answering HTTP 502
+
+- **WHEN** one dependency's lookup is unreached with `HTTP 502` and another's lists its releases
+- **THEN** the first is unread naming `HTTP 502` with null newer releases, and the second is read with its newer releases
+
+#### Scenario: A package manager unreached beside GitHub's releases
+
+- **WHEN** a dependency pinned at `2.62.0` is asked of mise, which is unreached with mise's words, and of GitHub's releases, which list `2.63.0`
+- **THEN** it is unread naming mise's words, and its newer releases hold `2.63.0`
+
+#### Scenario: An identity no lookup knows
+
+- **WHEN** a dependency is asked of no lookup
+- **THEN** it is known to no lookup, with null newer releases
+
 ### Requirement: Every release has a level from the two versions alone
 
 Each release SHALL carry a level against the pin, read by the
