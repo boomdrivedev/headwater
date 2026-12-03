@@ -10,6 +10,7 @@
 mod bun;
 mod package_lock;
 mod pnpm;
+mod yarn;
 
 use std::collections::BTreeMap;
 
@@ -30,11 +31,12 @@ const FIELDS: [&str; 3] = ["dependencies", "devDependencies", "optionalDependenc
 
 /// The lockfiles, in the order one is chosen where several stand in one
 /// directory (C.2).
-const LOCKS: [&str; 4] = [
+const LOCKS: [&str; 5] = [
     "package-lock.json",
     "npm-shrinkwrap.json",
     "bun.lock",
     "pnpm-lock.yaml",
+    "yarn.lock",
 ];
 
 /// What a lockfile resolves.
@@ -43,6 +45,7 @@ enum Lock {
     Package(package_lock::Lock),
     Bun(bun::Lock),
     Pnpm(pnpm::Lock),
+    Yarn(yarn::Lock),
 }
 
 impl Lock {
@@ -50,18 +53,19 @@ impl Lock {
         match files::file_name(path) {
             "bun.lock" => bun::Lock::parse(text).map(Lock::Bun),
             "pnpm-lock.yaml" => pnpm::Lock::parse(text).map(Lock::Pnpm),
+            "yarn.lock" => yarn::Lock::parse(text).map(Lock::Yarn),
             _ => package_lock::Lock::parse(text).map(Lock::Package),
         }
     }
 
-    /// The version resolved for `name`, declared at `range` by the package
+    /// The version resolved for `name`, declared as `says` by the package
     /// in `member`, its directory from the lock's.
-    fn resolve(&self, member: &str, name: &str, range: &str) -> Option<String> {
-        let _ = range;
+    fn resolve(&self, member: &str, name: &str, says: &str) -> Option<String> {
         match self {
             Lock::Package(lock) => lock.resolve(member, name),
             Lock::Bun(lock) => lock.resolve(member, name),
             Lock::Pnpm(lock) => lock.resolve(member, name),
+            Lock::Yarn(lock) => lock.resolve(name, says),
         }
     }
 }
@@ -192,7 +196,7 @@ fn declaration(
         }
         Some((lock_path, Ok(lock))) => {
             let member = member_of(files::parent(lock_path), dir);
-            match lock.resolve(&member, name, range) {
+            match lock.resolve(&member, name, says) {
                 Some(version) => Pin::Known(Rules::Semver.normal(&version)),
                 None => Pin::Unknown(format!("{lock_path} resolves no version for {name}")),
             }
