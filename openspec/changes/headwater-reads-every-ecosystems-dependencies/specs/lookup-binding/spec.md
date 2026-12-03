@@ -13,8 +13,8 @@ where upstream is on GitHub.
 
 A binding and a report SHALL name the release lookups `timber`,
 `github-releases`, `npm`, `go`, `mise`, `python-index`, `cargo-index` and
-`deps-dev`, and a binding that names none SHALL bind every one (51, 67,
-C.7).
+`deps-dev`. A binding that leaves them out SHALL bind every one, and one
+that names any other SHALL be refused, naming it (51, 67, C.7).
 
 #### Scenario: A binding of deps.dev alone
 

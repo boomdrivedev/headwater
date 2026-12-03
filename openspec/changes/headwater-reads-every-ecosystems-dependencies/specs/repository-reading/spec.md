@@ -3,8 +3,8 @@
 ### Requirement: The bound dependency descriptions
 
 A reading SHALL be read by every dependency description the binding names,
-or, where `.config/headwater.toml` names none, by every description that
-recognises one of the repository's declarations, and SHALL name the
+or, where `.config/headwater.toml` leaves them out, by every description
+that recognises a file the checkout tracks, and SHALL name the
 descriptions it was read by (51, 67). The descriptions are those of C.2:
 `nix-flake`, `npm`, `python`, `cargo`, `go`, `mise`, `github-actions`,
 `container-images` and `watch-list`.
