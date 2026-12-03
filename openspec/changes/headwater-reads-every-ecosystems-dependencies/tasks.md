@@ -79,10 +79,12 @@ rule no-credential-in-the-repository).
 - [x] 8.2 Make the README and CLAUDE.md say that headwater reads every dependency description of C.2 and asks each ecosystem's package manager, or deps.dev where none runs, beside GitHub and timber, and change nothing they say of advisories. Read them by hand, since no task reads a Markdown file (record 0001).
 - [x] 8.3 Make the site's `how-it-works.mdx` name the commands D4 runs, `npm outdated` not among them, and the `roadmap.mdx` say which of H5's lookups this change built and which wait. Check with `devenv shell -- moon run site:build`.
 - [x] 8.4 Make the scan probe a package manager for each identity `lookups_for` gives it, one the binding names for timber among them where timber is not bound, so sluice, named for timber and declared in `mise.toml` under `release_lookups = ["github-releases", "mise"]`, is asked of mise (lookup-binding spec, "A package manager first", its scenario "timber named and not bound"). Write `fifty_one_timbers_identity_unbound_asks_its_package_manager` in `crates/headwater/tests/scan.rs`. Check with `devenv shell -- cargo test -p headwater --test scan timbers_identity_unbound`.
+- [x] 8.5 Show in a scan that an npm and a PyPI identity whose watch-list entry states an upstream on GitHub are asked of GitHub's releases, the stated repository queried and the identity named in no query (lookup-binding spec, "GitHub's releases where upstream is on GitHub"). Write `sixty_eight_a_stated_upstream_is_asked_of_github` in `crates/headwater/tests/scan.rs`. Check with `devenv shell -- cargo test -p headwater --test scan`.
 
 ## 9. The capture
 
 - [x] 9.1 Key a release of a dependency the watch-list description declares `release/<label>/<version>`, and add to each capture's facts the fact `move`, the distinct moves its declarations' ecosystems spell, where any does (release-captures spec; design D7). Write `s11_a_watch_list_entry_keeps_its_labels_key`, `sixty_six_the_move_travels_in_the_offer` and `sixty_six_a_flake_input_carries_no_move` in `plugins/boomdrive/tests/capture.rs`, keeping `c12_one_capture_per_newer_release_passes_the_pack`. Check with `devenv shell -- cargo test -p headwater-boomdrive --test capture`.
+- [ ] 9.2 Assert each capture's title, its label and version, and its link, the release's, in `c12_one_capture_per_newer_release_passes_the_pack` and `s11_a_watch_list_entry_keeps_its_labels_key` (release-captures spec, "One capture per newer release"). Check with `devenv shell -- cargo test -p headwater-boomdrive --test capture`.
 
 ## Workflow follow-up
 

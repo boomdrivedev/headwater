@@ -536,6 +536,59 @@ fn fifty_one_timbers_identity_unbound_asks_its_package_manager() {
     );
 }
 
+/// 68, C.3: an npm and a PyPI identity whose declaration states an
+/// upstream on GitHub are asked of GitHub's releases, the stated
+/// repository named in the query and the identity in neither.
+#[test]
+fn sixty_eight_a_stated_upstream_is_asked_of_github() {
+    struct Upstreams;
+    impl GraphQl for Upstreams {
+        fn query(&self, query: &str) -> Result<Value, String> {
+            assert!(query.contains("repository(owner: \"acme\", name: \"cli\")"));
+            assert!(query.contains("repository(owner: \"acme\", name: \"tool\")"));
+            assert!(!query.contains("acme-cli") && !query.contains("acme-tool"));
+            let empty = json!({"releases": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": []}});
+            Ok(json!({"data": {"r0": empty, "r1": empty}}))
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    tracked(
+        dir.path(),
+        &[
+            (
+                ".config/headwater-watch.toml",
+                "[[entry]]\nname = \"acme-cli\"\npurl = \"pkg:npm/acme-cli\"\npin = \"1.2.0\"\nupstream = \"acme/cli\"\n\n[[entry]]\nname = \"acme-tool\"\npurl = \"pkg:pypi/acme-tool\"\npin = \"2.0.0\"\nupstream = \"acme/tool\"\n",
+            ),
+            (
+                ".config/headwater.toml",
+                "[binding]\nrelease_lookups = [\"github-releases\"]\n",
+            ),
+        ],
+    );
+    let recorded = answers();
+    let report = scan(
+        dir.path(),
+        Lookups {
+            github: Upstreams,
+            timber: NoTimber,
+            run: &recorded,
+            http: &recorded,
+            python_index: None,
+        },
+        &options(),
+    );
+    assert_eq!(
+        asked_of(&report, "pkg:npm/acme-cli"),
+        vec!["github-releases"]
+    );
+    assert_eq!(
+        asked_of(&report, "pkg:pypi/acme-tool"),
+        vec!["github-releases"]
+    );
+    assert!(recorded.ran().is_empty());
+    assert!(recorded.asked().is_empty());
+}
+
 /// 58: a container image is known to no lookup, and none is asked.
 #[test]
 fn fifty_eight_a_container_image_is_known_to_no_lookup() {
