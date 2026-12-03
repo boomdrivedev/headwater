@@ -50,7 +50,7 @@ pub fn scan<G: github::GraphQl, S: timber::StatusSource>(
 ) -> Report {
     let reading = read_repository(repo);
     let answers = ask(&reading, lookups);
-    derive(&reading, &answers, options)
+    derive(&reading, &answers, &BTreeMap::new(), options)
 }
 
 /// Every dependency of the reading asked of its lookup, batched by lookup.

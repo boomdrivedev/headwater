@@ -99,6 +99,7 @@ fn report() -> headwater_core::Report {
     derive(
         &reading(),
         &answers,
+        &BTreeMap::new(),
         &Options {
             notes_bytes: None,
             asked_at: "2026-11-19T12:00:00Z".into(),

@@ -14,7 +14,7 @@ use crate::config::Placed;
 use crate::declaration::{Declaration, Dependency, Pin, Unread};
 use crate::identity::Identity;
 use crate::reading::{Reading, RepositoryState};
-use crate::seams::{Listed, Listing, NotesAnswer};
+use crate::seams::{Advisories, Listed, Listing, NotesAnswer};
 use crate::version::{grammar_marks_prerelease, level, order, Level, Order};
 
 /// What the asker chose (model section 1).
@@ -35,6 +35,15 @@ pub struct Answered {
     pub lookup: String,
     pub notes_lookup: Option<String>,
     pub listing: Listing,
+}
+
+/// One advisory lookup's answer for one identity at one version, by the
+/// lookup's name (47).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AdvisoryAnswered {
+    pub lookup: String,
+    pub version: String,
+    pub answer: Advisories,
 }
 
 /// The lookups asked and the descriptions read, as a report names them.
@@ -178,13 +187,17 @@ pub struct ReleaseReport {
     pub upstream_facts: BTreeMap<String, BTreeMap<String, Value>>,
 }
 
-/// The report of `reading` from `answers`, each identity's lookups'
-/// answers; an identity with none is known to no lookup (58).
+/// The report of `reading` from `answers`, each identity's release
+/// lookups' answers, and `advisories`, each identity's advisory lookups'
+/// answers by version; an identity with no answer of a kind is known to no
+/// lookup of that kind (18, 58).
 pub fn derive(
     reading: &Reading,
     answers: &BTreeMap<Identity, Vec<Answered>>,
+    advisories: &BTreeMap<Identity, Vec<AdvisoryAnswered>>,
     options: &Options,
 ) -> Report {
+    let _ = advisories;
     let mut tiers: BTreeMap<String, TierReport> = BTreeMap::new();
     let mut unplaced = Vec::new();
     for dependency in &reading.deps.dependencies {

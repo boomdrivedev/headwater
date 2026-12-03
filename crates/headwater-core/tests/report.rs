@@ -119,7 +119,7 @@ fn s16_levels_and_prereleases() {
             release("1.4.3", false, text("fix")),
         ]),
     );
-    let report = derive(&r, &answers, &options(None));
+    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
     let ui = find(&report, "pkg:github/acme/ui");
     let newer: Vec<(&str, Level)> = ui
         .newer
@@ -140,7 +140,7 @@ fn s16_levels_and_prereleases() {
         r.deps.dependencies.clone(),
         "[tiers.favorites]\nidentities = [\"pkg:github/acme/ui\"]\nprereleases = true\n",
     );
-    let report = derive(&r, &answers, &options(None));
+    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
     let ui = find(&report, "pkg:github/acme/ui");
     let first = &ui.newer.as_ref().unwrap()[0];
     assert_eq!(
@@ -179,7 +179,7 @@ fn three_unknown_pins_and_fifty_eight_unknown_identities() {
         Identity::github("nixos", "nixpkgs"),
         listed(vec![release("25.5.0", false, NotesAnswer::WroteNothing)]),
     );
-    let report = derive(&r, &answers, &options(None));
+    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
     let nixpkgs = find(&report, "pkg:github/nixos/nixpkgs");
     assert_eq!(nixpkgs.newer, None);
     assert_eq!(nixpkgs.newest.as_ref().unwrap().version, "25.5.0");
@@ -226,7 +226,7 @@ fn s3_an_unreached_lookup_is_unread_with_its_reason() {
             NotesAnswer::Unread("timed out".into()),
         )]),
     );
-    let report = derive(&r, &answers, &options(None));
+    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
     let down = find(&report, "pkg:github/acme/down");
     assert!(matches!(&down.status, Status::Unread { reason } if reason.contains("HTTP 502")));
     assert_eq!(down.newer, None);
@@ -255,7 +255,7 @@ fn seven_undecided_releases_are_given_apart() {
         Identity::github("acme", "cal"),
         listed(vec![release("2026.10", false, text("calendar"))]),
     );
-    let report = derive(&r, &answers, &options(None));
+    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
     let cal = find(&report, "pkg:github/acme/cal");
     assert_eq!(cal.newer.as_ref().unwrap().len(), 0);
     assert_eq!(cal.undecided[0].version, "2026.10");
@@ -290,7 +290,7 @@ fn s13_ranges_mark_releases_and_the_oldest_pin_decides() {
             release("4.0.0", false, text("major")),
         ]),
     );
-    let report = derive(&r, &answers, &options(None));
+    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
     let client = find(&report, "pkg:github/acme/client");
     assert_eq!(client.pin.version.as_deref(), Some("3.1.0"));
     let marks: Vec<(&str, bool)> = client
@@ -323,13 +323,13 @@ fn s7_notes_whole_or_a_portion() {
         Identity::github("acme", "big"),
         listed(vec![release("1.1.0", false, text(&long))]),
     );
-    let whole = derive(&r, &answers, &options(None));
+    let whole = derive(&r, &answers, &BTreeMap::new(), &options(None));
     let notes = &find(&whole, "pkg:github/acme/big").newer.as_ref().unwrap()[0].notes[0];
     assert_eq!(notes.text.as_deref(), Some(long.as_str()));
     assert_eq!(notes.whole, Some(true));
     assert!(long.len() > 40 * 1024);
 
-    let part = derive(&r, &answers, &options(Some(1000)));
+    let part = derive(&r, &answers, &BTreeMap::new(), &options(Some(1000)));
     let notes = &find(&part, "pkg:github/acme/big").newer.as_ref().unwrap()[0].notes[0];
     let given = notes.text.as_deref().unwrap();
     assert!(given.len() <= 1000 && given.ends_with('\n') && long.starts_with(given));
@@ -353,7 +353,7 @@ fn seventy_one_facts_and_ten_identity() {
         Identity::github("acme", "ui"),
         listed(vec![release("1.0.1", false, text("x"))]),
     );
-    let report = derive(&r, &answers, &options(None));
+    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
     let release = &find(&report, "pkg:github/acme/ui").newer.as_ref().unwrap()[0];
     assert_eq!(release.release, "pkg:github/acme/ui@1.0.1");
     let facts = serde_json::Value::Object(release.facts.clone());
@@ -378,7 +378,7 @@ fn s14_two_tiers_alike() {
         ],
         "[tiers.a]\nidentities = [\"pkg:github/acme/twin\"]\n[tiers.b]\nidentities = [\"pkg:github/acme/twin\"]\n",
     );
-    let report = derive(&r, &BTreeMap::new(), &options(None));
+    let report = derive(&r, &BTreeMap::new(), &BTreeMap::new(), &options(None));
     let twin = find(&report, "pkg:github/acme/twin");
     assert!(matches!(&twin.status, Status::Unread { reason } if reason.contains("a and b")));
     assert_eq!(report.unplaced.len(), 1);
@@ -407,7 +407,9 @@ fn thirty_two_the_derivation_is_deterministic() {
             release("1.0.1", false, text("a")),
         ]),
     );
-    let one = serde_json::to_string(&derive(&r, &answers, &options(None))).unwrap();
-    let two = serde_json::to_string(&derive(&r, &answers, &options(None))).unwrap();
+    let one =
+        serde_json::to_string(&derive(&r, &answers, &BTreeMap::new(), &options(None))).unwrap();
+    let two =
+        serde_json::to_string(&derive(&r, &answers, &BTreeMap::new(), &options(None))).unwrap();
     assert_eq!(one, two);
 }
