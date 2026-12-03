@@ -35,4 +35,4 @@ rules:
     - Requirements use the statement's words; a scenario is checkable by a crate's tests against recorded lookups
   tasks:
     - Every task names its verification; site pages and ADRs land with the group that changes the behaviour they describe
-    - A change that adds a language, a file type, a crate, a plugin directory or a directory under site/ has a task that puts it under treefmt, its linter and a check-fast moon task; a verification is a moon task the gate runs, or the task says why it can only be run by hand
+    - A change that adds a language, a file type, a crate, a plugin directory or a directory under site/ has a task that puts it under treefmt, its linter and a check-fast moon task, its format, lint and type check tagged check-static too; a verification is a moon task of a layer, which agents and people run by hand since the gate runs check-static alone, or the task says why no moon task can run it

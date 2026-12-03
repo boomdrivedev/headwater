@@ -43,18 +43,27 @@ as timber's are.
 
 Run a repository tool through the shell per command,
 `devenv shell -- <command>`. moon runs the checks, one task each, tagged
-by layer (`.moon/workspace.yml`); `.config/sluice.toml` says which layers
-each branch requires, and `main` lands only through sluice:
+by layer (`.moon/workspace.yml`), and `main` lands only through sluice.
+`.config/sluice.toml` requires `#check-static` alone of every branch, for
+the projects a candidate affects: no test, and no cargo, nix or site
+build, runs in a gate (the user, 2026-12-03; record 0004). The layer
+`check-fast` is for agents and people to run by hand:
 
-| layer | what | who requires it |
+| tag | what | who requires it |
 |---|---|---|
-| `check-fast` | each crate's format, lint (clippy), type check and tests against recorded lookups; the flake's lint and type check; the site's format and lint (Biome), type check (astro check) and build; the root's format (treefmt), toolchain, versions and release | `main` and every bolt |
+| `check-static` | each project's format, lint and type check: each crate's rustfmt, clippy and cargo check; the flake's statix and its parse, which evaluates nothing; the site's Biome format and lint and astro check; the root's treefmt | `main` and every bolt |
+| `check-fast` | each crate's format, lint (clippy), type check and tests against recorded lookups; the flake's lint and type check; the site's format and lint (Biome), type check (astro check) and build; the root's format (treefmt), toolchain, versions and release | no gate |
 
-`devenv shell -- moon run ':#check-fast'` runs the fast layer, and
-`moon run <project>:<task>` one check: the projects are `site` (`site/`)
-and `root`. Once your work is committed, `sluice exec main` runs the
-gate's checks under the host's bound. No task reads a Markdown file for
-its words (principle 16; record 0001).
+`devenv shell -- moon run ':#check-static'` runs what the gate requires,
+`devenv shell -- moon run ':#check-fast'` the fast layer, and
+`moon run <project>:<task>` one check: the projects are `core`
+(`crates/headwater-core`), `lookups` (`crates/headwater-lookups`), `cli`
+(`crates/headwater`), `plugin-boomdrive` (`plugins/boomdrive`), `nix`,
+`site` (`site/`) and `root`. Run the tasks of each project that you
+changed, the tests among them, since no gate runs a test. Once your work
+is committed, `sluice exec main` runs the gate's checks under the host's
+bound. No task reads a Markdown file for its words (principle 16; record
+0001).
 
 ## The site
 

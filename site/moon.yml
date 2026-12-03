@@ -15,11 +15,11 @@ tasks:
   format:
     command: 'biome format .'
     inputs: ['**/*', '!node_modules/**/*', '!dist/**/*', '!.astro/**/*', '/biome.json', '/devenv.nix', '/devenv.lock']
-    tags: [check-fast]
+    tags: [check-fast, check-static]
   lint:
     command: 'biome lint .'
     inputs: ['**/*', '!node_modules/**/*', '!dist/**/*', '!.astro/**/*', '/biome.json', '/devenv.nix', '/devenv.lock']
-    tags: [check-fast]
+    tags: [check-fast, check-static]
   # astro's bin starts `#!/usr/bin/env node`, and the devenv holds no node,
   # so bun runs astro's bin itself. astro keeps its telemetry setting in the
   # user's home: with telemetry off it reads nothing there. typecheck and
@@ -31,7 +31,7 @@ tasks:
       ASTRO_TELEMETRY_DISABLED: '1'
     inputs: ['src/**/*', 'scripts/**/*', 'astro.config.mjs', 'package.json', 'bun.lock', 'tsconfig.json', '/devenv.nix', '/devenv.lock', '/.prototools']
     deps: ['~:install']
-    tags: [check-fast]
+    tags: [check-fast, check-static]
     options: {mutex: 'astro'}
   build:
     command: 'bun ./node_modules/astro/bin/astro.mjs build'

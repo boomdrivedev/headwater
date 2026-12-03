@@ -27,7 +27,7 @@ tasks:
       - '!/site/dist/**/*'
       - '!/site/.astro/**/*'
       - '!/target/**/*'
-    tags: [check-fast]
+    tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
   # rustc, cargo, clippy and rustfmt are the build .prototools pins, on
   # whichever host runs the gate (check-toolchain.sh). It reads the tools
