@@ -305,14 +305,11 @@ impl Written<'_> {
                 ),
                 (None, None, None) => (Pin::Unknown(format!("{key} names no tag")), None),
             };
-            // Cargo names the package, which differs from the identity.
-            let tool = Some(package.to_string());
             return Ok(Some((
                 Identity::github(owner, repo),
                 Declaration {
                     pin,
                     tag_scheme,
-                    tool,
                     ..base
                 },
             )));
@@ -367,15 +364,15 @@ fn github(url: &str) -> Option<(&str, &str)> {
 }
 
 /// The move Cargo spells (66, C.2): `cargo update -p <package>`, the
-/// package a registry identity names, or the one a git dependency's
-/// declaration names.
+/// package a registry identity names, or, for a git dependency, the
+/// `package` its declaration names or else its key.
 pub fn describe_move(identity: &Identity, declaration: &Declaration) -> Option<String> {
     let package = match identity.kind() {
-        "cargo" => identity.name(),
-        _ => declaration
-            .tool
-            .as_deref()
-            .or(declaration.label.as_deref())?,
+        "cargo" => identity.name().to_string(),
+        _ => toml::from_str::<Table>(&format!("entry = {}", declaration.says))
+            .ok()
+            .and_then(|t| t.get("entry")?.get("package")?.as_str().map(str::to_string))
+            .or_else(|| declaration.label.clone())?,
     };
     Some(format!("cargo update -p {package}"))
 }
@@ -566,6 +563,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
             "[package]\nname = \"solo\"\n\n[dependencies]\nx = { git = \"https://gitlab.com/acme/x\" }\n",
         )]);
         assert!(deps.unread[0].reason.contains("gitlab.com"));
+    }
+
+    #[test]
+    fn sixty_six_a_renamed_git_dependency_moves_its_package() {
+        let deps = read_files(&[(
+            "Cargo.toml",
+            "[package]\nname = \"solo\"\n\n[dependencies]\nwc = { package = \"weir-capture\", git = \"https://github.com/boomdrivedev/weir\", tag = \"v0.3.0\" }\n",
+        )]);
+        let weir = find(&deps, "pkg:github/boomdrivedev/weir");
+        assert_eq!(
+            crate::moves::describe_move(&weir.identity, &weir.declarations[0], "0.4.0", None)
+                .as_deref(),
+            Some("cargo update -p weir-capture")
+        );
     }
 
     #[test]
