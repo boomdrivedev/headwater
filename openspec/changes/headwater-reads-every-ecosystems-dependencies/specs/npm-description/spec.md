@@ -25,10 +25,9 @@ each entry of `dependencies`, `devDependencies` and
 A declaration that names a registry range SHALL have the identity
 `pkg:npm/<name>`, its scope percent-encoded as the namespace; an alias
 `npm:<other>@<range>` SHALL have `<other>`'s, and the npm protocol with a
-range alone, `npm:<range>`, the declared name's. One naming GitHub with
-`github:`, or with a `git` URL whose host is `github.com`, SHALL have
-`pkg:github/<owner>/<repo>`. Any other that is not the repository's own
-SHALL be unread, naming what it says (1, 2, C.1, C.2).
+range alone, `npm:<range>`, the declared name's. One that names neither
+the registry nor GitHub, and is not the repository's own, SHALL be
+unread, naming what it says (1, 2, C.1, C.2).
 
 #### Scenario: A scoped package
 
@@ -44,6 +43,17 @@ SHALL be unread, naming what it says (1, 2, C.1, C.2).
 
 - **WHEN** `package.json` names `@acme/ui` at `workspace:*` and `left-pad` at `https://example.com/left-pad.tgz`
 - **THEN** `@acme/ui` is no declaration, and `left-pad` is unread naming the URL
+
+### Requirement: A dependency on GitHub
+
+A declaration naming GitHub with `github:`, with npm's shorthand
+`<owner>/<repo>`, or with a `git` URL whose host is `github.com` SHALL
+have the identity `pkg:github/<owner>/<repo>` (1, C.1, C.2).
+
+#### Scenario: npm's GitHub shorthand
+
+- **WHEN** `package.json` names `cli` at `acme/cli#v1.2.0`
+- **THEN** its identity is `pkg:github/acme/cli`, its tag scheme's prefix `v`
 
 ### Requirement: The repository's own package is no declaration
 

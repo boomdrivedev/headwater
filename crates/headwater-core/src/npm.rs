@@ -2,9 +2,9 @@
 //! `devDependencies` and `optionalDependencies` in every tracked
 //! `package.json`, never one of `peerDependencies`, labelled by its name.
 //! A registry range is `pkg:npm/<name>`, an alias `npm:<other>@<range>` is
-//! `<other>`'s, and one naming GitHub is `pkg:github/<owner>/<repo>`; one
-//! naming `workspace:`, `file:` or `link:` is the repository's own, and
-//! any other is unread. The pin is the version the nearest lockfile
+//! `<other>`'s, and one naming GitHub, npm's `<owner>/<repo>` shorthand
+//! among them, is `pkg:github/<owner>/<repo>`; one naming `workspace:`,
+//! `file:` or `link:` is the repository's own, and any other is unread. The pin is the version the nearest lockfile
 //! resolves for it, a module for each lockfile's format.
 
 mod bun;
@@ -452,6 +452,28 @@ mod tests {
         assert!(
             matches!(tool.pin(), Pin::Unknown(why) if why.contains("package-lock.json resolves no version for tool"))
         );
+    }
+
+    /// C.2: npm reads `<owner>/<repo>` as `github:<owner>/<repo>`, so the
+    /// shorthand names GitHub, its ref giving the tag scheme.
+    #[test]
+    fn c2_npms_github_shorthand() {
+        let deps = read_files(&[(
+            "package.json",
+            r#"{"dependencies": {"cli": "acme/cli#v1.2.0", "tool": "acme/tool.js"}}"#,
+        )]);
+        assert!(deps.unread.is_empty(), "{deps:?}");
+        let cli = find(&deps, "pkg:github/acme/cli");
+        assert_eq!(cli.declarations[0].label.as_deref(), Some("cli"));
+        assert_eq!(
+            cli.declarations[0]
+                .tag_scheme
+                .as_ref()
+                .map(|s| s.prefix.as_str()),
+            Some("v")
+        );
+        let tool = find(&deps, "pkg:github/acme/tool.js");
+        assert_eq!(tool.declarations[0].tag_scheme, None);
     }
 
     /// 3, C.2: a dependency on GitHub is pinned at the version the lockfile
