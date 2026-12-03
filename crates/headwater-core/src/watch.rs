@@ -107,7 +107,38 @@ fn unread(location: &str, reason: String) -> Unread {
     }
 }
 
+/// Each key an entry defines, and what its value is.
+const KEYS: [(&str, &str); 7] = [
+    ("name", "text"),
+    ("purl", "text"),
+    ("pin", "text"),
+    ("claims", "a list of text"),
+    ("upstream", "text"),
+    ("tag_prefix", "text"),
+    ("calendar", "true or false"),
+];
+
+/// Whether `value` is what the entry's `key` holds.
+fn of_its_type(key: &str, value: &toml::Value) -> bool {
+    match key {
+        "claims" => value
+            .as_array()
+            .is_some_and(|claims| claims.iter().all(toml::Value::is_str)),
+        "calendar" => value.is_bool(),
+        _ => value.is_str(),
+    }
+}
+
 fn entry(given: &toml::Value, location: &str) -> Result<(Identity, Declaration), String> {
+    // A key given a value not of its type is named, as serde's words for
+    // it do not (1).
+    if let Some(table) = given.as_table() {
+        for (key, holds) in KEYS {
+            if let Some(value) = table.get(key).filter(|v| !of_its_type(key, v)) {
+                return Err(format!("its {key} is {value}, not {holds}"));
+            }
+        }
+    }
     let entry = Entry::deserialize(given.clone()).map_err(|e| e.message().to_string())?;
     let identity = Identity::parse(&entry.purl).ok_or_else(|| {
         format!(
@@ -278,6 +309,43 @@ mod tests {
         assert!(deps.unread[1].reason.contains("channel"));
         let broken = read_text("[[entry]\n");
         assert_eq!(broken.unread[0].location, PATH);
+    }
+
+    /// 1: an upstream that is not `<owner>/<repo>`, and a key given a value
+    /// not of its type, each leave their entry unread naming it, beside a
+    /// well-formed entry.
+    #[test]
+    fn one_an_upstream_and_a_key_of_the_wrong_type() {
+        let deps = read_text(
+            "[[entry]]\nname = \"url\"\npurl = \"pkg:npm/url\"\npin = \"1.0.0\"\nupstream = \"https://github.com/acme/tools\"\n\n\
+             [[entry]]\nname = \"owner\"\npurl = \"pkg:npm/owner\"\npin = \"1.0.0\"\nupstream = \"acme\"\n\n\
+             [[entry]]\nname = \"cal\"\npurl = \"pkg:npm/cal\"\npin = \"1.0.0\"\ncalendar = \"yes\"\n\n\
+             [[entry]]\nname = \"prefix\"\npurl = \"pkg:npm/prefix\"\npin = \"1.0.0\"\ntag_prefix = 5\n\n\
+             [[entry]]\nname = \"jq\"\npurl = \"pkg:github/jqlang/jq\"\npin = \"1.7.1\"\n",
+        );
+        let unread: Vec<(&str, &str)> = deps
+            .unread
+            .iter()
+            .map(|u| (u.location.as_str(), u.reason.as_str()))
+            .collect();
+        assert_eq!(unread.len(), 4, "{unread:?}");
+        for (at, (name, says)) in [
+            ("url", "https://github.com/acme/tools is not <owner>/<repo>"),
+            ("owner", "acme is not <owner>/<repo>"),
+            ("cal", "its calendar is \"yes\", not true or false"),
+            ("prefix", "its tag_prefix is 5, not text"),
+        ]
+        .iter()
+        .enumerate()
+        {
+            assert_eq!(unread[at].0, format!("{PATH}#/entry/{name}"));
+            assert!(unread[at].1.contains(says), "{unread:?}");
+        }
+        assert_eq!(deps.dependencies.len(), 1);
+        assert_eq!(
+            deps.dependencies[0].identity.to_string(),
+            "pkg:github/jqlang/jq"
+        );
     }
 
     #[test]

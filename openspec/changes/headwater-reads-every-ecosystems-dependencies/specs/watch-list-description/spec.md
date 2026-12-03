@@ -35,11 +35,13 @@ make the scheme a calendar version's (40, 68, C.1, C.3).
 
 ### Requirement: An entry that misnames is unread
 
-An entry whose `purl` is not a Package URL without a version, that lacks
-a `name` or a `pin`, or that holds a key the file does not define SHALL be
-unread with the reason; a file that does not parse, and each key at the
-file's top level but its `[[entry]]` tables, SHALL be one unread
-declaration at its path, naming why. Every other entry SHALL be read (1).
+An entry whose `purl` is not a Package URL without a version or whose
+`upstream` is not `<owner>/<repo>`, that lacks a `name` or a `pin`, that
+gives a key a value not of its type, or that holds a key the file does
+not define SHALL be unread with the reason; a file that does not parse,
+and each key at the file's top level but its `[[entry]]` tables, SHALL be
+one unread declaration at its path, naming why. Every other entry SHALL
+be read (1).
 
 #### Scenario: A Package URL with a version
 
@@ -50,6 +52,11 @@ declaration at its path, naming why. Every other entry SHALL be read (1).
 
 - **WHEN** the watch list writes one entry under `[[entries]]` and another, well formed, under `[[entry]]`
 - **THEN** one declaration at `.config/headwater-watch.toml` is unread, naming `entries`, and the second entry is read
+
+#### Scenario: An upstream that is no repository and a key of the wrong type
+
+- **WHEN** one entry names `upstream = "https://github.com/acme/tools"`, another `calendar = "yes"`, and a third is well formed
+- **THEN** the first is unread, saying its upstream is not `<owner>/<repo>`, the second is unread naming `calendar`, and the third is read
 
 ### Requirement: A watch-list entry has no move
 
