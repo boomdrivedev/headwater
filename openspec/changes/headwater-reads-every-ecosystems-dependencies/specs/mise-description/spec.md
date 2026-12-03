@@ -43,7 +43,7 @@ headwater reads (1, 2, C.2).
 #### Scenario: A short name from mise's registry
 
 - **WHEN** `mise.toml` names `jq = "1.7.1"`
-- **THEN** it is unread, saying mise's registry gives its backend and that `aqua:`, `github:` or another backend written in mise.toml lets headwater read it
+- **THEN** it is unread, saying mise's registry gives its backend and that a backend headwater reads, `github:` among them, written in mise.toml lets headwater read it
 
 ### Requirement: The pin is the version named, unknown for a prefix
 
