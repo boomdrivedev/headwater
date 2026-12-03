@@ -77,24 +77,22 @@ pub fn read_repository(path: &Path) -> Reading {
             Config::default()
         }
     };
-    let binds = |profile: &str| {
-        config
-            .binding
-            .dependency_descriptions
-            .as_ref()
-            .is_none_or(|named| named.iter().any(|n| n == profile))
-    };
+    let named = config.binding.dependency_descriptions.as_ref();
     let mut descriptions = Vec::new();
     let mut parts = Vec::new();
     let files = Files::tracked(path);
     for (profile, read) in DESCRIPTIONS {
-        if !binds(profile) {
+        if named.is_some_and(|named| !named.iter().any(|n| n == profile)) {
             continue;
         }
-        if let Some(deps) = read(&files) {
+        let deps = read(&files);
+        // A description the binding names reads the checkout whether or
+        // not it finds a file; with none named, one that recognises none
+        // is not bound.
+        if named.is_some() || deps.is_some() {
             descriptions.push(profile.to_string());
-            parts.push(deps);
         }
+        parts.extend(deps);
     }
     parts.push(Deps {
         dependencies: vec![],

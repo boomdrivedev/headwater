@@ -298,3 +298,17 @@ fn sixty_seven_the_binding_names_the_dependency_descriptions() {
         vec!["pkg:github/jdx/mise", "pkg:npm/react"]
     );
 }
+
+/// 51, 67: a description the binding names is named by the reading,
+/// whether or not it finds a file the checkout tracks.
+#[test]
+fn sixty_seven_a_bound_description_that_finds_no_file() {
+    let dir = tracked(
+        &[("package.json", PACKAGE_JSON), ("Cargo.toml", CARGO_TOML)],
+        Some("[binding]\ndependency_descriptions = [\"npm\", \"watch-list\"]\n"),
+    );
+    let reading = read_repository(dir.path());
+    assert_eq!(reading.descriptions, vec!["npm", "watch-list"]);
+    assert_eq!(identities(&reading), vec!["pkg:npm/react"]);
+    assert!(reading.deps.unread.is_empty(), "{:?}", reading.deps.unread);
+}

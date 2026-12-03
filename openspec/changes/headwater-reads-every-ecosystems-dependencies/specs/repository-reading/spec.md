@@ -24,6 +24,11 @@ descriptions it was read by (51, 67). The descriptions are those of C.2:
 - **WHEN** the same checkout's `[binding] dependency_descriptions` names `npm` alone
 - **THEN** the reading names `npm` alone and holds no dependency of the flake or of Cargo
 
+#### Scenario: A bound description that finds no file
+
+- **WHEN** a checkout tracking `package.json` and no `.config/headwater-watch.toml` binds `[binding] dependency_descriptions = ["npm", "watch-list"]`
+- **THEN** the reading names `npm` and `watch-list`, and holds the dependencies of `package.json` alone
+
 #### Scenario: A checkout with no flake
 
 - **WHEN** a checkout tracking no `flake.lock` and no other file any description recognises is read
