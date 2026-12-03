@@ -62,6 +62,20 @@ pub fn read(files: &Files) -> Option<Deps> {
             return Some(deps);
         }
     };
+    // Each key but an array of `[[entry]]` tables is one the file does not
+    // define, and would leave its entries unread with nothing said (1).
+    for (key, given) in &value {
+        let reason = match (key.as_str(), given) {
+            ("entry", toml::Value::Array(_)) => continue,
+            ("entry", _) => format!(
+                "{PATH} writes its entry as one table, [entry]; each entry is written [[entry]]"
+            ),
+            (other, _) => format!(
+                "{PATH} holds {other}, a key the file does not define; each entry is written [[entry]]"
+            ),
+        };
+        deps.unread.push(unread(PATH, reason));
+    }
     for (n, given) in value
         .get("entry")
         .and_then(toml::Value::as_array)
@@ -190,6 +204,28 @@ mod tests {
             declaration.location,
             ".config/headwater-watch.toml#/entry/mise"
         );
+    }
+
+    /// 1: a table the file does not define, `[entry]` or `[[entries]]`, is
+    /// one unread declaration at its path naming it, beside every entry
+    /// that is well formed.
+    #[test]
+    fn one_a_misnamed_table_is_unread() {
+        let one = read_text(
+            "[entry]\nname = \"mise\"\npurl = \"pkg:github/jdx/mise\"\npin = \"2026.10.10\"\n",
+        );
+        assert!(one.dependencies.is_empty());
+        assert_eq!(one.unread.len(), 1, "{one:?}");
+        assert_eq!(one.unread[0].location, PATH);
+        assert!(one.unread[0].reason.contains("one table, [entry]"));
+
+        let misspelt = read_text(
+            "[[entries]]\nname = \"jq\"\npurl = \"pkg:github/jqlang/jq\"\npin = \"1.7.1\"\n\n[[entry]]\nname = \"mise\"\npurl = \"pkg:github/jdx/mise\"\npin = \"2026.10.10\"\n",
+        );
+        assert_eq!(misspelt.dependencies.len(), 1);
+        assert_eq!(misspelt.unread.len(), 1, "{misspelt:?}");
+        assert_eq!(misspelt.unread[0].location, PATH);
+        assert!(misspelt.unread[0].reason.contains("holds entries"));
     }
 
     #[test]

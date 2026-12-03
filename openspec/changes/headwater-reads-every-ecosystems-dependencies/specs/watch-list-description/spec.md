@@ -37,13 +37,19 @@ make the scheme a calendar version's (40, 68, C.1, C.3).
 
 An entry whose `purl` is not a Package URL without a version, that lacks
 a `name` or a `pin`, or that holds a key the file does not define SHALL be
-unread with the reason; a file that does not parse SHALL be one unread
-declaration at its path. Every other entry SHALL be read (1).
+unread with the reason; a file that does not parse, and each key at the
+file's top level but its `[[entry]]` tables, SHALL be one unread
+declaration at its path, naming why. Every other entry SHALL be read (1).
 
 #### Scenario: A Package URL with a version
 
 - **WHEN** one entry names `purl = "pkg:github/jdx/mise@2026.10.10"` and another is well formed
 - **THEN** the first is unread, saying its purl is not a Package URL without a version, and the second is read
+
+#### Scenario: A misnamed table
+
+- **WHEN** the watch list writes one entry under `[[entries]]` and another, well formed, under `[[entry]]`
+- **THEN** one declaration at `.config/headwater-watch.toml` is unread, naming `entries`, and the second entry is read
 
 ### Requirement: A watch-list entry has no move
 
