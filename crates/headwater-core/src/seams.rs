@@ -16,8 +16,9 @@ use crate::version::TagScheme;
 /// What a lookup is asked of one identity: the identity, its tag scheme
 /// where a declaration states one (43), where upstream keeps its releases
 /// where a declaration states it (68), the index a lock names for it, and
-/// the name its package manager gives it (65; design D3). Each is taken
-/// from the dependency's first declaration that states it. The registry
+/// the name mise gives it (65; design D3). Each is taken from the
+/// dependency's first declaration that states it, the tool from its first
+/// mise declaration, since mise's lookup alone asks by it. The registry
 /// and the tool are where a request goes and the argument of a command on
 /// the asker's host, never sent themselves (37).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,7 +58,11 @@ impl Query {
                 .iter()
                 .find_map(|d| d.upstream.clone()),
             registry: first(|d| d.registry.as_ref()),
-            tool: first(|d| d.tool.as_ref()),
+            tool: dependency
+                .declarations
+                .iter()
+                .filter(|d| d.description == crate::mise::PROFILE)
+                .find_map(|d| d.tool.clone()),
         }
     }
 }
@@ -108,4 +113,49 @@ pub trait ReleaseLookup {
     fn name(&self) -> &str;
     /// Every release it lists for each identity asked, in the order asked.
     fn list_releases(&self, queries: &[Query]) -> Vec<(Identity, Listing)>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::declaration::Pin;
+
+    fn declared(description: &str, tool: &str) -> Declaration {
+        Declaration {
+            description: description.into(),
+            location: format!("{description}.toml"),
+            says: String::new(),
+            pin: Pin::Known("0.3.0".into()),
+            label: None,
+            tag_scheme: None,
+            range: None,
+            claims: vec![],
+            upstream: None,
+            registry: None,
+            tool: Some(tool.into()),
+        }
+    }
+
+    /// 65, design D3: a query's tool is its first mise declaration's, so
+    /// a Cargo git dependency's package, declared first, is never mise's
+    /// argument.
+    #[test]
+    fn sixty_five_a_querys_tool_is_mises() {
+        let weir = Dependency {
+            identity: Identity::github("boomdrivedev", "weir"),
+            declarations: vec![
+                declared(crate::cargo::PROFILE, "weir-capture"),
+                declared(crate::mise::PROFILE, "github:boomdrivedev/weir"),
+            ],
+        };
+        assert_eq!(
+            Query::of(&weir).tool.as_deref(),
+            Some("github:boomdrivedev/weir")
+        );
+        let cargo_alone = Dependency {
+            declarations: weir.declarations[..1].to_vec(),
+            ..weir
+        };
+        assert_eq!(Query::of(&cargo_alone).tool, None);
+    }
 }

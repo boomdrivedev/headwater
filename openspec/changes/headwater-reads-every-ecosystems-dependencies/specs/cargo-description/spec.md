@@ -92,9 +92,16 @@ pin unread, naming the lock and the reason (1, C.2).
 
 ### Requirement: The move Cargo spells
 
-The move to a version SHALL be `cargo update -p <package>` (66, C.2).
+The move to a version SHALL be `cargo update -p <package>`: for a git
+dependency, the package its entry names after workspace inheritance, or
+its key where it names none (2, 66, C.2).
 
 #### Scenario: Moving serde
 
 - **WHEN** the move of `serde` to `1.0.215` is asked for
 - **THEN** it is `cargo update -p serde`
+
+#### Scenario: An inherited, renamed git dependency
+
+- **WHEN** the root's `[workspace.dependencies]` names `wc = { package = "weir-capture", git = "https://github.com/boomdrivedev/weir", tag = "v0.3.0" }`, a member names `wc = { workspace = true }`, and the move of its dependency to `0.4.0` is asked for
+- **THEN** it is `cargo update -p weir-capture`

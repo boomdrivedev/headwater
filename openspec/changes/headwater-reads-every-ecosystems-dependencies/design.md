@@ -103,9 +103,11 @@ description.
 `registry`, the index a lock names for the package (`uv.lock`,
 `poetry.lock`, `Cargo.lock`), and `tool`, the name a package manager
 gives the dependency where it differs from the identity (a mise tool as
-`mise.toml` writes it). The existing `upstream` carries a stated GitHub
+`mise.toml` writes it, and a Cargo git dependency's package, which its
+move names). The existing `upstream` carries a stated GitHub
 repository as its `pkg:github` identity. `Query` gains the same three,
-taken from the dependency's first declaration that states each. None of
+taken from the dependency's first declaration that states each, the tool
+from its first mise declaration, since mise's lookup alone asks by it. None of
 them is sent anywhere: a registry is where a request goes, and the tool
 is the argument of a command on the asker's host (37, 65).
 

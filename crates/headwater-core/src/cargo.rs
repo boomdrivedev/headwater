@@ -342,6 +342,9 @@ impl Written<'_> {
                 Declaration {
                     pin,
                     tag_scheme,
+                    // The name Cargo gives the package, where its identity
+                    // is the repository's: the move names it (66).
+                    tool: Some(package.to_string()),
                     ..base
                 },
             )));
@@ -396,15 +399,13 @@ fn github(url: &str) -> Option<(&str, &str)> {
 }
 
 /// The move Cargo spells (66, C.2): `cargo update -p <package>`, the
-/// package a registry identity names, or, for a git dependency, the
-/// `package` its declaration names or else its key.
+/// package a registry identity names, or, for a git dependency, the one
+/// its declaration carries as its tool: the `package` its entry names after
+/// workspace inheritance, or else its key.
 pub fn describe_move(identity: &Identity, declaration: &Declaration) -> Option<String> {
     let package = match identity.kind() {
-        "cargo" => identity.name().to_string(),
-        _ => toml::from_str::<Table>(&format!("entry = {}", declaration.says))
-            .ok()
-            .and_then(|t| t.get("entry")?.get("package")?.as_str().map(str::to_string))
-            .or_else(|| declaration.label.clone())?,
+        "cargo" => identity.name(),
+        _ => declaration.tool.as_deref()?,
     };
     Some(format!("cargo update -p {package}"))
 }
@@ -666,6 +667,38 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
             crate::moves::describe_move(&weir.identity, &weir.declarations[0], "0.4.0", None)
                 .as_deref(),
             Some("cargo update -p weir-capture")
+        );
+    }
+
+    /// 66, 2, C.2: an inherited, renamed git dependency moves the package
+    /// its workspace's entry names, carried as its tool, and a git
+    /// dependency named by its key moves that key.
+    #[test]
+    fn sixty_six_an_inherited_renamed_git_dependency() {
+        let deps = read_files(&[
+            (
+                "Cargo.toml",
+                "[workspace]\nmembers = [\"crates/a\"]\n\n[workspace.dependencies]\nwc = { package = \"weir-capture\", git = \"https://github.com/boomdrivedev/weir\", tag = \"v0.3.0\" }\n",
+            ),
+            (
+                "crates/a/Cargo.toml",
+                "[package]\nname = \"a\"\n\n[dependencies]\nwc = { workspace = true }\nsluice = { git = \"https://github.com/boomdrivedev/sluice\", tag = \"v0.97.2\" }\n",
+            ),
+        ]);
+        let weir = find(&deps, "pkg:github/boomdrivedev/weir");
+        let declared = &weir.declarations[0];
+        assert_eq!(declared.says, "{ workspace = true }");
+        assert_eq!(declared.label.as_deref(), Some("wc"));
+        assert_eq!(declared.tool.as_deref(), Some("weir-capture"));
+        assert_eq!(
+            crate::moves::describe_move(&weir.identity, declared, "0.4.0", None).as_deref(),
+            Some("cargo update -p weir-capture")
+        );
+        let sluice = find(&deps, "pkg:github/boomdrivedev/sluice");
+        assert_eq!(
+            crate::moves::describe_move(&sluice.identity, &sluice.declarations[0], "0.97.5", None)
+                .as_deref(),
+            Some("cargo update -p sluice")
         );
     }
 
