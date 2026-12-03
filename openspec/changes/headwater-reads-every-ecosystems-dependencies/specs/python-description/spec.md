@@ -54,8 +54,9 @@ The pin SHALL be the version `uv.lock` or `poetry.lock`, found in the
 file's directory or the nearest one above it, resolves for the name;
 else the one version a `==` specifier names; else unknown, saying why.
 The range SHALL be the requirement's specifiers. Where the lock names the
-index the version came from, the declaration SHALL carry it (3, 40, 56,
-C.2).
+index the version came from, the declaration SHALL carry it. A
+requirement on GitHub SHALL be pinned so too: its ref SHALL give its tag
+scheme where it spells a tag, and never its pin (3, 40, 56, C.1, C.2).
 
 #### Scenario: A uv lock
 
@@ -66,6 +67,11 @@ C.2).
 
 - **WHEN** `requirements.txt` holds `ruff==0.6.9` and `httpx>=0.27` and no lock stands above it
 - **THEN** the pin of `ruff` is `0.6.9`, and that of `httpx` is unknown, saying no lock resolves it and no `==` names one version
+
+#### Scenario: A GitHub requirement at a commit
+
+- **WHEN** `requirements.txt` holds `tool @ git+https://github.com/acme/tool.git@4b7bdae` and `uv.lock` resolves `tool` to `1.2.0` from that repository
+- **THEN** `pkg:github/acme/tool` is pinned at `1.2.0`, with no tag scheme and no index
 
 #### Scenario: An exact version beside a bound
 

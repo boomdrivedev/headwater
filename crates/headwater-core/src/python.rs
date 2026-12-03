@@ -284,7 +284,8 @@ fn declaration(
         registry: None,
         tool: None,
     };
-    let specifiers = match &requirement.version_or_url {
+    let name = requirement.name.to_string();
+    let (identity, tag_scheme, specifiers) = match &requirement.version_or_url {
         Some(VersionOrUrl::Url(url)) => {
             let url = url.to_string();
             let Some((owner, repo, reference)) = github(&url) else {
@@ -292,25 +293,23 @@ fn declaration(
                     "{label} names {url}, neither a version of an index nor a repository on GitHub"
                 ));
             };
-            let (pin, tag_scheme) = match reference.and_then(TagScheme::of_ref) {
-                Some((scheme, version)) => (Pin::Known(version), Some(scheme)),
-                None => (Pin::Unknown(format!("{url} names no tag")), None),
-            };
-            return Ok((
-                Identity::github(owner, repo),
-                Declaration {
-                    pin,
-                    tag_scheme,
-                    ..base
-                },
-            ));
+            // The ref gives the tag scheme where it spells a tag, and never
+            // the pin, which is the lock's as for every requirement (C.2).
+            let tag_scheme = reference
+                .and_then(TagScheme::of_ref)
+                .map(|(scheme, _)| scheme);
+            (Identity::github(owner, repo), tag_scheme, None)
         }
-        Some(VersionOrUrl::VersionSpecifier(specifiers)) => Some(specifiers),
-        None => None,
+        version_or_url => {
+            let specifiers = match version_or_url {
+                Some(VersionOrUrl::VersionSpecifier(specifiers)) => Some(specifiers),
+                _ => None,
+            };
+            let identity = Identity::parse(&format!("pkg:pypi/{}", normalise(&name)))
+                .ok_or_else(|| format!("{name} is no PyPI name"))?;
+            (identity, None, specifiers)
+        }
     };
-    let name = requirement.name.to_string();
-    let identity = Identity::parse(&format!("pkg:pypi/{}", normalise(&name)))
-        .ok_or_else(|| format!("{name} is no PyPI name"))?;
     let range = specifiers.filter(|s| !s.is_empty()).map(|s| s.to_string());
     // The one version a `==` names, where every other specifier admits it.
     let exact = specifiers.and_then(|specifiers| {
@@ -346,6 +345,7 @@ fn declaration(
             pin,
             range,
             registry,
+            tag_scheme,
             ..base
         },
     ))
@@ -476,13 +476,60 @@ source = { registry = "https://pypi.org/simple" }
             "requirements.txt",
             "tool @ git+https://github.com/acme/tool.git@v1.2.0\nother @ https://example.com/other-1.0.tar.gz\n",
         )]);
+        let tool = find(&deps, "pkg:github/acme/tool");
+        assert!(
+            matches!(tool.pin(), Pin::Unknown(why) if why.contains("no lock resolves tool")),
+            "{tool:?}"
+        );
         assert_eq!(
-            find(&deps, "pkg:github/acme/tool").pin(),
-            Pin::Known("1.2.0".into())
+            tool.declarations[0]
+                .tag_scheme
+                .as_ref()
+                .map(|s| s.prefix.as_str()),
+            Some("v")
         );
         assert!(deps.unread[0]
             .reason
             .contains("https://example.com/other-1.0.tar.gz"));
+    }
+
+    /// 3, C.2: a requirement on GitHub is pinned at the version the lock
+    /// resolves, never at its ref, a commit's giving no tag scheme.
+    #[test]
+    fn three_a_github_dependency_is_pinned_by_its_lock() {
+        let lock = r#"
+version = 1
+
+[[package]]
+name = "tool"
+version = "1.2.0"
+source = { git = "https://github.com/acme/tool.git?rev=4b7bdae#4b7bdae0c1f5e3a2b9d8c7f6e5d4c3b2a1f0e9d8" }
+
+[[package]]
+name = "lint"
+version = "0.4.0"
+source = { git = "https://github.com/acme/lint.git?tag=v0.4.0#abcdef1234567890abcdef1234567890abcdef12" }
+"#;
+        let deps = read_files(&[
+            (
+                "requirements.txt",
+                "tool @ git+https://github.com/acme/tool.git@4b7bdae\nlint @ git+https://github.com/acme/lint.git@v0.4.0\n",
+            ),
+            ("uv.lock", lock),
+        ]);
+        let tool = find(&deps, "pkg:github/acme/tool");
+        assert_eq!(tool.pin(), Pin::Known("1.2.0".into()));
+        assert_eq!(tool.declarations[0].tag_scheme, None);
+        assert_eq!(tool.declarations[0].registry, None);
+        let lint = find(&deps, "pkg:github/acme/lint");
+        assert_eq!(lint.pin(), Pin::Known("0.4.0".into()));
+        assert_eq!(
+            lint.declarations[0]
+                .tag_scheme
+                .as_ref()
+                .map(|s| s.prefix.as_str()),
+            Some("v")
+        );
     }
 
     /// C.2, 1: GitHub is a URL's host, so a URL on any other host is

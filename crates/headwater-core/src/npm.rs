@@ -164,18 +164,13 @@ fn declaration(
         tool: None,
     };
     if let Some((owner, repo, reference)) = github(says) {
-        let (pin, tag_scheme) = match reference.and_then(TagScheme::of_ref) {
-            Some((scheme, version)) => (Pin::Known(version), Some(scheme)),
-            None => (
-                Pin::Unknown(match reference {
-                    Some(reference) => format!("{says} names {reference}, not a tag"),
-                    None => format!("{says} names no tag"),
-                }),
-                None,
-            ),
-        };
+        // The ref gives the tag scheme where it spells a tag, and never the
+        // pin, which is the lockfile's as for every declaration (C.2).
+        let tag_scheme = reference
+            .and_then(TagScheme::of_ref)
+            .map(|(scheme, _)| scheme);
         let declaration = Declaration {
-            pin,
+            pin: locked(name, says, dir, lock)?,
             tag_scheme,
             ..base
         };
@@ -191,7 +186,24 @@ fn declaration(
         ));
     }
     let identity = identity(&package).ok_or_else(|| format!("{package} is no npm package name"))?;
-    let pin = match lock {
+    let pin = locked(name, says, dir, lock)?;
+    let range = node_semver::Range::parse(range)
+        .is_ok()
+        .then(|| range.to_string())
+        .filter(|r| !r.is_empty());
+    Ok(Some((identity, Declaration { pin, range, ..base })))
+}
+
+/// The version the lockfile resolves for `name`, declared as `says` by the
+/// package in `dir`; unknown, saying why, where none stands or it resolves
+/// none, and an error where it does not parse (3, 1, C.2).
+fn locked(
+    name: &str,
+    says: &str,
+    dir: &str,
+    lock: Option<(&str, &Result<Lock, String>)>,
+) -> Result<Pin, String> {
+    Ok(match lock {
         None => Pin::Unknown(format!("no lockfile resolves {name}")),
         Some((lock_path, Err(reason))) => {
             return Err(format!("the lockfile {lock_path} does not parse: {reason}"))
@@ -203,12 +215,7 @@ fn declaration(
                 None => Pin::Unknown(format!("{lock_path} resolves no version for {name}")),
             }
         }
-    };
-    let range = node_semver::Range::parse(range)
-        .is_ok()
-        .then(|| range.to_string())
-        .filter(|r| !r.is_empty());
-    Ok(Some((identity, Declaration { pin, range, ..base })))
+    })
 }
 
 /// The package and the range an alias `npm:<package>@<range>` names, a
@@ -327,7 +334,8 @@ mod tests {
       "node_modules/@babel/core": {"version": "7.26.0"},
       "node_modules/zod": {"version": "3.22.0"},
       "apps/web/node_modules/zod": {"version": "3.23.8"},
-      "node_modules/preact": {"name": "preact", "version": "10.24.3"}
+      "node_modules/preact": {"name": "preact", "version": "10.24.3"},
+      "node_modules/cli": {"version": "1.2.0", "resolved": "git+ssh://git@github.com/acme/cli.git#4b7bdae0c1f5e3a2b9d8c7f6e5d4c3b2a1f0e9d8"}
     }}"#;
 
     #[test]
@@ -427,8 +435,57 @@ mod tests {
         assert_eq!(preact.declarations[0].range.as_deref(), Some("^10.24.0"));
         let cli = find(&deps, "pkg:github/acme/cli");
         assert_eq!(cli.pin(), Pin::Known("1.2.0".into()));
+        assert_eq!(
+            cli.declarations[0]
+                .tag_scheme
+                .as_ref()
+                .map(|s| s.prefix.as_str()),
+            Some("v")
+        );
         let tool = find(&deps, "pkg:github/acme/tool");
-        assert!(matches!(tool.pin(), Pin::Unknown(why) if why.contains("no tag")));
+        assert!(
+            matches!(tool.pin(), Pin::Unknown(why) if why.contains("package-lock.json resolves no version for tool"))
+        );
+    }
+
+    /// 3, C.2: a dependency on GitHub is pinned at the version the lockfile
+    /// resolves, never at its ref, and takes its tag scheme from a ref
+    /// that spells a tag alone.
+    #[test]
+    fn three_a_github_dependency_is_pinned_by_its_lock() {
+        let manifest = r#"{"dependencies": {"cli": "github:acme/cli#4b7bdae",
+            "fmt": "github:acme/fmt#abcdef12", "lint": "github:acme/lint#semver:^1.2.0",
+            "tool": "git+https://github.com/acme/tool.git#tool-v2.0.0"}}"#;
+        let lock = r#"{"lockfileVersion": 3, "packages": {
+          "node_modules/cli": {"version": "1.2.0"},
+          "node_modules/fmt": {"version": "0.3.1"},
+          "node_modules/lint": {"version": "1.4.0"},
+          "node_modules/tool": {"version": "2.0.0"}
+        }}"#;
+        let deps = read_files(&[("package.json", manifest), ("package-lock.json", lock)]);
+        for (identity, version) in [
+            ("pkg:github/acme/cli", "1.2.0"),
+            ("pkg:github/acme/fmt", "0.3.1"),
+            ("pkg:github/acme/lint", "1.4.0"),
+        ] {
+            let dependency = find(&deps, identity);
+            assert_eq!(dependency.pin(), Pin::Known(version.into()), "{identity}");
+            assert_eq!(dependency.declarations[0].tag_scheme, None, "{identity}");
+        }
+        let tool = find(&deps, "pkg:github/acme/tool");
+        assert_eq!(tool.pin(), Pin::Known("2.0.0".into()));
+        assert_eq!(
+            tool.declarations[0]
+                .tag_scheme
+                .as_ref()
+                .map(|s| s.prefix.as_str()),
+            Some("tool-v")
+        );
+
+        let unlocked = read_files(&[("package.json", manifest)]);
+        assert!(
+            matches!(&find(&unlocked, "pkg:github/acme/cli").declarations[0].pin, Pin::Unknown(why) if why == "no lockfile resolves cli")
+        );
     }
 
     #[test]

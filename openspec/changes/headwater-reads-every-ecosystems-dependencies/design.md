@@ -128,7 +128,14 @@ add it without changing a requirement but the mise spec's scenario for a
 short name. An `aqua:` tool read as `pkg:github/<owner>/<repo>`: rejected,
 aqua's registry names its own packages, not always a GitHub repository.
 For an Action's moving major tag (`v4`), the pin `4`: rejected, it is no
-single version, and every release would be undecided.
+single version, and every release would be undecided. For an npm or
+Python dependency on GitHub, the pin its ref spells as a tag, as Cargo's
+`tag` and a flake's ref give theirs: rejected, C.2 gives npm's and
+Python's pin as the lock's, and a ref may name a commit or, in npm's
+`semver:`, a range. The ref gives the tag scheme alone, where it spells a
+tag; `TagScheme::of_ref` reads 7 to 40 hexadecimal digits holding a
+letter as a commit, and a prefix holding anything but letters, digits,
+`-`, `_`, `.` and `@` as no tag's.
 
 For a container image, C.2's identity table has no row. Docker Hub's
 image is `pkg:docker/<namespace>/<name>` as Package URL's `docker` type

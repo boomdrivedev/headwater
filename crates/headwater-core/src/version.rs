@@ -46,11 +46,19 @@ impl TagScheme {
     /// The scheme and the version a ref spells as a tag, as a flake's
     /// `github:owner/repo/v1.2.3` does: what comes before its first digit
     /// is the prefix, and the rest the version. None where the ref spells
-    /// no version, as a branch's name does (C.2).
+    /// no version: a branch's name, a commit, or a prefix holding anything
+    /// but letters, digits, `-`, `_`, `.` and `@`, as npm's
+    /// `semver:^1.2.0` does (C.2).
     pub fn of_ref(reference: &str) -> Option<(TagScheme, String)> {
+        if commit(reference) {
+            return None;
+        }
         let at = reference.find(|c: char| c.is_ascii_digit())?;
         let (prefix, rest) = reference.split_at(at);
-        if prefix.contains('/') || !spells_a_version(rest) {
+        let a_prefix = prefix
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '@'));
+        if !a_prefix || !spells_a_version(rest) {
             return None;
         }
         let scheme = TagScheme {
@@ -75,6 +83,14 @@ impl TagScheme {
     pub fn tag_of(&self, version: &str) -> String {
         format!("{}{version}", self.prefix)
     }
+}
+
+/// Whether a ref names a commit: 7 to 40 hexadecimal digits, a letter
+/// among them, as git writes a commit whole or abbreviated.
+fn commit(reference: &str) -> bool {
+    (7..=40).contains(&reference.len())
+        && reference.chars().all(|c| c.is_ascii_hexdigit())
+        && reference.chars().any(|c| c.is_ascii_alphabetic())
 }
 
 /// A version begins with a digit and holds only what a version's grammar
@@ -368,6 +384,33 @@ mod tests {
         assert_eq!(scheme.prefix, "cli-v");
         assert_eq!(version, "1.2.3");
         assert_eq!(scheme.tag_of("1.2.4"), "cli-v1.2.4");
+    }
+
+    /// C.1, C.2: a commit, whole or abbreviated, and a range under npm's
+    /// `semver:` spell no tag; a tag whose prefix holds `@` or `_` does.
+    #[test]
+    fn c1_a_commit_and_a_range_spell_no_tag() {
+        assert_eq!(TagScheme::of_ref("4b7bdae"), None);
+        assert_eq!(TagScheme::of_ref("abcdef12"), None);
+        assert_eq!(
+            TagScheme::of_ref("4b7bdae0c1f5e3a2b9d8c7f6e5d4c3b2a1f0e9d8"),
+            None
+        );
+        assert_eq!(TagScheme::of_ref("semver:^1.2.0"), None);
+        assert_eq!(TagScheme::of_ref("semver:1.2.0"), None);
+        let (scheme, version) = TagScheme::of_ref("cli@1.2.0").unwrap();
+        assert_eq!(
+            (scheme.prefix.as_str(), version.as_str()),
+            ("cli@", "1.2.0")
+        );
+        let (scheme, version) = TagScheme::of_ref("release_2.0.1").unwrap();
+        assert_eq!(
+            (scheme.prefix.as_str(), version.as_str()),
+            ("release_", "2.0.1")
+        );
+        // A calendar tag of digits alone is no commit.
+        let (_, version) = TagScheme::of_ref("20241203").unwrap();
+        assert_eq!(version, "20241203");
     }
 
     #[test]

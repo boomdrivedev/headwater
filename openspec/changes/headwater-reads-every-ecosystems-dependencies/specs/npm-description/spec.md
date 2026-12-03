@@ -56,7 +56,9 @@ The pin SHALL be the version the lockfile resolves for the declaration:
 the first of `package-lock.json`, `npm-shrinkwrap.json`, `bun.lock`,
 `pnpm-lock.yaml` and `yarn.lock` found in the `package.json`'s directory
 or the nearest one above it. With no lockfile, or one that resolves no
-version for it, the pin SHALL be unknown, saying why (3, C.2).
+version for it, the pin SHALL be unknown, saying why. A dependency on
+GitHub SHALL be pinned so too: its ref SHALL give its tag scheme where it
+spells a tag, and never its pin (3, C.1, C.2).
 
 #### Scenario: A package-lock.json
 
@@ -77,6 +79,11 @@ version for it, the pin SHALL be unknown, saying why (3, C.2).
 
 - **WHEN** a `package.json` names `react` and no lockfile stands in its directory or above it
 - **THEN** the pin of `react` is unknown, saying no lockfile resolves it
+
+#### Scenario: A GitHub dependency at a commit
+
+- **WHEN** `package.json` names `cli` at `github:acme/cli#4b7bdae` and `lint` at `github:acme/lint#semver:^1.2.0`, and `package-lock.json` gives `node_modules/cli` the version `1.2.0` and `node_modules/lint` the version `1.4.0`
+- **THEN** `pkg:github/acme/cli` is pinned at `1.2.0` and `pkg:github/acme/lint` at `1.4.0`, neither with a tag scheme
 
 ### Requirement: A lockfile that does not parse is unread
 
