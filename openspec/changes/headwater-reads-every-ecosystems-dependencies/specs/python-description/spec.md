@@ -67,6 +67,11 @@ C.2).
 - **WHEN** `requirements.txt` holds `ruff==0.6.9` and `httpx>=0.27` and no lock stands above it
 - **THEN** the pin of `ruff` is `0.6.9`, and that of `httpx` is unknown, saying no lock resolves it and no `==` names one version
 
+#### Scenario: An exact version beside a bound
+
+- **WHEN** `requirements.txt` holds `ruff==0.6.9,<1` and no lock stands above it
+- **THEN** the pin of `ruff` is `0.6.9`, and its range `==0.6.9, <1`
+
 ### Requirement: A lock that does not parse is unread
 
 A `uv.lock` or `poetry.lock` that does not parse SHALL make every

@@ -312,15 +312,17 @@ fn declaration(
     let identity = Identity::parse(&format!("pkg:pypi/{}", normalise(&name)))
         .ok_or_else(|| format!("{name} is no PyPI name"))?;
     let range = specifiers.filter(|s| !s.is_empty()).map(|s| s.to_string());
-    let exact =
-        specifiers.and_then(
-            |specifiers| match specifiers.iter().collect::<Vec<_>>().as_slice() {
-                [one] if one.operator() == &pep440_rs::Operator::Equal => {
-                    Some(one.version().to_string())
-                }
-                _ => None,
-            },
-        );
+    // The one version a `==` names, where every other specifier admits it.
+    let exact = specifiers.and_then(|specifiers| {
+        let equal: Vec<_> = specifiers
+            .iter()
+            .filter(|one| one.operator() == &pep440_rs::Operator::Equal)
+            .collect();
+        match equal.as_slice() {
+            [one] if specifiers.contains(one.version()) => Some(one.version().to_string()),
+            _ => None,
+        }
+    });
     let (pin, registry) = match lock {
         Some((lock_path, Err(reason))) => {
             return Err(format!("the lock {lock_path} does not parse: {reason}"))
@@ -528,13 +530,25 @@ reference = "private"
     #[test]
     fn three_an_exact_requirement_and_a_loose_one_with_no_lock() {
         let deps = read_files(&[("requirements.txt", "ruff==0.6.9\nhttpx>=0.27\n")]);
-        assert_eq!(
-            find(&deps, "pkg:pypi/ruff").pin(),
-            Pin::Known("0.6.9".into())
-        );
+        let ruff = find(&deps, "pkg:pypi/ruff");
+        assert_eq!(ruff.pin(), Pin::Known("0.6.9".into()));
+        assert_eq!(ruff.declarations[0].range.as_deref(), Some("==0.6.9, <1"));
         assert!(matches!(
             find(&deps, "pkg:pypi/httpx").pin(),
             Pin::Unknown(why) if why.contains("no lock resolves httpx") && why.contains("==")
+        ));
+    }
+
+    /// 3, C.2: one `==` beside a bound that admits it names the pin.
+    #[test]
+    fn three_an_exact_version_beside_a_bound() {
+        let deps = read_files(&[("requirements.txt", "ruff==0.6.9,<1\nblack==24.1.0,>=25\n")]);
+        let ruff = find(&deps, "pkg:pypi/ruff");
+        assert_eq!(ruff.pin(), Pin::Known("0.6.9".into()));
+        assert_eq!(ruff.declarations[0].range.as_deref(), Some("==0.6.9, <1"));
+        assert!(matches!(
+            find(&deps, "pkg:pypi/black").pin(),
+            Pin::Unknown(why) if why.contains("no == names one")
         ));
     }
 
