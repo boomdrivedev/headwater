@@ -33,7 +33,7 @@ order and its default version SHALL decide nothing (6, 10, 43, C.1).
 
 #### Scenario: Recorded versions of a Python package
 
-- **WHEN** deps.dev's recorded answer for `pkg:pypi/fastapi` lists `0.115.4` published `2024-10-27T16:11:24Z`
+- **WHEN** deps.dev's recorded answer for `pkg:pypi/fastapi` lists `0.115.4` published `2024-10-27T22:02:00Z`
 - **THEN** the lookup lists `0.115.4` with that date, linked to `https://deps.dev/pypi/fastapi/0.115.4`
 
 ### Requirement: An unanswered request is unreached
