@@ -61,10 +61,7 @@ located in the member that names it (2, 40).
 
 The pin SHALL be the version the `Cargo.lock` beside the package's
 workspace resolves for that package's dependency, as the lock's entry
-for the package names it. The workspace SHALL be the one Cargo finds:
-the root the package's `package.workspace` names, else the nearest
-`[workspace]` at or above it that does not exclude it, else the package
-alone. The range SHALL be the requirement, read as
+for the package names it. The range SHALL be the requirement, read as
 Cargo reads it, and the declaration SHALL carry the registry the lock
 names as its source (3, 40, 56, C.2).
 
@@ -78,15 +75,22 @@ names as its source (3, 40, 56, C.2).
 - **WHEN** a package's `Cargo.toml` names `rand = "0.8"` and `rand07 = { package = "rand", version = "0.7" }`, and its entry in `Cargo.lock` names `rand 0.7.3` and `rand 0.8.5`
 - **THEN** `rand` is pinned at `0.8.5` and `rand07` at `0.7.3`, each at the version its requirement admits
 
-#### Scenario: A package its workspace excludes
-
-- **WHEN** the root's `[workspace]` names `exclude = ["fuzz"]`, and `fuzz/Cargo.toml` names `libfuzzer-sys = "0.4"` beside a `fuzz/Cargo.lock` resolving it to `0.4.7`
-- **THEN** the pin of `libfuzzer-sys` is `0.4.7`
-
 #### Scenario: No lock
 
 - **WHEN** a package's `Cargo.toml` names `serde = "1"` and no `Cargo.lock` stands beside its workspace
 - **THEN** the pin of `serde` is unknown, saying no lock resolves it, and its range is `1`
+
+### Requirement: A package's workspace is the one Cargo finds
+
+A package's workspace, whose `Cargo.lock` pins it and whose
+`[workspace.dependencies]` it inherits, SHALL be the root its
+`package.workspace` names, else the nearest `[workspace]` at or above it
+that does not exclude it, else the package alone (3, C.2).
+
+#### Scenario: A package its workspace excludes
+
+- **WHEN** the root's `[workspace]` names `exclude = ["fuzz"]`, and `fuzz/Cargo.toml` names `libfuzzer-sys = "0.4"` beside a `fuzz/Cargo.lock` resolving it to `0.4.7`
+- **THEN** the pin of `libfuzzer-sys` is `0.4.7`
 
 ### Requirement: A lock that does not parse is unread
 
