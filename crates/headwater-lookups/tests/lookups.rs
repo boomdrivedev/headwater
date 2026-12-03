@@ -10,6 +10,7 @@ use headwater_lookups::github::{GitHubReleases, GraphQl};
 use headwater_lookups::golang::Go;
 use headwater_lookups::mise::Mise;
 use headwater_lookups::npm::Npm;
+use headwater_lookups::python_index::PythonIndex;
 use headwater_lookups::seams::{key, Recorded as Answers};
 use headwater_lookups::timber::{Bound, StatusSource, Timber};
 use serde_json::{json, Value};
@@ -418,4 +419,82 @@ fn c3_mise_lists_a_core_tools_versions() {
         recorded.ran(),
         vec!["mise --version", "mise ls-remote --json --prerelease node"]
     );
+}
+
+fn pypi(name: &str) -> Query {
+    Query::of_identity(Identity::parse(&format!("pkg:pypi/{name}")).unwrap())
+}
+
+/// 8, 43, C.3: PyPI's JSON simple API, each version dated by its first
+/// file's upload time, and withdrawn where every file of it is yanked.
+#[test]
+fn c3_python_index_marks_a_yanked_version_withdrawn() {
+    let recorded = recorded();
+    let index = PythonIndex {
+        http: &recorded,
+        environment: None,
+    };
+    let listed = index.list_releases(&[pypi("requests"), pypi("fastapi")]);
+    let Listing::Listed(requests) = &listed[0].1 else {
+        panic!("requests was not listed: {:?}", listed[0].1)
+    };
+    let release = |list: &[headwater_core::seams::Listed], version: &str| {
+        list.iter()
+            .find(|r| r.version == version)
+            .unwrap_or_else(|| panic!("{version} is not listed"))
+            .clone()
+    };
+    assert!(release(requests, "2.32.0").withdrawn);
+    let fixed = release(requests, "2.32.2");
+    assert!(!fixed.withdrawn);
+    assert_eq!(fixed.date.as_deref(), Some("2024-05-21T18:51:29.562156Z"));
+    assert_eq!(fixed.link, "https://pypi.org/project/requests/2.32.2/");
+    let Listing::Listed(fastapi) = &listed[1].1 else {
+        panic!("fastapi was not listed: {:?}", listed[1].1)
+    };
+    assert!(!release(fastapi, "0.115.4").withdrawn);
+    let asked = recorded.requests.lock().unwrap().clone();
+    assert_eq!(asked[0].0, "https://pypi.org/simple/requests/");
+    assert_eq!(
+        asked[0].1,
+        vec![(
+            "Accept".to_string(),
+            "application/vnd.pypi.simple.v1+json".to_string()
+        )]
+    );
+}
+
+/// 38, C.3: with no index declared, the one the environment names is
+/// asked, and no other; its user information alone is the credential.
+#[test]
+fn c3_python_index_from_the_environment() {
+    let page = json!({"status": 200, "body": {"meta": {"api-version": "1.1"}, "name": "fastapi",
+        "files": [{"filename": "fastapi-0.115.4-py3-none-any.whl", "upload-time": "2024-10-27T16:11:24Z", "yanked": false}]}});
+    let (_root, recorded) = made(&[(
+        "python-index",
+        "https://pypi.example.com/simple/fastapi/",
+        page,
+    )]);
+    let index = PythonIndex {
+        http: &recorded,
+        environment: Some("https://pypi.example.com/simple".into()),
+    };
+    let listed = index.list_releases(&[pypi("fastapi")]);
+    assert!(matches!(&listed[0].1, Listing::Listed(l) if l[0].version == "0.115.4"));
+    assert_eq!(
+        recorded.asked(),
+        vec!["https://pypi.example.com/simple/fastapi/"]
+    );
+
+    let index = PythonIndex {
+        http: &recorded,
+        environment: Some("https://me:not-a-secret@pypi.example.com/simple/".into()),
+    };
+    index.list_releases(&[pypi("fastapi")]);
+    let asked = recorded.requests.lock().unwrap().clone();
+    assert_eq!(asked[1].0, "https://pypi.example.com/simple/fastapi/");
+    assert!(asked[1]
+        .1
+        .iter()
+        .any(|(name, value)| name == "Authorization" && value.starts_with("Basic ")));
 }
