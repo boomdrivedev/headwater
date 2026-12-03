@@ -573,3 +573,39 @@ fn eighteen_affected_by_none_where_no_advisory_names_a_pin() {
         AdvisoriesStatus::KnownToNoLookup
     );
 }
+
+/// Vocabulary *advisory*, 39: the one advisory naming a pin, withdrawn, is
+/// given with its withdrawn time, and the dependency is not affected.
+#[test]
+fn eighteen_withdrawn_advisory_affects_nothing() {
+    let r = reading(
+        vec![dependency_of(
+            "pkg:npm/lodash",
+            vec![declared(
+                "package-lock.json#/packages/a",
+                Pin::Known("4.17.20".into()),
+                "lodash",
+                None,
+            )],
+        )],
+        "",
+    );
+    let mut advisories = BTreeMap::new();
+    advisories.insert(
+        Identity::parse("pkg:npm/lodash").unwrap(),
+        vec![osv(
+            "4.17.20",
+            Advisories::Read(vec![ghsa_35jh(Some("2026-09-01T00:00:00Z"))]),
+        )],
+    );
+    let report = derive(&r, &BTreeMap::new(), &advisories, &options(None));
+    let lodash = find(&report, "pkg:npm/lodash");
+    assert_eq!(
+        lodash.advisories.status,
+        AdvisoriesStatus::Read { affected: false }
+    );
+    assert_eq!(
+        lodash.advisories.named[0].withdrawn.as_deref(),
+        Some("2026-09-01T00:00:00Z")
+    );
+}

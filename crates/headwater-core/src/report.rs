@@ -444,7 +444,8 @@ fn dependency_report(
 /// each version asked (18, 47): of unknown pin where no declaration gives
 /// a known pin; known to no lookup where none answered; unread, naming
 /// each reason, where a lookup was not reached or not asked about a known
-/// pin; and read otherwise, affected where an advisory names a pin.
+/// pin; and read otherwise, affected where an advisory not withdrawn names
+/// a pin.
 fn advisories_report(dependency: &Dependency, answered: &[AdvisoryAnswered]) -> AdvisoriesReport {
     let mut pins: Vec<String> = Vec::new();
     for declaration in &dependency.declarations {
@@ -530,8 +531,10 @@ fn advisories_report(dependency: &Dependency, answered: &[AdvisoryAnswered]) -> 
             reason: reasons.join("; "),
         }
     } else {
+        // A withdrawn advisory no longer names a version as unsafe: it is
+        // given, and affects nothing (vocabulary: *advisory*).
         AdvisoriesStatus::Read {
-            affected: !named.is_empty(),
+            affected: named.iter().any(|a| a.withdrawn.is_none()),
         }
     };
     AdvisoriesReport {
