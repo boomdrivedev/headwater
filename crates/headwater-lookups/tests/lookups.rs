@@ -310,3 +310,92 @@ fn c5_osv_knows_the_types_whose_versions_it_matches() {
     assert_eq!(osv.name(), "osv");
     assert!(recorded.sent.borrow().is_empty());
 }
+
+/// C.5: a thousand queries a request; a thousand and one versions are two
+/// requests, and each version OSV names no advisory for is read with none.
+#[test]
+fn c5_osv_queries_a_thousand_a_request() {
+    let empty = |n: usize| Ok(json!({ "results": vec![json!({}); n] }));
+    let recorded = RecordedOsv::new(vec![empty(1000), empty(1)], &[]);
+    let queries: Vec<AdvisoryQuery> = (0..1001)
+        .map(|n| asked(&format!("pkg:npm/package-{n}"), "1.0.0"))
+        .collect();
+    let read = Osv::new(&recorded).read_advisories(&queries);
+    let posts = recorded.posts();
+    assert_eq!(posts.len(), 2);
+    assert_eq!(posts[0]["queries"].as_array().unwrap().len(), 1000);
+    assert_eq!(posts[1]["queries"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        posts[1]["queries"][0]["package"]["purl"],
+        "pkg:npm/package-1000"
+    );
+    assert_eq!(read.len(), 1001);
+    assert!(read.iter().all(|(_, a)| *a == Advisories::Read(vec![])));
+    assert!(recorded.gets().is_empty());
+}
+
+/// 37, 38, C.5: a batched request names each identity as its Package URL
+/// and its version and nothing else of the repository; each advisory is
+/// then asked by its identity alone.
+#[test]
+fn c5_osv_queries_name_only_identities_and_versions() {
+    let recorded = RecordedOsv::new(
+        vec![Ok(answer("osv-querybatch-lodash-4.17.20.json"))],
+        &[
+            "GHSA-29mw-wpgm-hmr9",
+            "GHSA-35jh-r3h4-6jhm",
+            "GHSA-r5fr-rjxr-66jc",
+            "GHSA-xxjr-mmjv-4gpg",
+        ],
+    );
+    Osv::new(&recorded).read_advisories(&[asked("pkg:npm/lodash", "4.17.20")]);
+    assert_eq!(
+        recorded.posts(),
+        vec![json!({"queries":[{"package":{"purl":"pkg:npm/lodash"},"version":"4.17.20"}]})]
+    );
+    assert_eq!(
+        recorded.posts()[0].to_string(),
+        r#"{"queries":[{"package":{"purl":"pkg:npm/lodash"},"version":"4.17.20"}]}"#
+    );
+    assert_eq!(
+        recorded.gets(),
+        vec![
+            "/v1/vulns/GHSA-29mw-wpgm-hmr9",
+            "/v1/vulns/GHSA-35jh-r3h4-6jhm",
+            "/v1/vulns/GHSA-r5fr-rjxr-66jc",
+            "/v1/vulns/GHSA-xxjr-mmjv-4gpg",
+        ]
+    );
+}
+
+/// 47: a query OSV answers with a page token is asked again alone with
+/// it, and the advisories of every page are the query's. OSV gave no token
+/// for any version recorded here, so the two pages replay its answer for
+/// lodash at 4.17.20 in its form, split in two.
+#[test]
+fn c5_osv_queries_follow_each_page_token() {
+    let recorded = RecordedOsv::new(
+        vec![
+            Ok(answer("osv-querybatch-page-1.json")),
+            Ok(answer("osv-querybatch-page-2.json")),
+        ],
+        &["GHSA-29mw-wpgm-hmr9", "GHSA-35jh-r3h4-6jhm"],
+    );
+    let read = Osv::new(&recorded).read_advisories(&[
+        asked("pkg:npm/lodash", "4.17.20"),
+        asked("pkg:cargo/time", "0.3.47"),
+    ]);
+    let posts = recorded.posts();
+    assert_eq!(posts.len(), 2);
+    assert_eq!(
+        posts[1],
+        json!({"queries":[{"package":{"purl":"pkg:npm/lodash"},"version":"4.17.20",
+            "page_token":"CiEKGUdIU0EtMzVqaC1yM2g0LTZqaG0QARoCbnB"}]})
+    );
+    let Advisories::Read(lodash) = &read[0].1 else {
+        panic!("lodash was not read: {:?}", read[0].1)
+    };
+    let ids: Vec<&str> = lodash.iter().map(|a| a.id.as_str()).collect();
+    assert_eq!(ids, vec!["GHSA-35jh-r3h4-6jhm", "GHSA-29mw-wpgm-hmr9"]);
+    assert_eq!(read[1].1, Advisories::Read(vec![]));
+}
