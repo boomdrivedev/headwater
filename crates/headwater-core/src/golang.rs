@@ -74,10 +74,28 @@ pub fn read(files: &Files) -> Option<Deps> {
     Some(Deps::merge([deps]))
 }
 
-/// The direct requirements of a `go.mod`, or why it does not parse.
+/// The directives of Go's `go.mod` grammar.
+const DIRECTIVES: [&str; 10] = [
+    "module",
+    "go",
+    "toolchain",
+    "godebug",
+    "require",
+    "replace",
+    "exclude",
+    "retract",
+    "tool",
+    "ignore",
+];
+
+/// The direct requirements of a `go.mod`, or why it does not parse: a line
+/// outside a block that is no directive of Go's, a directive with nothing
+/// after it, a block never closed, or a requirement that is no module and
+/// version.
 fn requirements(text: &str) -> Result<Vec<Required<'_>>, String> {
     let mut required = Vec::new();
-    let mut in_block: Option<usize> = None;
+    // The directive of the block open, and the line it opens at.
+    let mut block: Option<(&str, usize)> = None;
     for (n, line) in text.lines().enumerate() {
         let number = n + 1;
         let (code, comment) = match line.split_once("//") {
@@ -87,24 +105,37 @@ fn requirements(text: &str) -> Result<Vec<Required<'_>>, String> {
         if code.is_empty() {
             continue;
         }
-        let entry = if in_block.is_some() {
-            if code == ")" {
-                in_block = None;
-                continue;
+        let entry = match block {
+            Some((directive, _)) => {
+                if code == ")" {
+                    block = None;
+                    continue;
+                }
+                if directive != "require" {
+                    continue;
+                }
+                code
             }
-            code
-        } else if let Some(rest) = code
-            .strip_prefix("require")
-            .filter(|rest| rest.starts_with([' ', '\t', '(']))
-        {
-            let rest = rest.trim();
-            if rest == "(" {
-                in_block = Some(number);
-                continue;
+            None => {
+                let directive = code
+                    .split(|c: char| c.is_whitespace() || c == '(')
+                    .next()
+                    .unwrap_or_default();
+                if !DIRECTIVES.contains(&directive) {
+                    return Err(format!("line {number} is no directive of Go's: {code}"));
+                }
+                let rest = code[directive.len()..].trim();
+                match rest {
+                    "" => return Err(format!("line {number} names {directive} and nothing more")),
+                    "(" => {
+                        block = Some((directive, number));
+                        continue;
+                    }
+                    "()" => continue,
+                    _ if directive != "require" => continue,
+                    _ => rest,
+                }
             }
-            rest
-        } else {
-            continue;
         };
         if comment == "indirect" || comment.starts_with("indirect;") {
             continue;
@@ -126,8 +157,10 @@ fn requirements(text: &str) -> Result<Vec<Required<'_>>, String> {
             says: entry,
         });
     }
-    match in_block {
-        Some(at) => Err(format!("the require block of line {at} is never closed")),
+    match block {
+        Some((directive, at)) => Err(format!(
+            "the {directive} block of line {at} is never closed"
+        )),
         None => Ok(required),
     }
 }
@@ -176,6 +209,7 @@ require (
         assert_eq!(text.declarations[0].location, "go.mod:8");
         assert_eq!(text.pin(), Pin::Known("0.14.0".into()));
         assert!(deps.dependencies.iter().all(|d| d.identity.name() != "sys"));
+        assert!(deps.unread.is_empty(), "{deps:?}");
     }
 
     #[test]
@@ -208,6 +242,48 @@ require (
         .unwrap();
         assert!(deps.dependencies.is_empty());
         assert_eq!(deps.unread[0].location, "tools/go.mod");
+    }
+
+    /// 1, C.2: text that is no directive of Go's, or a block of any
+    /// directive never closed, makes the `go.mod` one unread declaration,
+    /// while every directive of Go's grammar reads.
+    #[test]
+    fn one_a_go_mod_of_no_directive_is_unread() {
+        let cases = [
+            (
+                "module m\n\nrequires github.com/a/b v1.0.0\n",
+                "line 3 is no directive of Go's",
+            ),
+            (
+                "module m\n\nreplace (\n\tgithub.com/a/b => ../b\n",
+                "the replace block of line 3 is never closed",
+            ),
+            (
+                "module m\n\nexclude (\n\tgithub.com/a/b v1.0.0\n",
+                "the exclude block of line 3 is never closed",
+            ),
+            (
+                "module m\n\nrequire\n",
+                "line 3 names require and nothing more",
+            ),
+        ];
+        for (text, reason) in cases {
+            let deps = read(&Files::inline([("go.mod", text)])).unwrap();
+            assert!(deps.dependencies.is_empty(), "{text}");
+            assert_eq!(deps.unread.len(), 1, "{text}");
+            assert_eq!(deps.unread[0].location, "go.mod");
+            assert!(deps.unread[0].reason.contains(reason), "{text}: {deps:?}");
+        }
+        let whole = "module m\n\ngo 1.23\n\ntoolchain go1.23.4\n\ngodebug default=go1.21\n\n\
+            require github.com/a/b v1.0.0\n\nreplace (\n\tgithub.com/a/b => ../b\n)\n\n\
+            exclude github.com/a/b v0.9.0\n\nretract [v0.1.0, v0.2.0]\n\ntool example.com/gen\n\n\
+            ignore ./node_modules\n";
+        let deps = read(&Files::inline([("go.mod", whole)])).unwrap();
+        assert!(deps.unread.is_empty(), "{deps:?}");
+        assert_eq!(
+            find(&deps, "pkg:golang/github.com/a/b").pin(),
+            Pin::Known("1.0.0".into())
+        );
     }
 
     #[test]

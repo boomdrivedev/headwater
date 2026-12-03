@@ -37,6 +37,11 @@ C.1, C.2).
 - **WHEN** `go.mod` requires `example.com/tool v0.0.0-20240101120000-abcdef123456`
 - **THEN** its pin is `0.0.0-20240101120000-abcdef123456`
 
+#### Scenario: A go.mod that does not parse
+
+- **WHEN** `go.mod` holds `requires github.com/spf13/cobra v1.8.1`, no directive of Go's, or a `replace (` block never closed
+- **THEN** the description reads no requirement from it and one unread declaration at `go.mod`
+
 ### Requirement: The move Go spells
 
 The move to a version SHALL be `go get <module>@v<version>` (66, C.2).
