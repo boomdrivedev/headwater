@@ -416,7 +416,7 @@ fn seventy_one_facts_and_ten_identity() {
         serde_json::json!({
             "identity": "pkg:github/acme/ui", "label": ["ui"], "tier": "default",
             "pin": "1.0.0", "version": "1.0.1", "level": "patch", "date": "2026-10-12",
-            "advisories": "unread", "lookup": ["fixture"]
+            "advisories": "known to no lookup", "lookup": ["fixture"]
         })
     );
 }
@@ -748,4 +748,56 @@ fn nineteen_advisories_stand_apart_from_notes() {
     let release = &lodash.newer.as_ref().unwrap()[0];
     assert_eq!(release.notes[0].text.as_deref(), Some(notes));
     assert_eq!(release.notes[0].whole, Some(true));
+}
+
+/// 71, D5: each release's facts name the advisories, not withdrawn, naming
+/// its dependency's pins; else `none` where they were read and none names
+/// them; never a list of no values.
+#[test]
+fn seventy_one_facts_name_the_advisories() {
+    let time = dependency_of(
+        "pkg:cargo/time",
+        vec![declared(
+            "Cargo.lock#/package/time",
+            Pin::Known("0.3.36".into()),
+            "time",
+            None,
+        )],
+    );
+    let r = reading(vec![lodash_at_both_pins(), time], "");
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        Identity::parse("pkg:npm/lodash").unwrap(),
+        listed(vec![release("4.17.22", false, text("x"))]),
+    );
+    answers.insert(
+        Identity::parse("pkg:cargo/time").unwrap(),
+        listed(vec![release("0.3.37", false, text("y"))]),
+    );
+    let mut withdrawn = ghsa_35jh(Some("2026-09-01T00:00:00Z"));
+    withdrawn.id = "GHSA-0000-0000-0000".into();
+    let mut advisories = BTreeMap::new();
+    advisories.insert(
+        Identity::parse("pkg:npm/lodash").unwrap(),
+        vec![
+            osv(
+                "4.17.20",
+                Advisories::Read(vec![ghsa_35jh(None), withdrawn]),
+            ),
+            osv("4.17.21", Advisories::Read(vec![])),
+        ],
+    );
+    advisories.insert(
+        Identity::parse("pkg:cargo/time").unwrap(),
+        vec![osv("0.3.36", Advisories::Read(vec![]))],
+    );
+    let report = derive(&r, &answers, &advisories, &options(None));
+    let fact = |identity: &str| {
+        find(&report, identity).newer.as_ref().unwrap()[0].facts["advisories"].clone()
+    };
+    assert_eq!(
+        fact("pkg:npm/lodash"),
+        serde_json::json!(["GHSA-35jh-r3h4-6jhm"])
+    );
+    assert_eq!(fact("pkg:cargo/time"), serde_json::json!("none"));
 }

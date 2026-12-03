@@ -387,11 +387,13 @@ fn dependency_report(
         }
     }
 
+    let advisories_fact = advisories_fact(&advisories);
     let context = Context {
         dependency,
         labels: &labels,
         tier,
         pin: pin.version(),
+        advisories: &advisories_fact,
         options,
     };
     let mut newer = Vec::new();
@@ -550,6 +552,31 @@ fn advisories_report(dependency: &Dependency, answered: &[AdvisoryAnswered]) -> 
     }
 }
 
+/// The `advisories` fact (71): the identities of the advisories, not
+/// withdrawn, naming the dependency's pins; else a word a recorder's rule
+/// can match, never a list of no values, which weir refuses.
+fn advisories_fact(advisories: &AdvisoriesReport) -> Value {
+    match &advisories.status {
+        AdvisoriesStatus::Read { .. } => {
+            let mut ids: Vec<&str> = advisories
+                .named
+                .iter()
+                .filter(|a| a.withdrawn.is_none())
+                .map(|a| a.advisory.as_str())
+                .collect();
+            ids.dedup();
+            if ids.is_empty() {
+                json!("none")
+            } else {
+                json!(ids)
+            }
+        }
+        AdvisoriesStatus::Unread { .. } => json!("unread"),
+        AdvisoriesStatus::KnownToNoLookup => json!("known to no lookup"),
+        AdvisoriesStatus::PinUnknown => json!("pin unknown"),
+    }
+}
+
 /// Oldest first by Semantic Versioning's precedence, then by spelling.
 fn oldest_first(a: &str, b: &str) -> Ordering {
     match order(a, b) {
@@ -573,6 +600,8 @@ struct Context<'a> {
     labels: &'a [String],
     tier: Option<&'a str>,
     pin: Option<&'a str>,
+    /// The `advisories` fact every release of the dependency carries.
+    advisories: &'a Value,
     options: &'a Options,
 }
 
@@ -659,7 +688,7 @@ impl Context<'_> {
         if let Some(day) = date.as_deref().and_then(|d| d.get(..10)) {
             facts.insert("date".into(), json!(day));
         }
-        facts.insert("advisories".into(), json!("unread"));
+        facts.insert("advisories".into(), self.advisories.clone());
         facts.insert("lookup".into(), json!(lookups));
         ReleaseReport {
             release: self.dependency.identity.release(&version),
