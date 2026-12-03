@@ -79,12 +79,13 @@ pkg.go.dev, in its normal spelling (8, 10, 43, C.1, C.3).
 The mise lookup SHALL list, for an identity a mise declaration names,
 each version `mise ls-remote` gives for the tool as the declaration
 writes it, prereleases included, with its date, link and prerelease mark
-where mise gives them (43, 65, C.3).
+where mise gives them, and a tool on GitHub that mise links to nothing
+linked to its release there by its tag scheme (10, 43, 65, C.3).
 
 #### Scenario: A core tool
 
-- **WHEN** node is declared `node = "22.11.0"` and mise's recorded answer lists `22.11.0` and `22.12.0` with their dates and release links
-- **THEN** `pkg:github/nodejs/node` lists both, as mise gives them, attested by `mise`
+- **WHEN** node is declared `node = "22.11.0"` and mise's recorded answer lists `22.11.0` and `22.12.0` with their dates and no release link
+- **THEN** `pkg:github/nodejs/node` lists both with mise's dates, each linked to its release on GitHub, `https://github.com/nodejs/node/releases/tag/v22.12.0` for the second, attested by `mise`
 
 ### Requirement: The configured Python index
 
