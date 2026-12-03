@@ -31,9 +31,10 @@ labelled by the tool as written (4, 40, 53, C.2).
 A core tool SHALL have the identity `pkg:github/<owner>/<repo>` of its
 upstream's repository, as headwater's table of core tools gives it. A tool
 on the `github` or `ubi` backend SHALL have `pkg:github/<owner>/<repo>`;
-one on `cargo`, `npm`, `pipx` or `go`, the Package URL of that registry.
-Any other tool SHALL be unread, saying its backend is not stated in a form
-headwater reads (1, 2, C.2).
+one on `cargo`, `npm`, `pipx` or `go` that names a package of that
+registry, the registry's Package URL. Any other tool SHALL be unread,
+saying its backend is not stated in a form headwater reads, or what it
+names in place of a package (1, 2, C.2).
 
 #### Scenario: A core tool and a GitHub backend
 
@@ -45,18 +46,40 @@ headwater reads (1, 2, C.2).
 - **WHEN** `mise.toml` names `jq = "1.7.1"`
 - **THEN** it is unread, saying mise's registry gives its backend and that a backend headwater reads, `github:` among them, written in mise.toml lets headwater read it
 
+#### Scenario: A cargo tool from a git repository
+
+- **WHEN** `mise.toml` names `"cargo:https://github.com/x/y" = "tag:v1.0.0"`
+- **THEN** it is unread, saying it names no crate of a registry
+
+### Requirement: A core tool written bare or on its backend
+
+A core tool SHALL be read alike written bare or on mise's `core:`
+backend. `java`, a core tool that names no one upstream repository, SHALL
+be unread, saying so, and a `core:` tool the table does not hold SHALL be
+unread, saying it names no core tool (1, 2, C.2).
+
+#### Scenario: core:node and java
+
+- **WHEN** `mise.toml` names `"core:node" = "22.11.0"` and `java = "21.0.2"`
+- **THEN** `core:node` has the identity `pkg:github/nodejs/node`, and `java` is unread, saying it is a core tool that names no one upstream
+
 ### Requirement: The pin is the version named, unknown for a prefix
 
 The pin SHALL be the version a tool names where it gives three or more
-release numbers; a version of fewer, a prefix, SHALL give an unknown pin
-and the prefix as its range; `latest` and any `ref:`, `path:` or
-`prefix:` version SHALL give an unknown pin, saying what it names (3, 56,
-C.2).
+release numbers, in its identity's normal spelling; a version of fewer, a
+prefix, SHALL give an unknown pin and the prefix as its range; `latest`
+and any `ref:`, `path:` or `prefix:` version SHALL give an unknown pin,
+saying what it names (3, 10, 56, C.2).
 
 #### Scenario: A prefix and latest
 
 - **WHEN** `mise.toml` names `node = "22"` and `"github:cli/cli" = "latest"`
 - **THEN** node's pin is unknown with the range `22`, and cli's pin is unknown, naming `latest`
+
+#### Scenario: A pipx tool's pin
+
+- **WHEN** `mise.toml` names `"pipx:black" = "24.1.0-rc1"`
+- **THEN** the pin of `pkg:pypi/black` is `24.1.0rc1`, PEP 440's spelling
 
 ### Requirement: A mise.toml that does not parse is unread
 

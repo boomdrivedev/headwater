@@ -22,7 +22,7 @@ const TOOL_VERSIONS: &str = ".tool-versions";
 
 /// mise's core tools: each one's upstream repository on GitHub, and the
 /// prefix its tags give a version (design D3). `java` names no one
-/// upstream, and is not here.
+/// upstream, and is in [`CORE_WITH_NO_UPSTREAM`] instead.
 const CORE: [(&str, &str, &str, &str); 11] = [
     ("node", "nodejs", "node", "v"),
     ("python", "python", "cpython", "v"),
@@ -148,15 +148,28 @@ fn tool_versions(path: &str, text: &str) -> Vec<Named> {
     named
 }
 
+/// mise's core tools that name no one upstream repository (design D3).
+const CORE_WITH_NO_UPSTREAM: [&str; 1] = ["java"];
+
 /// The identity of a tool as written, and its tag scheme where headwater's
-/// table of core tools gives one.
+/// table of core tools gives one. A core tool is written bare or on its
+/// `core:` backend.
 fn identity(tool: &str) -> Result<(Identity, Option<TagScheme>), String> {
-    if let Some((_, owner, repo, prefix)) = CORE.iter().find(|(name, ..)| *name == tool) {
+    let core = tool.strip_prefix("core:").unwrap_or(tool);
+    if let Some((_, owner, repo, prefix)) = CORE.iter().find(|(name, ..)| *name == core) {
         let scheme = TagScheme {
             prefix: prefix.to_string(),
             calendar: false,
         };
         return Ok((Identity::github(owner, repo), Some(scheme)));
+    }
+    if CORE_WITH_NO_UPSTREAM.contains(&core) {
+        return Err(format!(
+            "{tool} is a core tool of mise that names no one upstream repository, and so has no identity (design D3)"
+        ));
+    }
+    if core != tool {
+        return Err(format!("{tool} names no core tool of mise"));
     }
     let Some((backend, name)) = tool.split_once(':') else {
         return Err(format!(
@@ -170,6 +183,11 @@ fn identity(tool: &str) -> Result<(Identity, Option<TagScheme>), String> {
             .split_once('/')
             .filter(|(owner, repo)| !owner.is_empty() && !repo.is_empty() && !repo.contains('/'))
             .map(|(owner, repo)| Identity::github(owner, repo)),
+        "cargo" if !crate_name(name) => {
+            return Err(format!(
+                "{tool} names {name}, no crate of a registry, as mise's cargo backend builds one from a git repository"
+            ))
+        }
         "cargo" => Identity::parse(&format!("pkg:cargo/{name}")),
         "npm" => match name.strip_prefix('@') {
             Some(scoped) => Identity::parse(&format!("pkg:npm/%40{scoped}")),
@@ -188,8 +206,17 @@ fn identity(tool: &str) -> Result<(Identity, Option<TagScheme>), String> {
         .ok_or_else(|| format!("{tool} names no package of its {backend} backend"))
 }
 
+/// Whether `name` is a crate's name: letters, digits, `-` and `_`.
+fn crate_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+}
+
 fn declaration(named: &Named) -> Result<(Identity, Declaration), String> {
     let (identity, tag_scheme) = identity(&named.tool)?;
+    let rules = Rules::of(&identity, &tag_scheme.clone().unwrap_or_default());
     let version = named.version.trim();
     let bare = version.strip_prefix('v').unwrap_or(version);
     let numbers = bare
@@ -201,7 +228,7 @@ fn declaration(named: &Named) -> Result<(Identity, Declaration), String> {
         .count();
     let spells = bare.starts_with(|c: char| c.is_ascii_digit());
     let (pin, range) = if spells && numbers >= 3 {
-        (Pin::Known(Rules::Semver.normal(bare)), None)
+        (Pin::Known(rules.normal(bare)), None)
     } else if spells && numbers == bare.split('.').count() {
         (
             Pin::Unknown(format!("{version} is a prefix, not one version")),
@@ -319,6 +346,72 @@ mod tests {
             .find(|u| u.location.contains("aqua"))
             .unwrap();
         assert!(aqua.reason.contains("aqua backend"));
+    }
+
+    /// C.2: a core tool written on its `core:` backend is the core tool.
+    #[test]
+    fn c2_a_core_tool_written_with_its_backend() {
+        let deps = read_files(&[("mise.toml", "[tools]\n\"core:node\" = \"22.11.0\"\n")]);
+        let node = &find(&deps, "pkg:github/nodejs/node").declarations[0];
+        assert_eq!(node.tool.as_deref(), Some("core:node"));
+        assert_eq!(node.pin, Pin::Known("22.11.0".into()));
+        assert_eq!(
+            node.tag_scheme.as_ref().map(|s| s.prefix.as_str()),
+            Some("v")
+        );
+    }
+
+    /// 1, C.2: `java`, a core tool that names no one upstream, is unread
+    /// saying so, not as a short name of mise's registry.
+    #[test]
+    fn c2_java_names_no_one_upstream() {
+        let deps = read_files(&[(
+            "mise.toml",
+            "[tools]\njava = \"21.0.2\"\n\"core:java\" = \"21.0.2\"\n\"core:jq\" = \"1.7.1\"\n",
+        )]);
+        assert!(deps.dependencies.is_empty(), "{deps:?}");
+        let reason = |tool: &str| {
+            deps.unread
+                .iter()
+                .find(|u| u.location.ends_with(&format!("/{tool}")))
+                .unwrap()
+                .reason
+                .clone()
+        };
+        for java in ["java", "core:java"] {
+            assert!(reason(java).contains("core tool of mise that names no one upstream"));
+            assert!(!reason(java).contains("mise's registry"));
+        }
+        assert!(reason("core:jq").contains("no core tool of mise"));
+    }
+
+    /// 1, C.2: a `cargo:` tool built from a git repository names no crate.
+    #[test]
+    fn c2_a_cargo_url_names_no_crate() {
+        let deps = read_files(&[(
+            "mise.toml",
+            "[tools]\n\"cargo:https://github.com/x/y\" = \"tag:v1.0.0\"\n",
+        )]);
+        assert!(deps.dependencies.is_empty(), "{deps:?}");
+        assert!(deps.unread[0].reason.contains("no crate of a registry"));
+    }
+
+    /// 10, C.1: a pin is spelled by its identity's rules, PEP 440's for a
+    /// `pipx:` tool.
+    #[test]
+    fn c1_a_pipx_pin_in_pep_440s_spelling() {
+        let deps = read_files(&[(
+            "mise.toml",
+            "[tools]\n\"pipx:black\" = \"24.1.0-rc1\"\n\"cargo:cargo-deny\" = \"v0.16.2\"\n",
+        )]);
+        assert_eq!(
+            find(&deps, "pkg:pypi/black").pin(),
+            Pin::Known("24.1.0rc1".into())
+        );
+        assert_eq!(
+            find(&deps, "pkg:cargo/cargo-deny").pin(),
+            Pin::Known("0.16.2".into())
+        );
     }
 
     #[test]
