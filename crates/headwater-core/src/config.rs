@@ -23,8 +23,8 @@
 //! ```
 //!
 //! A repository with no such file has the default tier alone, with a
-//! cadence of seven days, and binds every profile that recognises one of
-//! its declarations (51).
+//! cadence of seven days, and binds every profile: each description that
+//! recognises a file it tracks, and every release lookup (51).
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -35,6 +35,19 @@ use crate::identity::Identity;
 
 /// Where the file stands in a repository state.
 pub const PATH: &str = ".config/headwater.toml";
+
+/// The release lookups a binding names, by their profiles' names (C.3,
+/// C.7).
+pub const RELEASE_LOOKUPS: [&str; 8] = [
+    "timber",
+    "github-releases",
+    "npm",
+    "go",
+    "mise",
+    "python-index",
+    "cargo-index",
+    "deps-dev",
+];
 
 /// The default tier's name and cadence where the file sets none (C.7).
 pub const DEFAULT_TIER: &str = "default";
@@ -86,8 +99,10 @@ pub struct TierDeclaration {
     pub prereleases: bool,
 }
 
-/// The profiles named for each seam; a seam left out binds every profile
-/// that recognises one of the repository's declarations (51, 67).
+/// The profiles named for each seam, each by a name its seam defines; a
+/// seam left out binds every profile of it, each dependency description
+/// that recognises a file the checkout tracks, and one that names none
+/// binds none (51, 67).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Binding {
@@ -162,10 +177,39 @@ pub enum Placed {
 
 impl Config {
     /// The file's text read, or why it is refused. Every identity it names
-    /// must be a Package URL (C.1).
+    /// must be a Package URL (C.1), and every profile its binding names one
+    /// of its seam's (67, C.7).
     pub fn parse(text: &str) -> Result<Config, ConfigError> {
         let config: Config =
             toml::from_str(text).map_err(|e| ConfigError(e.message().to_string()))?;
+        let descriptions: Vec<&str> = crate::reading::DESCRIPTIONS
+            .iter()
+            .map(|(name, _)| *name)
+            .collect();
+        let seams = [
+            (
+                "dependency descriptions",
+                &config.binding.dependency_descriptions,
+                descriptions.as_slice(),
+            ),
+            (
+                "release lookups",
+                &config.binding.release_lookups,
+                RELEASE_LOOKUPS.as_slice(),
+            ),
+        ];
+        for (seam, named, known) in seams {
+            if let Some(name) = named
+                .iter()
+                .flatten()
+                .find(|name| !known.contains(&name.as_str()))
+            {
+                return Err(ConfigError(format!(
+                    "the binding names {name} among its {seam}, and none is so named: {}",
+                    known.join(", ")
+                )));
+            }
+        }
         if config.tiers.contains_key(DEFAULT_TIER) {
             return Err(ConfigError(format!(
                 "a tier may not be named {DEFAULT_TIER}: [default] sets its cadence"
@@ -236,8 +280,9 @@ impl Config {
             .map(|(_, binding)| binding)
     }
 
-    /// Whether the binding names `lookup` for the release lookups, or names
-    /// none, which binds every profile (51).
+    /// Whether the binding names `lookup` for the release lookups, or
+    /// leaves them out, which binds every one; a list that names none
+    /// binds none (51).
     pub fn binds_release_lookup(&self, lookup: &str) -> bool {
         self.binding
             .release_lookups
@@ -331,6 +376,40 @@ channel = "stable"
             .timber_for(&Identity::github("max-sixty", "worktrunk"))
             .is_none());
         assert!(config.binds_release_lookup("github-releases"));
+    }
+
+    /// 67, C.7: a binding that names a description or a lookup by a name
+    /// its seam does not define is refused, naming it.
+    #[test]
+    fn sixty_seven_a_misspelt_binding_is_refused() {
+        let cases = [
+            (
+                "[binding]\ndependency_descriptions = [\"npm\", \"npn\"]\n",
+                "names npn among its dependency descriptions",
+            ),
+            (
+                "[binding]\nrelease_lookups = [\"github\"]\n",
+                "names github among its release lookups",
+            ),
+        ];
+        for (text, said) in cases {
+            let error = Config::parse(text).unwrap_err();
+            assert!(error.0.contains(said), "{text}: {error}");
+        }
+        let every = Config::parse(&format!(
+            "[binding]\ndependency_descriptions = [{}]\nrelease_lookups = [{}]\n",
+            crate::reading::DESCRIPTIONS
+                .iter()
+                .map(|(name, _)| format!("\"{name}\""))
+                .collect::<Vec<_>>()
+                .join(", "),
+            RELEASE_LOOKUPS
+                .iter()
+                .map(|name| format!("\"{name}\""))
+                .collect::<Vec<_>>()
+                .join(", "),
+        ));
+        assert!(every.is_ok(), "{every:?}");
     }
 
     #[test]

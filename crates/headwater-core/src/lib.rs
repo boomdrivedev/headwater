@@ -11,22 +11,34 @@
 //! identity's releases with the notes it carries, and the tiers
 //! declaration binds tiers and lookups (C.7).
 
+pub mod actions;
+pub mod cargo;
 pub mod config;
+pub mod container;
 pub mod declaration;
+pub mod files;
 pub mod flake;
+pub mod golang;
 pub mod identity;
+pub mod mise;
+pub mod moves;
+pub mod npm;
+pub mod python;
 pub mod reading;
 pub mod report;
 pub mod seams;
 pub mod version;
+pub mod watch;
 
 pub use config::{Binding, Config, ConfigError, TierDeclaration, TimberBinding};
 pub use declaration::{Declaration, Dependency, Pin, Unread};
+pub use files::Files;
 pub use identity::Identity;
+pub use moves::describe_move;
 pub use reading::{read_repository, Reading, RepositoryState};
 pub use report::{derive, Options, Report};
 pub use seams::{
     Advisories, Advisory, AdvisoryLookup, AdvisoryQuery, Listed, Listing, NotesAnswer, Query,
     ReleaseLookup, Severity,
 };
-pub use version::{level, order, Level, Order, TagScheme};
+pub use version::{Level, Order, Rules, TagScheme};

@@ -9,8 +9,15 @@ use headwater_core::seams::{
     ReleaseLookup, Severity,
 };
 use headwater_core::{Identity, TagScheme};
+use headwater_lookups::cargo_index::CargoIndex;
+use headwater_lookups::deps_dev::DepsDev;
 use headwater_lookups::github::{GitHubReleases, GraphQl};
+use headwater_lookups::golang::Go;
+use headwater_lookups::mise::Mise;
+use headwater_lookups::npm::Npm;
 use headwater_lookups::osv::{Osv, OsvApi};
+use headwater_lookups::python_index::PythonIndex;
+use headwater_lookups::seams::{key, Recorded as Answers};
 use headwater_lookups::timber::{Bound, StatusSource, Timber};
 use serde_json::{json, Value};
 
@@ -37,10 +44,7 @@ impl GraphQl for &Recorded {
 }
 
 fn query(owner: &str, repo: &str) -> Query {
-    Query {
-        identity: Identity::github(owner, repo),
-        tag_scheme: TagScheme::default(),
-    }
+    Query::of_identity(Identity::github(owner, repo))
 }
 
 /// C.3, 43, 37: GitHub's releases, paged; a draft is none; a tag the
@@ -211,6 +215,670 @@ fn forty_three_timber_unreached() {
         matches!(&lookup.list_releases(&[query("boomdrivedev", "sluice")])[0].1,
         Listing::Unreached(why) if why.contains("not_landed"))
     );
+}
+
+/// The answers recorded under `tests/answers`.
+fn recorded() -> Answers {
+    Answers::new(format!("{}/tests/answers", env!("CARGO_MANIFEST_DIR")))
+}
+
+/// Answers made for one test: each call's under `<lookup>/<key>.json`.
+fn made(answers: &[(&str, &str, Value)]) -> (tempfile::TempDir, Answers) {
+    let root = tempfile::tempdir().unwrap();
+    for (lookup, call, answer) in answers {
+        let dir = root.path().join(lookup);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(format!("{}.json", key(call))), answer.to_string()).unwrap();
+    }
+    let recorded = Answers::new(root.path());
+    (root, recorded)
+}
+
+fn npm_query(name: &str) -> Query {
+    Query::of_identity(Identity::parse(&format!("pkg:npm/{name}")).unwrap())
+}
+
+const CHECKOUT: &str = "/work/checkout";
+
+/// 65, 5, 37, C.3: npm runs its probe and `npm view` alone, each with the
+/// checkout as its working directory.
+#[test]
+fn sixty_five_npm_runs_read_only_in_the_checkout() {
+    let recorded = recorded();
+    let npm = Npm::new(&recorded, CHECKOUT);
+    npm.list_releases(&[npm_query("react")]);
+    assert_eq!(
+        recorded.ran(),
+        vec!["npm --version", "npm view react time versions --json"]
+    );
+    assert!(recorded
+        .runs
+        .lock()
+        .unwrap()
+        .iter()
+        .all(|(_, dir)| dir == std::path::Path::new(CHECKOUT)));
+}
+
+/// 43, C.3: each version npm's registry lists, dated by its publish time
+/// and linked to its page on npmjs.com.
+#[test]
+fn c3_npm_lists_each_version_dated_and_linked() {
+    let recorded = recorded();
+    let npm = Npm::new(&recorded, CHECKOUT);
+    let listed = npm.list_releases(&[npm_query("react")]);
+    let Listing::Listed(react) = &listed[0].1 else {
+        panic!("react was not listed: {:?}", listed[0].1)
+    };
+    let release = |version: &str| react.iter().find(|r| r.version == version).unwrap();
+    assert_eq!(
+        release("18.3.1").date.as_deref(),
+        Some("2024-04-26T16:42:26.496Z")
+    );
+    assert_eq!(
+        release("18.3.1").link,
+        "https://www.npmjs.com/package/react/v/18.3.1"
+    );
+    assert_eq!(
+        release("19.0.0").date.as_deref(),
+        Some("2024-12-05T18:10:21.804Z")
+    );
+    assert_eq!(
+        release("19.0.0").link,
+        "https://www.npmjs.com/package/react/v/19.0.0"
+    );
+    assert!(react.iter().all(|r| r.prerelease.is_none() && !r.withdrawn));
+}
+
+/// 43: a package npm does not know is unreached with npm's words.
+#[test]
+fn forty_three_npm_e404_is_unreached() {
+    let recorded = recorded();
+    let npm = Npm::new(&recorded, CHECKOUT);
+    let listed = npm.list_releases(&[npm_query("left-padd"), npm_query("react")]);
+    assert!(
+        matches!(&listed[0].1, Listing::Unreached(why) if why.contains("E404") && why.contains("left-padd"))
+    );
+    assert!(matches!(&listed[1].1, Listing::Listed(_)));
+}
+
+/// 43, 64: a call stopped at the family's limit is unreached, saying so.
+#[test]
+fn forty_three_an_npm_call_stopped_is_unreached() {
+    let words = "`npm view slow time versions --json` with npm was still going after 30s, the most a try may take, and was stopped";
+    let (_root, recorded) = made(&[
+        (
+            "npm",
+            "npm --version",
+            json!({"exit": 0, "stdout": "11.19.0\n"}),
+        ),
+        (
+            "npm",
+            "npm view slow time versions --json",
+            json!({ "stopped": words }),
+        ),
+    ]);
+    let npm = Npm::new(&recorded, CHECKOUT);
+    let listed = npm.list_releases(&[npm_query("slow")]);
+    assert_eq!(listed[0].1, Listing::Unreached(words.to_string()));
+}
+
+/// C.3: npm not found on the asker's path runs for no identity.
+#[test]
+fn c3_npm_not_found_does_not_run() {
+    let (_root, recorded) = made(&[("npm", "npm --version", json!({"not_found": true}))]);
+    let npm = Npm::new(&recorded, CHECKOUT);
+    assert!(!npm.runs());
+    let listed = npm.list_releases(&[npm_query("react")]);
+    assert!(matches!(&listed[0].1, Listing::Unreached(why) if why.contains("does not run")));
+    assert!(recorded.ran().iter().all(|call| call == "npm --version"));
+}
+
+/// 65, C.3: a probe that fails or is stopped says so, in place of not
+/// found, and its lookup asks about no identity.
+#[test]
+fn sixty_five_a_failed_probe_says_why() {
+    let stopped =
+        "`go version` with go was still going after 30s, the most a try may take, and was stopped";
+    let (_root, recorded) = made(&[
+        (
+            "npm",
+            "npm --version",
+            json!({"exit": 1, "stderr": "npm error code MODULE_NOT_FOUND"}),
+        ),
+        ("go", "go version", json!({ "stopped": stopped })),
+    ]);
+    let npm = Npm::new(&recorded, CHECKOUT);
+    assert!(!npm.runs());
+    let listed = npm.list_releases(&[npm_query("react")]);
+    let Listing::Unreached(why) = &listed[0].1 else {
+        panic!("react was listed: {:?}", listed[0].1)
+    };
+    assert!(
+        why.contains("`npm --version` failed: npm error code MODULE_NOT_FOUND"),
+        "{why}"
+    );
+    assert!(
+        why.contains("does not run") && !why.contains("not found on"),
+        "{why}"
+    );
+
+    let go = Go::new(&recorded, CHECKOUT);
+    let cobra = Query::of_identity(Identity::parse("pkg:golang/github.com/spf13/cobra").unwrap());
+    let listed = go.list_releases(&[cobra]);
+    let Listing::Unreached(why) = &listed[0].1 else {
+        panic!("cobra was listed: {:?}", listed[0].1)
+    };
+    assert!(
+        why.contains("probe was stopped") && why.contains(stopped),
+        "{why}"
+    );
+    assert_eq!(recorded.ran(), vec!["npm --version", "go version"]);
+}
+
+/// 8, 10, 43, C.1, C.3: Go lists every version of a module, retracted ones
+/// marked withdrawn, each without its `v`, dated and linked to pkg.go.dev.
+#[test]
+fn c3_go_lists_retracted_versions_withdrawn() {
+    let recorded = recorded();
+    let go = Go::new(&recorded, CHECKOUT);
+    let module =
+        |path: &str| Query::of_identity(Identity::parse(&format!("pkg:golang/{path}")).unwrap());
+    let listed = go.list_releases(&[
+        module("github.com/klauspost/compress"),
+        module("github.com/spf13/cobra"),
+    ]);
+    let Listing::Listed(compress) = &listed[0].1 else {
+        panic!("compress was not listed: {:?}", listed[0].1)
+    };
+    let release = |list: &[headwater_core::seams::Listed], version: &str| {
+        list.iter()
+            .find(|r| r.version == version)
+            .unwrap_or_else(|| panic!("{version} is not listed"))
+            .clone()
+    };
+    let retracted = release(compress, "1.18.1");
+    assert!(retracted.withdrawn);
+    assert!(retracted.date.is_some());
+    assert_eq!(
+        retracted.link,
+        "https://pkg.go.dev/github.com/klauspost/compress@v1.18.1"
+    );
+    assert!(release(compress, "1.14.2").withdrawn);
+    let next = release(compress, "1.18.2");
+    assert!(!next.withdrawn);
+    assert_eq!(
+        next.link,
+        "https://pkg.go.dev/github.com/klauspost/compress@v1.18.2"
+    );
+    assert!(next.date.is_some());
+
+    let Listing::Listed(cobra) = &listed[1].1 else {
+        panic!("cobra was not listed: {:?}", listed[1].1)
+    };
+    assert_eq!(cobra.len(), 27);
+    let fix = release(cobra, "1.8.1");
+    assert_eq!(fix.tag, "v1.8.1");
+    assert!(!fix.withdrawn);
+    assert_eq!(fix.link, "https://pkg.go.dev/github.com/spf13/cobra@v1.8.1");
+    assert!(fix.date.is_some());
+    assert!(recorded.ran()[0] == "go version");
+    assert!(recorded
+        .runs
+        .lock()
+        .unwrap()
+        .iter()
+        .all(|(_, dir)| dir == std::path::Path::new(CHECKOUT)));
+    // Every `go list` runs read-only, `-mod=readonly` among its arguments,
+    // and no command is given `GOFLAGS`, so the asker's own stands as given,
+    // from the shell or from `go env -w`.
+    let environments = recorded.environments.lock().unwrap();
+    let listing: Vec<_> = environments
+        .iter()
+        .filter(|(call, _)| call.starts_with("go list"))
+        .collect();
+    assert_eq!(listing.len(), 4);
+    for (call, _) in listing {
+        assert!(call.starts_with("go list -mod=readonly -m "), "{call}");
+    }
+    for (call, env) in environments.iter() {
+        assert!(
+            env.iter().all(|(name, _)| name != "GOFLAGS"),
+            "{call}: {env:?}"
+        );
+    }
+}
+
+/// 43, 65, C.3: mise lists a core tool's versions for the tool as its
+/// declaration writes it, with mise's dates, linked to its release.
+#[test]
+fn c3_mise_lists_a_core_tools_versions() {
+    let recorded = recorded();
+    let mise = Mise::new(&recorded, CHECKOUT);
+    let node = Query {
+        tool: Some("node".into()),
+        ..Query::of_identity(Identity::github("nodejs", "node"))
+    };
+    let listed = mise.list_releases(&[node]);
+    assert_eq!(listed[0].0.to_string(), "pkg:github/nodejs/node");
+    let Listing::Listed(versions) = &listed[0].1 else {
+        panic!("node was not listed: {:?}", listed[0].1)
+    };
+    let release = |version: &str| versions.iter().find(|r| r.version == version).unwrap();
+    assert_eq!(
+        release("22.11.0").date.as_deref(),
+        Some("2024-10-29T00:00:00.0Z")
+    );
+    assert_eq!(
+        release("22.12.0").link,
+        "https://github.com/nodejs/node/releases/tag/v22.12.0"
+    );
+    assert_eq!(
+        release("22.11.0").link,
+        "https://github.com/nodejs/node/releases/tag/v22.11.0"
+    );
+    assert!(release("22.12.0").date.is_some());
+    assert_eq!(
+        recorded.ran(),
+        vec!["mise --version", "mise ls-remote --json --prerelease node"]
+    );
+    assert!(recorded
+        .runs
+        .lock()
+        .unwrap()
+        .iter()
+        .all(|(_, dir)| dir == std::path::Path::new(CHECKOUT)));
+}
+
+fn pypi(name: &str) -> Query {
+    Query::of_identity(Identity::parse(&format!("pkg:pypi/{name}")).unwrap())
+}
+
+/// 8, 43, C.3: PyPI's JSON simple API, each version dated by its first
+/// file's upload time, and withdrawn where every file of it is yanked.
+#[test]
+fn c3_python_index_marks_a_yanked_version_withdrawn() {
+    let recorded = recorded();
+    let index = PythonIndex {
+        http: &recorded,
+        environment: None,
+    };
+    let listed = index.list_releases(&[pypi("requests"), pypi("fastapi")]);
+    let Listing::Listed(requests) = &listed[0].1 else {
+        panic!("requests was not listed: {:?}", listed[0].1)
+    };
+    let release = |list: &[headwater_core::seams::Listed], version: &str| {
+        list.iter()
+            .find(|r| r.version == version)
+            .unwrap_or_else(|| panic!("{version} is not listed"))
+            .clone()
+    };
+    let yanked = release(requests, "2.32.0");
+    assert!(yanked.withdrawn);
+    assert_eq!(yanked.date.as_deref(), Some("2024-05-20T16:08:19.530618Z"));
+    let fixed = release(requests, "2.32.2");
+    assert!(!fixed.withdrawn);
+    assert_eq!(fixed.date.as_deref(), Some("2024-05-21T18:51:29.562156Z"));
+    assert_eq!(fixed.link, "https://pypi.org/project/requests/2.32.2/");
+    let Listing::Listed(fastapi) = &listed[1].1 else {
+        panic!("fastapi was not listed: {:?}", listed[1].1)
+    };
+    assert!(!release(fastapi, "0.115.4").withdrawn);
+    let asked = recorded.requests.lock().unwrap().clone();
+    assert_eq!(asked[0].0, "https://pypi.org/simple/requests/");
+    assert_eq!(
+        asked[0].1,
+        vec![(
+            "Accept".to_string(),
+            "application/vnd.pypi.simple.v1+json".to_string()
+        )]
+    );
+}
+
+/// 38, C.3: with no index declared, the one the environment names is
+/// asked, and no other; its user information alone is the credential.
+#[test]
+fn c3_python_index_from_the_environment() {
+    let page = json!({"status": 200, "body": {"meta": {"api-version": "1.1"}, "name": "fastapi",
+        "files": [{"filename": "fastapi-0.115.4-py3-none-any.whl", "upload-time": "2024-10-27T16:11:24Z", "yanked": false}]}});
+    let (_root, recorded) = made(&[(
+        "python-index",
+        "https://pypi.example.com/simple/fastapi/",
+        page,
+    )]);
+    let index = PythonIndex {
+        http: &recorded,
+        environment: Some("https://pypi.example.com/simple".into()),
+    };
+    let listed = index.list_releases(&[pypi("fastapi")]);
+    assert!(matches!(&listed[0].1, Listing::Listed(l) if l[0].version == "0.115.4"));
+    assert_eq!(
+        recorded.asked(),
+        vec!["https://pypi.example.com/simple/fastapi/"]
+    );
+
+    let index = PythonIndex {
+        http: &recorded,
+        environment: Some("https://me:not-a-secret@pypi.example.com/simple/".into()),
+    };
+    index.list_releases(&[pypi("fastapi")]);
+    let asked = recorded.requests.lock().unwrap().clone();
+    assert_eq!(asked[1].0, "https://pypi.example.com/simple/fastapi/");
+    assert!(asked[1]
+        .1
+        .iter()
+        .any(|(name, value)| name == "Authorization" && value.starts_with("Basic ")));
+}
+
+/// 38, C.3: the index a declaration carries is asked before the one the
+/// environment names, and the environment's is the first of
+/// `UV_DEFAULT_INDEX`, `UV_INDEX_URL` and `PIP_INDEX_URL` that is set.
+#[test]
+fn c3_python_index_declared_before_the_environment() {
+    use headwater_lookups::python_index::environment_index_from;
+    let given = |set: &'static [(&'static str, &'static str)]| {
+        move |name: &str| {
+            set.iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, v)| v.to_string())
+        }
+    };
+    assert_eq!(
+        environment_index_from(given(&[
+            ("PIP_INDEX_URL", "https://pip.example.com/simple"),
+            ("UV_INDEX_URL", "https://uv-url.example.com/simple"),
+            ("UV_DEFAULT_INDEX", "https://uv.example.com/simple"),
+        ])),
+        Some("https://uv.example.com/simple".to_string())
+    );
+    assert_eq!(
+        environment_index_from(given(&[
+            ("PIP_INDEX_URL", "https://pip.example.com/simple"),
+            ("UV_INDEX_URL", "https://uv-url.example.com/simple"),
+            ("UV_DEFAULT_INDEX", ""),
+        ])),
+        Some("https://uv-url.example.com/simple".to_string())
+    );
+    assert_eq!(
+        environment_index_from(given(&[(
+            "PIP_INDEX_URL",
+            "https://pip.example.com/simple"
+        )])),
+        Some("https://pip.example.com/simple".to_string())
+    );
+    assert_eq!(environment_index_from(given(&[])), None);
+
+    let page = json!({"status": 200, "body": {"meta": {"api-version": "1.1"}, "name": "fastapi",
+        "files": [{"filename": "fastapi-0.115.4-py3-none-any.whl", "upload-time": "2024-10-27T16:11:24Z", "yanked": false}]}});
+    let (_root, recorded) = made(&[(
+        "python-index",
+        "https://declared.example.com/simple/fastapi/",
+        page,
+    )]);
+    let index = PythonIndex {
+        http: &recorded,
+        environment: Some("https://me:not-a-secret@pypi.example.com/simple".into()),
+    };
+    let declared = Query {
+        registry: Some("https://declared.example.com/simple".into()),
+        ..pypi("fastapi")
+    };
+    let listed = index.list_releases(&[declared]);
+    assert!(matches!(&listed[0].1, Listing::Listed(l) if l[0].version == "0.115.4"));
+    let asked = recorded.requests.lock().unwrap().clone();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].0, "https://declared.example.com/simple/fastapi/");
+    assert!(asked[0].1.iter().all(|(name, _)| name != "Authorization"));
+}
+
+/// 43, 64: a `go list` stopped at the family's limit leaves that identity
+/// unreached, saying so, and every other identity answered.
+#[test]
+fn forty_three_a_go_call_stopped_leaves_the_others_answered() {
+    let words = "`go list -mod=readonly -m -versions -retracted -json example.com/slow` with go was still going after 30s, the most a try may take, and was stopped";
+    let (_root, recorded) = made(&[
+        (
+            "go",
+            "go version",
+            json!({"exit": 0, "stdout": "go version go1.23.4\n"}),
+        ),
+        (
+            "go",
+            "go list -mod=readonly -m -versions -retracted -json example.com/slow",
+            json!({ "stopped": words }),
+        ),
+        (
+            "go",
+            "go list -mod=readonly -m -versions -retracted -json example.com/fast",
+            json!({"exit": 0, "stdout": {"Path": "example.com/fast", "Versions": ["v1.0.0"]}}),
+        ),
+        (
+            "go",
+            "go list -mod=readonly -m -retracted -json example.com/fast@v1.0.0",
+            json!({"exit": 0, "stdout": {"Path": "example.com/fast", "Version": "v1.0.0", "Time": "2026-01-02T03:04:05Z"}}),
+        ),
+    ]);
+    let go = Go::new(&recorded, CHECKOUT);
+    let module =
+        |path: &str| Query::of_identity(Identity::parse(&format!("pkg:golang/{path}")).unwrap());
+    let listed = go.list_releases(&[module("example.com/slow"), module("example.com/fast")]);
+    assert_eq!(listed[0].1, Listing::Unreached(words.to_string()));
+    let Listing::Listed(fast) = &listed[1].1 else {
+        panic!("fast was not listed: {:?}", listed[1].1)
+    };
+    assert_eq!(fast[0].version, "1.0.0");
+    assert_eq!(fast[0].date.as_deref(), Some("2026-01-02T03:04:05Z"));
+}
+
+/// C.3: a declaration that carries no registry is asked of crates.io's
+/// sparse index.
+#[test]
+fn c3_cargo_index_of_no_registry_is_crates_io() {
+    let recorded = recorded();
+    let index = CargoIndex { http: &recorded };
+    let listed = index.list_releases(&[cargo("serde", None)]);
+    assert!(matches!(&listed[0].1, Listing::Listed(l) if !l.is_empty()));
+    assert_eq!(
+        recorded.asked(),
+        vec!["https://index.crates.io/se/rd/serde"]
+    );
+}
+
+fn cargo(name: &str, registry: Option<&str>) -> Query {
+    Query {
+        registry: registry.map(str::to_string),
+        ..Query::of_identity(Identity::parse(&format!("pkg:cargo/{name}")).unwrap())
+    }
+}
+
+/// 8, 43, C.3: crates.io's sparse index, each version dated by its
+/// publish time and withdrawn where yanked, linked to crates.io.
+#[test]
+fn c3_cargo_index_marks_a_yanked_version_withdrawn() {
+    let recorded = recorded();
+    let index = CargoIndex { http: &recorded };
+    let listed = index.list_releases(&[cargo(
+        "serde",
+        Some("registry+https://github.com/rust-lang/crates.io-index"),
+    )]);
+    let Listing::Listed(serde) = &listed[0].1 else {
+        panic!("serde was not listed: {:?}", listed[0].1)
+    };
+    let release = |version: &str| serde.iter().find(|r| r.version == version).unwrap();
+    assert!(release("1.0.95").withdrawn);
+    let next = release("1.0.96");
+    assert!(!next.withdrawn);
+    assert!(next.date.is_some());
+    assert_eq!(next.link, "https://crates.io/crates/serde/1.0.96");
+    assert_eq!(
+        release("1.0.215").date.as_deref(),
+        Some("2024-11-11T21:04:04Z")
+    );
+    assert_eq!(
+        recorded.asked(),
+        vec!["https://index.crates.io/se/rd/serde"]
+    );
+    assert!(recorded.requests.lock().unwrap()[0].1.is_empty());
+}
+
+/// 43, C.3: a registry with no sparse index is unreached, and nothing is
+/// asked.
+#[test]
+fn c3_cargo_index_of_a_git_registry_is_unreached() {
+    let recorded = recorded();
+    let index = CargoIndex { http: &recorded };
+    let listed = index.list_releases(&[cargo(
+        "serde",
+        Some("registry+https://git.example.com/index.git"),
+    )]);
+    assert!(matches!(&listed[0].1, Listing::Unreached(why) if why.contains("no sparse index")));
+    assert!(recorded.asked().is_empty());
+}
+
+/// 37, 38, C.3: deps.dev is asked by the identity's system and package
+/// name alone, with no key and nothing else.
+#[test]
+fn thirty_seven_deps_dev_is_asked_by_system_and_name_alone() {
+    let recorded = recorded();
+    let deps_dev = DepsDev { http: &recorded };
+    let listed = deps_dev.list_releases(&[npm_query("%40babel/core")]);
+    assert!(matches!(&listed[0].1, Listing::Listed(_)));
+    let asked = recorded.requests.lock().unwrap().clone();
+    assert_eq!(
+        asked,
+        vec![(
+            "https://api.deps.dev/v3/systems/npm/packages/%40babel%2Fcore".to_string(),
+            vec![]
+        )]
+    );
+}
+
+/// C.3: a type deps.dev does not hold is unreached, and nothing is sent.
+#[test]
+fn c3_deps_dev_holds_no_github_type() {
+    let recorded = recorded();
+    let deps_dev = DepsDev { http: &recorded };
+    let listed = deps_dev.list_releases(&[query("jdx", "mise")]);
+    assert!(
+        matches!(&listed[0].1, Listing::Unreached(why) if why.contains("holds no github type"))
+    );
+    assert!(recorded.asked().is_empty());
+}
+
+/// 6, 10, 43, C.1: each version in its normal spelling, dated by
+/// deps.dev's publish time, and linked to its page on deps.dev.
+#[test]
+fn c3_deps_dev_lists_a_version_dated_and_linked() {
+    let recorded = recorded();
+    let deps_dev = DepsDev { http: &recorded };
+    let listed = deps_dev.list_releases(&[pypi("fastapi")]);
+    let Listing::Listed(fastapi) = &listed[0].1 else {
+        panic!("fastapi was not listed: {:?}", listed[0].1)
+    };
+    let release = fastapi.iter().find(|r| r.version == "0.115.4").unwrap();
+    assert_eq!(release.date.as_deref(), Some("2024-10-27T22:02:00Z"));
+    assert_eq!(release.link, "https://deps.dev/pypi/fastapi/0.115.4");
+}
+
+/// 43, 64: a package deps.dev does not know is unreached naming the
+/// status, and one asked beside it is listed.
+#[test]
+fn forty_three_deps_dev_404_is_unreached() {
+    let recorded = recorded();
+    let deps_dev = DepsDev { http: &recorded };
+    let listed = deps_dev.list_releases(&[npm_query("left-padd"), npm_query("react")]);
+    assert!(matches!(&listed[0].1, Listing::Unreached(why) if why.contains("404")));
+    assert!(matches!(&listed[1].1, Listing::Listed(l) if !l.is_empty()));
+}
+
+/// S11, 68, 37: a watch-list entry naming an npm package with its upstream
+/// on GitHub lists that repository's releases under its identity, by its
+/// tag scheme, and the query names the repository alone.
+#[test]
+fn s11_a_stated_upstream_lists_its_releases() {
+    let page = json!({"data": {"r0": {"releases": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [
+        {"tagName": "cli-v1.3.0", "url": "https://github.com/acme/cli/releases/tag/cli-v1.3.0",
+         "publishedAt": "2026-11-02T09:00:00Z", "createdAt": "2026-11-02T09:00:00Z",
+         "isPrerelease": false, "isDraft": false, "description": "## cli 1.3.0\n"},
+        {"tagName": "lib-v4.0.0", "url": "https://github.com/acme/cli/releases/tag/lib-v4.0.0",
+         "publishedAt": "2026-11-01T09:00:00Z", "createdAt": "2026-11-01T09:00:00Z",
+         "isPrerelease": false, "isDraft": false, "description": ""}
+    ]}}}});
+    let recorded = Recorded {
+        pages: RefCell::new(VecDeque::from([Ok(page)])),
+        sent: RefCell::new(vec![]),
+    };
+    let entry = Query {
+        tag_scheme: TagScheme {
+            prefix: "cli-v".into(),
+            calendar: false,
+        },
+        upstream: Some(Identity::github("acme", "cli")),
+        ..npm_query("acme-cli")
+    };
+    let listed = GitHubReleases::new(&recorded).list_releases(&[entry]);
+    assert_eq!(listed[0].0.to_string(), "pkg:npm/acme-cli");
+    let Listing::Listed(releases) = &listed[0].1 else {
+        panic!("acme-cli was not listed: {:?}", listed[0].1)
+    };
+    assert_eq!(releases.len(), 1);
+    assert_eq!(releases[0].version, "1.3.0");
+    assert_eq!(
+        releases[0].link,
+        "https://github.com/acme/cli/releases/tag/cli-v1.3.0"
+    );
+    let sent = recorded.sent.borrow();
+    assert!(sent[0].contains("repository(owner: \"acme\", name: \"cli\")"));
+    assert!(!sent[0].contains("acme-cli"));
+}
+
+/// 10, C.1: a stated upstream's tag is spelled by the identity's rules, so
+/// a PyPI identity's `v2.0.0rc1` is PEP 440's `2.0.0rc1`, the spelling the
+/// Python index gives the same release.
+#[test]
+fn c1_a_stated_upstreams_tag_in_pep_440s_spelling() {
+    let page = json!({"data": {"r0": {"releases": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [
+        {"tagName": "v2.0.0rc1", "url": "https://github.com/acme/tool/releases/tag/v2.0.0rc1",
+         "publishedAt": "2026-11-02T09:00:00Z", "createdAt": "2026-11-02T09:00:00Z",
+         "isPrerelease": true, "isDraft": false, "description": ""},
+        {"tagName": "v1.0.0-post1", "url": "https://github.com/acme/tool/releases/tag/v1.0.0-post1",
+         "publishedAt": "2026-11-01T09:00:00Z", "createdAt": "2026-11-01T09:00:00Z",
+         "isPrerelease": false, "isDraft": false, "description": ""}
+    ]}}}});
+    let recorded = Recorded {
+        pages: RefCell::new(VecDeque::from([Ok(page)])),
+        sent: RefCell::new(vec![]),
+    };
+    let entry = Query {
+        upstream: Some(Identity::github("acme", "tool")),
+        ..Query::of_identity(Identity::parse("pkg:pypi/acme-tool").unwrap())
+    };
+    let listed = GitHubReleases::new(&recorded).list_releases(&[entry]);
+    let Listing::Listed(releases) = &listed[0].1 else {
+        panic!("acme-tool was not listed: {:?}", listed[0].1)
+    };
+    let versions: Vec<(&str, &str)> = releases
+        .iter()
+        .map(|r| (r.tag.as_str(), r.version.as_str()))
+        .collect();
+    assert_eq!(
+        versions,
+        vec![("v2.0.0rc1", "2.0.0rc1"), ("v1.0.0-post1", "1.0.0.post1")]
+    );
+}
+
+/// 43, 37: an npm identity with no upstream stated is unreached, and
+/// nothing is sent for it.
+#[test]
+fn forty_three_an_npm_identity_with_no_upstream_is_unreached() {
+    let recorded = Recorded {
+        pages: RefCell::new(VecDeque::new()),
+        sent: RefCell::new(vec![]),
+    };
+    let listed = GitHubReleases::new(&recorded).list_releases(&[npm_query("react")]);
+    assert!(
+        matches!(&listed[0].1, Listing::Unreached(why) if why.contains("neither on GitHub nor stated an upstream"))
+    );
+    assert!(recorded.sent.borrow().is_empty());
 }
 
 /// OSV's API answering from recorded answers: each batched request from

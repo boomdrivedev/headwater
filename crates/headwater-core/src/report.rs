@@ -15,7 +15,7 @@ use crate::declaration::{Declaration, Dependency, Pin, Unread};
 use crate::identity::Identity;
 use crate::reading::{Reading, RepositoryState};
 use crate::seams::{Advisories, Listed, Listing, NotesAnswer, Severity};
-use crate::version::{grammar_marks_prerelease, level, order, Level, Order};
+use crate::version::{Level, Order, Rules};
 
 /// What the asker chose (model section 1).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -387,8 +387,10 @@ fn dependency_report(
         }
     }
 
+    let rules = dependency.rules();
     let advisories_fact = advisories_fact(&advisories);
     let context = Context {
+        rules,
         dependency,
         labels: &labels,
         tier,
@@ -400,10 +402,10 @@ fn dependency_report(
     let mut undecided = Vec::new();
     let mut prereleases_left_out = 0;
     if let Pin::Known(pin_version) = &pin {
-        let pin_is_prerelease = grammar_marks_prerelease(pin_version);
+        let pin_is_prerelease = rules.marks_prerelease(pin_version);
         for m in &merged {
             let release = context.release(m);
-            match order(&m.version, pin_version) {
+            match rules.order(&m.version, pin_version) {
                 Order::Newer if release.prerelease && !(pin_is_prerelease || tier_prereleases) => {
                     prereleases_left_out += 1
                 }
@@ -413,13 +415,13 @@ fn dependency_report(
             }
         }
     }
-    newer.sort_by(|a, b| newest_first(&a.version, &b.version));
+    newer.sort_by(|a, b| newest_first(rules, &a.version, &b.version));
     undecided.sort_by(|a, b| a.version.cmp(&b.version));
     let newest = match &pin {
         Pin::Unknown(_) => merged
             .iter()
-            .filter(|m| semver::Version::parse(&m.version).is_ok())
-            .max_by(|a, b| newest_first(&b.version, &a.version))
+            .filter(|m| rules.reads(&m.version))
+            .max_by(|a, b| newest_first(rules, &b.version, &a.version))
             .map(|m| context.release(m)),
         Pin::Known(_) => None,
     };
@@ -455,6 +457,7 @@ fn dependency_report(
 /// pin; and read otherwise, affected where an advisory not withdrawn names
 /// a pin.
 fn advisories_report(dependency: &Dependency, answered: &[AdvisoryAnswered]) -> AdvisoriesReport {
+    let rules = dependency.rules();
     let mut pins: Vec<String> = Vec::new();
     for declaration in &dependency.declarations {
         if let Pin::Known(version) = &declaration.pin {
@@ -472,7 +475,7 @@ fn advisories_report(dependency: &Dependency, answered: &[AdvisoryAnswered]) -> 
     let mut named: BTreeMap<(String, String), NamedAdvisory> = BTreeMap::new();
     for (lookup, answers) in &by_lookup {
         let mut versions: Vec<String> = answers.iter().map(|a| a.version.clone()).collect();
-        versions.sort_by(|a, b| oldest_first(a, b));
+        versions.sort_by(|a, b| oldest_first(rules, a, b));
         versions.dedup();
         let mut unreached: Vec<String> = Vec::new();
         for a in answers {
@@ -528,7 +531,7 @@ fn advisories_report(dependency: &Dependency, answered: &[AdvisoryAnswered]) -> 
     }
     let mut named: Vec<NamedAdvisory> = named.into_values().collect();
     for advisory in &mut named {
-        advisory.pins.sort_by(|a, b| oldest_first(a, b));
+        advisory.pins.sort_by(|a, b| oldest_first(rules, a, b));
     }
     let status = if pins.is_empty() {
         AdvisoriesStatus::PinUnknown
@@ -577,18 +580,18 @@ fn advisories_fact(advisories: &AdvisoriesReport) -> Value {
     }
 }
 
-/// Oldest first by Semantic Versioning's precedence, then by spelling.
-fn oldest_first(a: &str, b: &str) -> Ordering {
-    match order(a, b) {
+/// Oldest first by the dependency's version rules, then by spelling.
+fn oldest_first(rules: Rules, a: &str, b: &str) -> Ordering {
+    match rules.order(a, b) {
         Order::Older => Ordering::Less,
         Order::Newer => Ordering::Greater,
         Order::Same | Order::Undecided => a.cmp(b),
     }
 }
 
-/// Newest first by Semantic Versioning's precedence, then by spelling.
-fn newest_first(a: &str, b: &str) -> Ordering {
-    match order(a, b) {
+/// Newest first by the dependency's version rules, then by spelling.
+fn newest_first(rules: Rules, a: &str, b: &str) -> Ordering {
+    match rules.order(a, b) {
         Order::Newer => Ordering::Less,
         Order::Older => Ordering::Greater,
         Order::Same | Order::Undecided => a.cmp(b),
@@ -596,6 +599,7 @@ fn newest_first(a: &str, b: &str) -> Ordering {
 }
 
 struct Context<'a> {
+    rules: Rules,
     dependency: &'a Dependency,
     labels: &'a [String],
     tier: Option<&'a str>,
@@ -616,13 +620,13 @@ impl Context<'_> {
         // The lookup's own mark, and the version's grammar where no lookup
         // gives one (vocabulary: *prerelease*).
         let prerelease = if marks.is_empty() {
-            grammar_marks_prerelease(&version)
+            self.rules.marks_prerelease(&version)
         } else {
             marks.iter().any(|m| *m)
         };
-        let level = self
-            .pin
-            .map_or(Level::Undecided, |pin| level(pin, &version, prerelease));
+        let level = self.pin.map_or(Level::Undecided, |pin| {
+            self.rules.level(pin, &version, prerelease)
+        });
         let (_, first) = merged.accounts[0];
         let date = merged.accounts.iter().find_map(|(_, l)| l.date.clone());
         let withdrawn = merged.accounts.iter().any(|(_, l)| l.withdrawn);
@@ -643,8 +647,7 @@ impl Context<'_> {
             .iter()
             .filter_map(|d| {
                 let range = d.range.as_ref()?;
-                let req = semver::VersionReq::parse(range).ok()?;
-                let inside = semver::Version::parse(&version).is_ok_and(|v| req.matches(&v));
+                let inside = self.rules.inside(&d.description, range, &version)?;
                 Some(RangeMark {
                     declaration: d.location.clone(),
                     range: range.clone(),

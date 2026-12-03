@@ -19,12 +19,20 @@ cite clauses of [the statement](/headwater/design/).
 headwater reads every declaration the repository holds and gives each
 dependency one identity, a Package URL such as `pkg:npm/react`, whichever
 file names it (2). It asks each ecosystem's own package manager first,
-read-only, in the repository's own shell, so it sees the registries the
-repository is configured for, private ones among them: `npm view` and
-`npm outdated`, `go list -m -versions`, `mise ls-remote`, and the
-configured registry's index for Python and Cargo. GitHub answers for the
-tools no package manager names, fifty repositories to a query through
-your own `gh` sign-in. deps.dev and ecosyste.ms answer where no package
+read-only, from the checkout in your own environment, so it sees the
+registries the repository is configured for, private ones among them:
+`npm view <name> time versions --json`; `go list -mod=readonly -m
+-versions -retracted -json <module>`, then one `go list -mod=readonly -m
+-retracted -json` of every version for its date, your own `GOFLAGS` kept
+as you set it; `mise ls-remote --json --prerelease <tool>`; and the
+configured index for Python, through its JSON simple API, and for Cargo,
+through its sparse index. Before it asks npm, Go or mise, it runs that
+one's probe once a scan, `npm --version`, `go version` or `mise
+--version`, and asks none whose probe fails. headwater enters no shell,
+and each command is stopped at thirty seconds. GitHub answers for the
+tools no package manager names, and for any dependency whose upstream is
+on GitHub, fifty repositories to a query through your own `gh` sign-in.
+deps.dev and ecosyste.ms answer where no package
 manager runs or none exists, and OSV answers which advisories name each
 pin, every pin in one query. A registry or a lookup learns the identities
 and versions headwater asks about, and nothing else of the repository

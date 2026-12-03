@@ -23,6 +23,8 @@ fn declared(location: &str, pin: Pin, label: &str, range: Option<&str>) -> Decla
         range: range.map(str::to_string),
         claims: vec![format!("{location}.claim")],
         upstream: None,
+        registry: None,
+        tool: None,
     }
 }
 
@@ -292,6 +294,56 @@ fn s3_an_unreached_lookup_is_unread_with_its_reason() {
     );
 }
 
+/// 16, 39, S3: a dependency one lookup leaves unreached and another lists
+/// is unread with the unreached lookup's reason alone, and gives the newer
+/// releases the listing lookup gave.
+#[test]
+fn sixteen_a_lookup_unreached_beside_one_that_lists() {
+    let r = reading(
+        vec![dependency(
+            "cli",
+            "cli",
+            vec![declared("m", Pin::Known("2.62.0".into()), "gh", None)],
+        )],
+        "",
+    );
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        Identity::github("cli", "cli"),
+        vec![
+            Answered {
+                lookup: "mise".into(),
+                notes_lookup: None,
+                listing: Listing::Unreached("mise.toml is not trusted".into()),
+            },
+            Answered {
+                lookup: "github-releases".into(),
+                notes_lookup: Some("fixture-notes".into()),
+                listing: Listing::Listed(vec![
+                    release("2.62.0", false, text("the pin's own")),
+                    release("2.63.0", false, text("fix")),
+                ]),
+            },
+        ],
+    );
+    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
+    let cli = find(&report, "pkg:github/cli/cli");
+    assert_eq!(
+        cli.status,
+        Status::Unread {
+            reason: "mise: mise.toml is not trusted".into()
+        }
+    );
+    let newer: Vec<&str> = cli
+        .newer
+        .as_ref()
+        .expect("the listing lookup's newer releases")
+        .iter()
+        .map(|r| r.version.as_str())
+        .collect();
+    assert_eq!(newer, vec!["2.63.0"]);
+}
+
 /// 7: a release whose order against the pin cannot be decided is beside the
 /// newer ones, never among them and never left out.
 #[test]
@@ -466,6 +518,217 @@ fn thirty_two_the_derivation_is_deterministic() {
     let two =
         serde_json::to_string(&derive(&r, &answers, &BTreeMap::new(), &options(None))).unwrap();
     assert_eq!(one, two);
+}
+
+/// A dependency of any identity, its declarations by one description.
+fn of(identity: &str, description: &str, declarations: Vec<Declaration>) -> Dependency {
+    Dependency {
+        identity: Identity::parse(identity).unwrap(),
+        declarations: declarations
+            .into_iter()
+            .map(|d| Declaration {
+                description: description.into(),
+                ..d
+            })
+            .collect(),
+    }
+}
+
+/// A release as a lookup that gives no prerelease mark lists it.
+fn unmarked(version: &str) -> Listed {
+    Listed {
+        prerelease: None,
+        ..release(version, false, NotesAnswer::WroteNothing)
+    }
+}
+
+fn newer(report: &Report, identity: &str) -> Vec<(String, Level)> {
+    find(report, identity)
+        .newer
+        .as_ref()
+        .unwrap()
+        .iter()
+        .map(|r| (r.version.clone(), r.level))
+        .collect()
+}
+
+/// 6, 45, C.3: a PyPI dependency's releases are newer by PEP 440's order,
+/// a post release after its final, and an older one is not held.
+#[test]
+fn six_a_pypi_dependency_is_newer_by_pep_440() {
+    let r = reading(
+        vec![of(
+            "pkg:pypi/fastapi",
+            "python",
+            vec![declared("p", Pin::Known("0.115.0".into()), "fastapi", None)],
+        )],
+        "",
+    );
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        Identity::parse("pkg:pypi/fastapi").unwrap(),
+        listed(vec![
+            unmarked("0.115.0.post1"),
+            unmarked("0.115.4"),
+            unmarked("0.114.2"),
+        ]),
+    );
+    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
+    assert_eq!(
+        newer(&report, "pkg:pypi/fastapi"),
+        vec![
+            ("0.115.4".to_string(), Level::Patch),
+            ("0.115.0.post1".to_string(), Level::Patch)
+        ]
+    );
+    assert!(find(&report, "pkg:pypi/fastapi").undecided.is_empty());
+}
+
+/// 70, C.3: a calendar tag scheme's release is newer field by field, at
+/// level undecided; with no calendar scheme, the same versions are
+/// undecided against the pin.
+#[test]
+fn seventy_a_calendar_tag_scheme_levels_undecided() {
+    let calendar = TagScheme {
+        prefix: "v".into(),
+        calendar: true,
+    };
+    let r = reading(
+        vec![of(
+            "pkg:github/jdx/mise",
+            "watch-list",
+            vec![Declaration {
+                tag_scheme: Some(calendar),
+                ..declared("m", Pin::Known("2026.10.10".into()), "mise", None)
+            }],
+        )],
+        "",
+    );
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        Identity::github("jdx", "mise"),
+        listed(vec![unmarked("2026.11.9"), unmarked("2026.9.30")]),
+    );
+    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
+    assert_eq!(
+        newer(&report, "pkg:github/jdx/mise"),
+        vec![("2026.11.9".to_string(), Level::Undecided)]
+    );
+
+    let r = reading(
+        vec![dependency(
+            "acme",
+            "cal",
+            vec![declared("c", Pin::Known("2026.9".into()), "cal", None)],
+        )],
+        "",
+    );
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        Identity::github("acme", "cal"),
+        listed(vec![unmarked("2026.10")]),
+    );
+    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
+    let cal = find(&report, "pkg:github/acme/cal");
+    assert!(cal.newer.as_ref().unwrap().is_empty());
+    assert_eq!(cal.undecided[0].version, "2026.10");
+    assert_eq!(cal.undecided[0].level, Level::Undecided);
+}
+
+/// 56, S13: a PEP 440 range marks each release by its specifiers, and
+/// the marks leave none out.
+#[test]
+fn fifty_six_a_pep_440_range_marks() {
+    let r = reading(
+        vec![of(
+            "pkg:pypi/fastapi",
+            "python",
+            vec![declared(
+                "pyproject.toml#/project/dependencies/fastapi",
+                Pin::Known("0.115.0".into()),
+                "fastapi",
+                Some(">=0.110,<0.116"),
+            )],
+        )],
+        "",
+    );
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        Identity::parse("pkg:pypi/fastapi").unwrap(),
+        listed(vec![unmarked("0.115.4"), unmarked("0.116.0")]),
+    );
+    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
+    let marks: Vec<(&str, bool)> = find(&report, "pkg:pypi/fastapi")
+        .newer
+        .as_ref()
+        .unwrap()
+        .iter()
+        .map(|r| (r.version.as_str(), r.ranges[0].inside))
+        .collect();
+    assert_eq!(marks, vec![("0.116.0", false), ("0.115.4", true)]);
+}
+
+/// 8, C.3: where no lookup marks a prerelease, the version's own rules do:
+/// PEP 440's `rc` and `dev` and Semantic Versioning's pre-release
+/// identifiers, each left out where neither the pin nor the tier asks for
+/// it, and held at level prerelease where the tier does.
+#[test]
+fn eight_an_unmarked_prerelease_by_its_rules() {
+    let dependencies = vec![
+        of(
+            "pkg:pypi/fastapi",
+            "python",
+            vec![declared("p", Pin::Known("0.115.0".into()), "fastapi", None)],
+        ),
+        of(
+            "pkg:npm/react",
+            "npm",
+            vec![declared("n", Pin::Known("18.3.1".into()), "react", None)],
+        ),
+    ];
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        Identity::parse("pkg:pypi/fastapi").unwrap(),
+        listed(vec![
+            unmarked("0.116.0rc1"),
+            unmarked("0.117.0.dev2"),
+            unmarked("0.115.4"),
+        ]),
+    );
+    answers.insert(
+        Identity::parse("pkg:npm/react").unwrap(),
+        listed(vec![unmarked("19.0.0-rc.1"), unmarked("18.3.2")]),
+    );
+    let report = derive(
+        &reading(dependencies.clone(), ""),
+        &answers,
+        &BTreeMap::new(),
+        &options(None),
+    );
+    assert_eq!(
+        newer(&report, "pkg:pypi/fastapi"),
+        vec![("0.115.4".to_string(), Level::Patch)]
+    );
+    assert_eq!(find(&report, "pkg:pypi/fastapi").prereleases_left_out, 2);
+    assert_eq!(
+        newer(&report, "pkg:npm/react"),
+        vec![("18.3.2".to_string(), Level::Patch)]
+    );
+    assert_eq!(find(&report, "pkg:npm/react").prereleases_left_out, 1);
+
+    let asking = "[tiers.all]\nprefixes = [\"pkg:\"]\nprereleases = true\n";
+    let report = derive(
+        &reading(dependencies, asking),
+        &answers,
+        &BTreeMap::new(),
+        &options(None),
+    );
+    let fastapi = newer(&report, "pkg:pypi/fastapi");
+    assert!(fastapi.contains(&("0.116.0rc1".to_string(), Level::Prerelease)));
+    assert!(fastapi.contains(&("0.117.0.dev2".to_string(), Level::Prerelease)));
+    assert!(
+        newer(&report, "pkg:npm/react").contains(&("19.0.0-rc.1".to_string(), Level::Prerelease))
+    );
 }
 
 /// 18, 47, 51: an advisory naming one of a dependency's two pins makes it
