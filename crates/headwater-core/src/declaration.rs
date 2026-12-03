@@ -135,12 +135,22 @@ impl Dependency {
         Rules::of(&self.identity, &self.tag_scheme())
     }
 
-    /// The tag scheme its declarations state: the first that states one,
-    /// or Semantic Versioning's `v` (C.1).
+    /// The tag scheme its declarations state: the first that states a
+    /// calendar version, else the first that states one, or Semantic
+    /// Versioning's `v` (C.1, C.3). Only a declaration that says so states
+    /// a calendar version, while a ref's scheme is read off its spelling,
+    /// so a flake input's `v2026.10.10` never outweighs a watch-list entry's
+    /// `calendar = true`.
     pub fn tag_scheme(&self) -> TagScheme {
-        self.declarations
-            .iter()
-            .find_map(|d| d.tag_scheme.clone())
+        let stated = || {
+            self.declarations
+                .iter()
+                .filter_map(|d| d.tag_scheme.as_ref())
+        };
+        stated()
+            .find(|scheme| scheme.calendar)
+            .or_else(|| stated().next())
+            .cloned()
             .unwrap_or_default()
     }
 }
@@ -235,6 +245,41 @@ mod tests {
         ])
         .pin();
         assert!(matches!(pin, Pin::Unknown(why) if why.contains("cannot be ordered")));
+    }
+
+    /// C.3, 70: a calendar scheme any declaration states is the
+    /// dependency's, before a flake input's scheme read off its ref, so its
+    /// level is undecided.
+    #[test]
+    fn c3_a_calendar_scheme_beside_a_flakes() {
+        let scheme = |calendar| {
+            Some(TagScheme {
+                prefix: "v".into(),
+                calendar,
+            })
+        };
+        let dependency = Dependency {
+            identity: Identity::github("jdx", "mise"),
+            declarations: vec![
+                Declaration {
+                    tag_scheme: scheme(false),
+                    ..declared("flake.lock#/nodes/mise", Pin::Known("2026.10.10".into()))
+                },
+                Declaration {
+                    tag_scheme: scheme(true),
+                    ..declared(
+                        ".config/headwater-watch.toml#/entry/mise",
+                        Pin::Known("2026.10.10".into()),
+                    )
+                },
+            ],
+        };
+        assert!(dependency.tag_scheme().calendar);
+        assert_eq!(dependency.rules(), Rules::Calendar);
+        assert_eq!(
+            dependency.rules().level("2026.10.10", "2026.11.1", false),
+            crate::version::Level::Undecided
+        );
     }
 
     #[test]

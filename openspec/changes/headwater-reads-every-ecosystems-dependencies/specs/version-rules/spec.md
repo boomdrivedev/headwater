@@ -14,8 +14,8 @@ one identity the same way.
 A dependency's version rules SHALL follow from its identity's Package URL
 type and its tag scheme: Semantic Versioning for `npm`, `cargo`, `golang`
 and `github`; PEP 440 for `pypi`; a calendar version where the tag scheme
-says so, whatever the type; and for every other type, no rules (6, 45,
-C.3).
+of any of its declarations says so, whatever the type; and for every
+other type, no rules (6, 45, C.3).
 
 #### Scenario: A PyPI identity
 
@@ -26,6 +26,11 @@ C.3).
 
 - **WHEN** a watch-list entry names `pkg:github/jdx/mise` with a tag scheme that says its versions are calendar versions
 - **THEN** its rules are the calendar version's, not Semantic Versioning's
+
+#### Scenario: A calendar scheme beside a flake's
+
+- **WHEN** a watch-list entry names `pkg:github/jdx/mise` with a calendar tag scheme, and a flake input declares `github:jdx/mise/v2026.10.10`
+- **THEN** its rules are the calendar version's, and the level of `2026.11.1` against the pin `2026.10.10` is undecided
 
 #### Scenario: A type with no rules
 
