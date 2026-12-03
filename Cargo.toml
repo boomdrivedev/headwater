@@ -18,6 +18,12 @@ license = "MIT"
 
 [workspace.dependencies]
 clap = { version = "4", features = ["derive"] }
+# npm's range grammar, as npm reads a declared range (design D1).
+node-semver = "2"
+# PEP 440's versions and specifiers, and PEP 508's requirement lines, as
+# Python's packaging reads them (design D1).
+pep440_rs = "0.7"
+pep508_rs = "0.9"
 semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
