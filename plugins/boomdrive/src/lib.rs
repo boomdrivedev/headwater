@@ -5,13 +5,16 @@
 //! and millpond lands each one once, by its key.
 //!
 //! The capture of a release:
-//! - its key is `release/<type>/<namespace>/<name>/<version>`, from its
-//!   Package URL;
+//! - its key is `release/<label>/<version>` where the watch list declares
+//!   its dependency, the key swancloud's release records use, and
+//!   `release/<type>/<namespace>/<name>/<version>`, from its Package URL,
+//!   otherwise;
 //! - its source is `release`, and its event time the release's date;
 //! - its raw material holds the notes whole, and what the lookups
 //!   answered;
-//! - its facts are the release's own (71), with upstream's apart under
-//!   `upstream-` (72);
+//! - its facts are the release's own (71), with the move to it that each
+//!   declaration's ecosystem spells as `move` where any does (66), and
+//!   upstream's apart under `upstream-` (72);
 //! - it is its own excerpt: the notes, asserted by the upstream, of kind
 //!   `ask`, saying that the release is out and what the repository pins,
 //!   and arguing with the declarations a move changes.
@@ -22,7 +25,7 @@
 use std::path::Path;
 
 use headwater_core::report::{DependencyReport, ReleaseReport, Status};
-use headwater_core::Report;
+use headwater_core::{describe_move, watch, Report};
 use serde_json::{Map, Value};
 use weir_capture::{Completion, Excerpt, Facts, Failure, Key, Line, Nature, Offer};
 
@@ -112,13 +115,26 @@ pub fn run(report: &Report) -> Run {
     Run { captures, failed }
 }
 
-/// The key of a release (millpond C.12):
-/// `release/<type>/<namespace>/<name>/<version>`.
+/// The key of a release (millpond C.12; section 9):
+/// `release/<label>/<version>` where the watch list declares its
+/// dependency, and `release/<type>/<namespace>/<name>/<version>`
+/// otherwise.
 pub fn key(dependency: &DependencyReport, release: &ReleaseReport) -> Result<Key, String> {
     let identity = &dependency.identity;
-    let mut segments = vec!["release", identity.kind()];
-    segments.extend(identity.namespace());
-    segments.push(identity.name());
+    let label = dependency
+        .declarations
+        .iter()
+        .filter(|d| d.description == watch::PROFILE)
+        .find_map(|d| d.label.as_deref());
+    let mut segments = vec!["release"];
+    match label {
+        Some(label) => segments.push(label),
+        None => {
+            segments.push(identity.kind());
+            segments.extend(identity.namespace());
+            segments.push(identity.name());
+        }
+    }
     segments.push(&release.version);
     let text = segments.join("/");
     Key::parse(&text).map_err(|e| format!("the key {text} breaks the key rule: {e:?}"))
@@ -180,16 +196,39 @@ fn capture(dependency: &DependencyReport, release: &ReleaseReport) -> Result<Cap
             url: Some(release.link.clone()),
             raw: raw.iter().map(|(path, _)| path.clone()).collect(),
             excerpt,
-            facts: facts(release)?,
+            facts: facts(dependency, release)?,
         },
         raw,
     })
 }
 
-/// The release's facts (71), and upstream's apart, each name under
-/// `upstream-` (72), as C.9 of weir's statement spells them.
-fn facts(release: &ReleaseReport) -> Result<Facts, String> {
+/// The moves to `release` that its dependency's declarations' ecosystems
+/// spell, each once, in the declarations' order (66).
+pub fn moves(dependency: &DependencyReport, release: &ReleaseReport) -> Vec<String> {
+    let mut moves: Vec<String> = Vec::new();
+    for declaration in &dependency.declarations {
+        let inside = release
+            .ranges
+            .iter()
+            .find(|mark| mark.declaration == declaration.location)
+            .map(|mark| mark.inside);
+        let spelled = describe_move(&dependency.identity, declaration, &release.version, inside);
+        if let Some(spelled) = spelled.filter(|m| !moves.contains(m)) {
+            moves.push(spelled);
+        }
+    }
+    moves
+}
+
+/// The release's facts (71), the move to it as text where any declaration
+/// spells one (66), and upstream's apart, each name under `upstream-` (72),
+/// as C.9 of weir's statement spells them.
+fn facts(dependency: &DependencyReport, release: &ReleaseReport) -> Result<Facts, String> {
     let mut all: Map<String, Value> = release.facts.clone();
+    let moves = moves(dependency, release);
+    if !moves.is_empty() {
+        all.insert("move".to_string(), Value::String(moves.join("; ")));
+    }
     for stated in release.upstream_facts.values() {
         for (name, value) in stated {
             all.insert(format!("upstream-{name}"), value.clone());

@@ -65,7 +65,7 @@ rule no-credential-in-the-repository).
 
 ## 9. The capture
 
-- [ ] 9.1 Key a release of a dependency the watch-list description declares `release/<label>/<version>`, and add to each capture's facts the fact `move`, the distinct moves its declarations' ecosystems spell, where any does (release-captures spec; design D7). Write `s11_a_watch_list_entry_keeps_its_labels_key`, `sixty_six_the_move_travels_in_the_offer` and `sixty_six_a_flake_input_carries_no_move` in `plugins/boomdrive/tests/capture.rs`, keeping `c12_one_capture_per_newer_release_passes_the_pack`. Check with `devenv shell -- cargo test -p headwater-boomdrive --test capture`.
+- [x] 9.1 Key a release of a dependency the watch-list description declares `release/<label>/<version>`, and add to each capture's facts the fact `move`, the distinct moves its declarations' ecosystems spell, where any does (release-captures spec; design D7). Write `s11_a_watch_list_entry_keeps_its_labels_key`, `sixty_six_the_move_travels_in_the_offer` and `sixty_six_a_flake_input_carries_no_move` in `plugins/boomdrive/tests/capture.rs`, keeping `c12_one_capture_per_newer_release_passes_the_pack`. Check with `devenv shell -- cargo test -p headwater-boomdrive --test capture`.
 
 ## Workflow follow-up
 

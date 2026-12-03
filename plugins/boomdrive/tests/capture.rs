@@ -206,3 +206,128 @@ fn c1_the_declaration_reads() {
     assert_eq!(declared[0].command, vec!["headwater", "capture"]);
     assert!(declared[0].secrets.is_empty());
 }
+
+fn options() -> Options {
+    Options {
+        notes_bytes: None,
+        asked_at: "2026-11-19T12:00:00Z".into(),
+        headwater: "0.0.0".into(),
+    }
+}
+
+/// A reading of one dependency, its declarations given.
+fn reading_of(identity: Identity, declarations: Vec<Declaration>) -> Reading {
+    Reading {
+        deps: Deps {
+            dependencies: vec![Dependency {
+                identity,
+                declarations,
+            }],
+            unread: vec![],
+        },
+        ..reading()
+    }
+}
+
+fn listed(lookup: &str, releases: Vec<Listed>) -> Vec<Answered> {
+    vec![Answered {
+        lookup: lookup.into(),
+        notes_lookup: None,
+        listing: Listing::Listed(releases),
+    }]
+}
+
+fn offers(report: &headwater_core::Report) -> Vec<weir_capture::Offer> {
+    run(report).captures.into_iter().map(|c| c.offer).collect()
+}
+
+/// S11, section 9: a release of a dependency the watch list declares is
+/// keyed by its label, as swancloud's release records are.
+#[test]
+fn s11_a_watch_list_entry_keeps_its_labels_key() {
+    let declaration = Declaration {
+        description: "watch-list".into(),
+        location: ".config/headwater-watch.toml#/entry/mise".into(),
+        says: "2026.10.10".into(),
+        pin: Pin::Known("2026.10.10".into()),
+        label: Some("mise".into()),
+        tag_scheme: Some(TagScheme {
+            prefix: "v".into(),
+            calendar: true,
+        }),
+        range: None,
+        claims: vec!["lib/release-sources.nix:42".into()],
+        upstream: None,
+        registry: None,
+        tool: None,
+    };
+    let mise = Identity::github("jdx", "mise");
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        mise.clone(),
+        listed(
+            "github-releases",
+            vec![Listed {
+                link: "https://github.com/jdx/mise/releases/tag/v2026.11.9".into(),
+                ..release("2026.11.9", NotesAnswer::WroteNothing)
+            }],
+        ),
+    );
+    let report = derive(&reading_of(mise, vec![declaration]), &answers, &options());
+    let keys: Vec<String> = offers(&report)
+        .iter()
+        .map(|o| o.key.as_str().to_string())
+        .collect();
+    assert_eq!(keys, vec!["release/mise/2026.11.9"]);
+}
+
+/// 66, section 9: the move its ecosystem spells travels in the offer's
+/// facts.
+#[test]
+fn sixty_six_the_move_travels_in_the_offer() {
+    let declaration = Declaration {
+        description: "npm".into(),
+        location: "package.json#/dependencies/react".into(),
+        says: "^18.2.0".into(),
+        pin: Pin::Known("18.3.1".into()),
+        label: Some("react".into()),
+        tag_scheme: None,
+        range: Some("^18.2.0".into()),
+        claims: vec![],
+        upstream: None,
+        registry: None,
+        tool: None,
+    };
+    let react = Identity::parse("pkg:npm/react").unwrap();
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        react.clone(),
+        listed(
+            "npm",
+            vec![Listed {
+                prerelease: None,
+                link: "https://www.npmjs.com/package/react/v/19.0.0".into(),
+                ..release("19.0.0", NotesAnswer::WroteNothing)
+            }],
+        ),
+    );
+    let report = derive(&reading_of(react, vec![declaration]), &answers, &options());
+    let offers = offers(&report);
+    assert_eq!(offers[0].key.as_str(), "release/npm/react/19.0.0");
+    assert_eq!(
+        offers[0].facts.to_json()["move"],
+        "npm install react@19.0.0"
+    );
+}
+
+/// 66: a flake input's ecosystem spells no move, and its capture carries
+/// none.
+#[test]
+fn sixty_six_a_flake_input_carries_no_move() {
+    let offers = offers(&report());
+    let fix = offers
+        .iter()
+        .find(|o| o.key.as_str() == "release/github/boomdrivedev/sluice/0.97.5")
+        .unwrap();
+    assert!(fix.facts.to_json().get("move").is_none());
+}
