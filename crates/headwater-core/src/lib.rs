@@ -17,6 +17,7 @@ pub mod files;
 pub mod flake;
 pub mod identity;
 pub mod moves;
+pub mod npm;
 pub mod reading;
 pub mod report;
 pub mod seams;

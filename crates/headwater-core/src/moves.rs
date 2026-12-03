@@ -3,7 +3,7 @@
 //! is text for a person or a fixer to run; headwater runs none (5, 26).
 
 use crate::declaration::Declaration;
-use crate::flake;
+use crate::{flake, npm};
 
 /// The move of `declaration`'s dependency to `version`, keyed by the
 /// description that read it; `inside` says whether the version is inside
@@ -14,8 +14,8 @@ pub fn describe_move(
     version: &str,
     inside: Option<bool>,
 ) -> Option<String> {
-    let _ = (version, inside);
     match declaration.description.as_str() {
+        npm::PROFILE => npm::describe_move(declaration, version, inside),
         flake::PROFILE => None,
         _ => None,
     }

@@ -1,0 +1,454 @@
+//! The npm dependency description (C.2): each entry of `dependencies`,
+//! `devDependencies` and `optionalDependencies` in every tracked
+//! `package.json`, never one of `peerDependencies`, labelled by its name.
+//! A registry range is `pkg:npm/<name>`, an alias `npm:<other>@<range>` is
+//! `<other>`'s, and one naming GitHub is `pkg:github/<owner>/<repo>`; one
+//! naming `workspace:`, `file:` or `link:` is the repository's own, and
+//! any other is unread. The pin is the version the nearest lockfile
+//! resolves for it, a module for each lockfile's format.
+
+mod package_lock;
+
+use std::collections::BTreeMap;
+
+use serde_json::Value;
+
+use crate::declaration::{Declaration, Dependency, Deps, Pin, Unread};
+use crate::files::{self, Files};
+use crate::identity::Identity;
+use crate::version::{Rules, TagScheme};
+
+/// The profile's name in a binding and a report.
+pub const PROFILE: &str = "npm";
+
+const MANIFEST: &str = "package.json";
+
+/// The fields read, in order; `peerDependencies` is not one (C.2).
+const FIELDS: [&str; 3] = ["dependencies", "devDependencies", "optionalDependencies"];
+
+/// The lockfiles, in the order one is chosen where several stand in one
+/// directory (C.2).
+const LOCKS: [&str; 2] = ["package-lock.json", "npm-shrinkwrap.json"];
+
+/// What a lockfile resolves.
+enum Lock {
+    /// `package-lock.json` or `npm-shrinkwrap.json`.
+    Package(package_lock::Lock),
+}
+
+impl Lock {
+    fn parse(path: &str, text: &str) -> Result<Lock, String> {
+        let _ = path;
+        package_lock::Lock::parse(text).map(Lock::Package)
+    }
+
+    /// The version resolved for `name`, declared at `range` by the package
+    /// in `member`, its directory from the lock's.
+    fn resolve(&self, member: &str, name: &str, range: &str) -> Option<String> {
+        let _ = range;
+        match self {
+            Lock::Package(lock) => lock.resolve(member, name),
+        }
+    }
+}
+
+/// What the profile reads of every tracked `package.json`; none where the
+/// checkout tracks none (51).
+pub fn read(files: &Files) -> Option<Deps> {
+    let manifests: Vec<&str> = files.named(MANIFEST).collect();
+    if manifests.is_empty() {
+        return None;
+    }
+    let mut locks: BTreeMap<String, Result<Lock, String>> = BTreeMap::new();
+    let mut deps = Deps::default();
+    for path in manifests {
+        let Some(text) = files.text(path) else {
+            continue;
+        };
+        let manifest: Value = match serde_json::from_str(&text) {
+            Ok(value) => value,
+            Err(error) => {
+                deps.unread
+                    .push(unread(path, format!("{path} does not parse: {error}")));
+                continue;
+            }
+        };
+        let dir = files::parent(path);
+        let lock_path = files.nearest(dir, &LOCKS);
+        if let Some(lock_path) = &lock_path {
+            locks.entry(lock_path.clone()).or_insert_with(|| {
+                files
+                    .text(lock_path)
+                    .ok_or_else(|| format!("{lock_path} cannot be read"))
+                    .and_then(|text| Lock::parse(lock_path, &text))
+            });
+        }
+        let lock = lock_path
+            .as_ref()
+            .map(|lock_path| (lock_path.as_str(), &locks[lock_path]));
+        for field in FIELDS {
+            let Some(entries) = manifest.get(field).and_then(Value::as_object) else {
+                continue;
+            };
+            for (name, said) in entries {
+                let location = format!("{path}#/{field}/{name}");
+                let says = said.as_str().unwrap_or_default();
+                match declaration(name, says, &location, dir, lock) {
+                    Ok(Some((identity, declaration))) => deps.dependencies.push(Dependency {
+                        identity,
+                        declarations: vec![declaration],
+                    }),
+                    Ok(None) => {}
+                    Err(reason) => deps.unread.push(unread(&location, reason)),
+                }
+            }
+        }
+    }
+    Some(Deps::merge([deps]))
+}
+
+fn unread(location: &str, reason: String) -> Unread {
+    Unread {
+        description: PROFILE.to_string(),
+        location: location.to_string(),
+        reason,
+    }
+}
+
+/// What a `package.json` entry names: none where it is the repository's
+/// own, and unread where it names neither the registry nor GitHub.
+fn declaration(
+    name: &str,
+    says: &str,
+    location: &str,
+    dir: &str,
+    lock: Option<(&str, &Result<Lock, String>)>,
+) -> Result<Option<(Identity, Declaration)>, String> {
+    if ["workspace:", "file:", "link:"]
+        .iter()
+        .any(|own| says.starts_with(own))
+    {
+        return Ok(None);
+    }
+    let base = Declaration {
+        description: PROFILE.to_string(),
+        location: location.to_string(),
+        says: says.to_string(),
+        pin: Pin::Unknown(String::new()),
+        label: Some(name.to_string()),
+        tag_scheme: None,
+        range: None,
+        claims: vec![],
+        upstream: None,
+        registry: None,
+        tool: None,
+    };
+    if let Some((owner, repo, reference)) = github(says) {
+        let (pin, tag_scheme) = match reference.and_then(TagScheme::of_ref) {
+            Some((scheme, version)) => (Pin::Known(version), Some(scheme)),
+            None => (
+                Pin::Unknown(match reference {
+                    Some(reference) => format!("{says} names {reference}, not a tag"),
+                    None => format!("{says} names no tag"),
+                }),
+                None,
+            ),
+        };
+        let declaration = Declaration {
+            pin,
+            tag_scheme,
+            ..base
+        };
+        return Ok(Some((Identity::github(owner, repo), declaration)));
+    }
+    let (package, range) = match says.strip_prefix("npm:") {
+        Some(alias) => alias_of(alias),
+        None => (name.to_string(), says),
+    };
+    if range.contains("://") || range.contains(':') {
+        return Err(format!(
+            "{name} names {says}, neither a version of npm's registry nor a repository on GitHub"
+        ));
+    }
+    let identity = identity(&package).ok_or_else(|| format!("{package} is no npm package name"))?;
+    let pin = match lock {
+        None => Pin::Unknown(format!("no lockfile resolves {name}")),
+        Some((lock_path, Err(reason))) => {
+            return Err(format!("the lockfile {lock_path} does not parse: {reason}"))
+        }
+        Some((lock_path, Ok(lock))) => {
+            let member = member_of(files::parent(lock_path), dir);
+            match lock.resolve(&member, name, range) {
+                Some(version) => Pin::Known(Rules::Semver.normal(&version)),
+                None => Pin::Unknown(format!("{lock_path} resolves no version for {name}")),
+            }
+        }
+    };
+    let range = node_semver::Range::parse(range)
+        .is_ok()
+        .then(|| range.to_string())
+        .filter(|r| !r.is_empty());
+    Ok(Some((identity, Declaration { pin, range, ..base })))
+}
+
+/// The package and the range an alias `npm:<package>@<range>` names, a
+/// scope's `@` kept.
+fn alias_of(alias: &str) -> (String, &str) {
+    let scoped = usize::from(alias.starts_with('@'));
+    match alias[scoped..].split_once('@') {
+        Some((package, range)) => (format!("{}{package}", &alias[..scoped]), range),
+        None => (alias.to_string(), ""),
+    }
+}
+
+/// `pkg:npm/<name>`, a scope percent-encoded as its namespace (C.1).
+fn identity(package: &str) -> Option<Identity> {
+    match package.strip_prefix('@') {
+        Some(scoped) => {
+            let (scope, name) = scoped.split_once('/')?;
+            Identity::parse(&format!("pkg:npm/%40{scope}/{name}"))
+        }
+        None => Identity::parse(&format!("pkg:npm/{package}")),
+    }
+}
+
+/// The owner, repository and ref of a dependency naming GitHub:
+/// `github:<owner>/<repo>`, npm's `<owner>/<repo>` shorthand, or a git URL
+/// on github.com, each with an optional `#<ref>`.
+fn github(says: &str) -> Option<(&str, &str, Option<&str>)> {
+    let (path, reference) = match says.split_once('#') {
+        Some((path, reference)) => (path, Some(reference)),
+        None => (says, None),
+    };
+    let path = if let Some(rest) = path.strip_prefix("github:") {
+        rest
+    } else if let Some(at) = path.find("github.com") {
+        let rest = &path[at + "github.com".len()..];
+        if !(path.starts_with("git") || path.ends_with(".git")) {
+            return None;
+        }
+        rest.trim_start_matches([':', '/'])
+    } else if !path.contains(':') && !path.starts_with(['@', '.', '/', '~']) {
+        path
+    } else {
+        return None;
+    };
+    let path = path.strip_suffix(".git").unwrap_or(path);
+    let (owner, repo) = path.split_once('/')?;
+    let named = |part: &str| {
+        !part.is_empty()
+            && part
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    };
+    if !named(owner) || !named(repo) {
+        return None;
+    }
+    Some((owner, repo, reference))
+}
+
+/// The package's directory from the lock's: `apps/web` for
+/// `apps/web/package.json` under a root lock.
+fn member_of(lock_dir: &str, dir: &str) -> String {
+    if lock_dir.is_empty() {
+        return dir.to_string();
+    }
+    dir.strip_prefix(lock_dir)
+        .map(|rest| rest.trim_start_matches('/').to_string())
+        .unwrap_or_default()
+}
+
+/// The move npm spells (66, C.2): `npm update <name>` for a version
+/// inside the declaration's range, and `npm install <name>@<version>` for
+/// one outside it.
+pub fn describe_move(
+    declaration: &Declaration,
+    version: &str,
+    inside: Option<bool>,
+) -> Option<String> {
+    let name = declaration.label.as_deref()?;
+    if inside == Some(true) {
+        return Some(format!("npm update {name}"));
+    }
+    if let Some((owner, repo, _)) = github(&declaration.says) {
+        let tag = declaration
+            .tag_scheme
+            .clone()
+            .unwrap_or_default()
+            .tag_of(version);
+        return Some(format!("npm install {name}@github:{owner}/{repo}#{tag}"));
+    }
+    match declaration.says.strip_prefix("npm:") {
+        Some(alias) => {
+            let (package, _) = alias_of(alias);
+            Some(format!("npm install {name}@npm:{package}@{version}"))
+        }
+        None => Some(format!("npm install {name}@{version}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read_files(files: &[(&str, &str)]) -> Deps {
+        read(&Files::inline(files.iter().copied())).unwrap()
+    }
+
+    fn find<'a>(deps: &'a Deps, identity: &str) -> &'a Dependency {
+        deps.dependencies
+            .iter()
+            .find(|d| d.identity.to_string() == identity)
+            .unwrap_or_else(|| panic!("{identity} is not read: {deps:?}"))
+    }
+
+    const LOCK: &str = r#"{"lockfileVersion": 3, "packages": {
+      "": {"dependencies": {"react": "^18.2.0"}},
+      "node_modules/react": {"version": "18.3.1"},
+      "node_modules/@babel/core": {"version": "7.26.0"},
+      "node_modules/zod": {"version": "3.22.0"},
+      "apps/web/node_modules/zod": {"version": "3.23.8"},
+      "node_modules/preact": {"name": "preact", "version": "10.24.3"}
+    }}"#;
+
+    #[test]
+    fn c2_a_peer_dependency_is_none() {
+        let deps = read_files(&[(
+            "package.json",
+            r#"{"dependencies": {"react": "^18.2.0"}, "devDependencies": {"vitest": "^2.1.0"},
+                "optionalDependencies": {"fsevents": "^2.3.3"}, "peerDependencies": {"react-dom": "^18"}}"#,
+        )]);
+        let mut read: Vec<String> = deps
+            .dependencies
+            .iter()
+            .map(|d| d.identity.to_string())
+            .collect();
+        read.sort();
+        assert_eq!(
+            read,
+            vec!["pkg:npm/fsevents", "pkg:npm/react", "pkg:npm/vitest"]
+        );
+        let vitest = &find(&deps, "pkg:npm/vitest").declarations[0];
+        assert_eq!(vitest.location, "package.json#/devDependencies/vitest");
+        assert_eq!(vitest.label.as_deref(), Some("vitest"));
+    }
+
+    #[test]
+    fn c1_a_scoped_package() {
+        let deps = read_files(&[
+            (
+                "package.json",
+                r#"{"dependencies": {"@babel/core": "^7.24.0"}}"#,
+            ),
+            ("package-lock.json", LOCK),
+        ]);
+        let babel = find(&deps, "pkg:npm/%40babel/core");
+        assert_eq!(babel.declarations[0].range.as_deref(), Some("^7.24.0"));
+        assert_eq!(babel.pin(), Pin::Known("7.26.0".into()));
+    }
+
+    #[test]
+    fn one_a_workspace_package_and_a_tarball_url() {
+        let deps = read_files(&[(
+            "package.json",
+            r#"{"dependencies": {"@acme/ui": "workspace:*", "left-pad": "https://example.com/left-pad.tgz"}}"#,
+        )]);
+        assert!(deps.dependencies.is_empty());
+        assert_eq!(deps.unread.len(), 1);
+        assert_eq!(
+            deps.unread[0].location,
+            "package.json#/dependencies/left-pad"
+        );
+        assert!(deps.unread[0]
+            .reason
+            .contains("https://example.com/left-pad.tgz"));
+    }
+
+    #[test]
+    fn c2_an_alias_and_a_github_dependency() {
+        let deps = read_files(&[
+            (
+                "package.json",
+                r#"{"dependencies": {"react": "npm:preact@^10.24.0", "cli": "github:acme/cli#v1.2.0",
+                    "tool": "git+https://github.com/acme/tool.git"}}"#,
+            ),
+            ("package-lock.json", LOCK),
+        ]);
+        let preact = find(&deps, "pkg:npm/preact");
+        assert_eq!(preact.declarations[0].label.as_deref(), Some("react"));
+        assert_eq!(preact.declarations[0].range.as_deref(), Some("^10.24.0"));
+        let cli = find(&deps, "pkg:github/acme/cli");
+        assert_eq!(cli.pin(), Pin::Known("1.2.0".into()));
+        let tool = find(&deps, "pkg:github/acme/tool");
+        assert!(matches!(tool.pin(), Pin::Unknown(why) if why.contains("no tag")));
+    }
+
+    #[test]
+    fn c2_a_package_lock_pins_react() {
+        let deps = read_files(&[
+            ("package.json", r#"{"dependencies": {"react": "^18.2.0"}}"#),
+            ("package-lock.json", LOCK),
+        ]);
+        assert_eq!(
+            find(&deps, "pkg:npm/react").pin(),
+            Pin::Known("18.3.1".into())
+        );
+    }
+
+    #[test]
+    fn c2_a_workspace_member_under_the_roots_lock() {
+        let deps = read_files(&[
+            ("package.json", r#"{"workspaces": ["apps/*"]}"#),
+            (
+                "apps/web/package.json",
+                r#"{"dependencies": {"zod": "^3.23.0"}}"#,
+            ),
+            ("package-lock.json", LOCK),
+        ]);
+        let zod = find(&deps, "pkg:npm/zod");
+        assert_eq!(
+            zod.declarations[0].location,
+            "apps/web/package.json#/dependencies/zod"
+        );
+        assert_eq!(zod.pin(), Pin::Known("3.23.8".into()));
+    }
+
+    #[test]
+    fn three_no_lockfile_is_an_unknown_pin() {
+        let deps = read_files(&[("package.json", r#"{"dependencies": {"react": "^18.2.0"}}"#)]);
+        assert!(
+            matches!(find(&deps, "pkg:npm/react").pin(), Pin::Unknown(why) if why.contains("no lockfile resolves react"))
+        );
+    }
+
+    #[test]
+    fn one_a_broken_package_lock_is_unread() {
+        let deps = read_files(&[
+            (
+                "package.json",
+                r#"{"dependencies": {"react": "^18.2.0", "zod": "^3.23.0"}}"#,
+            ),
+            ("package-lock.json", "{ not json"),
+        ]);
+        assert!(deps.dependencies.is_empty());
+        assert_eq!(deps.unread.len(), 2);
+        assert!(deps
+            .unread
+            .iter()
+            .all(|u| u.reason.contains("package-lock.json")));
+    }
+
+    #[test]
+    fn sixty_six_inside_and_outside_the_range() {
+        let deps = read_files(&[("package.json", r#"{"dependencies": {"react": "^18.2.0"}}"#)]);
+        let react = &find(&deps, "pkg:npm/react").declarations[0];
+        assert_eq!(
+            crate::moves::describe_move(react, "18.3.1", Some(true)).as_deref(),
+            Some("npm update react")
+        );
+        assert_eq!(
+            crate::moves::describe_move(react, "19.0.0", Some(false)).as_deref(),
+            Some("npm install react@19.0.0")
+        );
+    }
+}
