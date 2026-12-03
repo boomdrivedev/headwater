@@ -26,6 +26,14 @@ pub const VARIABLES: [&str; 3] = ["UV_DEFAULT_INDEX", "UV_INDEX_URL", "PIP_INDEX
 
 const ACCEPT: &str = "application/vnd.pypi.simple.v1+json";
 
+/// The index URL `variable` names, the first of [`VARIABLES`] it gives a
+/// value that is not empty.
+pub fn environment_index_from(variable: impl Fn(&str) -> Option<String>) -> Option<String> {
+    VARIABLES
+        .iter()
+        .find_map(|name| variable(name).filter(|v| !v.is_empty()))
+}
+
 /// The lookup, over any HTTP client.
 pub struct PythonIndex<'a, H: Http> {
     pub http: &'a H,
@@ -37,9 +45,7 @@ impl<H: Http> PythonIndex<'_, H> {
     /// The index URL the asker's environment names, the first of
     /// [`VARIABLES`] that is set.
     pub fn environment_index() -> Option<String> {
-        VARIABLES
-            .iter()
-            .find_map(|name| std::env::var(name).ok().filter(|v| !v.is_empty()))
+        environment_index_from(|name| std::env::var(name).ok())
     }
 
     fn list(&self, query: &Query) -> Listing {

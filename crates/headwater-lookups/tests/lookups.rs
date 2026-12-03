@@ -392,7 +392,13 @@ fn c3_go_lists_retracted_versions_withdrawn() {
             .unwrap_or_else(|| panic!("{version} is not listed"))
             .clone()
     };
-    assert!(release(compress, "1.18.1").withdrawn);
+    let retracted = release(compress, "1.18.1");
+    assert!(retracted.withdrawn);
+    assert!(retracted.date.is_some());
+    assert_eq!(
+        retracted.link,
+        "https://pkg.go.dev/github.com/klauspost/compress@v1.18.1"
+    );
     assert!(release(compress, "1.14.2").withdrawn);
     let next = release(compress, "1.18.2");
     assert!(!next.withdrawn);
@@ -412,6 +418,12 @@ fn c3_go_lists_retracted_versions_withdrawn() {
     assert_eq!(fix.link, "https://pkg.go.dev/github.com/spf13/cobra@v1.8.1");
     assert!(fix.date.is_some());
     assert!(recorded.ran()[0] == "go version");
+    assert!(recorded
+        .runs
+        .lock()
+        .unwrap()
+        .iter()
+        .all(|(_, dir)| dir == std::path::Path::new(CHECKOUT)));
     // Every `go list` runs read-only, `-mod=readonly` after any flag of the
     // asker's own `GOFLAGS`.
     let environments = recorded.environments.lock().unwrap();
@@ -454,9 +466,20 @@ fn c3_mise_lists_a_core_tools_versions() {
         "https://github.com/nodejs/node/releases/tag/v22.12.0"
     );
     assert_eq!(
+        release("22.11.0").link,
+        "https://github.com/nodejs/node/releases/tag/v22.11.0"
+    );
+    assert!(release("22.12.0").date.is_some());
+    assert_eq!(
         recorded.ran(),
         vec!["mise --version", "mise ls-remote --json --prerelease node"]
     );
+    assert!(recorded
+        .runs
+        .lock()
+        .unwrap()
+        .iter()
+        .all(|(_, dir)| dir == std::path::Path::new(CHECKOUT)));
 }
 
 fn pypi(name: &str) -> Query {
@@ -482,7 +505,9 @@ fn c3_python_index_marks_a_yanked_version_withdrawn() {
             .unwrap_or_else(|| panic!("{version} is not listed"))
             .clone()
     };
-    assert!(release(requests, "2.32.0").withdrawn);
+    let yanked = release(requests, "2.32.0");
+    assert!(yanked.withdrawn);
+    assert_eq!(yanked.date.as_deref(), Some("2024-05-20T16:08:19.530618Z"));
     let fixed = release(requests, "2.32.2");
     assert!(!fixed.withdrawn);
     assert_eq!(fixed.date.as_deref(), Some("2024-05-21T18:51:29.562156Z"));
@@ -535,6 +560,120 @@ fn c3_python_index_from_the_environment() {
         .1
         .iter()
         .any(|(name, value)| name == "Authorization" && value.starts_with("Basic ")));
+}
+
+/// 38, C.3: the index a declaration carries is asked before the one the
+/// environment names, and the environment's is the first of
+/// `UV_DEFAULT_INDEX`, `UV_INDEX_URL` and `PIP_INDEX_URL` that is set.
+#[test]
+fn c3_python_index_declared_before_the_environment() {
+    use headwater_lookups::python_index::environment_index_from;
+    let given = |set: &'static [(&'static str, &'static str)]| {
+        move |name: &str| {
+            set.iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, v)| v.to_string())
+        }
+    };
+    assert_eq!(
+        environment_index_from(given(&[
+            ("PIP_INDEX_URL", "https://pip.example.com/simple"),
+            ("UV_INDEX_URL", "https://uv-url.example.com/simple"),
+            ("UV_DEFAULT_INDEX", "https://uv.example.com/simple"),
+        ])),
+        Some("https://uv.example.com/simple".to_string())
+    );
+    assert_eq!(
+        environment_index_from(given(&[
+            ("PIP_INDEX_URL", "https://pip.example.com/simple"),
+            ("UV_INDEX_URL", "https://uv-url.example.com/simple"),
+            ("UV_DEFAULT_INDEX", ""),
+        ])),
+        Some("https://uv-url.example.com/simple".to_string())
+    );
+    assert_eq!(
+        environment_index_from(given(&[(
+            "PIP_INDEX_URL",
+            "https://pip.example.com/simple"
+        )])),
+        Some("https://pip.example.com/simple".to_string())
+    );
+    assert_eq!(environment_index_from(given(&[])), None);
+
+    let page = json!({"status": 200, "body": {"meta": {"api-version": "1.1"}, "name": "fastapi",
+        "files": [{"filename": "fastapi-0.115.4-py3-none-any.whl", "upload-time": "2024-10-27T16:11:24Z", "yanked": false}]}});
+    let (_root, recorded) = made(&[(
+        "python-index",
+        "https://declared.example.com/simple/fastapi/",
+        page,
+    )]);
+    let index = PythonIndex {
+        http: &recorded,
+        environment: Some("https://me:not-a-secret@pypi.example.com/simple".into()),
+    };
+    let declared = Query {
+        registry: Some("https://declared.example.com/simple".into()),
+        ..pypi("fastapi")
+    };
+    let listed = index.list_releases(&[declared]);
+    assert!(matches!(&listed[0].1, Listing::Listed(l) if l[0].version == "0.115.4"));
+    let asked = recorded.requests.lock().unwrap().clone();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].0, "https://declared.example.com/simple/fastapi/");
+    assert!(asked[0].1.iter().all(|(name, _)| name != "Authorization"));
+}
+
+/// 43, 64: a `go list` stopped at the family's limit leaves that identity
+/// unreached, saying so, and every other identity answered.
+#[test]
+fn forty_three_a_go_call_stopped_leaves_the_others_answered() {
+    let words = "`go list -m -versions -retracted -json example.com/slow` with go was still going after 30s, the most a try may take, and was stopped";
+    let (_root, recorded) = made(&[
+        (
+            "go",
+            "go version",
+            json!({"exit": 0, "stdout": "go version go1.23.4\n"}),
+        ),
+        (
+            "go",
+            "go list -m -versions -retracted -json example.com/slow",
+            json!({ "stopped": words }),
+        ),
+        (
+            "go",
+            "go list -m -versions -retracted -json example.com/fast",
+            json!({"exit": 0, "stdout": {"Path": "example.com/fast", "Versions": ["v1.0.0"]}}),
+        ),
+        (
+            "go",
+            "go list -m -retracted -json example.com/fast@v1.0.0",
+            json!({"exit": 0, "stdout": {"Path": "example.com/fast", "Version": "v1.0.0", "Time": "2026-01-02T03:04:05Z"}}),
+        ),
+    ]);
+    let go = Go::new(&recorded, CHECKOUT);
+    let module =
+        |path: &str| Query::of_identity(Identity::parse(&format!("pkg:golang/{path}")).unwrap());
+    let listed = go.list_releases(&[module("example.com/slow"), module("example.com/fast")]);
+    assert_eq!(listed[0].1, Listing::Unreached(words.to_string()));
+    let Listing::Listed(fast) = &listed[1].1 else {
+        panic!("fast was not listed: {:?}", listed[1].1)
+    };
+    assert_eq!(fast[0].version, "1.0.0");
+    assert_eq!(fast[0].date.as_deref(), Some("2026-01-02T03:04:05Z"));
+}
+
+/// C.3: a declaration that carries no registry is asked of crates.io's
+/// sparse index.
+#[test]
+fn c3_cargo_index_of_no_registry_is_crates_io() {
+    let recorded = recorded();
+    let index = CargoIndex { http: &recorded };
+    let listed = index.list_releases(&[cargo("serde", None)]);
+    assert!(matches!(&listed[0].1, Listing::Listed(l) if !l.is_empty()));
+    assert_eq!(
+        recorded.asked(),
+        vec!["https://index.crates.io/se/rd/serde"]
+    );
 }
 
 fn cargo(name: &str, registry: Option<&str>) -> Query {

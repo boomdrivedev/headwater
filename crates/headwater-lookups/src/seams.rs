@@ -399,6 +399,33 @@ mod tests {
         assert_eq!(recorded.runs.lock().unwrap()[0].1, here);
     }
 
+    /// 64: each command and each request is bounded by the family's limit
+    /// for a try, thirty seconds.
+    #[test]
+    fn sixty_four_a_try_is_bounded_at_thirty_seconds() {
+        assert_eq!(TRY_FOR, std::time::Duration::from_secs(30));
+    }
+
+    /// Design D4: a lookup asks up to eight identities at once, and gives
+    /// their answers in the items' order.
+    #[test]
+    fn sixty_five_eight_at_once_in_order() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let now = AtomicUsize::new(0);
+        let most = AtomicUsize::new(0);
+        let items: Vec<usize> = (0..20).collect();
+        let answers = at_once(&items, |item| {
+            let running = now.fetch_add(1, Ordering::SeqCst) + 1;
+            most.fetch_max(running, Ordering::SeqCst);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            now.fetch_sub(1, Ordering::SeqCst);
+            item * 2
+        });
+        assert_eq!(answers, items.iter().map(|i| i * 2).collect::<Vec<_>>());
+        let most = most.load(Ordering::SeqCst);
+        assert!((2..=AT_ONCE).contains(&most), "{most} ran at once");
+    }
+
     #[test]
     fn a_long_call_is_keyed_by_its_digest() {
         let long = format!("go list -m -retracted -json {}", "m@v1.0.0 ".repeat(40));
