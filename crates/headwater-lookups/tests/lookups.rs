@@ -5,7 +5,8 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 
 use headwater_core::seams::{
-    Advisories, AdvisoryLookup, AdvisoryQuery, Listing, NotesAnswer, Query, ReleaseLookup,
+    Advisories, Advisory, AdvisoryLookup, AdvisoryQuery, Listing, NotesAnswer, Query,
+    ReleaseLookup, Severity,
 };
 use headwater_core::{Identity, TagScheme};
 use headwater_lookups::github::{GitHubReleases, GraphQl};
@@ -398,4 +399,106 @@ fn c5_osv_queries_follow_each_page_token() {
     let ids: Vec<&str> = lodash.iter().map(|a| a.id.as_str()).collect();
     assert_eq!(ids, vec!["GHSA-35jh-r3h4-6jhm", "GHSA-29mw-wpgm-hmr9"]);
     assert_eq!(read[1].1, Advisories::Read(vec![]));
+}
+
+/// The advisories of a read answer, or the test fails naming the answer.
+fn read_of(answer: &Advisories) -> &[Advisory] {
+    match answer {
+        Advisories::Read(advisories) => advisories,
+        Advisories::Unreached(why) => panic!("unreached: {why}"),
+    }
+}
+
+/// 47, 11, C.5: an advisory two versions name is read once and given for
+/// both, with its identity, aliases, summary, its database's severity and
+/// its link, each as OSV gave it.
+#[test]
+fn c5_osv_reads_each_advisory_once() {
+    let recorded = RecordedOsv::new(
+        vec![Ok(answer("osv-querybatch-lodash-4.17.19-4.17.20.json"))],
+        &[
+            "GHSA-29mw-wpgm-hmr9",
+            "GHSA-35jh-r3h4-6jhm",
+            "GHSA-r5fr-rjxr-66jc",
+            "GHSA-xxjr-mmjv-4gpg",
+        ],
+    );
+    let read = Osv::new(&recorded).read_advisories(&[
+        asked("pkg:npm/lodash", "4.17.19"),
+        asked("pkg:npm/lodash", "4.17.20"),
+    ]);
+    let gets = recorded.gets();
+    assert_eq!(gets.len(), 4);
+    assert_eq!(
+        gets.iter()
+            .filter(|p| p.as_str() == "/v1/vulns/GHSA-35jh-r3h4-6jhm")
+            .count(),
+        1
+    );
+    for (query, answer) in &read {
+        let ghsa = read_of(answer)
+            .iter()
+            .find(|a| a.id == "GHSA-35jh-r3h4-6jhm")
+            .unwrap_or_else(|| panic!("{} names no GHSA-35jh-r3h4-6jhm", query.version));
+        assert_eq!(ghsa.aliases, vec!["CVE-2021-23337"]);
+        assert_eq!(ghsa.summary.as_deref(), Some("Command Injection in lodash"));
+        assert_eq!(ghsa.database_severity.as_deref(), Some("HIGH"));
+        assert_eq!(ghsa.withdrawn, None);
+        assert_eq!(
+            ghsa.link,
+            "https://osv.dev/vulnerability/GHSA-35jh-r3h4-6jhm"
+        );
+    }
+    assert_eq!(
+        read.iter()
+            .map(|(q, _)| q.version.as_str())
+            .collect::<Vec<_>>(),
+        vec!["4.17.19", "4.17.20"]
+    );
+}
+
+/// 11, 47: a severity entry is given with its type and vector as OSV
+/// gives them, and no score of headwater's own; a database that gives no
+/// severity word is given with none.
+#[test]
+fn c5_osv_reads_a_cvss_vector_as_given() {
+    let recorded = RecordedOsv::new(
+        vec![Ok(answer("osv-querybatch-time-0.1.0.json"))],
+        &["GHSA-wcg3-cvx6-7396", "RUSTSEC-2020-0071"],
+    );
+    let read = Osv::new(&recorded).read_advisories(&[asked("pkg:cargo/time", "0.1.0")]);
+    let rustsec = read_of(&read[0].1)
+        .iter()
+        .find(|a| a.id == "RUSTSEC-2020-0071")
+        .unwrap();
+    assert_eq!(
+        rustsec.severity,
+        vec![Severity {
+            kind: "CVSS_V3".into(),
+            score: "CVSS:3.1/AV:L/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H".into(),
+        }]
+    );
+    assert_eq!(rustsec.database_severity, None);
+    assert_eq!(
+        rustsec.aliases,
+        vec!["CVE-2020-26235", "GHSA-wcg3-cvx6-7396"]
+    );
+    let json = serde_json::to_value(rustsec).unwrap();
+    assert_eq!(
+        json["severity"],
+        json!([{"type": "CVSS_V3", "score": "CVSS:3.1/AV:L/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"}])
+    );
+}
+
+/// 47: a version OSV answers with no advisory is read with none, never
+/// unreached, and no advisory is asked after.
+#[test]
+fn c5_osv_reads_no_advisory_as_none() {
+    let recorded = RecordedOsv::new(vec![Ok(answer("osv-querybatch-time-0.3.47.json"))], &[]);
+    let read = Osv::new(&recorded).read_advisories(&[asked("pkg:cargo/time", "0.3.47")]);
+    assert_eq!(
+        read,
+        vec![(asked("pkg:cargo/time", "0.3.47"), Advisories::Read(vec![]))]
+    );
+    assert!(recorded.gets().is_empty());
 }
