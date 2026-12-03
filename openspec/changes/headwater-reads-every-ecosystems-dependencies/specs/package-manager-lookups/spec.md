@@ -54,7 +54,7 @@ words (43, C.3).
 
 #### Scenario: Recorded npm output
 
-- **WHEN** npm's recorded answer for `react` lists `18.3.1` published `2024-04-26T16:42:51Z` and `19.0.0` published `2024-12-05T18:10:16Z`
+- **WHEN** npm's recorded answer for `react` lists `18.3.1` published `2024-04-26T16:42:26.496Z` and `19.0.0` published `2024-12-05T18:10:21.804Z`
 - **THEN** the lookup lists both with those dates, linked to `https://www.npmjs.com/package/react/v/18.3.1` and `https://www.npmjs.com/package/react/v/19.0.0`
 
 #### Scenario: A package npm does not know
