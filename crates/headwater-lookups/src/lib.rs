@@ -8,6 +8,7 @@
 //! nothing else of the repository (37); neither keeps a credential (38).
 
 pub mod cargo_index;
+pub mod deps_dev;
 pub mod github;
 pub mod golang;
 pub mod mise;

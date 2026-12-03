@@ -51,7 +51,7 @@ rule no-credential-in-the-repository).
 
 ## 6. deps.dev
 
-- [ ] 6.1 The deps.dev lookup: one request an identity naming its system and package name alone, with no key, for the types `npm`, `pypi`, `cargo`, `golang`, `maven`, `nuget` and `gem`, any other type unreached with nothing sent; each version in its normal spelling, dated, and linked to deps.dev; a refusal, a stopped call or an empty answer unreached beside listed identities (deps-dev-lookup spec; design D5). Record deps.dev's answers for `@babel/core`, `fastapi`, `react` and `left-padd` under `tests/answers/deps-dev/`, and write `thirty_seven_deps_dev_is_asked_by_system_and_name_alone`, `c3_deps_dev_holds_no_github_type`, `c3_deps_dev_lists_a_version_dated_and_linked` and `forty_three_deps_dev_404_is_unreached`. Check with `devenv shell -- cargo test -p headwater-lookups --test lookups deps_dev`.
+- [x] 6.1 The deps.dev lookup: one request an identity naming its system and package name alone, with no key, for the types `npm`, `pypi`, `cargo`, `golang`, `maven`, `nuget` and `gem`, any other type unreached with nothing sent; each version in its normal spelling, dated, and linked to deps.dev; a refusal, a stopped call or an empty answer unreached beside listed identities (deps-dev-lookup spec; design D5). Record deps.dev's answers for `@babel/core`, `fastapi`, `react` and `left-padd` under `tests/answers/deps-dev/`, and write `thirty_seven_deps_dev_is_asked_by_system_and_name_alone`, `c3_deps_dev_holds_no_github_type`, `c3_deps_dev_lists_a_version_dated_and_linked` and `forty_three_deps_dev_404_is_unreached`. Check with `devenv shell -- cargo test -p headwater-lookups --test lookups deps_dev`.
 
 ## 7. GitHub's releases by a stated upstream
 

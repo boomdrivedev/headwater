@@ -7,6 +7,7 @@ use std::collections::VecDeque;
 use headwater_core::seams::{Listing, NotesAnswer, Query, ReleaseLookup};
 use headwater_core::Identity;
 use headwater_lookups::cargo_index::CargoIndex;
+use headwater_lookups::deps_dev::DepsDev;
 use headwater_lookups::github::{GitHubReleases, GraphQl};
 use headwater_lookups::golang::Go;
 use headwater_lookups::mise::Mise;
@@ -549,4 +550,60 @@ fn c3_cargo_index_of_a_git_registry_is_unreached() {
     )]);
     assert!(matches!(&listed[0].1, Listing::Unreached(why) if why.contains("no sparse index")));
     assert!(recorded.asked().is_empty());
+}
+
+/// 37, 38, C.3: deps.dev is asked by the identity's system and package
+/// name alone, with no key and nothing else.
+#[test]
+fn thirty_seven_deps_dev_is_asked_by_system_and_name_alone() {
+    let recorded = recorded();
+    let deps_dev = DepsDev { http: &recorded };
+    let listed = deps_dev.list_releases(&[npm_query("%40babel/core")]);
+    assert!(matches!(&listed[0].1, Listing::Listed(_)));
+    let asked = recorded.requests.lock().unwrap().clone();
+    assert_eq!(
+        asked,
+        vec![(
+            "https://api.deps.dev/v3/systems/npm/packages/%40babel%2Fcore".to_string(),
+            vec![]
+        )]
+    );
+}
+
+/// C.3: a type deps.dev does not hold is unreached, and nothing is sent.
+#[test]
+fn c3_deps_dev_holds_no_github_type() {
+    let recorded = recorded();
+    let deps_dev = DepsDev { http: &recorded };
+    let listed = deps_dev.list_releases(&[query("jdx", "mise")]);
+    assert!(
+        matches!(&listed[0].1, Listing::Unreached(why) if why.contains("holds no github type"))
+    );
+    assert!(recorded.asked().is_empty());
+}
+
+/// 6, 10, 43, C.1: each version in its normal spelling, dated by
+/// deps.dev's publish time, and linked to its page on deps.dev.
+#[test]
+fn c3_deps_dev_lists_a_version_dated_and_linked() {
+    let recorded = recorded();
+    let deps_dev = DepsDev { http: &recorded };
+    let listed = deps_dev.list_releases(&[pypi("fastapi")]);
+    let Listing::Listed(fastapi) = &listed[0].1 else {
+        panic!("fastapi was not listed: {:?}", listed[0].1)
+    };
+    let release = fastapi.iter().find(|r| r.version == "0.115.4").unwrap();
+    assert_eq!(release.date.as_deref(), Some("2024-10-27T22:02:00Z"));
+    assert_eq!(release.link, "https://deps.dev/pypi/fastapi/0.115.4");
+}
+
+/// 43, 64: a package deps.dev does not know is unreached naming the
+/// status, and one asked beside it is listed.
+#[test]
+fn forty_three_deps_dev_404_is_unreached() {
+    let recorded = recorded();
+    let deps_dev = DepsDev { http: &recorded };
+    let listed = deps_dev.list_releases(&[npm_query("left-padd"), npm_query("react")]);
+    assert!(matches!(&listed[0].1, Listing::Unreached(why) if why.contains("404")));
+    assert!(matches!(&listed[1].1, Listing::Listed(l) if !l.is_empty()));
 }
