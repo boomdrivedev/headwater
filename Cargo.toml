@@ -33,9 +33,18 @@ sha2 = "0.10"
 tempfile = "3"
 time = { version = "0.3", features = ["parsing", "formatting", "macros"] }
 toml = "0.9"
-# The family's shared crates, at one revision of weir's main: the capture
-# contract an adapter prints (millpond C.1, C.12) and the conformance pack
-# its lines are held to.
+# The HTTP client of the index and deps.dev lookups, over rustls with ring
+# as its crypto provider, which builds in the Nix sandbox with the
+# toolchain the flake pins (design D5).
+ureq = { version = "3", default-features = false, features = [
+  "rustls",
+  "gzip",
+] }
+# The family's shared crates, at one revision of weir's main: the family's
+# limit for a try of a call to a remote and a command run to it (design
+# D4), the capture contract an adapter prints (millpond C.1, C.12), and the
+# conformance pack its lines are held to.
+weir-bounded = { git = "https://github.com/boomdrivedev/weir", rev = "4b7bdae2809e0f48e87d3cbad8c59ef8e2b73faf" }
 weir-capture = { git = "https://github.com/boomdrivedev/weir", rev = "4b7bdae2809e0f48e87d3cbad8c59ef8e2b73faf" }
 weir-pack = { git = "https://github.com/boomdrivedev/weir", rev = "4b7bdae2809e0f48e87d3cbad8c59ef8e2b73faf" }
 

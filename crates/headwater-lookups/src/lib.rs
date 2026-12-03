@@ -8,7 +8,9 @@
 //! nothing else of the repository (37); neither keeps a credential (38).
 
 pub mod github;
+pub mod seams;
 pub mod timber;
 
 pub use github::{GhCli, GitHubReleases, GraphQl};
+pub use seams::{Answer, HostHttp, HostRun, Http, Ran, Recorded, Run};
 pub use timber::{HostServer, StatusSource, Timber};
