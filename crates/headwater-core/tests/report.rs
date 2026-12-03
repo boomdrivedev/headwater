@@ -561,3 +561,56 @@ fn fifty_six_a_pep_440_range_marks() {
         .collect();
     assert_eq!(marks, vec![("0.116.0", false), ("0.115.4", true)]);
 }
+
+/// 8, C.3: where no lookup marks a prerelease, the version's own rules do:
+/// PEP 440's `rc` and `dev` and Semantic Versioning's pre-release
+/// identifiers, each left out where neither the pin nor the tier asks for
+/// it, and held at level prerelease where the tier does.
+#[test]
+fn eight_an_unmarked_prerelease_by_its_rules() {
+    let dependencies = vec![
+        of(
+            "pkg:pypi/fastapi",
+            "python",
+            vec![declared("p", Pin::Known("0.115.0".into()), "fastapi", None)],
+        ),
+        of(
+            "pkg:npm/react",
+            "npm",
+            vec![declared("n", Pin::Known("18.3.1".into()), "react", None)],
+        ),
+    ];
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        Identity::parse("pkg:pypi/fastapi").unwrap(),
+        listed(vec![
+            unmarked("0.116.0rc1"),
+            unmarked("0.117.0.dev2"),
+            unmarked("0.115.4"),
+        ]),
+    );
+    answers.insert(
+        Identity::parse("pkg:npm/react").unwrap(),
+        listed(vec![unmarked("19.0.0-rc.1"), unmarked("18.3.2")]),
+    );
+    let report = derive(&reading(dependencies.clone(), ""), &answers, &options(None));
+    assert_eq!(
+        newer(&report, "pkg:pypi/fastapi"),
+        vec![("0.115.4".to_string(), Level::Patch)]
+    );
+    assert_eq!(find(&report, "pkg:pypi/fastapi").prereleases_left_out, 2);
+    assert_eq!(
+        newer(&report, "pkg:npm/react"),
+        vec![("18.3.2".to_string(), Level::Patch)]
+    );
+    assert_eq!(find(&report, "pkg:npm/react").prereleases_left_out, 1);
+
+    let asking = "[tiers.all]\nprefixes = [\"pkg:\"]\nprereleases = true\n";
+    let report = derive(&reading(dependencies, asking), &answers, &options(None));
+    let fastapi = newer(&report, "pkg:pypi/fastapi");
+    assert!(fastapi.contains(&("0.116.0rc1".to_string(), Level::Prerelease)));
+    assert!(fastapi.contains(&("0.117.0.dev2".to_string(), Level::Prerelease)));
+    assert!(
+        newer(&report, "pkg:npm/react").contains(&("19.0.0-rc.1".to_string(), Level::Prerelease))
+    );
+}
