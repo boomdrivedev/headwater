@@ -424,18 +424,21 @@ fn c3_go_lists_retracted_versions_withdrawn() {
         .unwrap()
         .iter()
         .all(|(_, dir)| dir == std::path::Path::new(CHECKOUT)));
-    // Every `go list` runs read-only, `-mod=readonly` after any flag of the
-    // asker's own `GOFLAGS`.
+    // Every `go list` runs read-only, `-mod=readonly` among its arguments,
+    // and no command is given `GOFLAGS`, so the asker's own stands as given,
+    // from the shell or from `go env -w`.
     let environments = recorded.environments.lock().unwrap();
     let listing: Vec<_> = environments
         .iter()
         .filter(|(call, _)| call.starts_with("go list"))
         .collect();
     assert_eq!(listing.len(), 4);
-    for (call, env) in listing {
-        let goflags = env.iter().find(|(name, _)| name == "GOFLAGS");
+    for (call, _) in listing {
+        assert!(call.starts_with("go list -mod=readonly -m "), "{call}");
+    }
+    for (call, env) in environments.iter() {
         assert!(
-            goflags.is_some_and(|(_, flags)| flags.ends_with("-mod=readonly")),
+            env.iter().all(|(name, _)| name != "GOFLAGS"),
             "{call}: {env:?}"
         );
     }
@@ -627,7 +630,7 @@ fn c3_python_index_declared_before_the_environment() {
 /// unreached, saying so, and every other identity answered.
 #[test]
 fn forty_three_a_go_call_stopped_leaves_the_others_answered() {
-    let words = "`go list -m -versions -retracted -json example.com/slow` with go was still going after 30s, the most a try may take, and was stopped";
+    let words = "`go list -mod=readonly -m -versions -retracted -json example.com/slow` with go was still going after 30s, the most a try may take, and was stopped";
     let (_root, recorded) = made(&[
         (
             "go",
@@ -636,17 +639,17 @@ fn forty_three_a_go_call_stopped_leaves_the_others_answered() {
         ),
         (
             "go",
-            "go list -m -versions -retracted -json example.com/slow",
+            "go list -mod=readonly -m -versions -retracted -json example.com/slow",
             json!({ "stopped": words }),
         ),
         (
             "go",
-            "go list -m -versions -retracted -json example.com/fast",
+            "go list -mod=readonly -m -versions -retracted -json example.com/fast",
             json!({"exit": 0, "stdout": {"Path": "example.com/fast", "Versions": ["v1.0.0"]}}),
         ),
         (
             "go",
-            "go list -m -retracted -json example.com/fast@v1.0.0",
+            "go list -mod=readonly -m -retracted -json example.com/fast@v1.0.0",
             json!({"exit": 0, "stdout": {"Path": "example.com/fast", "Version": "v1.0.0", "Time": "2026-01-02T03:04:05Z"}}),
         ),
     ]);

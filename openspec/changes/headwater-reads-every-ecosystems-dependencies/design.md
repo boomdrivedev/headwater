@@ -174,8 +174,14 @@ The commands:
   versions. npm's deprecation is not withdrawal, so npm marks none.
 - Go: `go list -m -versions -retracted -json <module>`, then one `go list
   -m -retracted -json <module>@v<version>…` for every listed version's
-  date and retraction, with `-mod=readonly` added after every flag of the
-  asker's own `GOFLAGS`, so Go writes nothing to `go.mod` or `go.sum`.
+  date and retraction, each with `-mod=readonly` among its arguments, so
+  Go writes nothing to `go.mod` or `go.sum`. Go applies a flag on the
+  command line after every flag of `GOFLAGS`, and headwater gives Go no
+  `GOFLAGS`, so the asker's own stands as given, whether the environment
+  or `go env -w` sets it. `-mod=readonly` added to the `GOFLAGS` of the
+  environment is the path not taken: a `GOFLAGS` in the environment
+  outranks the one Go's configuration file holds, so it would drop a
+  flag the asker set with `go env -w`.
 - mise: `mise ls-remote --json --prerelease <tool>`.
 
 A lookup asks up to eight identities at once, in scoped threads, each

@@ -26,14 +26,16 @@ the identities and versions asked about, and SHALL keep no credential
 
 ### Requirement: Go keeps the asker's flags
 
-The Go lookup SHALL run each command with `-mod=readonly` added after
-every flag of the asker's `GOFLAGS`, which it SHALL otherwise keep as
-given, so Go writes nothing to the checkout's module files (5, 65, C.3).
+The Go lookup SHALL run each `go list` with `-mod=readonly` among its
+arguments, which Go applies after every flag of `GOFLAGS`, and SHALL give
+Go no `GOFLAGS` of its own, so the asker's, from the environment or from
+`go env -w`, stands as given and Go writes nothing to the checkout's
+module files (5, 65, C.3).
 
 #### Scenario: What Go is given
 
-- **WHEN** the asker's `GOFLAGS` is `-tags=integration` and the Go lookup is asked about `pkg:golang/github.com/spf13/cobra`
-- **THEN** each `go list` runs with `GOFLAGS` set to `-tags=integration -mod=readonly`
+- **WHEN** the asker ran `go env -w GOFLAGS=-tags=integration` and the Go lookup is asked about `pkg:golang/github.com/spf13/cobra`
+- **THEN** each `go list` runs as `go list -mod=readonly -m …`, and no command is given `GOFLAGS`
 
 ### Requirement: A call is bounded by the family's limit
 
