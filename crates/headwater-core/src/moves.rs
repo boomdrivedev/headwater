@@ -4,7 +4,7 @@
 
 use crate::declaration::Declaration;
 use crate::identity::Identity;
-use crate::{cargo, flake, golang, mise, npm, python};
+use crate::{actions, cargo, flake, golang, mise, npm, python};
 
 /// The move of `declaration`'s dependency, of `identity`, to `version`,
 /// keyed by the description that read it; `inside` says whether the
@@ -23,7 +23,7 @@ pub fn describe_move(
         cargo::PROFILE => cargo::describe_move(identity, declaration),
         golang::PROFILE => golang::describe_move(identity, version),
         mise::PROFILE => mise::describe_move(declaration, version),
-        flake::PROFILE => None,
+        flake::PROFILE | actions::PROFILE => None,
         _ => None,
     }
 }

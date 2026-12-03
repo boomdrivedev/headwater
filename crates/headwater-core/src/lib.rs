@@ -11,8 +11,10 @@
 //! identity's releases with the notes it carries, and the tiers
 //! declaration binds tiers and lookups (C.7).
 
+pub mod actions;
 pub mod cargo;
 pub mod config;
+pub mod container;
 pub mod declaration;
 pub mod files;
 pub mod flake;
