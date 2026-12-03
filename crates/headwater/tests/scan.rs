@@ -330,6 +330,28 @@ fn fifty_nine_every_known_pin_is_asked_of_osv() {
     assert_eq!(report.binding.advisory_lookups, vec!["osv"]);
 }
 
+/// 51, C.7: `[binding] advisory_lookups = []` binds no advisory lookup:
+/// OSV is asked nothing, though it knows lodash, and the report's binding
+/// names no advisory lookup.
+#[test]
+fn fifty_one_the_binding_names_its_advisory_lookups() {
+    let config = format!("{ALIKE}\n[binding]\nadvisory_lookups = []\n");
+    let report = report(
+        &npm_reading(&config),
+        Lookups {
+            github: NoReleases,
+            timber: NoTimber,
+            osv: NoOsv,
+        },
+        &options(),
+    );
+    assert!(report.binding.advisory_lookups.is_empty());
+    assert_eq!(
+        report.unplaced[0].advisories.status,
+        AdvisoriesStatus::KnownToNoLookup
+    );
+}
+
 /// The binary says its version, revision and build, as the family's do.
 #[test]
 fn the_binary_names_its_version_and_revision() {
