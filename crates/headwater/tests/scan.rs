@@ -7,6 +7,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use headwater::render;
 use headwater::scan::{report, scan, Lookups};
 use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
@@ -110,6 +111,18 @@ impl OsvApi for &RecordedOsv {
             "aliases": ["CVE-2021-23337"], "database_specific": {"severity": "HIGH"},
             "severity": [{"type": "CVSS_V3", "score": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H"}]}),
         )
+    }
+}
+
+/// OSV, answering every batched request with HTTP 503.
+struct Unavailable;
+
+impl OsvApi for Unavailable {
+    fn post(&self, _: &str, _: &Value) -> Result<Value, String> {
+        Err("HTTP 503".into())
+    }
+    fn get(&self, path: &str) -> Result<Value, String> {
+        panic!("OSV was asked {path} after it answered HTTP 503")
     }
 }
 
@@ -350,6 +363,68 @@ fn fifty_one_the_binding_names_its_advisory_lookups() {
         report.unplaced[0].advisories.status,
         AdvisoriesStatus::KnownToNoLookup
     );
+}
+
+/// The lines of the text under the dependency `identity`, up to the next.
+fn under(text: &str, identity: &str) -> String {
+    text.split("\n\n")
+        .find(|block| block.lines().next().is_some_and(|l| l.contains(identity)))
+        .unwrap_or_else(|| panic!("{identity} is not in the text:\n{text}"))
+        .to_string()
+}
+
+/// 35, 18: the text gives, under an affected dependency, each advisory
+/// with its identity, aliases, severity, the pins it names, its summary
+/// and link; and says where a dependency's advisories are unread, and why.
+#[test]
+fn thirty_five_the_text_gives_each_advisory() {
+    let recorded = RecordedOsv {
+        batch: json!({"results": [
+            {"vulns": [{"id": "GHSA-35jh-r3h4-6jhm", "modified": "2026-10-17T02:55:38.085813Z"}]},
+            {}
+        ]}),
+        sent: RefCell::new(vec![]),
+    };
+    let affected = report(
+        &npm_reading(""),
+        Lookups {
+            github: NoReleases,
+            timber: NoTimber,
+            osv: &recorded,
+        },
+        &options(),
+    );
+    let lodash = under(&render::text(&affected), "pkg:npm/lodash");
+    for said in [
+        "GHSA-35jh-r3h4-6jhm",
+        "CVE-2021-23337",
+        "HIGH",
+        "names 4.17.20 ",
+        "Command Injection in lodash",
+        "https://osv.dev/vulnerability/GHSA-35jh-r3h4-6jhm",
+    ] {
+        assert!(
+            lodash.contains(said),
+            "{said} is not under lodash:\n{lodash}"
+        );
+    }
+    assert!(!lodash.contains("4.17.21 "), "{lodash}");
+
+    let unread = report(
+        &npm_reading(""),
+        Lookups {
+            github: NoReleases,
+            timber: NoTimber,
+            osv: Unavailable,
+        },
+        &options(),
+    );
+    let lodash = under(&render::text(&unread), "pkg:npm/lodash");
+    assert!(
+        lodash.contains("advisories unread: osv: HTTP 503"),
+        "{lodash}"
+    );
+    assert!(!lodash.contains("advisory GHSA"), "{lodash}");
 }
 
 /// The binary says its version, revision and build, as the family's do.
