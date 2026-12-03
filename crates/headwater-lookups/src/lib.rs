@@ -16,5 +16,5 @@ pub mod osv;
 pub mod timber;
 
 pub use github::{GhCli, GitHubReleases, GraphQl};
-pub use osv::{OsvApi, OsvHttps};
+pub use osv::{Osv, OsvApi, OsvHttps};
 pub use timber::{HostServer, StatusSource, Timber};

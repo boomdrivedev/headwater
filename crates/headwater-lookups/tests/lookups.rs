@@ -2,13 +2,16 @@
 //! what it lists from what it was given.
 
 use std::cell::RefCell;
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
-use headwater_core::seams::{Listing, NotesAnswer, Query, ReleaseLookup};
+use headwater_core::seams::{
+    Advisories, AdvisoryLookup, AdvisoryQuery, Listing, NotesAnswer, Query, ReleaseLookup,
+};
 use headwater_core::{Identity, TagScheme};
 use headwater_lookups::github::{GitHubReleases, GraphQl};
+use headwater_lookups::osv::{Osv, OsvApi};
 use headwater_lookups::timber::{Bound, StatusSource, Timber};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 fn answer(name: &str) -> Value {
     let path = format!("{}/tests/answers/{name}", env!("CARGO_MANIFEST_DIR"));
@@ -207,4 +210,103 @@ fn forty_three_timber_unreached() {
         matches!(&lookup.list_releases(&[query("boomdrivedev", "sluice")])[0].1,
         Listing::Unreached(why) if why.contains("not_landed"))
     );
+}
+
+/// OSV's API answering from recorded answers: each batched request from
+/// the next one recorded, each advisory from its own, keeping every
+/// request it was sent, its path and its body.
+#[derive(Default)]
+struct RecordedOsv {
+    batches: RefCell<VecDeque<Result<Value, String>>>,
+    vulns: BTreeMap<String, Result<Value, String>>,
+    sent: RefCell<Vec<(String, Option<Value>)>>,
+}
+
+impl RecordedOsv {
+    fn new(batches: Vec<Result<Value, String>>, vulns: &[&str]) -> RecordedOsv {
+        RecordedOsv {
+            batches: RefCell::new(batches.into()),
+            vulns: vulns
+                .iter()
+                .map(|id| (id.to_string(), Ok(answer(&format!("osv-vuln-{id}.json")))))
+                .collect(),
+            sent: RefCell::new(vec![]),
+        }
+    }
+
+    fn posts(&self) -> Vec<Value> {
+        self.sent
+            .borrow()
+            .iter()
+            .filter_map(|(_, body)| body.clone())
+            .collect()
+    }
+
+    fn gets(&self) -> Vec<String> {
+        self.sent
+            .borrow()
+            .iter()
+            .filter(|(_, body)| body.is_none())
+            .map(|(path, _)| path.clone())
+            .collect()
+    }
+}
+
+impl OsvApi for &RecordedOsv {
+    fn post(&self, path: &str, body: &Value) -> Result<Value, String> {
+        assert_eq!(path, "/v1/querybatch");
+        self.sent
+            .borrow_mut()
+            .push((path.to_string(), Some(body.clone())));
+        self.batches
+            .borrow_mut()
+            .pop_front()
+            .expect("no more recorded batches")
+    }
+
+    fn get(&self, path: &str) -> Result<Value, String> {
+        self.sent.borrow_mut().push((path.to_string(), None));
+        let id = path
+            .strip_prefix("/v1/vulns/")
+            .expect("a path of an advisory");
+        self.vulns
+            .get(id)
+            .cloned()
+            .unwrap_or_else(|| panic!("no recorded answer for {id}"))
+    }
+}
+
+fn asked(purl: &str, version: &str) -> AdvisoryQuery {
+    AdvisoryQuery {
+        identity: Identity::parse(purl).unwrap(),
+        version: version.into(),
+    }
+}
+
+/// C.5, 51: OSV knows the Package URL types whose versions it matches, and
+/// no other, a flake's `pkg:github` inputs among them.
+#[test]
+fn c5_osv_knows_the_types_whose_versions_it_matches() {
+    let recorded = RecordedOsv::default();
+    let osv = Osv::new(&recorded);
+    for purl in [
+        "pkg:npm/lodash",
+        "pkg:pypi/requests",
+        "pkg:cargo/time",
+        "pkg:golang/golang.org/x/net",
+        "pkg:maven/org.apache.logging.log4j/log4j-core",
+        "pkg:nuget/newtonsoft.json",
+        "pkg:gem/rails",
+    ] {
+        assert!(osv.knows(&Identity::parse(purl).unwrap()), "{purl}");
+    }
+    for purl in [
+        "pkg:github/boomdrivedev/sluice",
+        "pkg:github/tj-actions/changed-files",
+        "pkg:docker/library/alpine",
+    ] {
+        assert!(!osv.knows(&Identity::parse(purl).unwrap()), "{purl}");
+    }
+    assert_eq!(osv.name(), "osv");
+    assert!(recorded.sent.borrow().is_empty());
 }
