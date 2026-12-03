@@ -258,6 +258,56 @@ impl Rules {
     }
 }
 
+impl Rules {
+    /// Whether `version` is inside `range`, read by the grammar of the
+    /// ecosystem whose description declared it (56): npm's range grammar
+    /// for `npm`, Cargo's requirement grammar for `cargo`, PEP 440's
+    /// specifiers for `python`, and mise's version prefix for `mise`; for
+    /// any other description, the grammar of these rules, Cargo's for
+    /// Semantic Versioning and PEP 440's specifiers for PEP 440. None where
+    /// the grammar cannot read the range or place the version: a mark is
+    /// never given then, and never leaves a release out.
+    pub fn inside(self, description: &str, range: &str, version: &str) -> Option<bool> {
+        let grammar = match (description, self) {
+            ("npm" | "cargo" | "python" | "mise", _) => description,
+            (_, Rules::Semver) => "cargo",
+            (_, Rules::Pep440) => "python",
+            (_, Rules::Calendar | Rules::None) => return None,
+        };
+        match grammar {
+            "npm" => {
+                let range = node_semver::Range::parse(range).ok()?;
+                let version = node_semver::Version::parse(version).ok()?;
+                Some(version.satisfies(&range))
+            }
+            "python" => {
+                let specifiers = pep440_rs::VersionSpecifiers::from_str(range).ok()?;
+                Some(specifiers.contains(&pep440_of(version)?))
+            }
+            "mise" => mise_prefix(range, version),
+            _ => {
+                let requirement = semver::VersionReq::parse(range).ok()?;
+                Some(requirement.matches(&semver_of(version)?))
+            }
+        }
+    }
+}
+
+/// mise's prefix: a version is inside where its fields begin with the
+/// prefix's, so `22` holds `22.11.0` and not `23.1.0` or `220.1.0`.
+fn mise_prefix(prefix: &str, version: &str) -> Option<bool> {
+    let prefix = prefix.strip_prefix('v').unwrap_or(prefix);
+    if prefix.is_empty() || !prefix.starts_with(|c: char| c.is_ascii_digit()) {
+        return None;
+    }
+    Some(
+        version == prefix
+            || version
+                .strip_prefix(prefix)
+                .is_some_and(|rest| rest.starts_with(['.', '-', '+'])),
+    )
+}
+
 /// A Semantic Versioning version, a leading `v` read off, as a Go module
 /// and a tag spell it (C.1).
 fn semver_of(text: &str) -> Option<semver::Version> {
@@ -437,5 +487,27 @@ mod tests {
         assert!(!Rules::Pep440.marks_prerelease("3.0.0.post1"));
         assert!(Rules::Semver.marks_prerelease("3.0.0-rc.1"));
         assert!(!Rules::Calendar.marks_prerelease("2026.10.1"));
+    }
+
+    #[test]
+    fn fifty_six_each_ecosystem_reads_its_own_range() {
+        // npm's caret and Cargo's bare requirement.
+        let semver = Rules::Semver;
+        assert_eq!(semver.inside("npm", "^1.2.0", "1.3.0"), Some(true));
+        assert_eq!(semver.inside("npm", "^1.2.0", "2.0.0"), Some(false));
+        assert_eq!(semver.inside("cargo", "1.2", "1.3.0"), Some(true));
+        assert_eq!(semver.inside("cargo", "1.2", "2.0.0"), Some(false));
+        // PEP 440 specifiers.
+        let pep = Rules::Pep440;
+        assert_eq!(pep.inside("python", ">=2.1,<3", "2.5.0"), Some(true));
+        assert_eq!(pep.inside("python", ">=2.1,<3", "3.0.0"), Some(false));
+        // A mise prefix.
+        assert_eq!(semver.inside("mise", "22", "22.11.0"), Some(true));
+        assert_eq!(semver.inside("mise", "22", "23.1.0"), Some(false));
+        assert_eq!(semver.inside("mise", "22", "220.1.0"), Some(false));
+        // A range its grammar cannot read, or a version it cannot place.
+        assert_eq!(semver.inside("npm", "not a range ^", "1.0.0"), None);
+        assert_eq!(semver.inside("cargo", "^1", "nightly"), None);
+        assert_eq!(Rules::None.inside("watch-list", "^1", "1.0.0"), None);
     }
 }
