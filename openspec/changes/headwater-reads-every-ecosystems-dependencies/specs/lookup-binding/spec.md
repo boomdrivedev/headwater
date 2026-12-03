@@ -1,0 +1,70 @@
+# Spec Delta
+
+## Purpose
+
+Which release lookups a scan asks about each identity under the binding
+(51, C.3): timber alone where the binding names it, else the package
+manager of the identity's ecosystem or deps.dev, and GitHub's releases
+where upstream is on GitHub.
+
+## ADDED Requirements
+
+### Requirement: The release lookups' names
+
+A binding and a report SHALL name the release lookups `timber`,
+`github-releases`, `npm`, `go`, `mise`, `python-index`, `cargo-index` and
+`deps-dev`, and a binding that names none SHALL bind every one (51, 67,
+C.7).
+
+#### Scenario: A binding of deps.dev alone
+
+- **WHEN** `[binding] release_lookups` names `deps-dev` alone, and the checkout declares `pkg:npm/react`
+- **THEN** react is asked of deps.dev, npm runs for no identity, and the report's release lookups are `deps-dev` alone
+
+### Requirement: A package manager first
+
+An identity the binding does not name for timber SHALL be asked of its
+ecosystem's package-manager lookup where that lookup is bound and runs:
+`npm` for `pkg:npm`, `go` for `pkg:golang`, `python-index` for
+`pkg:pypi`, `cargo-index` for `pkg:cargo`, and `mise` for every identity
+a mise declaration names (51, 65, C.3).
+
+#### Scenario: Four ecosystems
+
+- **WHEN** a checkout declares `pkg:npm/react`, `pkg:pypi/fastapi`, `pkg:cargo/serde` and `pkg:golang/github.com/spf13/cobra`, and npm and Go run
+- **THEN** each is asked of its own package-manager lookup, and deps.dev is asked about none
+
+### Requirement: deps.dev where no package manager answers
+
+An identity of a type deps.dev holds SHALL be asked of deps.dev, while
+bound, only where no package-manager lookup answers for it, because none
+is bound for its ecosystem or its command is not found; deps.dev SHALL
+be asked about no identity a package manager answers for (39, C.3).
+
+#### Scenario: No Go on the path
+
+- **WHEN** a checkout declares `pkg:golang/github.com/spf13/cobra` and no `go` is found on the asker's path
+- **THEN** cobra is asked of deps.dev, and the Go lookup is asked about nothing
+
+### Requirement: GitHub's releases where upstream is on GitHub
+
+A `pkg:github` identity, and an identity whose declaration states an
+upstream repository on GitHub, SHALL be asked of the GitHub releases
+lookup while it is bound, beside any package-manager lookup, and the
+releases both list SHALL be one release carrying each account (39, 68,
+C.3).
+
+#### Scenario: A mise core tool
+
+- **WHEN** mise.toml names `node = "22.11.0"`, and both mise and GitHub list `22.12.0`
+- **THEN** `pkg:github/nodejs/node` is asked of `mise` and `github-releases`, and its release `22.12.0` carries both accounts
+
+### Requirement: An identity no bound lookup answers for
+
+An identity no bound release lookup answers for SHALL be asked of none,
+and reported as known to no lookup (58).
+
+#### Scenario: A container image
+
+- **WHEN** a Dockerfile names `node:22.11.0`
+- **THEN** `pkg:docker/library/node` is asked of no lookup and reported as known to no lookup

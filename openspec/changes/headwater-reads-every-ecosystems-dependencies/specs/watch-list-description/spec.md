@@ -1,0 +1,56 @@
+# Spec Delta
+
+## Purpose
+
+The watch list dependency description (C.2, S11): a file of entries, each
+naming a dependency's Package URL, its label, its upstream repository, its
+tag scheme, its pin and its claims, for the pins only an evaluation of the
+repository gives.
+
+## ADDED Requirements
+
+### Requirement: The watch list's entries
+
+The description SHALL read each `[[entry]]` of `.config/headwater-watch.toml`,
+located at `.config/headwater-watch.toml#/entry/<name>`, its label the
+entry's `name`, its identity the Package URL its `purl` names outright,
+its pin its `pin`, and its claims its `claims` (2, 40, 53, C.2).
+
+#### Scenario: Fourteen tools
+
+- **WHEN** the watch list holds fourteen entries, one of them `name = "mise"`, `purl = "pkg:github/jdx/mise"`, `pin = "2026.10.10"` and `claims = ["lib/release-sources.nix:42"]`
+- **THEN** the description reads fourteen declarations, mise's with the identity `pkg:github/jdx/mise`, the label `mise`, the pin `2026.10.10` and the claim `lib/release-sources.nix:42`
+
+### Requirement: An entry's upstream and tag scheme
+
+An entry's `upstream`, `<owner>/<repo>` on GitHub, SHALL be where upstream
+keeps the dependency's releases and notes. Its `tag_prefix` SHALL be the
+tag scheme's prefix, `v` where it gives none, and `calendar = true` SHALL
+make the scheme a calendar version's (40, 68, C.1, C.3).
+
+#### Scenario: A prefixed tag scheme
+
+- **WHEN** an entry names `upstream = "acme/tools"` and `tag_prefix = "cli-v"`
+- **THEN** its declaration states the upstream `pkg:github/acme/tools` and a tag scheme reading `cli-v1.2.3` as `1.2.3`
+
+### Requirement: An entry that misnames is unread
+
+An entry whose `purl` is not a Package URL without a version, that lacks
+a `name` or a `pin`, or that holds a key the file does not define SHALL be
+unread with the reason; a file that does not parse SHALL be one unread
+declaration at its path. Every other entry SHALL be read (1).
+
+#### Scenario: A Package URL with a version
+
+- **WHEN** one entry names `purl = "pkg:github/jdx/mise@2026.10.10"` and another is well formed
+- **THEN** the first is unread, saying its purl is not a Package URL without a version, and the second is read
+
+### Requirement: A watch-list entry has no move
+
+An entry's move SHALL be none; a fixer moves the claims it names (26, 66,
+C.2).
+
+#### Scenario: Moving mise
+
+- **WHEN** the move of the entry `mise` to `2026.11.9` is asked for
+- **THEN** there is none
