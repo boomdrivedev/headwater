@@ -289,8 +289,10 @@ fn member_of(lock_dir: &str, dir: &str) -> String {
 }
 
 /// The move npm spells (66, C.2): `npm update <name>` for a version
-/// inside the declaration's range, and `npm install <name>@<version>` for
-/// one outside it.
+/// inside the declaration's range, and otherwise `npm install
+/// <name>@<version>`, an alias's naming its package,
+/// `<name>@npm:<package>@<version>`, and a dependency on GitHub's the tag
+/// its tag scheme spells, `<name>@github:<owner>/<repo>#<tag>`.
 pub fn describe_move(
     declaration: &Declaration,
     version: &str,
@@ -611,6 +613,38 @@ mod tests {
             .unread
             .iter()
             .all(|u| u.reason.contains("package-lock.json")));
+    }
+
+    /// 66, C.2: an alias moves outside its range by its package's name, and
+    /// a dependency on GitHub, which has no range, by the tag its tag
+    /// scheme spells.
+    #[test]
+    fn sixty_six_an_alias_and_a_dependency_on_github() {
+        let deps = read_files(&[(
+            "package.json",
+            r#"{"dependencies": {"react": "npm:preact@^10.24.0", "cli": "github:acme/cli#v1.2.0"}}"#,
+        )]);
+        let move_of = |identity: &str, version: &str| {
+            let dependency = find(&deps, identity);
+            let declaration = &dependency.declarations[0];
+            let inside = declaration
+                .range
+                .as_deref()
+                .and_then(|range| Rules::Semver.inside(PROFILE, range, version));
+            crate::moves::describe_move(&dependency.identity, declaration, version, inside)
+        };
+        assert_eq!(
+            move_of("pkg:npm/preact", "11.0.0").as_deref(),
+            Some("npm install react@npm:preact@11.0.0")
+        );
+        assert_eq!(
+            move_of("pkg:npm/preact", "10.25.0").as_deref(),
+            Some("npm update react")
+        );
+        assert_eq!(
+            move_of("pkg:github/acme/cli", "1.3.0").as_deref(),
+            Some("npm install cli@github:acme/cli#v1.3.0")
+        );
     }
 
     #[test]

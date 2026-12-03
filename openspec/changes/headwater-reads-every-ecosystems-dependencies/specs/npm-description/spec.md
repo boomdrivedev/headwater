@@ -119,10 +119,18 @@ unread, naming the lockfile and the reason, never of unknown pin (1, C.2).
 ### Requirement: The move npm spells
 
 The move to a version SHALL be `npm update <name>` for a version inside
-the declaration's range and `npm install <name>@<version>` for one
-outside it (66, C.2).
+the declaration's range, and otherwise `npm install <name>@<version>`;
+an alias's SHALL be `npm install <name>@npm:<package>@<version>`, and a
+dependency on GitHub's, which has no range,
+`npm install <name>@github:<owner>/<repo>#<tag>`, the tag its tag scheme
+spells for the version (66, C.2).
 
 #### Scenario: Inside and outside the range
 
 - **WHEN** `react` is declared at `^18.2.0` and the moves to `18.3.1` and `19.0.0` are asked for
 - **THEN** they are `npm update react` and `npm install react@19.0.0`
+
+#### Scenario: An alias and a dependency on GitHub
+
+- **WHEN** `react` is declared at `npm:preact@^10.24.0` and `cli` at `github:acme/cli#v1.2.0`, and the moves to `11.0.0` and `1.3.0` are asked for
+- **THEN** they are `npm install react@npm:preact@11.0.0` and `npm install cli@github:acme/cli#v1.3.0`
