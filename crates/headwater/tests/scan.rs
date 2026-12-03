@@ -471,6 +471,71 @@ fn thirty_nine_a_mise_tool_carries_both_accounts() {
     assert_eq!(accounts, vec!["mise", "github-releases"]);
 }
 
+/// 51, C.3: an identity the binding names for timber, while timber is not
+/// bound, is asked of its package manager, whose probe runs for it.
+#[test]
+fn fifty_one_timbers_identity_unbound_asks_its_package_manager() {
+    struct Sluice;
+    impl GraphQl for Sluice {
+        fn query(&self, query: &str) -> Result<Value, String> {
+            assert!(query.contains("repository(owner: \"boomdrivedev\", name: \"sluice\")"));
+            Ok(
+                json!({"data": {"r0": {"releases": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": []}}}}),
+            )
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    tracked(
+        dir.path(),
+        &[
+            (
+                "mise.toml",
+                "[tools]\n\"github:boomdrivedev/sluice\" = \"0.21.2\"\n",
+            ),
+            (
+                ".config/headwater.toml",
+                "[binding]\nrelease_lookups = [\"github-releases\", \"mise\"]\n\n[[timber]]\nidentities = [\"pkg:github/boomdrivedev/sluice\"]\nchannel = \"stable\"\n",
+            ),
+        ],
+    );
+    let answers = tempfile::tempdir().unwrap();
+    let mise = answers.path().join("mise");
+    std::fs::create_dir_all(&mise).unwrap();
+    for (call, answer) in [
+        (
+            "mise --version",
+            json!({"exit": 0, "stdout": "2026.10.10\n"}),
+        ),
+        (
+            "mise ls-remote --json --prerelease github:boomdrivedev/sluice",
+            json!({"exit": 0, "stdout": [{"version": "0.21.2"}, {"version": "0.22.0"}]}),
+        ),
+    ] {
+        std::fs::write(mise.join(format!("{}.json", key(call))), answer.to_string()).unwrap();
+    }
+    let recorded = Recorded::new(answers.path());
+    let report = scan(
+        dir.path(),
+        Lookups {
+            github: Sluice,
+            timber: NoTimber,
+            run: &recorded,
+            http: &recorded,
+            python_index: None,
+        },
+        &options(),
+    );
+    let sluice = "pkg:github/boomdrivedev/sluice";
+    assert_eq!(asked_of(&report, sluice), vec!["mise", "github-releases"]);
+    assert_eq!(
+        recorded.ran(),
+        vec![
+            "mise --version",
+            "mise ls-remote --json --prerelease github:boomdrivedev/sluice"
+        ]
+    );
+}
+
 /// 58: a container image is known to no lookup, and none is asked.
 #[test]
 fn fifty_eight_a_container_image_is_known_to_no_lookup() {

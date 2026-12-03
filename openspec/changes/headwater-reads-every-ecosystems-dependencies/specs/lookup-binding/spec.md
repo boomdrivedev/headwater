@@ -34,6 +34,11 @@ a mise declaration names (51, 65, C.3).
 - **WHEN** a checkout declares `pkg:npm/react`, `pkg:pypi/fastapi`, `pkg:cargo/serde` and `pkg:golang/github.com/spf13/cobra`, and npm and Go run
 - **THEN** each is asked of its own package-manager lookup, and deps.dev is asked about none
 
+#### Scenario: timber named and not bound
+
+- **WHEN** `[[timber]]` names `pkg:github/boomdrivedev/sluice`, `[binding] release_lookups` names `github-releases` and `mise`, and `mise.toml` names `"github:boomdrivedev/sluice" = "0.21.2"`
+- **THEN** mise's probe runs, and sluice is asked of `mise` and `github-releases`
+
 ### Requirement: deps.dev where no package manager answers
 
 An identity of a type deps.dev holds SHALL be asked of deps.dev, while

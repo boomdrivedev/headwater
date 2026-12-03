@@ -127,19 +127,21 @@ pub fn scan<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http>(
     derive(&reading, &answers, options)
 }
 
-/// Whether `lookup` is bound and a dependency it would be asked about
-/// needs its probe: one of its type, or one a mise declaration names.
+/// Whether a dependency of the reading would be asked of `lookup` were
+/// every package manager running, as [`lookups_for`] gives it, so its
+/// probe is wanted: one the binding names for timber among them, where
+/// timber is not bound (C.3).
 fn wanted(reading: &Reading, lookup: &str) -> bool {
-    let config = &reading.config;
-    config.binds_release_lookup(lookup)
-        && reading.deps.dependencies.iter().any(|d| {
-            config.timber_for(&d.identity).is_none()
-                && if lookup == mise_lookup::LOOKUP {
-                    mise_names(d)
-                } else {
-                    package_manager(d.identity.kind()) == Some(lookup)
-                }
-        })
+    let every = Running {
+        npm: true,
+        go: true,
+        mise: true,
+    };
+    reading
+        .deps
+        .dependencies
+        .iter()
+        .any(|d| lookups_for(&reading.config, d, every).contains(&lookup))
 }
 
 /// Every dependency of the reading asked of its lookups, batched by lookup.
