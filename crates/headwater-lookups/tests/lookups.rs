@@ -241,10 +241,7 @@ const CHECKOUT: &str = "/work/checkout";
 #[test]
 fn sixty_five_npm_runs_read_only_in_the_checkout() {
     let recorded = recorded();
-    let npm = Npm {
-        run: &recorded,
-        checkout: CHECKOUT.into(),
-    };
+    let npm = Npm::new(&recorded, CHECKOUT);
     npm.list_releases(&[npm_query("react")]);
     assert_eq!(
         recorded.ran(),
@@ -263,10 +260,7 @@ fn sixty_five_npm_runs_read_only_in_the_checkout() {
 #[test]
 fn c3_npm_lists_each_version_dated_and_linked() {
     let recorded = recorded();
-    let npm = Npm {
-        run: &recorded,
-        checkout: CHECKOUT.into(),
-    };
+    let npm = Npm::new(&recorded, CHECKOUT);
     let listed = npm.list_releases(&[npm_query("react")]);
     let Listing::Listed(react) = &listed[0].1 else {
         panic!("react was not listed: {:?}", listed[0].1)
@@ -295,10 +289,7 @@ fn c3_npm_lists_each_version_dated_and_linked() {
 #[test]
 fn forty_three_npm_e404_is_unreached() {
     let recorded = recorded();
-    let npm = Npm {
-        run: &recorded,
-        checkout: CHECKOUT.into(),
-    };
+    let npm = Npm::new(&recorded, CHECKOUT);
     let listed = npm.list_releases(&[npm_query("left-padd"), npm_query("react")]);
     assert!(
         matches!(&listed[0].1, Listing::Unreached(why) if why.contains("E404") && why.contains("left-padd"))
@@ -322,10 +313,7 @@ fn forty_three_an_npm_call_stopped_is_unreached() {
             json!({ "stopped": words }),
         ),
     ]);
-    let npm = Npm {
-        run: &recorded,
-        checkout: CHECKOUT.into(),
-    };
+    let npm = Npm::new(&recorded, CHECKOUT);
     let listed = npm.list_releases(&[npm_query("slow")]);
     assert_eq!(listed[0].1, Listing::Unreached(words.to_string()));
 }
@@ -334,10 +322,7 @@ fn forty_three_an_npm_call_stopped_is_unreached() {
 #[test]
 fn c3_npm_not_found_does_not_run() {
     let (_root, recorded) = made(&[("npm", "npm --version", json!({"not_found": true}))]);
-    let npm = Npm {
-        run: &recorded,
-        checkout: CHECKOUT.into(),
-    };
+    let npm = Npm::new(&recorded, CHECKOUT);
     assert!(!npm.runs());
     let listed = npm.list_releases(&[npm_query("react")]);
     assert!(matches!(&listed[0].1, Listing::Unreached(why) if why.contains("does not run")));
@@ -349,10 +334,7 @@ fn c3_npm_not_found_does_not_run() {
 #[test]
 fn c3_go_lists_retracted_versions_withdrawn() {
     let recorded = recorded();
-    let go = Go {
-        run: &recorded,
-        checkout: CHECKOUT.into(),
-    };
+    let go = Go::new(&recorded, CHECKOUT);
     let module =
         |path: &str| Query::of_identity(Identity::parse(&format!("pkg:golang/{path}")).unwrap());
     let listed = go.list_releases(&[
@@ -395,10 +377,7 @@ fn c3_go_lists_retracted_versions_withdrawn() {
 #[test]
 fn c3_mise_lists_a_core_tools_versions() {
     let recorded = recorded();
-    let mise = Mise {
-        run: &recorded,
-        checkout: CHECKOUT.into(),
-    };
+    let mise = Mise::new(&recorded, CHECKOUT);
     let node = Query {
         tool: Some("node".into()),
         ..Query::of_identity(Identity::github("nodejs", "node"))

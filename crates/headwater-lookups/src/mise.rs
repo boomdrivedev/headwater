@@ -7,6 +7,7 @@
 //! to its identity's release page.
 
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use headwater_core::seams::{Listed, Listing, Query, ReleaseLookup};
 use headwater_core::{Identity, Rules};
@@ -22,14 +23,26 @@ const PROGRAM: &str = "mise";
 
 /// The lookup, over any runner, for one checkout.
 pub struct Mise<'a, R: Run> {
-    pub run: &'a R,
-    pub checkout: PathBuf,
+    run: &'a R,
+    checkout: PathBuf,
+    /// Whether its probe found it, once asked.
+    probed: OnceLock<bool>,
 }
 
 impl<R: Run> Mise<'_, R> {
+    pub fn new(run: &R, checkout: impl Into<PathBuf>) -> Mise<'_, R> {
+        Mise {
+            run,
+            checkout: checkout.into(),
+            probed: OnceLock::new(),
+        }
+    }
+
     /// Whether mise is found on the asker's path: `mise --version` (C.3).
     pub fn runs(&self) -> bool {
-        runs(self.run, PROGRAM, &["--version"], &self.checkout)
+        *self
+            .probed
+            .get_or_init(|| runs(self.run, PROGRAM, &["--version"], &self.checkout))
     }
 
     fn list(&self, query: &Query) -> Listing {

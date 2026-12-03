@@ -1,11 +1,16 @@
 //! headwater's release lookups (C.3), each a profile of the core's
 //! `ReleaseLookup` seam: GitHub releases, through GraphQL with the asker's
 //! own `gh` sign-in, fifty repositories a query, the release bodies its
-//! notes (C.4); and timber, the head of the channel the binding names, as
-//! the host's timber serving process answers it (C.3, C.7).
+//! notes (C.4); timber, the head of the channel the binding names, as the
+//! host's timber serving process answers it (C.3, C.7); each ecosystem's
+//! package manager, `npm`, `go` and `mise` run read-only from the checkout
+//! and the configured Python and Cargo indexes (65); and deps.dev where no
+//! package manager answers. The package managers and deps.dev reach the
+//! world through the `seams` the tests replay.
 //!
-//! What either sends beyond the host is the identities asked about and
-//! nothing else of the repository (37); neither keeps a credential (38).
+//! What any sends beyond the host is the identities and versions asked
+//! about and nothing else of the repository (37); none keeps a credential
+//! (38).
 
 pub mod cargo_index;
 pub mod deps_dev;

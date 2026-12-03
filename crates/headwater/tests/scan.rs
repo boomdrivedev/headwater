@@ -6,9 +6,10 @@ use std::path::Path;
 use std::process::Command;
 
 use headwater::scan::{scan, Lookups};
-use headwater_core::report::Status;
-use headwater_core::Options;
+use headwater_core::report::{DependencyReport, Status};
+use headwater_core::{Options, Report};
 use headwater_lookups::github::GraphQl;
+use headwater_lookups::seams::{key, Recorded};
 use headwater_lookups::timber::StatusSource;
 use serde_json::{json, Value};
 
@@ -103,6 +104,9 @@ fn s17_the_binding_gives_each_identity_its_lookup() {
         Lookups {
             github: GitHub,
             timber: TimberHost,
+            run: &answers(),
+            http: &answers(),
+            python_index: None,
         },
         &options(),
     );
@@ -154,6 +158,9 @@ fn fifty_one_the_binding_names_its_lookups() {
         Lookups {
             github: Both,
             timber: Nobody,
+            run: &answers(),
+            http: &answers(),
+            python_index: None,
         },
         &options(),
     );
@@ -201,4 +208,289 @@ fn c1_the_binarys_capture_passes_the_pack() {
     );
     assert_eq!(lines.len(), 1);
     assert!(lines[0].contains("type tarball"));
+}
+
+/// The lookups' answers recorded under headwater-lookups' `tests/answers`.
+fn answers() -> Recorded {
+    Recorded::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../headwater-lookups/tests/answers"
+    ))
+}
+
+/// A checkout whose git tracks each file given.
+fn tracked(dir: &Path, files: &[(&str, &str)]) {
+    for (path, text) in files {
+        let file = dir.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+    for args in [&["init", "-q"][..], &["add", "."][..]] {
+        let status = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    }
+}
+
+/// GitHub that is never asked.
+struct NoGitHub;
+
+impl GraphQl for NoGitHub {
+    fn query(&self, query: &str) -> Result<Value, String> {
+        panic!("GitHub was asked: {query}")
+    }
+}
+
+/// timber that is never asked.
+struct NoTimber;
+
+impl StatusSource for NoTimber {
+    fn status(&self, owner: &str, name: &str) -> Result<Value, String> {
+        panic!("timber was asked of {owner}/{name}")
+    }
+}
+
+fn dependency<'a>(report: &'a Report, identity: &str) -> &'a DependencyReport {
+    report
+        .tiers
+        .iter()
+        .flat_map(|t| t.dependencies.iter())
+        .find(|d| d.identity.to_string() == identity)
+        .unwrap_or_else(|| panic!("{identity} is not in the report"))
+}
+
+fn asked_of(report: &Report, identity: &str) -> Vec<String> {
+    dependency(report, identity)
+        .lookups
+        .iter()
+        .map(|l| l.lookup.clone())
+        .collect()
+}
+
+const PACKAGE_JSON: &str = r#"{"dependencies": {"react": "^18.2.0"}}"#;
+const PACKAGE_LOCK: &str =
+    r#"{"lockfileVersion": 3, "packages": {"node_modules/react": {"version": "18.3.1"}}}"#;
+
+/// 51, 65, C.3: each identity is asked of its own ecosystem's package
+/// manager where it runs, and deps.dev of none.
+#[test]
+fn c3_a_package_manager_first() {
+    let dir = tempfile::tempdir().unwrap();
+    tracked(
+        dir.path(),
+        &[
+            ("package.json", PACKAGE_JSON),
+            ("package-lock.json", PACKAGE_LOCK),
+            ("pyproject.toml", "[project]\nname = \"app\"\ndependencies = [\"fastapi>=0.110\"]\n"),
+            (
+                "uv.lock",
+                "version = 1\n\n[[package]]\nname = \"fastapi\"\nversion = \"0.115.4\"\nsource = { registry = \"https://pypi.org/simple\" }\n",
+            ),
+            ("Cargo.toml", "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nserde = \"1\"\n"),
+            (
+                "Cargo.lock",
+                "version = 4\n\n[[package]]\nname = \"app\"\nversion = \"0.1.0\"\ndependencies = [\"serde\"]\n\n[[package]]\nname = \"serde\"\nversion = \"1.0.215\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
+            ),
+            ("go.mod", "module example.com/app\n\nrequire github.com/spf13/cobra v1.8.1\n"),
+        ],
+    );
+    let recorded = answers();
+    let report = scan(
+        dir.path(),
+        Lookups {
+            github: NoGitHub,
+            timber: NoTimber,
+            run: &recorded,
+            http: &recorded,
+            python_index: None,
+        },
+        &options(),
+    );
+    assert_eq!(asked_of(&report, "pkg:npm/react"), vec!["npm"]);
+    assert_eq!(asked_of(&report, "pkg:pypi/fastapi"), vec!["python-index"]);
+    assert_eq!(asked_of(&report, "pkg:cargo/serde"), vec!["cargo-index"]);
+    assert_eq!(
+        asked_of(&report, "pkg:golang/github.com/spf13/cobra"),
+        vec!["go"]
+    );
+    assert!(recorded.asked().iter().all(|url| !url.contains("deps.dev")));
+    assert_eq!(
+        report.binding.release_lookups,
+        vec!["cargo-index", "go", "npm", "python-index"]
+    );
+    let react = dependency(&report, "pkg:npm/react");
+    assert!(react
+        .newer
+        .as_ref()
+        .unwrap()
+        .iter()
+        .any(|r| r.version == "19.0.0"));
+    // Each package manager was probed once.
+    let ran = recorded.ran();
+    assert_eq!(ran.iter().filter(|c| *c == "npm --version").count(), 1);
+    assert_eq!(ran.iter().filter(|c| *c == "go version").count(), 1);
+}
+
+/// 39, C.3: with no Go on the asker's path, deps.dev answers for a Go
+/// module, and the Go lookup is asked about nothing.
+#[test]
+fn c3_deps_dev_where_no_package_manager_runs() {
+    let root = tempfile::tempdir().unwrap();
+    let url = "https://api.deps.dev/v3/systems/go/packages/github.com%2Fspf13%2Fcobra";
+    let name = format!("{}.json", key(url));
+    std::fs::create_dir_all(root.path().join("deps-dev")).unwrap();
+    std::fs::copy(
+        format!(
+            "{}/../headwater-lookups/tests/answers/deps-dev/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        ),
+        root.path().join("deps-dev").join(&name),
+    )
+    .unwrap();
+    std::fs::create_dir_all(root.path().join("go")).unwrap();
+    std::fs::write(
+        root.path()
+            .join("go")
+            .join(format!("{}.json", key("go version"))),
+        json!({"not_found": true}).to_string(),
+    )
+    .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    tracked(
+        dir.path(),
+        &[(
+            "go.mod",
+            "module example.com/app\n\nrequire github.com/spf13/cobra v1.8.1\n",
+        )],
+    );
+    let recorded = Recorded::new(root.path());
+    let report = scan(
+        dir.path(),
+        Lookups {
+            github: NoGitHub,
+            timber: NoTimber,
+            run: &recorded,
+            http: &recorded,
+            python_index: None,
+        },
+        &options(),
+    );
+    let cobra = "pkg:golang/github.com/spf13/cobra";
+    assert_eq!(asked_of(&report, cobra), vec!["deps-dev"]);
+    assert_eq!(recorded.ran(), vec!["go version"]);
+    assert!(dependency(&report, cobra)
+        .newer
+        .as_ref()
+        .unwrap()
+        .iter()
+        .any(|r| r.version == "1.10.2"));
+}
+
+/// 51, 67: a binding of deps.dev alone asks deps.dev, and runs npm for no
+/// identity.
+#[test]
+fn fifty_one_a_binding_of_deps_dev_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    tracked(
+        dir.path(),
+        &[
+            ("package.json", PACKAGE_JSON),
+            ("package-lock.json", PACKAGE_LOCK),
+            (
+                ".config/headwater.toml",
+                "[binding]\nrelease_lookups = [\"deps-dev\"]\n",
+            ),
+        ],
+    );
+    let recorded = answers();
+    let report = scan(
+        dir.path(),
+        Lookups {
+            github: NoGitHub,
+            timber: NoTimber,
+            run: &recorded,
+            http: &recorded,
+            python_index: None,
+        },
+        &options(),
+    );
+    assert_eq!(asked_of(&report, "pkg:npm/react"), vec!["deps-dev"]);
+    assert!(recorded.ran().is_empty());
+    assert_eq!(report.binding.release_lookups, vec!["deps-dev"]);
+}
+
+/// 39, 68, C.3: a mise core tool is asked of mise and of GitHub's releases,
+/// and a release both list carries each account.
+#[test]
+fn thirty_nine_a_mise_tool_carries_both_accounts() {
+    struct Node;
+    impl GraphQl for Node {
+        fn query(&self, query: &str) -> Result<Value, String> {
+            assert!(query.contains("repository(owner: \"nodejs\", name: \"node\")"));
+            Ok(
+                json!({"data": {"r0": {"releases": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [
+                    {"tagName": "v22.12.0", "url": "https://github.com/nodejs/node/releases/tag/v22.12.0",
+                     "publishedAt": "2024-12-03T15:19:31Z", "createdAt": "2024-12-03T15:19:31Z",
+                     "isPrerelease": false, "isDraft": false, "description": "## 2024-12-03, Version 22.12.0\n"}
+                ]}}}}),
+            )
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    tracked(
+        dir.path(),
+        &[("mise.toml", "[tools]\nnode = \"22.11.0\"\n")],
+    );
+    let recorded = answers();
+    let report = scan(
+        dir.path(),
+        Lookups {
+            github: Node,
+            timber: NoTimber,
+            run: &recorded,
+            http: &recorded,
+            python_index: None,
+        },
+        &options(),
+    );
+    let node = "pkg:github/nodejs/node";
+    assert_eq!(asked_of(&report, node), vec!["mise", "github-releases"]);
+    let release = dependency(&report, node)
+        .newer
+        .as_ref()
+        .unwrap()
+        .iter()
+        .find(|r| r.version == "22.12.0")
+        .unwrap()
+        .clone();
+    let accounts: Vec<&str> = release.attested.iter().map(|a| a.lookup.as_str()).collect();
+    assert_eq!(accounts, vec!["mise", "github-releases"]);
+}
+
+/// 58: a container image is known to no lookup, and none is asked.
+#[test]
+fn fifty_eight_a_container_image_is_known_to_no_lookup() {
+    let dir = tempfile::tempdir().unwrap();
+    tracked(dir.path(), &[("Dockerfile", "FROM node:22.11.0\n")]);
+    let recorded = answers();
+    let report = scan(
+        dir.path(),
+        Lookups {
+            github: NoGitHub,
+            timber: NoTimber,
+            run: &recorded,
+            http: &recorded,
+            python_index: None,
+        },
+        &options(),
+    );
+    assert_eq!(
+        dependency(&report, "pkg:docker/library/node").status,
+        Status::KnownToNoLookup
+    );
+    assert!(recorded.ran().is_empty() && recorded.asked().is_empty());
 }

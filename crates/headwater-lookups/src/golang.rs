@@ -8,6 +8,7 @@
 //! to its page on pkg.go.dev.
 
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use headwater_core::seams::{Listed, Listing, Query, ReleaseLookup};
 use headwater_core::{Identity, Rules};
@@ -24,14 +25,26 @@ const READ_ONLY: [(&str, &str); 1] = [("GOFLAGS", "-mod=readonly")];
 
 /// The lookup, over any runner, for one checkout.
 pub struct Go<'a, R: Run> {
-    pub run: &'a R,
-    pub checkout: PathBuf,
+    run: &'a R,
+    checkout: PathBuf,
+    /// Whether its probe found it, once asked.
+    probed: OnceLock<bool>,
 }
 
 impl<R: Run> Go<'_, R> {
+    pub fn new(run: &R, checkout: impl Into<PathBuf>) -> Go<'_, R> {
+        Go {
+            run,
+            checkout: checkout.into(),
+            probed: OnceLock::new(),
+        }
+    }
+
     /// Whether Go is found on the asker's path: `go version` (C.3).
     pub fn runs(&self) -> bool {
-        runs(self.run, PROGRAM, &["version"], &self.checkout)
+        *self
+            .probed
+            .get_or_init(|| runs(self.run, PROGRAM, &["version"], &self.checkout))
     }
 
     /// What `go` printed for `args`, or why it answered nothing.

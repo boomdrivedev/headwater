@@ -43,6 +43,12 @@ pub trait Run: Sync {
     fn run(&self, program: &str, args: &[&str], dir: &Path, env: &[(&str, &str)]) -> Ran;
 }
 
+impl<T: Run + ?Sized> Run for &T {
+    fn run(&self, program: &str, args: &[&str], dir: &Path, env: &[(&str, &str)]) -> Ran {
+        (**self).run(program, args, dir, env)
+    }
+}
+
 /// The asker's host: each command run in a process group of its own, to
 /// the family's limit for a try (design D4).
 #[derive(Clone, Debug, Default)]
@@ -120,6 +126,12 @@ pub struct Answer {
 pub trait Http: Sync {
     /// `url` asked with `headers`: its status and body, or why none came.
     fn get(&self, url: &str, headers: &[(&str, &str)]) -> Result<Answer, String>;
+}
+
+impl<T: Http + ?Sized> Http for &T {
+    fn get(&self, url: &str, headers: &[(&str, &str)]) -> Result<Answer, String> {
+        (**self).get(url, headers)
+    }
 }
 
 /// The most of a body read.
