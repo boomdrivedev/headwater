@@ -1,172 +1,101 @@
 # Verify: headwater-reads-every-ecosystems-dependencies
 
 This report covers the change as `change/headwater-reads-every-ecosystems-dependencies`
-held it at 47eb5e8 on 2026-12-03. The whole checks pass and OpenSpec
-passes. The change is not archived: the work falls short of SHALL
-clauses in the npm, mise, repository-reading and watch-list specs, and
-it makes the scan-report spec untrue of the scan.
+held it at 88f740f on 2026-12-03. The whole checks pass, OpenSpec
+passes, and the work meets every requirement and scenario of the change's
+18 delta specs. The change is archived.
 
 ## The whole checks
 
-`devenv shell -- moon run ':#check-fast'` ran once at 47eb5e8 and
-**passed**: 27 tasks, 5 of them cached, exit 0.
+`devenv shell -- moon run ':#check-fast'` ran once at 88f740f and
+**passed**: 27 tasks, 8 of them cached, exit 0.
 
 | project | format | lint | typecheck | test |
 |---|---|---|---|---|
-| `core` | passed | passed | passed | 137 passed (118 unit, 6 `tests/reading.rs`, 13 `tests/report.rs`) |
+| `core` | passed | passed | passed | 146 passed (125 unit, 7 `tests/reading.rs`, 14 `tests/report.rs`) |
 | `lookups` | passed | passed | passed | 35 passed (8 unit, 27 `tests/lookups.rs`) |
 | `cli` | passed | passed | passed | 11 passed (`tests/scan.rs`) |
 | `plugin-boomdrive` | passed | passed | passed | 6 passed (`tests/capture.rs`) |
 | `nix` | | passed (cached) | passed (cached) | |
-| `site` | passed | passed | passed | build passed (cached) |
+| `site` | passed (cached) | passed (cached) | passed (cached) | build passed (cached) |
 | `root` | passed (treefmt) | | | toolchain passed; versions and release passed (cached) |
 
 ## OpenSpec
 
 - `openspec instructions apply --change headwater-reads-every-ecosystems-dependencies --json`:
-  state `all_done`, with each of the 57 tasks of `tasks.md` done.
+  state `all_done`, with each of the 66 tasks of `tasks.md` done.
 - `openspec validate headwater-reads-every-ecosystems-dependencies --strict`:
   `Change 'headwater-reads-every-ecosystems-dependencies' is valid`.
+- `openspec archive headwater-reads-every-ecosystems-dependencies --yes`,
+  run first in a scratch copy of `openspec/`, applied 68 added, 8 modified
+  and 1 renamed requirement, and `openspec validate --specs --strict`
+  then passed each of the 21 specs.
 
 ## The shortfalls the last verify found
 
-Each is met at 47eb5e8, and a test asserts it:
+Each is met at 88f740f. Where the code was right and the spec silent, the
+spec now says what the code does; each is asserted by a test that ran
+and passed:
 
-- mise's `pipx:` tool from a repository is unread (`c2_a_pipx_tool_from_a_repository`).
-- An npm or Python dependency on GitHub is pinned by its lock. A commit
-  or `semver:` ref gives no tag scheme (`c1_a_commit_and_a_range_spell_no_tag`,
-  and `three_a_github_dependency_is_pinned_by_its_lock` in `npm.rs` and
-  `python.rs`).
-- An alias in `pnpm-lock.yaml` is pinned (`c2_pnpm_lock_resolves_an_alias`).
-- The npm protocol with a range alone is read (`c2_the_npm_protocol_with_a_range_alone`).
-- Cargo's move names an inherited, renamed git dependency's package
-  (`sixty_six_an_inherited_renamed_git_dependency`). Only a mise
-  declaration's tool is put in a query (`sixty_five_a_querys_tool_is_mises`).
-- A package that its workspace excludes is pinned by its own lock
-  (`three_a_package_its_workspace_excludes`).
-- Each `go list` has `-mod=readonly` as an argument, and Go is given no
-  `GOFLAGS` (`c3_go_lists_retracted_versions_withdrawn`).
-- The site names each probe (`how-it-works.mdx`).
+- **npm, "A dependency on GitHub".** npm's `<owner>/<repo>` shorthand is
+  `pkg:github/<owner>/<repo>`, in its own requirement
+  (`c2_npms_github_shorthand`).
+- **npm, "The move npm spells".** An alias outside its range moves by
+  `npm install <name>@npm:<package>@<version>`, and a dependency on
+  GitHub by `npm install <name>@github:<owner>/<repo>#<tag>`; an alias
+  inside its range is `npm update` (`sixty_six_an_alias_and_a_dependency_on_github`,
+  each `inside` given by the range's own grammar).
+- **npm, "The pin is the version the lockfile resolves".**
+  - A lock's text where a version goes is a pin only where it is a
+    version (`npm.rs` `locked`). A first-format `package-lock.json`'s
+    alias is pinned at the version after its package's name. A git ref in
+    the first format or in `bun.lock` is an unknown pin, "names no version
+    for cli" (`three_a_lock_that_names_no_version`).
+  - A dependency on GitHub in `pnpm-lock.yaml` is pinned at its
+    `packages` entry's version, in lock versions 9 and 6
+    (`c2_pnpm_lock_resolves_a_github_dependency`).
+  - A first-format `yarn.lock` entry's version is read from its own
+    fields alone, never from a dependency named `version` beneath it
+    (`c2_yarn_v1_a_dependency_named_version`).
+- **mise, "The pin is the version named, unknown for a prefix".**
+  `24.1.0rc1` and `3.13.0rc2` give three release numbers and a known pin;
+  `22.1` stays a prefix (`c1_a_prerelease_joined_to_its_last_release_number`).
+- **repository-reading, "The bound dependency descriptions".** A bound
+  description that finds no file is named by the reading
+  (`sixty_seven_a_bound_description_that_finds_no_file`).
+- **watch-list, "An entry that misnames is unread".** The spec gives an
+  `upstream` that is not `<owner>/<repo>` and a key of the wrong type
+  among its reasons, and the reason names the key
+  (`one_an_upstream_and_a_key_of_the_wrong_type`).
+- **scan-report, "Each dependency says how it was read".** The change
+  carries a MODIFIED delta: a dependency that one lookup leaves unreached
+  is unread with that lookup's reason. It gives the newer releases that
+  another lookup listed, and null where no lookup listed it
+  (`sixteen_a_lookup_unreached_beside_one_that_lists`). This is what
+  `report.rs` derives. The capture adapter gives one capture for each of
+  those releases and one failure for the unread dependency, as the
+  release-captures spec says.
 
 ## Each spec against the work
 
-Each requirement and scenario of the 18 delta specs was traced through
-the code again, every SHALL clause and not only the scenarios. The
-following specs are met everywhere:
+The code changed since the last verify only in `npm.rs`, `npm/`,
+`mise.rs`, `reading.rs` and `watch.rs`. Each requirement and scenario of
+the npm, mise, repository-reading, watch-list and scan-report deltas
+was traced through that code again, and so was each spec those files
+serve. Every other spec's code is as the last verify traced it, so its
+findings hold. Each of the 18 specs is met:
 
-- `version-rules`, `python-description`, `cargo-description`, `go-description`
-- `container-image-description`, `github-actions-description`, `tiers-declaration`
-- `scan-report`, `release-captures`, `package-manager-lookups`
-- `deps-dev-lookup`, `github-releases-lookup`, `timber-lookup`, `lookup-binding`
-
-## What falls short
-
-### npm-description
-
-1. **"An npm identity": npm's `<owner>/<repo>` shorthand.** The spec
-   gives `pkg:github` only to `github:` and to a git URL on `github.com`,
-   and says any other "SHALL be unread". `github` (`npm.rs:249-278`)
-   also reads a bare `<owner>/<repo>`. So `"cli": "acme/cli"` is read as
-   `pkg:github/acme/cli`, not unread. No test shows either reading.
-2. **"The move npm spells": an alias outside its range.** The spec gives
-   `npm install <name>@<version>` for every version outside the range.
-   For `"react": "npm:preact@^10.24.0"` and `10.25.0`, `describe_move`
-   (`npm.rs:311-316`) gives `npm install react@npm:preact@10.25.0`.
-   A GitHub declaration has no range, and its move
-   `npm install <name>@github:<owner>/<repo>#<tag>` (`npm.rs:302-310`)
-   is one the spec does not state. No test asserts either move.
-3. **"The pin is the version the lockfile resolves": a lock's text that
-   is no version.** `package-lock.json` in its first format
-   (`package_lock.rs:40-45`) and `bun.lock` (`bun.rs:37-40`) give
-   whatever the lock writes where a version goes. `locked`
-   (`npm.rs:214`) then makes it a known pin, since `Rules::Semver.normal`
-   leaves text it cannot read as it is. Three inputs, each pinned at text
-   that is no version:
-   - `"cli": "github:acme/cli#4b7bdae"`, with npm 6's
-     `"cli": {"version": "github:acme/cli#4b7bdae0c1…"}`, is pinned at
-     `github:acme/cli#4b7bdae0c1…`. That pin is the ref, which the spec
-     says is "never its pin".
-   - The same dependency in `bun.lock`,
-     `"cli": ["cli@github:acme/cli#4b7bdae", {}, "acme-cli-4b7bdae"]`,
-     is pinned at `github:acme/cli#4b7bdae`.
-   - `"react": "npm:preact@^10.24.0"`, with npm 6's
-     `"react": {"version": "npm:preact@10.24.3"}`, is pinned at
-     `npm:preact@10.24.3`, not `10.24.3`.
-4. **The same requirement: a GitHub dependency in `pnpm-lock.yaml`.**
-   pnpm writes the importer's version of `"cli": "github:acme/cli#4b7bdae"`
-   as `https://codeload.github.com/acme/cli/tar.gz/4b7bdae…`, or as
-   `github.com/acme/cli/4b7bdae…` in lock version 6. Its `packages`
-   entry gives `version: 1.2.0`. `resolve` (`pnpm.rs:42-51`) finds no
-   `@` in the importer's version and returns none, and the `packages`
-   entry is never read. So the pin is unknown ("pnpm-lock.yaml resolves
-   no version for cli"), not `1.2.0`. `c2_pnpm_lock_resolves_an_alias`
-   asserts that none.
-5. **The same requirement: Yarn's first format and a dependency named
-   `version`.** `first_format_versions` (`yarn.rs:56-67`) takes every line
-   whose trimmed text starts with `version ` as the entry's version,
-   whatever its indent. Take an entry `foo@^1.0.0:` with
-   `  version "1.2.3"`, and beneath its `dependencies:` the line
-   `    version "^0.1.2"`. `foo` is pinned at `^0.1.2`.
-
-### mise-description
-
-6. **"The pin is the version named, unknown for a prefix": a prerelease
-   joined to the last release number.** A version of three release
-   numbers is a known pin in its identity's normal spelling. `declaration`
-   (`mise.rs:236-258`) counts release numbers only while each one is all
-   digits. So `"pipx:black" = "24.1.0rc1"`, PEP 440's own spelling, counts
-   two. It is neither one version nor a prefix, and is given
-   `Pin::Unknown("pipx:black names 24.1.0rc1, not one version")` with no
-   range. The pin should be `24.1.0rc1`. `python = "3.13.0rc2"` is read
-   the same way. The spec's scenario passes only because it writes
-   `24.1.0-rc1`.
-
-### repository-reading
-
-7. **"The bound dependency descriptions": a bound description that finds
-   no file.** The spec reads a reading by "every dependency description
-   the binding names". The test of a file the checkout tracks applies only
-   where the binding leaves the list out. `read_repository`
-   (`reading.rs:90-97`) names a bound description only where it found a
-   file. Take `[binding] dependency_descriptions = ["npm", "watch-list"]`
-   in a checkout that tracks `package.json` and no
-   `.config/headwater-watch.toml`: the reading names `npm` alone. The
-   comment on `Reading::descriptions` (`reading.rs:52-54`) gives the
-   spec's reading.
-
-### watch-list-description
-
-8. **"An entry that misnames is unread": "Every other entry SHALL be
-   read".** The spec gives three reasons for an unread entry: a `purl`
-   that is not a Package URL without a version, a missing `name` or
-   `pin`, and a key the file does not define. The code makes two other
-   kinds of entry unread:
-   - An entry with `upstream = "https://github.com/acme/tools"`, or
-     `upstream = "acme"`, is unread, "its upstream … is not
-     <owner>/<repo>" (`watch.rs:121-124`).
-   - An optional key of the wrong type, such as `calendar = "yes"` or
-     `tag_prefix = 5`, is unread through `Entry::deserialize`
-     (`watch.rs:111`).
-
-### scan-report, a requirement the change does not modify
-
-9. **"Each dependency says how it was read".** `openspec/specs/scan-report/spec.md`
-   says a dependency is unread "where a lookup was not reached, its newer
-   releases then null". This change asks several lookups for one identity:
-   a package manager beside GitHub's releases (`scan.rs:97-115`). Design's
-   Risks says that where mise refuses, "GitHub's releases still answer
-   for it". In that case `report.rs:283-291` marks the dependency unread,
-   but `report.rs:368` still gives its newer releases, since another
-   lookup listed them. The capture adapter then offers a capture for
-   each. The code at `report.rs:368` is the same on main, but there each
-   identity was asked of one lookup, so a partly answered dependency could
-   not happen. The change needs a MODIFIED delta of this requirement, or
-   the code must give null there.
+- `version-rules`, `npm-description`, `python-description`, `cargo-description`
+- `go-description`, `mise-description`, `container-image-description`
+- `github-actions-description`, `watch-list-description`, `tiers-declaration`
+- `repository-reading`, `scan-report`, `release-captures`
+- `package-manager-lookups`, `deps-dev-lookup`, `github-releases-lookup`
+- `timber-lookup`, `lookup-binding`
 
 ## Where the spec reads either way
 
-- **python-description, the pin:** a `uv.lock` that resolves two versions
-  of `numpy` (a fork by markers), beside `numpy==1.26.4`. The pin is
+- **python-description, the pin:** a `uv.lock` resolves two versions of
+  `numpy` (a fork by markers), beside `numpy==1.26.4`. The pin is
   unknown, "resolves numpy to several versions" (`python.rs:331-337`).
   The `==` version is never consulted.
 - **package-manager-lookups, "A package manager that does not run":** in
@@ -174,18 +103,30 @@ following specs are met everywhere:
   failed. That lookup's words, "not found" or "its probe failed", then
   reach no report. The lookup itself says them, as the scenarios ask.
 - **version-rules:** a lookup's `false` prerelease mark outweighs the
-  version's own rules (`report.rs:396-406`). A `pkg:pypi` identity whose
-  GitHub upstream lists `v2.0.0rc1` unmarked is then no prerelease.
+  version's own rules (`report.rs:396-406`). Take a `pkg:pypi` identity
+  whose GitHub upstream lists `v2.0.0rc1` and does not mark it. That
+  release is then no prerelease.
+- **mise-description, the pin:** `1.2rc1` has fewer than three release
+  numbers and a prerelease joined to the last one, so it is not a
+  release-number prefix. Its pin is unknown, "names 1.2rc1, not one
+  version", and it has no range (`mise.rs:236-270`). The spec's "a
+  version of fewer, a prefix" does not say whether such a version is a
+  prefix.
+- **npm-description, the move of a dependency on GitHub with no tag
+  scheme:** its ref is a commit or a `semver:` range, so it takes the
+  default scheme, prefix `v`. For `github:acme/cli#4b7bdae` it moves by
+  `npm install cli@github:acme/cli#v1.3.0`. The spec says only "the tag
+  its tag scheme spells".
 
 ## Clauses no test asserts
 
-The code does each of these; no test shows it. None of the tests named
-here changed since the last verify.
+The code does each of these, but no test shows it:
 
 - **version-rules, "A tag of a PyPI identity's upstream":** that GitHub's
   `2.0.0rc1` and the Python index's are one release.
-- **tiers-declaration, "A misspelt description":** that the tiers
-  declaration is then read as no file.
+- **tiers-declaration, "A misspelt description":** that the checkout is
+  then read as if no `.config/headwater.toml` stood. `config.rs` asserts
+  only the refusal.
 - **npm-description, "Inside and outside the range":**
   `sixty_six_inside_and_outside_the_range` passes `inside` by hand.
 - **github-actions-description, "A full version, a major tag and a
