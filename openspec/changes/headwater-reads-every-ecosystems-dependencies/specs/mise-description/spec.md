@@ -86,6 +86,11 @@ saying what it names (3, 10, 56, C.2).
 - **WHEN** `mise.toml` names `"pipx:black" = "24.1.0-rc1"`
 - **THEN** the pin of `pkg:pypi/black` is `24.1.0rc1`, PEP 440's spelling
 
+#### Scenario: A prerelease joined to its last release number
+
+- **WHEN** `mise.toml` names `"pipx:black" = "24.1.0rc1"` and `python = "3.13.0rc2"`
+- **THEN** the pin of `pkg:pypi/black` is `24.1.0rc1` and python's is `3.13.0rc2`, each of three release numbers
+
 ### Requirement: A mise.toml that does not parse is unread
 
 A `mise.toml` that does not parse SHALL be one unread declaration at its

@@ -235,17 +235,30 @@ fn declaration(named: &Named) -> Result<(Identity, Declaration), String> {
     let rules = Rules::of(&identity, &tag_scheme.clone().unwrap_or_default());
     let version = named.version.trim();
     let bare = version.strip_prefix('v').unwrap_or(version);
-    let numbers = bare
-        .split(['-', '+'])
-        .next()
-        .unwrap_or_default()
+    let release = bare.split(['-', '+']).next().unwrap_or_default();
+    // Each dotted part's leading digits are a release number, and a part
+    // with more after them, a prerelease joined as PEP 440 writes `0rc1`,
+    // the last.
+    let mut numbers = 0;
+    for part in release.split('.') {
+        let digits = part.chars().take_while(char::is_ascii_digit).count();
+        if digits == 0 {
+            break;
+        }
+        numbers += 1;
+        if digits < part.len() {
+            break;
+        }
+    }
+    // A prefix is release numbers alone.
+    let whole = release
         .split('.')
         .take_while(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
         .count();
     let spells = bare.starts_with(|c: char| c.is_ascii_digit());
     let (pin, range) = if spells && numbers >= 3 {
         (Pin::Known(rules.normal(bare)), None)
-    } else if spells && numbers == bare.split('.').count() {
+    } else if spells && whole == bare.split('.').count() {
         (
             Pin::Unknown(format!("{version} is a prefix, not one version")),
             Some(bare.to_string()),
@@ -454,6 +467,26 @@ mod tests {
             find(&deps, "pkg:cargo/cargo-deny").pin(),
             Pin::Known("0.16.2".into())
         );
+    }
+
+    /// 3, 10, C.2: a prerelease joined to the last release number, as PEP
+    /// 440 writes one, ends the release numbers, so the version gives three
+    /// and is one version.
+    #[test]
+    fn c1_a_prerelease_joined_to_its_last_release_number() {
+        let deps = read_files(&[(
+            "mise.toml",
+            "[tools]\n\"pipx:black\" = \"24.1.0rc1\"\npython = \"3.13.0rc2\"\nnode = \"22.1\"\n",
+        )]);
+        assert!(deps.unread.is_empty(), "{deps:?}");
+        let black = find(&deps, "pkg:pypi/black");
+        assert_eq!(black.pin(), Pin::Known("24.1.0rc1".into()));
+        assert_eq!(black.declarations[0].range, None);
+        let python = find(&deps, "pkg:github/python/cpython");
+        assert_eq!(python.pin(), Pin::Known("3.13.0rc2".into()));
+        assert_eq!(python.declarations[0].range, None);
+        let node = find(&deps, "pkg:github/nodejs/node");
+        assert_eq!(node.declarations[0].range.as_deref(), Some("22.1"));
     }
 
     /// 3, C.2: a `ref:`, `path:` or `prefix:` version is no one version,
