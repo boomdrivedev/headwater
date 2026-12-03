@@ -18,6 +18,7 @@ pub mod files;
 pub mod flake;
 pub mod golang;
 pub mod identity;
+pub mod mise;
 pub mod moves;
 pub mod npm;
 pub mod python;
