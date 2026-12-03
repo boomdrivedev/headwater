@@ -502,3 +502,61 @@ fn c5_osv_reads_no_advisory_as_none() {
     );
     assert!(recorded.gets().is_empty());
 }
+
+/// 47: OSV answering a batched request with HTTP 503 leaves every version
+/// of it unreached naming `HTTP 503`; an answer that does not read leaves
+/// them unreached saying so.
+#[test]
+fn forty_seven_osv_unreached_by_http_503() {
+    let recorded = RecordedOsv::new(vec![Err("HTTP 503".into())], &[]);
+    let read = Osv::new(&recorded).read_advisories(&[
+        asked("pkg:npm/lodash", "4.17.20"),
+        asked("pkg:cargo/time", "0.1.0"),
+    ]);
+    assert_eq!(read.len(), 2);
+    assert!(read
+        .iter()
+        .all(|(_, a)| *a == Advisories::Unreached("HTTP 503".into())));
+    assert!(recorded.gets().is_empty());
+
+    let recorded = RecordedOsv::new(vec![Ok(json!({"results": [{}]}))], &[]);
+    let read = Osv::new(&recorded).read_advisories(&[
+        asked("pkg:npm/lodash", "4.17.20"),
+        asked("pkg:cargo/time", "0.1.0"),
+    ]);
+    assert!(read
+        .iter()
+        .all(|(_, a)| matches!(a, Advisories::Unreached(why) if why.contains("answered 1 of 2"))));
+}
+
+/// 47: an advisory that cannot be read leaves the query naming it
+/// unreached, naming the advisory and why, and every other query read.
+#[test]
+fn forty_seven_osv_unreached_by_an_advisory_that_cannot_be_read() {
+    let mut recorded = RecordedOsv::new(
+        vec![Ok(answer("osv-querybatch-lodash-4.17.20-time-0.1.0.json"))],
+        &[
+            "GHSA-29mw-wpgm-hmr9",
+            "GHSA-r5fr-rjxr-66jc",
+            "GHSA-xxjr-mmjv-4gpg",
+            "GHSA-wcg3-cvx6-7396",
+            "RUSTSEC-2020-0071",
+        ],
+    );
+    recorded.vulns.insert(
+        "GHSA-35jh-r3h4-6jhm".into(),
+        Err("https://api.osv.dev did not answer: timeout".into()),
+    );
+    let read = Osv::new(&recorded).read_advisories(&[
+        asked("pkg:npm/lodash", "4.17.20"),
+        asked("pkg:cargo/time", "0.1.0"),
+    ]);
+    assert!(
+        matches!(&read[0].1, Advisories::Unreached(why)
+            if why.contains("GHSA-35jh-r3h4-6jhm") && why.contains("timeout")),
+        "{:?}",
+        read[0].1
+    );
+    let time: Vec<&str> = read_of(&read[1].1).iter().map(|a| a.id.as_str()).collect();
+    assert_eq!(time, vec!["GHSA-wcg3-cvx6-7396", "RUSTSEC-2020-0071"]);
+}
