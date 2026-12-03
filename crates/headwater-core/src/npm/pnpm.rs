@@ -2,7 +2,9 @@
 //! for a workspace member, names the version it resolved for each of its
 //! dependencies, a peer suffix after it cut off: `18.3.1(react@18.3.1)`
 //! of the sixth version on, `18.3.1_react@18.3.1` of the fifth. An alias's
-//! version names its package first, `preact@10.24.3`.
+//! version names its package first, `preact@10.24.3`, and a dependency on
+//! GitHub's names its package's entry in `packages`, which gives its
+//! version.
 
 use serde_yaml_ng::Value;
 
@@ -39,20 +41,38 @@ impl Lock {
             Value::String(version) => version.as_str(),
             entry => entry.get("version")?.as_str()?,
         };
-        let version = if version.starts_with(|c: char| c.is_ascii_digit()) {
-            version.split(['(', '_']).next()?
+        let resolved = if version.starts_with(|c: char| c.is_ascii_digit()) {
+            version.split(['(', '_']).next()
         } else {
             // An alias: the version after its package's name, a scope's
             // leading `@` kept with the name.
             let version = version.split('(').next()?;
             match version.rfind('@') {
-                Some(at) if at > 0 => &version[at + 1..],
-                _ => return None,
+                Some(at) if at > 0 => Some(&version[at + 1..]),
+                _ => None,
             }
         };
-        version
-            .starts_with(|c: char| c.is_ascii_digit())
-            .then(|| version.to_string())
+        match resolved.filter(|v| v.starts_with(|c: char| c.is_ascii_digit())) {
+            Some(version) => Some(version.to_string()),
+            None => self.package_version(name, version),
+        }
+    }
+
+    /// The version of the package an importer names by its URL or path,
+    /// as pnpm writes a dependency on GitHub: the `version` of its entry in
+    /// `packages`, keyed `<name>@<importer's version>` of the ninth
+    /// version, and by the importer's version, with or without a leading
+    /// `/`, of the fifth and sixth.
+    fn package_version(&self, name: &str, version: &str) -> Option<String> {
+        let packages = self.value.get("packages")?;
+        let bare = version.split('(').next().unwrap_or(version);
+        [version, bare]
+            .iter()
+            .flat_map(|v| [format!("{name}@{v}"), v.to_string(), format!("/{v}")])
+            .find_map(|key| packages.get(key.as_str()))
+            .and_then(|entry| entry.get("version"))
+            .and_then(Value::as_str)
+            .map(str::to_string)
     }
 }
 
@@ -117,6 +137,75 @@ packages:
                 .resolve("", "react")
                 .as_deref(),
             Some("16.14.0")
+        );
+    }
+
+    /// 3, C.2: a dependency on GitHub's importer names its package's entry,
+    /// whose version is the pin, in a lock of the ninth version and of the
+    /// sixth.
+    #[test]
+    fn c2_pnpm_lock_resolves_a_github_dependency() {
+        let ninth = "lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      cli:
+        specifier: github:acme/cli#4b7bdae
+        version: https://codeload.github.com/acme/cli/tar.gz/4b7bdae0c1f5
+
+packages:
+
+  cli@https://codeload.github.com/acme/cli/tar.gz/4b7bdae0c1f5:
+    resolution: {tarball: https://codeload.github.com/acme/cli/tar.gz/4b7bdae0c1f5}
+    version: 1.2.0
+";
+        let sixth = "lockfileVersion: '6.0'
+
+dependencies:
+  cli:
+    specifier: github:acme/cli#4b7bdae
+    version: github.com/acme/cli/4b7bdae0c1f5
+
+packages:
+
+  github.com/acme/cli/4b7bdae0c1f5:
+    resolution: {tarball: https://codeload.github.com/acme/cli/tar.gz/4b7bdae0c1f5}
+    name: cli
+    version: 1.2.0
+    dev: false
+";
+        let manifest = r#"{"dependencies": {"cli": "github:acme/cli#4b7bdae"}}"#;
+        let files = Files::inline([
+            ("a/package.json", manifest),
+            ("a/pnpm-lock.yaml", ninth),
+            ("b/package.json", manifest),
+            ("b/pnpm-lock.yaml", sixth),
+        ]);
+        let deps = crate::npm::read(&files).unwrap();
+        assert!(deps.unread.is_empty(), "{deps:?}");
+        let pins: Vec<(String, Pin)> = deps
+            .dependencies
+            .iter()
+            .flat_map(|d| {
+                d.declarations
+                    .iter()
+                    .map(|x| (d.identity.to_string(), x.pin.clone()))
+            })
+            .collect();
+        assert_eq!(
+            pins,
+            vec![
+                (
+                    "pkg:github/acme/cli".to_string(),
+                    Pin::Known("1.2.0".into())
+                ),
+                (
+                    "pkg:github/acme/cli".to_string(),
+                    Pin::Known("1.2.0".into())
+                ),
+            ]
         );
     }
 

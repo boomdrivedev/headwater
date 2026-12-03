@@ -96,6 +96,11 @@ spells a tag, and never its pin (3, C.1, C.2).
 - **WHEN** `package.json` names `react` at `npm:preact@^10.24.0` and `pnpm-lock.yaml` gives its importer's `react` the version `preact@10.24.3`
 - **THEN** `pkg:npm/preact`, labelled `react`, is pinned at `10.24.3`
 
+#### Scenario: A dependency on GitHub in pnpm-lock.yaml
+
+- **WHEN** `package.json` names `cli` at `github:acme/cli#4b7bdae`, and `pnpm-lock.yaml` gives its importer's `cli` the version `https://codeload.github.com/acme/cli/tar.gz/4b7bdae0c1f5` and its package `cli@https://codeload.github.com/acme/cli/tar.gz/4b7bdae0c1f5` the version `1.2.0`
+- **THEN** `pkg:github/acme/cli` is pinned at `1.2.0`
+
 #### Scenario: No lockfile
 
 - **WHEN** a `package.json` names `react` and no lockfile stands in its directory or above it
