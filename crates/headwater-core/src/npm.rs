@@ -7,6 +7,7 @@
 //! any other is unread. The pin is the version the nearest lockfile
 //! resolves for it, a module for each lockfile's format.
 
+mod bun;
 mod package_lock;
 
 use std::collections::BTreeMap;
@@ -28,18 +29,21 @@ const FIELDS: [&str; 3] = ["dependencies", "devDependencies", "optionalDependenc
 
 /// The lockfiles, in the order one is chosen where several stand in one
 /// directory (C.2).
-const LOCKS: [&str; 2] = ["package-lock.json", "npm-shrinkwrap.json"];
+const LOCKS: [&str; 3] = ["package-lock.json", "npm-shrinkwrap.json", "bun.lock"];
 
 /// What a lockfile resolves.
 enum Lock {
     /// `package-lock.json` or `npm-shrinkwrap.json`.
     Package(package_lock::Lock),
+    Bun(bun::Lock),
 }
 
 impl Lock {
     fn parse(path: &str, text: &str) -> Result<Lock, String> {
-        let _ = path;
-        package_lock::Lock::parse(text).map(Lock::Package)
+        match files::file_name(path) {
+            "bun.lock" => bun::Lock::parse(text).map(Lock::Bun),
+            _ => package_lock::Lock::parse(text).map(Lock::Package),
+        }
     }
 
     /// The version resolved for `name`, declared at `range` by the package
@@ -48,6 +52,7 @@ impl Lock {
         let _ = range;
         match self {
             Lock::Package(lock) => lock.resolve(member, name),
+            Lock::Bun(lock) => lock.resolve(member, name),
         }
     }
 }
