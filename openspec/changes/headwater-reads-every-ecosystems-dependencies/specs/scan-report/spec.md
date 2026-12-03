@@ -20,12 +20,13 @@ decided SHALL be given apart as undecided, never left out (6, 7, 8, 45).
 
 ### Requirement: Each dependency says how it was read
 
-Each dependency SHALL be read where every lookup asked listed it; unread,
-with each unreached lookup's reason, where a lookup was not reached, its
-newer releases then those the lookups that listed it gave, and null where
-none listed it; and known to no lookup where no lookup was asked, its
-newer releases null. Every other dependency SHALL be reported as usual
-(16, 39, 55, 58, S3).
+Each dependency SHALL be read where every lookup asked answered; unread,
+with each unreached lookup's reason, where a release lookup or advisory
+lookup asked was not reached, its newer releases then those the release
+lookups that listed it gave, and null where none listed it; and known to
+no lookup where no release lookup was asked, its newer releases null.
+Every other dependency SHALL be reported as usual (16, 39, 55, 58, S3;
+vocabulary: unread).
 
 #### Scenario: A lookup answering HTTP 502
 
@@ -41,6 +42,11 @@ newer releases null. Every other dependency SHALL be reported as usual
 
 - **WHEN** a dependency is asked of no lookup
 - **THEN** it is known to no lookup, with null newer releases
+
+#### Scenario: An unreached advisory lookup
+
+- **WHEN** lodash's release lookup lists 4.17.21, newer than its pin 4.17.20, and OSV is unreached for it with `HTTP 503`
+- **THEN** lodash is unread naming `osv: HTTP 503`, and its newer releases hold 4.17.21
 
 ### Requirement: Every release has a level from the two versions alone
 
