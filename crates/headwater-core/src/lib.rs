@@ -26,4 +26,4 @@ pub use identity::Identity;
 pub use reading::{read_repository, Reading, RepositoryState};
 pub use report::{derive, Options, Report};
 pub use seams::{Listed, Listing, NotesAnswer, Query, ReleaseLookup};
-pub use version::{level, order, Level, Order, Rules, TagScheme};
+pub use version::{Level, Order, Rules, TagScheme};

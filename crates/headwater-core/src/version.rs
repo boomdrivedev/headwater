@@ -206,6 +206,17 @@ impl Rules {
         }
     }
 
+    /// Whether the rules read `version`, so it can be ordered against any
+    /// other they read.
+    pub fn reads(self, version: &str) -> bool {
+        match self {
+            Rules::Semver => semver_of(version).is_some(),
+            Rules::Pep440 => pep440_of(version).is_some(),
+            Rules::Calendar => calendar_of(version).is_some(),
+            Rules::None => false,
+        }
+    }
+
     /// Whether the version's own grammar marks it a prerelease: Semantic
     /// Versioning's pre-release identifiers, and PEP 440's `a`, `b`, `rc`
     /// and `dev` (8, C.3).
@@ -343,21 +354,6 @@ fn compare_fields(a: &[u64], b: &[u64]) -> Ordering {
         .unwrap_or(Ordering::Equal)
 }
 
-/// The order of `a` against `b` by Semantic Versioning.
-pub fn order(a: &str, b: &str) -> Order {
-    Rules::Semver.order(a, b)
-}
-
-/// Whether Semantic Versioning's grammar marks `version` a prerelease.
-pub fn grammar_marks_prerelease(version: &str) -> bool {
-    Rules::Semver.marks_prerelease(version)
-}
-
-/// The level of `version` against `pin` by Semantic Versioning.
-pub fn level(pin: &str, version: &str, prerelease: bool) -> Level {
-    Rules::Semver.level(pin, version, prerelease)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -396,21 +392,30 @@ mod tests {
 
     #[test]
     fn the_order_is_semantic_versionings_and_undecided_otherwise() {
-        assert_eq!(order("1.10.0", "1.9.0"), Order::Newer);
-        assert_eq!(order("1.0.0-rc.1", "1.0.0"), Order::Older);
-        assert_eq!(order("1.0.0+a", "1.0.0+b"), Order::Same);
-        assert_eq!(order("2026.10", "2026.9"), Order::Undecided);
-        assert_eq!(order("2026.10", "2026.10"), Order::Same);
+        assert_eq!(Rules::Semver.order("1.10.0", "1.9.0"), Order::Newer);
+        assert_eq!(Rules::Semver.order("1.0.0-rc.1", "1.0.0"), Order::Older);
+        assert_eq!(Rules::Semver.order("1.0.0+a", "1.0.0+b"), Order::Same);
+        assert_eq!(Rules::Semver.order("2026.10", "2026.9"), Order::Undecided);
+        assert_eq!(Rules::Semver.order("2026.10", "2026.10"), Order::Same);
     }
 
     #[test]
     fn s16_levels_follow_the_versions_alone() {
-        assert_eq!(level("1.4.2", "1.4.3", false), Level::Patch);
-        assert_eq!(level("1.4.2", "1.5.0", false), Level::Minor);
-        assert_eq!(level("1.4.2", "2.0.0-rc.1", true), Level::Prerelease);
-        assert_eq!(level("1.4.2", "2.0.0", false), Level::Major);
-        assert_eq!(level("1.0.0-rc.1", "1.0.0", false), Level::Patch);
-        assert_eq!(level("2026.9", "2026.10", false), Level::Undecided);
+        assert_eq!(Rules::Semver.level("1.4.2", "1.4.3", false), Level::Patch);
+        assert_eq!(Rules::Semver.level("1.4.2", "1.5.0", false), Level::Minor);
+        assert_eq!(
+            Rules::Semver.level("1.4.2", "2.0.0-rc.1", true),
+            Level::Prerelease
+        );
+        assert_eq!(Rules::Semver.level("1.4.2", "2.0.0", false), Level::Major);
+        assert_eq!(
+            Rules::Semver.level("1.0.0-rc.1", "1.0.0", false),
+            Level::Patch
+        );
+        assert_eq!(
+            Rules::Semver.level("2026.9", "2026.10", false),
+            Level::Undecided
+        );
     }
 
     fn rules(identity: &str) -> Rules {

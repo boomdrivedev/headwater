@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use crate::identity::Identity;
-use crate::version::{order, Order, TagScheme};
+use crate::version::{Order, Rules, TagScheme};
 
 /// The version a declaration makes the repository run, or unknown with why
 /// (3; vocabulary: *pin*).
@@ -44,8 +44,8 @@ pub struct Declaration {
     /// How the dependency's tags spell its versions, where it states one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tag_scheme: Option<TagScheme>,
-    /// The versions it accepts, as a Semantic Versioning requirement, where
-    /// it accepts more than one (56).
+    /// The versions it accepts, as its ecosystem writes them, where it
+    /// accepts more than one (56).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub range: Option<String>,
     /// The other places a move of its dependency changes (vocabulary:
@@ -74,10 +74,11 @@ pub struct Dependency {
 }
 
 impl Dependency {
-    /// The dependency's pin: the oldest of its declarations' pins, unknown
-    /// when any of them is unknown or two of them cannot be ordered
-    /// (vocabulary: *pin*; 4).
+    /// The dependency's pin: the oldest of its declarations' pins by its
+    /// version rules, unknown when any of them is unknown or two of them
+    /// cannot be ordered (vocabulary: *pin*; 4).
     pub fn pin(&self) -> Pin {
+        let rules = self.rules();
         let mut oldest: Option<&str> = None;
         for declaration in &self.declarations {
             let version = match &declaration.pin {
@@ -91,7 +92,7 @@ impl Dependency {
             };
             oldest = match oldest {
                 None => Some(version),
-                Some(held) => match order(version, held) {
+                Some(held) => match rules.order(version, held) {
                     Order::Older => Some(version),
                     Order::Newer | Order::Same => Some(held),
                     Order::Undecided => {
@@ -117,6 +118,11 @@ impl Dependency {
             }
         }
         labels
+    }
+
+    /// Its version rules, by its identity and its tag scheme (design D1).
+    pub fn rules(&self) -> Rules {
+        Rules::of(&self.identity, &self.tag_scheme())
     }
 
     /// The tag scheme its declarations state: the first that states one,

@@ -411,3 +411,151 @@ fn thirty_two_the_derivation_is_deterministic() {
     let two = serde_json::to_string(&derive(&r, &answers, &options(None))).unwrap();
     assert_eq!(one, two);
 }
+
+/// A dependency of any identity, its declarations by one description.
+fn of(identity: &str, description: &str, declarations: Vec<Declaration>) -> Dependency {
+    Dependency {
+        identity: Identity::parse(identity).unwrap(),
+        declarations: declarations
+            .into_iter()
+            .map(|d| Declaration {
+                description: description.into(),
+                ..d
+            })
+            .collect(),
+    }
+}
+
+/// A release as a lookup that gives no prerelease mark lists it.
+fn unmarked(version: &str) -> Listed {
+    Listed {
+        prerelease: None,
+        ..release(version, false, NotesAnswer::WroteNothing)
+    }
+}
+
+fn newer(report: &Report, identity: &str) -> Vec<(String, Level)> {
+    find(report, identity)
+        .newer
+        .as_ref()
+        .unwrap()
+        .iter()
+        .map(|r| (r.version.clone(), r.level))
+        .collect()
+}
+
+/// 6, 45, C.3: a PyPI dependency's releases are newer by PEP 440's order,
+/// a post release after its final, and an older one is not held.
+#[test]
+fn six_a_pypi_dependency_is_newer_by_pep_440() {
+    let r = reading(
+        vec![of(
+            "pkg:pypi/fastapi",
+            "python",
+            vec![declared("p", Pin::Known("0.115.0".into()), "fastapi", None)],
+        )],
+        "",
+    );
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        Identity::parse("pkg:pypi/fastapi").unwrap(),
+        listed(vec![
+            unmarked("0.115.0.post1"),
+            unmarked("0.115.4"),
+            unmarked("0.114.2"),
+        ]),
+    );
+    let report = derive(&r, &answers, &options(None));
+    assert_eq!(
+        newer(&report, "pkg:pypi/fastapi"),
+        vec![
+            ("0.115.4".to_string(), Level::Patch),
+            ("0.115.0.post1".to_string(), Level::Patch)
+        ]
+    );
+    assert!(find(&report, "pkg:pypi/fastapi").undecided.is_empty());
+}
+
+/// 70, C.3: a calendar tag scheme's release is newer field by field, at
+/// level undecided; with no calendar scheme, the same versions are
+/// undecided against the pin.
+#[test]
+fn seventy_a_calendar_tag_scheme_levels_undecided() {
+    let calendar = TagScheme {
+        prefix: "v".into(),
+        calendar: true,
+    };
+    let r = reading(
+        vec![of(
+            "pkg:github/jdx/mise",
+            "watch-list",
+            vec![Declaration {
+                tag_scheme: Some(calendar),
+                ..declared("m", Pin::Known("2026.10.10".into()), "mise", None)
+            }],
+        )],
+        "",
+    );
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        Identity::github("jdx", "mise"),
+        listed(vec![unmarked("2026.11.9"), unmarked("2026.9.30")]),
+    );
+    let report = derive(&r, &answers, &options(None));
+    assert_eq!(
+        newer(&report, "pkg:github/jdx/mise"),
+        vec![("2026.11.9".to_string(), Level::Undecided)]
+    );
+
+    let r = reading(
+        vec![dependency(
+            "acme",
+            "cal",
+            vec![declared("c", Pin::Known("2026.9".into()), "cal", None)],
+        )],
+        "",
+    );
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        Identity::github("acme", "cal"),
+        listed(vec![unmarked("2026.10")]),
+    );
+    let report = derive(&r, &answers, &options(None));
+    let cal = find(&report, "pkg:github/acme/cal");
+    assert!(cal.newer.as_ref().unwrap().is_empty());
+    assert_eq!(cal.undecided[0].version, "2026.10");
+    assert_eq!(cal.undecided[0].level, Level::Undecided);
+}
+
+/// 56, S13: a PEP 440 range marks each release by its specifiers, and
+/// the marks leave none out.
+#[test]
+fn fifty_six_a_pep_440_range_marks() {
+    let r = reading(
+        vec![of(
+            "pkg:pypi/fastapi",
+            "python",
+            vec![declared(
+                "pyproject.toml#/project/dependencies/fastapi",
+                Pin::Known("0.115.0".into()),
+                "fastapi",
+                Some(">=0.110,<0.116"),
+            )],
+        )],
+        "",
+    );
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        Identity::parse("pkg:pypi/fastapi").unwrap(),
+        listed(vec![unmarked("0.115.4"), unmarked("0.116.0")]),
+    );
+    let report = derive(&r, &answers, &options(None));
+    let marks: Vec<(&str, bool)> = find(&report, "pkg:pypi/fastapi")
+        .newer
+        .as_ref()
+        .unwrap()
+        .iter()
+        .map(|r| (r.version.as_str(), r.ranges[0].inside))
+        .collect();
+    assert_eq!(marks, vec![("0.116.0", false), ("0.115.4", true)]);
+}

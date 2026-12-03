@@ -60,8 +60,8 @@ pub enum Listing {
 }
 
 /// A release lookup (43, 44, 68, 73). The order and the level are the
-/// core's, by Semantic Versioning, for every profile of this version
-/// (`crate::version`).
+/// core's, by the dependency's own version rules, for every profile
+/// (`crate::version::Rules`; design D1).
 pub trait ReleaseLookup {
     /// The profile's name, as a binding and a report give it.
     fn name(&self) -> &str;
