@@ -13,7 +13,7 @@ use headwater_core::seams::{Listed, Listing, Query, ReleaseLookup};
 use headwater_core::{Identity, Rules};
 use serde_json::Value;
 
-use crate::npm::runs;
+use crate::npm::{not_running, probe};
 use crate::seams::{at_once, line, Ran, Run};
 
 /// The profile's name in a binding and a report.
@@ -25,8 +25,8 @@ const PROGRAM: &str = "mise";
 pub struct Mise<'a, R: Run> {
     run: &'a R,
     checkout: PathBuf,
-    /// Whether its probe found it, once asked.
-    probed: OnceLock<bool>,
+    /// Whether its probe ran to a success, or why not, once asked.
+    probed: OnceLock<Result<(), String>>,
 }
 
 impl<R: Run> Mise<'_, R> {
@@ -38,11 +38,15 @@ impl<R: Run> Mise<'_, R> {
         }
     }
 
-    /// Whether mise is found on the asker's path: `mise --version` (C.3).
+    /// Whether mise runs: its probe, `mise --version`, run once (C.3).
     pub fn runs(&self) -> bool {
-        *self
-            .probed
-            .get_or_init(|| runs(self.run, PROGRAM, &["--version"], &self.checkout))
+        self.probe().is_ok()
+    }
+
+    /// Its probe's answer, or why mise does not run.
+    pub fn probe(&self) -> &Result<(), String> {
+        self.probed
+            .get_or_init(|| probe(self.run, PROGRAM, &["--version"], &self.checkout))
     }
 
     fn list(&self, query: &Query) -> Listing {
@@ -113,12 +117,8 @@ impl<R: Run> ReleaseLookup for Mise<'_, R> {
     }
 
     fn list_releases(&self, queries: &[Query]) -> Vec<(Identity, Listing)> {
-        if !self.runs() {
-            let why = "mise is not found on the asker's path, and so does not run";
-            return queries
-                .iter()
-                .map(|q| (q.identity.clone(), Listing::Unreached(why.to_string())))
-                .collect();
+        if let Err(why) = self.probe() {
+            return not_running(queries, why);
         }
         at_once(queries, |query| (query.identity.clone(), self.list(query)))
     }

@@ -329,6 +329,48 @@ fn c3_npm_not_found_does_not_run() {
     assert!(recorded.ran().iter().all(|call| call == "npm --version"));
 }
 
+/// 65, C.3: a probe that fails or is stopped says so, in place of not
+/// found, and its lookup asks about no identity.
+#[test]
+fn sixty_five_a_failed_probe_says_why() {
+    let stopped =
+        "`go version` with go was still going after 30s, the most a try may take, and was stopped";
+    let (_root, recorded) = made(&[
+        (
+            "npm",
+            "npm --version",
+            json!({"exit": 1, "stderr": "npm error code MODULE_NOT_FOUND"}),
+        ),
+        ("go", "go version", json!({ "stopped": stopped })),
+    ]);
+    let npm = Npm::new(&recorded, CHECKOUT);
+    assert!(!npm.runs());
+    let listed = npm.list_releases(&[npm_query("react")]);
+    let Listing::Unreached(why) = &listed[0].1 else {
+        panic!("react was listed: {:?}", listed[0].1)
+    };
+    assert!(
+        why.contains("`npm --version` failed: npm error code MODULE_NOT_FOUND"),
+        "{why}"
+    );
+    assert!(
+        why.contains("does not run") && !why.contains("not found on"),
+        "{why}"
+    );
+
+    let go = Go::new(&recorded, CHECKOUT);
+    let cobra = Query::of_identity(Identity::parse("pkg:golang/github.com/spf13/cobra").unwrap());
+    let listed = go.list_releases(&[cobra]);
+    let Listing::Unreached(why) = &listed[0].1 else {
+        panic!("cobra was listed: {:?}", listed[0].1)
+    };
+    assert!(
+        why.contains("probe was stopped") && why.contains(stopped),
+        "{why}"
+    );
+    assert_eq!(recorded.ran(), vec!["npm --version", "go version"]);
+}
+
 /// 8, 10, 43, C.1, C.3: Go lists every version of a module, retracted ones
 /// marked withdrawn, each without its `v`, dated and linked to pkg.go.dev.
 #[test]

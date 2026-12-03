@@ -11,16 +11,18 @@ registries the repository is configured for, private ones among them.
 
 ### Requirement: A package manager runs read-only in the checkout
 
-Each lookup SHALL run only the read-only commands this spec names, with
-the checkout as the working directory and the asker's environment as
-given, entering no shell. It SHALL send nothing of the repository beyond
+Each lookup SHALL run only the read-only commands this spec names, its
+probe, `npm --version`, `go version` or `mise --version`, once a scan,
+and the commands that list an identity's versions, each with the checkout
+as the working directory and the asker's environment as given, entering
+no shell. It SHALL send nothing of the repository beyond
 the identities and versions asked about, and SHALL keep no credential
 (5, 37, 38, 65, C.3).
 
 #### Scenario: What npm is asked
 
 - **WHEN** the npm lookup is asked about `pkg:npm/react` for a checkout
-- **THEN** it runs `npm view react time versions --json` with the checkout as its working directory, and runs no other command
+- **THEN** it runs its probe `npm --version` once and `npm view react time versions --json`, each with the checkout as its working directory, and runs no other command
 
 ### Requirement: A call is bounded by the family's limit
 
@@ -34,16 +36,21 @@ which call stopped and after how long (43, 64).
 - **WHEN** `go list` gives no answer within thirty seconds for `pkg:golang/example.com/slow`
 - **THEN** that identity is unreached, saying the call was stopped at thirty seconds, and every other identity asked is answered
 
-### Requirement: A package manager that is not found does not run
+### Requirement: A package manager that does not run
 
-A lookup whose command is not found on the asker's path SHALL say so for
-the identities of its ecosystem, before any is asked, so deps.dev answers
-for them (C.3).
+A lookup whose command is not found on the asker's path, or whose probe
+fails or is stopped, SHALL say which for the identities of its ecosystem,
+before any is asked, so deps.dev answers for them (43, C.3).
 
 #### Scenario: No npm on the path
 
 - **WHEN** no `npm` is found on the asker's path
 - **THEN** the npm lookup says it does not run, and asks about no identity
+
+#### Scenario: A probe that fails
+
+- **WHEN** `npm --version` exits with an error and npm's words
+- **THEN** the npm lookup says its probe failed, with npm's words, and not that npm is not found, and asks about no identity
 
 ### Requirement: npm's versions
 

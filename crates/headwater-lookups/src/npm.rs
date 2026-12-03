@@ -23,8 +23,8 @@ const PROGRAM: &str = "npm";
 pub struct Npm<'a, R: Run> {
     run: &'a R,
     checkout: PathBuf,
-    /// Whether its probe found it, once asked.
-    probed: OnceLock<bool>,
+    /// Whether its probe ran to a success, or why not, once asked.
+    probed: OnceLock<Result<(), String>>,
 }
 
 impl<R: Run> Npm<'_, R> {
@@ -36,20 +36,42 @@ impl<R: Run> Npm<'_, R> {
         }
     }
 
-    /// Whether npm is found on the asker's path: `npm --version` (C.3).
+    /// Whether npm runs: its probe, `npm --version`, run once (C.3).
     pub fn runs(&self) -> bool {
-        *self
-            .probed
-            .get_or_init(|| runs(self.run, PROGRAM, &["--version"], &self.checkout))
+        self.probe().is_ok()
+    }
+
+    /// Its probe's answer, or why npm does not run.
+    pub fn probe(&self) -> &Result<(), String> {
+        self.probed
+            .get_or_init(|| probe(self.run, PROGRAM, &["--version"], &self.checkout))
     }
 }
 
-/// Whether a program's probe runs to a success.
-pub fn runs(run: &impl Run, program: &str, args: &[&str], dir: &Path) -> bool {
-    matches!(
-        run.run(program, args, dir, &[]),
-        Ran::Ended { success: true, .. }
-    )
+/// Whether a program's probe runs to a success, or why not: the program is
+/// not found on the asker's path, or the probe failed or was stopped (C.3).
+pub fn probe(run: &impl Run, program: &str, args: &[&str], dir: &Path) -> Result<(), String> {
+    let call = line(program, args);
+    match run.run(program, args, dir, &[]) {
+        Ran::Ended { success: true, .. } => Ok(()),
+        Ran::NotFound => Err(format!("{program} is not found on the asker's path")),
+        Ran::Stopped(words) => Err(format!("{program}'s probe was stopped: {words}")),
+        Ran::Ended { stderr, .. } => Err(format!(
+            "{program}'s probe `{call}` failed: {}",
+            String::from_utf8_lossy(&stderr).trim()
+        )),
+    }
+}
+
+/// Every query unreached, saying why its lookup does not run.
+pub fn not_running(queries: &[Query], why: &str) -> Vec<(Identity, Listing)> {
+    queries
+        .iter()
+        .map(|q| {
+            let said = format!("{why}, and so does not run");
+            (q.identity.clone(), Listing::Unreached(said))
+        })
+        .collect()
 }
 
 /// The package's name as npm writes it: a scope's `%40` read as `@`.
@@ -66,14 +88,8 @@ impl<R: Run> ReleaseLookup for Npm<'_, R> {
     }
 
     fn list_releases(&self, queries: &[Query]) -> Vec<(Identity, Listing)> {
-        if !self.runs() {
-            return queries
-                .iter()
-                .map(|q| {
-                    let why = "npm is not found on the asker's path, and so does not run";
-                    (q.identity.clone(), Listing::Unreached(why.to_string()))
-                })
-                .collect();
+        if let Err(why) = self.probe() {
+            return not_running(queries, why);
         }
         at_once(queries, |query| {
             (query.identity.clone(), self.list(&query.identity))

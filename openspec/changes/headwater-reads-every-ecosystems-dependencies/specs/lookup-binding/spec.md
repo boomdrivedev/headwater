@@ -38,8 +38,9 @@ a mise declaration names (51, 65, C.3).
 
 An identity of a type deps.dev holds SHALL be asked of deps.dev, while
 bound, only where no package-manager lookup answers for it, because none
-is bound for its ecosystem or its command is not found; deps.dev SHALL
-be asked about no identity a package manager answers for (39, C.3).
+is bound for its ecosystem or it does not run: its command is not found,
+or its probe fails or is stopped. deps.dev SHALL be asked about no
+identity a package manager answers for (39, C.3).
 
 #### Scenario: No Go on the path
 
