@@ -9,12 +9,15 @@ the pin moves and the release leaves the report. headwater never changes the
 repository and never acts on a release. A person or an agent decides, and the
 change is theirs.
 
-> **Status: a first version.** It reads a Nix flake's inputs, asks GitHub's
-> releases or a timber channel for each, and reports every newer release with
-> its level and notes; its Boomdrive plugin prints one capture per release.
-> The other declarations, lookups, tiers' cadence, advisories and the held
-> state are still to build. The [roadmap](https://agentplot.github.io/headwater/roadmap/)
-> orders the work.
+> **Status: a first version.** It reads every dependency description of
+> C.2: a Nix flake, npm, Python, Cargo, Go, mise, GitHub Actions, container
+> images and a watch list. It asks each ecosystem's package manager for each
+> dependency's releases, or deps.dev where none runs, beside GitHub's
+> releases and a timber channel, and reports every newer release with its
+> level and notes; its Boomdrive plugin prints one capture per release, with
+> the move its ecosystem spells. The other lookups, tiers' cadence,
+> advisories and the held state are still to build. The
+> [roadmap](https://agentplot.github.io/headwater/roadmap/) orders the work.
 
 ```sh
 headwater scan --repo ~/Code/boomdrive        # for a person
@@ -27,8 +30,8 @@ headwater capture --raw-dir "$(mktemp -d)"     # millpond's adapter: capture lin
 - **Reads declarations** a repository already has: npm, Python, Cargo, Go,
   mise, GitHub Actions, container images, and a watch list for tools no
   manifest names.
-- **Asks each package manager first**, read-only in the repository's own
-  shell, so private registries answer too: `npm view` and `npm outdated`,
+- **Asks each package manager first**, read-only from the checkout in the
+  asker's environment, so private registries answer too: `npm view`,
   `go list -m -versions`, `mise ls-remote`, and the configured registry's
   index for Python and Cargo. GitHub answers for tools no package manager
   names, deps.dev and ecosyste.ms where none runs, and OSV for advisories.
