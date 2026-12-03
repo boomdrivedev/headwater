@@ -1,209 +1,189 @@
 # Verify: headwater-reads-every-ecosystems-dependencies
 
-The report on this change as `change/headwater-reads-every-ecosystems-dependencies`
-holds it at c800eaf, on 2026-12-03. The change is not archived: the whole
-checks fail, and the work falls short of requirements of its specs.
+This report covers the change as `change/headwater-reads-every-ecosystems-dependencies`
+held it at 17ae3d1 on 2026-12-03. The whole checks pass and OpenSpec
+passes. The change is still not archived: the work falls short of SHALL
+clauses in five of its specs, and the site falls short of task 8.3.
 
 ## The whole checks
 
-`devenv shell -- moon run ':#check-fast'`, run once at c800eaf: **failed**,
-`lookups:lint` with exit 101. moon stopped at that failure, so `core:lint`,
-`cli:lint` and `plugin-boomdrive:lint` did not finish.
-
-`cargo clippy -p headwater-lookups --all-targets -- -D warnings` refuses
-`headwater-core` with two errors of `clippy::type_complexity`, which
-`-D warnings` makes errors:
-
-```text
-error: very complex type used. Consider factoring parts into `type` definitions
-  --> crates/headwater-core/src/python.rs:72:38
-72 |     fn resolve(&self, name: &str) -> Option<Result<(String, Option<String>), Vec<String>>> {
-
-error: very complex type used. Consider factoring parts into `type` definitions
-  --> crates/headwater-core/src/reading.rs:20:25
-20 | pub const DESCRIPTIONS: [(&str, fn(&Files) -> Option<Deps>); 9] = [
-
-error: could not compile `headwater-core` (lib) due to 2 previous errors
-```
-
-Every other task of the layer passed:
+`devenv shell -- moon run ':#check-fast'` ran once at 17ae3d1 and
+**passed**: 27 tasks, 5 of them cached, exit 0.
 
 | project | format | lint | typecheck | test |
 |---|---|---|---|---|
-| `core` | passed | not finished | passed | 109 passed (91 unit, 12 `tests/report.rs`, 6 `tests/reading.rs`) |
-| `lookups` | passed | **failed** | passed | 28 passed (6 unit, 22 `tests/lookups.rs`) |
-| `cli` | passed | not finished | passed | 9 passed (`tests/scan.rs`) |
-| `plugin-boomdrive` | passed | not finished | passed | 6 passed (`tests/capture.rs`) |
+| `core` | passed | passed | passed | 128 passed (109 unit, 6 `tests/reading.rs`, 13 `tests/report.rs`) |
+| `lookups` | passed | passed | passed | 36 passed (9 unit, 27 `tests/lookups.rs`) |
+| `cli` | passed | passed | passed | 11 passed (`tests/scan.rs`) |
+| `plugin-boomdrive` | passed | passed | passed | 6 passed (`tests/capture.rs`) |
 | `nix` | | passed (cached) | passed (cached) | |
 | `site` | passed | passed | passed | build passed (cached) |
-| `root` | passed (treefmt) | | | toolchain, versions and release passed |
+| `root` | passed (treefmt) | | | toolchain passed; versions and release passed (cached) |
 
 ## OpenSpec
 
 - `openspec instructions apply --change headwater-reads-every-ecosystems-dependencies --json`:
-  state `all_done`, the 31 tasks of `tasks.md`, 1.1 to 9.1, each done.
+  state `all_done`, with each of the 50 tasks of `tasks.md` (1.1 to 9.2) done.
 - `openspec validate headwater-reads-every-ecosystems-dependencies --strict`:
   `Change 'headwater-reads-every-ecosystems-dependencies' is valid`.
 
 ## Each spec against the work
 
 Each requirement and scenario was read against the code and the tests
-that cite it. "Met" means the code does what the scenario's THEN asks and
-a test asserts it; "proof in part" means the code does it and a test
-leaves a clause unasserted.
+that cite it. In the table, "met" means the code does what the
+scenario's THEN asks and a test asserts it. "Proof in part" means the
+code does it but a test leaves a clause unasserted.
 
 | capability | requirements | scenarios | met | proof in part | not met |
 |---|---|---|---|---|---|
-| `version-rules` | 6 | 14 | 14 | | |
+| `version-rules` | 6 | 16 | 15 | 1 | |
 | `scan-report` | 3 | 6 | 6 | | |
-| `repository-reading` | 2 | 6 | 5 | 1 | |
-| `tiers-declaration` | 1 | 1 | 1 | | |
-| `npm-description` | 5 | 9 | 8 | 1 | |
-| `python-description` | 6 | 7 | 6 | 1 | |
-| `cargo-description` | 6 | 9 | 9 | | |
-| `go-description` | 3 | 4 | 3 | 1 | |
-| `mise-description` | 5 | 7 | 7 | | |
-| `github-actions-description` | 4 | 4 | 4 | | |
+| `repository-reading` | 2 | 6 | 6 | | |
+| `tiers-declaration` | 1 | 2 | 1 | 1 | |
+| `npm-description` | 6 | 10 | 9 | 1 | |
+| `python-description` | 6 | 8 | 8 | | |
+| `cargo-description` | 6 | 10 | 10 | | |
+| `go-description` | 3 | 5 | 5 | | |
+| `mise-description` | 6 | 10 | 10 | | |
+| `github-actions-description` | 4 | 4 | 3 | 1 | |
 | `container-image-description` | 4 | 5 | 5 | | |
-| `watch-list-description` | 4 | 4 | 4 | | |
-| `release-captures` | 2 | 5 | 5 | | |
-| `package-manager-lookups` | 8 | 11 | 5 | 5 | 1 |
+| `watch-list-description` | 4 | 5 | 5 | | |
+| `release-captures` | 2 | 5 | 4 | 1 | |
+| `package-manager-lookups` | 9 | 13 | 11 | 2 | |
 | `deps-dev-lookup` | 3 | 4 | 4 | | |
 | `github-releases-lookup` | 2 | 4 | 4 | | |
 | `timber-lookup` | 1 | 2 | 2 | | |
-| `lookup-binding` | 5 | 5 | 5 | | |
+| `lookup-binding` | 5 | 6 | 6 | | |
+
+Every scenario is met. The shortfalls below are SHALL clauses that no
+scenario covers; each was traced through the code.
 
 ## What falls short
 
-### The whole checks
+### SHALL clauses the code does not meet
 
-1. **`lookups:lint` fails** on `crates/headwater-core/src/python.rs:72` and
-   `crates/headwater-core/src/reading.rs:20`, as above.
+1. **mise-description, "A mise identity": a `pipx:` tool that names no
+   PyPI package.** The requirement gives a `pipx` tool a Package URL only
+   where it "names a package of that registry", and says any other tool
+   is unread. `mise.rs:196` gives every `pipx:` name `pkg:pypi/<name>`
+   without checking that it names a package. `cargo:` has that check
+   (`crate_name`, `mise.rs:186`). Two inputs, each read where it should
+   be unread:
+   - `"pipx:psf/black" = "24.10.0"` is read as `pkg:pypi/psf/black`,
+     pinned at `24.10.0`.
+   - `"pipx:git+https://github.com/psf/black.git"` is read as
+     `pkg:pypi/git+https://github-com/psf/black-git`.
+2. **npm-description and python-description, the pin: a GitHub commit
+   read as a version.** The npm pin is the lockfile's version or
+   unknown. The Python pin is the lock's version, a `==` version, or
+   unknown. Both descriptions take a GitHub dependency's pin from its
+   ref through `TagScheme::of_ref` (`version.rs:50-60`, called at
+   `npm.rs:167` and `python.rs:295`). That function treats everything
+   before the ref's first digit as a tag prefix:
+   - `"cli": "github:acme/cli#4b7bdae"` is pinned at `4b7bdae`.
+   - `#abcdef12` is pinned at `12`, under the prefix `abcdef`.
+   - `#semver:^1.2.0` is pinned at `1.2.0`, under the prefix `semver:^`.
+   - `tool @ git+https://github.com/acme/tool.git@4b7bdae` is pinned at
+     `4b7bdae`.
 
-### A scenario the work does not meet
+   Cargo gives a `rev` an unknown pin naming it (`cargo.rs:330`), and the
+   flake does the same for a revision. npm's and Python's specs do not
+   say what a GitHub ref gives. A tag ref is read as the pin there too,
+   in place of the lock's version.
+3. **package-manager-lookups, "Go keeps the asker's flags": a `GOFLAGS`
+   set by `go env -w` is dropped.** The lookup reads only the process
+   variable (`golang.rs:50`) and always sets `GOFLAGS` on each `go list`
+   (`golang.rs:70`). A `GOFLAGS` in the environment outranks the one
+   Go's configuration file holds. So an asker who ran
+   `go env -w GOFLAGS=-tags=integration`, and set none in the shell,
+   gets each `go list` run with `GOFLAGS=-mod=readonly`, their flag
+   dropped. Go applies a flag given on the command line after
+   `GOFLAGS`, so `-mod=readonly` passed as an argument would keep
+   either source of `GOFLAGS` as given. The spec's scenario names the
+   variable, so the fix carries a change to the spec.
+4. **npm-description, the pin: an alias in `pnpm-lock.yaml`.** pnpm
+   writes an aliased importer's version with the package's name,
+   `react: {specifier: npm:preact@^10.24.0, version: preact@10.24.3}`.
+   `pnpm.rs:41-44` keeps only a version that starts with a digit, so
+   the pin is unknown ("resolves no version for react"), not `10.24.3`.
+   package-lock, bun and yarn each resolve an alias.
+5. **npm-description, "An npm identity": `npm:` with a range alone.**
+   `"react": "npm:^18.2.0"`, the npm protocol Yarn Berry writes with a
+   range, is no alias `npm:<other>@<range>`. `alias_of`
+   (`npm.rs:216-223`) gives the package `^18.2.0`, so the declaration
+   has the identity `pkg:npm/^18.2.0` and no range. The spec makes it
+   either `pkg:npm/react` at `^18.2.0` or unread, naming what it says.
+6. **cargo-description, "The move Cargo spells": an inherited, renamed
+   git dependency.** With the root's
+   `wc = { package = "weir-capture", git = "https://github.com/boomdrivedev/weir", tag = "v0.3.0" }`
+   and the member's `wc = { workspace = true }`, the declaration's
+   `says` is `{ workspace = true }` (`cargo.rs:294-297`).
+   `describe_move` (`cargo.rs:404-407`) finds no `package` in it and
+   falls back to the key, giving `cargo update -p wc`, which names no
+   package. It should be `cargo update -p weir-capture`.
+7. **cargo-description, "The pin is the version Cargo.lock resolves": a
+   package its workspace excludes.** `workspace_of`
+   (`cargo.rs:237-248`) takes the nearest `[workspace]` above a package
+   and reads neither `[workspace] exclude` nor `package.workspace`.
+   Example: the root declares `[workspace] members = ["crates/a"]
+   exclude = ["fuzz"]`, and `fuzz/Cargo.toml`, which has no
+   `[workspace]`, names `libfuzzer-sys = "0.4"` with a tracked
+   `fuzz/Cargo.lock` resolving `0.4.7`. The code takes the root's lock,
+   so the pin is unknown. Cargo makes an excluded package its own
+   workspace, beside its own lock.
 
-2. **package-manager-lookups, "What npm is asked".** The scenario says the
-   npm lookup runs `npm view react time versions --json` "and runs no
-   other command", and the requirement that each lookup runs "only the
-   read-only commands this spec names". The lookup also runs the probe
-   `npm --version` (`crates/headwater-lookups/src/npm.rs:43`), and
-   `sixty_five_npm_runs_read_only_in_the_checkout`
-   (`crates/headwater-lookups/tests/lookups.rs:246-249`) asserts it does.
-   `go version` (`golang.rs:47`) and `mise --version` (`mise.rs:45`) are
-   the same. The probes are named in design D4 alone. The spec and the
-   code must agree.
+### A task the work falls short of
 
-### A requirement's SHALL the code does not do
-
-No scenario covers these; each was confirmed in the code.
-
-3. **lookup-binding, "A package manager first".** `wanted`
-   (`crates/headwater/src/scan.rs:136`) leaves out every identity
-   `timber_for` names, whether timber is bound or not, while
-   `lookups_for` (`scan.rs:88`) gives such an identity to timber only
-   where timber is bound. With `release_lookups = ["github-releases",
-   "mise"]` and sluice in `mise.toml` and in `[[timber]]`, mise is never
-   probed, so sluice is not asked of mise; an npm identity so named goes
-   to deps.dev in place of npm.
-4. **version-rules, "A version in its ecosystem's normal spelling".**
-   - The GitHub releases lookup spells each tag through
-     `TagScheme::version_of` (`crates/headwater-lookups/src/github.rs:227`),
-     which is Semantic Versioning's spelling whatever the identity's rules
-     (`crates/headwater-core/src/version.rs:65-92`). A `pkg:pypi` identity
-     with a stated GitHub upstream gets `2.0.0-rc.1` for PEP 440's
-     `2.0.0rc1`, and the two accounts of one release stay apart, since
-     releases merge by spelling (`report.rs:300`).
-   - The mise description spells every pin by `Rules::Semver`
-     (`crates/headwater-core/src/mise.rs:203-204`), a `pipx:` tool's
-     `pkg:pypi` identity among them.
-5. **npm, Python and Cargo descriptions: another host SHALL be unread.**
-   GitHub is found as the substring `github.com`, not as the URL's host:
-   `npm.rs:243`, `python.rs:361`, `cargo.rs:358`. `git+https://notgithub.com/a/b.git`
-   is read as `pkg:github/a/b`; `https://github.example.com/a/b` in
-   `Cargo.toml` as `pkg:github/.example.com/a`.
-6. **cargo-description, the pin.** `Lock::resolve` (`cargo.rs:76-79`)
-   takes the first entry of the name in the member's lock entry,
-   whatever the declaration's requirement, so a package that depends on
-   two versions of one crate (`rand = "0.8"` beside
-   `rand07 = { package = "rand", version = "0.7" }`) has both
-   declarations pinned at one version.
-7. **npm-description, the repository's own.** A path written bare,
-   `../shared` or `./pkg`, is no `workspace:`, `file:` or `link:` value,
-   and is read as a declaration of npm's registry (`npm.rs:182-191`) in
-   place of unread.
-8. **go-description, a `go.mod` that does not parse.** Only a `require`
-   line and an unclosed `require (` are refused (`golang.rs:78-133`); text
-   that is no directive, or an unclosed `replace (`, `exclude (` or
-   `retract (`, reads as no requirements and nothing unread.
-9. **python-description, the pin of `==`.** `ruff==0.6.9,<1` has an
-   unknown pin, since `python.rs:313-318` takes a pin only from a lone
-   specifier.
-10. **version-rules, a calendar version where the tag scheme says so.** A
-    dependency's tag scheme is its first declaration's that states one
-    (`declaration.rs:140-145`), and the flake, GitHub Actions and mise
-    state theirs before the watch list (`reading.rs:20-30`), so a
-    `calendar = true` watch-list entry that a flake input also declares
-    is ordered by Semantic Versioning.
-11. **mise-description, the identity.**
-    - `core:node` falls to the catch-all (`mise.rs:180-184`) and is
-      unread, not given the core tool's identity.
-    - `java`, a core tool left out of the table by design D3, is unread
-      as "a short name of mise's registry" (`mise.rs:161-165`), which it
-      is not.
-    - `cargo:https://github.com/x/y` passes `Identity::parse`
-      (`mise.rs:173`) and gives `pkg:cargo/https://github.com/x/y`.
-12. **watch-list-description, never dropped (1).** `[entry]` in place of
-    `[[entry]]`, or a misspelt `[[entries]]`, drops every entry with
-    nothing unread (`watch.rs:65-70`).
-13. **package-manager-lookups, unreached says why.** `runs`
-    (`crates/headwater-lookups/src/npm.rs:48-53`) takes a probe that exits
-    non-zero or is stopped for one not found, and the reason says the
-    program "is not found on the asker's path".
-14. **package-manager-lookups, the asker's environment as given.** The Go
-    lookup sets `GOFLAGS=-mod=readonly` (`golang.rs:24,52`), replacing
-    any `GOFLAGS` the asker had. Design D4 means it; the spec does not
-    say it.
+8. **Task 8.3, the site's commands.** `site/src/content/docs/how-it-works.mdx`
+   names each command that lists versions, but not the probes D4 runs
+   (`npm --version`, `go version`, `mise --version`). The
+   package-manager-lookups spec now names those probes too. The page
+   says headwater runs these commands and stops each at thirty seconds,
+   so a reader takes the list as complete.
 
 ### Clauses no test asserts
 
-The code does each; no test shows it.
+The code does each of these; no test shows it.
 
-- **repository-reading, "An untracked manifest":** the untracked fixtures
-  declare nothing, so no reading-level assertion shows npm skipping them
-  (`crates/headwater-core/tests/reading.rs:159-181`).
-- **npm, "A peer dependency"; go, "An indirect requirement":** `unread`
-  is not asserted empty (`npm.rs:333`, `golang.rs:173`).
-- **python, "Options and a broken line":** the unread's reason is not
-  asserted (`python.rs:441`).
+- **version-rules, "A tag of a PyPI identity's upstream":** that GitHub's
+  `2.0.0rc1` and the Python index's are one release
+  (`report.rs:300`). `c1_a_stated_upstreams_tag_in_pep_440s_spelling`
+  asserts the spelling alone.
+- **tiers-declaration, "A misspelt description":** no test reads a
+  checkout bound to `npn`. `sixty_seven_a_misspelt_binding_is_refused`
+  asserts only the refusal's words. No test shows the tiers declaration
+  unread, or every recognising description bound as if no file stood.
+- **npm-description, "Inside and outside the range":**
+  `sixty_six_inside_and_outside_the_range` passes `inside` by hand. No
+  test judges `18.3.1` inside `^18.2.0` on the way to the move.
+- **github-actions-description, "A full version, a major tag and a
+  commit":** the reason is asserted to say "commit", but not to name the
+  SHA.
 - **package-manager-lookups:**
-  - "A command that hangs" is shown with npm, not `go list`, for one
-    identity; no test shows another identity still answered, nor
-    `HostRun` or `HostHttp` stopping at thirty seconds.
-  - "An index from the environment" fills the field by hand; reading
-    `UV_DEFAULT_INDEX`, `UV_INDEX_URL`, `PIP_INDEX_URL` in that order
-    (`python_index.rs:39-43`), and a declared index before them, are
-    untested.
-  - "A retracted version", "A core tool" and "A yanked version" leave a
-    date or a link of the scenario unasserted; `GOFLAGS` is never seen,
-    since the recorded runner ignores the environment (`seams.rs:283`).
-  - The working directory of Go and mise, eight at once, and crates.io
-    for no registry are untested.
-- **lookup-binding:** no scan test routes an npm or PyPI identity with a
-  stated GitHub upstream to `github-releases` (`scan.rs:109-112`).
-- **version-rules, the prerelease mark:** no `derive` test lists an
-  unmarked prerelease (`report.rs:403-404`).
-- **mise:** the label, and `ref:`, `path:` and `prefix:` versions.
-  **actions:** the tag scheme, and a value with no owner and repository.
-  **watch list:** the default `v` prefix, and an entry without `name` or
-  `pin`. **release-captures:** the title and link.
+  - "What Go is given": no lookup test sets the asker's `GOFLAGS`.
+    `c3_go_lists_retracted_versions_withdrawn` asserts only that each
+    `GOFLAGS` ends in `-mod=readonly`.
+  - "An index from the environment": no test shows `environment_index`
+    reading the process environment (`python_index.rs:47-49`).
+- **release-captures, "Two newer releases of sluice":**
+  `c12_one_capture_per_newer_release_passes_the_pack` asserts the source
+  `release` only for `0.97.5`.
 
 ### Where the spec and the code read apart
 
-- `dependency_descriptions = []` binds no description (`reading.rs:81`),
-  while `config.rs:236-237` says a binding that names none binds every
-  one.
-- A description or lookup name the binding misspells binds nothing and
-  is refused by nothing (`config.rs:94`, `config.rs:238-244`).
-- A description is named where it recognises a tracked file with no
-  declaration in it (`reading.rs:48-50`); the spec says where it
-  recognises a declaration.
+- npm's `<owner>/<repo>` shorthand is read as `pkg:github`
+  (`npm.rs:250`). The spec names only `github:` and a git URL on
+  `github.com`, and says any other is unread.
+- npm's move for a GitHub declaration is
+  `npm install <name>@github:<owner>/<repo>#<tag>`, and for an alias
+  `npm install <name>@npm:<package>@<version>` (`npm.rs:292-305`). The
+  spec gives `npm install <name>@<version>` for every move outside the
+  range.
+- The Go lookup's probe, `go version`, runs without `-mod=readonly`.
+  "Go keeps the asker's flags" says each command does.
+- One lookup's `false` prerelease mark outweighs the version's own rules
+  (`report.rs:396-406`), and GitHub's lookup always gives a mark. Take a
+  `pkg:pypi` identity with an upstream on GitHub, where GitHub lists
+  `v2.0.0rc1` without marking it a prerelease. Its one release is no
+  prerelease, though PEP 440 marks it one. "Where a lookup gives no
+  prerelease mark" reads either way.
