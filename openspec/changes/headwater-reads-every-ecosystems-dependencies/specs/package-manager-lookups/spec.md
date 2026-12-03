@@ -116,8 +116,8 @@ yanked. A registry with no sparse index SHALL be unreached, saying so
 
 #### Scenario: A yanked crate version
 
-- **WHEN** crates.io's recorded index entry for `serde` holds `1.0.214`, yanked, and `1.0.215`, each with its publish time
-- **THEN** the lookup lists `1.0.214` marked withdrawn and `1.0.215`, dated, linked to `https://crates.io/crates/serde/1.0.215` for the second
+- **WHEN** crates.io's recorded index entry for `serde` holds `1.0.95`, yanked, and `1.0.96`, each with its publish time
+- **THEN** the lookup lists `1.0.95` marked withdrawn and `1.0.96`, dated, linked to `https://crates.io/crates/serde/1.0.96` for the second
 
 #### Scenario: A git index
 
