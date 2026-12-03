@@ -9,6 +9,7 @@
 
 mod bun;
 mod package_lock;
+mod pnpm;
 
 use std::collections::BTreeMap;
 
@@ -29,19 +30,26 @@ const FIELDS: [&str; 3] = ["dependencies", "devDependencies", "optionalDependenc
 
 /// The lockfiles, in the order one is chosen where several stand in one
 /// directory (C.2).
-const LOCKS: [&str; 3] = ["package-lock.json", "npm-shrinkwrap.json", "bun.lock"];
+const LOCKS: [&str; 4] = [
+    "package-lock.json",
+    "npm-shrinkwrap.json",
+    "bun.lock",
+    "pnpm-lock.yaml",
+];
 
 /// What a lockfile resolves.
 enum Lock {
     /// `package-lock.json` or `npm-shrinkwrap.json`.
     Package(package_lock::Lock),
     Bun(bun::Lock),
+    Pnpm(pnpm::Lock),
 }
 
 impl Lock {
     fn parse(path: &str, text: &str) -> Result<Lock, String> {
         match files::file_name(path) {
             "bun.lock" => bun::Lock::parse(text).map(Lock::Bun),
+            "pnpm-lock.yaml" => pnpm::Lock::parse(text).map(Lock::Pnpm),
             _ => package_lock::Lock::parse(text).map(Lock::Package),
         }
     }
@@ -53,6 +61,7 @@ impl Lock {
         match self {
             Lock::Package(lock) => lock.resolve(member, name),
             Lock::Bun(lock) => lock.resolve(member, name),
+            Lock::Pnpm(lock) => lock.resolve(member, name),
         }
     }
 }
