@@ -25,6 +25,9 @@ sha2 = "0.10"
 tempfile = "3"
 time = { version = "0.3", features = ["parsing", "formatting", "macros"] }
 toml = "0.9"
+# OSV's API over HTTPS (record 0002): blocking, on rustls with its own
+# roots, so the static binary leans on no host program or store.
+ureq = { version = "3", default-features = false, features = ["rustls"] }
 # The family's shared crates, at one revision of weir's main: the capture
 # contract an adapter prints (millpond C.1, C.12) and the conformance pack
 # its lines are held to.
