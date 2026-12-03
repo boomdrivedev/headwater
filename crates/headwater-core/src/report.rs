@@ -346,19 +346,25 @@ fn dependency_report(
             },
         })
         .collect();
-    let unreached: Vec<String> = answered
+    // Unread where any lookup asked, release or advisory, was not reached,
+    // naming each; known to no lookup where no release lookup was asked
+    // (16, 58; vocabulary: *unread*).
+    let mut unreached: Vec<String> = answered
         .iter()
         .filter_map(|a| match &a.listing {
             Listing::Unreached(reason) => Some(format!("{}: {reason}", a.lookup)),
             Listing::Listed(_) => None,
         })
         .collect();
-    let status = if answered.is_empty() {
-        Status::KnownToNoLookup
-    } else if !unreached.is_empty() {
+    if let AdvisoriesStatus::Unread { reason } = &advisories.status {
+        unreached.push(reason.clone());
+    }
+    let status = if !unreached.is_empty() {
         Status::Unread {
             reason: unreached.join("; "),
         }
+    } else if answered.is_empty() {
+        Status::KnownToNoLookup
     } else {
         Status::Read
     };

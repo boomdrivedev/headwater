@@ -609,3 +609,104 @@ fn eighteen_withdrawn_advisory_affects_nothing() {
         Some("2026-09-01T00:00:00Z")
     );
 }
+
+/// 18, 16, D4: OSV unreached leaves lodash's advisories unread naming
+/// `osv: HTTP 503`, neither affected nor not; the dependency is unread
+/// naming it, and keeps the newer release its release lookup listed.
+#[test]
+fn eighteen_never_none_when_osv_is_unreached() {
+    let r = reading(
+        vec![dependency_of(
+            "pkg:npm/lodash",
+            vec![declared(
+                "package-lock.json#/packages/a",
+                Pin::Known("4.17.20".into()),
+                "lodash",
+                None,
+            )],
+        )],
+        "",
+    );
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        Identity::parse("pkg:npm/lodash").unwrap(),
+        listed(vec![release("4.17.21", false, text("fixes"))]),
+    );
+    let mut advisories = BTreeMap::new();
+    advisories.insert(
+        Identity::parse("pkg:npm/lodash").unwrap(),
+        vec![osv("4.17.20", Advisories::Unreached("HTTP 503".into()))],
+    );
+    let report = derive(&r, &answers, &advisories, &options(None));
+    let lodash = find(&report, "pkg:npm/lodash");
+    assert_eq!(
+        lodash.advisories.status,
+        AdvisoriesStatus::Unread {
+            reason: "osv: HTTP 503".into()
+        }
+    );
+    let json = serde_json::to_value(&lodash.advisories).unwrap();
+    assert!(json.get("affected").is_none(), "{json}");
+    assert_eq!(
+        lodash.status,
+        Status::Unread {
+            reason: "osv: HTTP 503".into()
+        }
+    );
+    assert_eq!(lodash.newer.as_ref().unwrap()[0].version, "4.17.21");
+}
+
+/// 18, 58: an identity no advisory lookup answered for, as every flake
+/// input is, is known to no lookup, neither affected nor not.
+#[test]
+fn eighteen_never_none_for_an_identity_no_advisory_lookup_knows() {
+    let r = reading(
+        vec![dependency(
+            "boomdrivedev",
+            "sluice",
+            vec![declared(
+                "flake.lock#/nodes/sluice",
+                Pin::Known("0.97.2".into()),
+                "sluice",
+                None,
+            )],
+        )],
+        "",
+    );
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        Identity::github("boomdrivedev", "sluice"),
+        listed(vec![release("0.97.5", false, text("a fix"))]),
+    );
+    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
+    let sluice = find(&report, "pkg:github/boomdrivedev/sluice");
+    assert_eq!(sluice.advisories.status, AdvisoriesStatus::KnownToNoLookup);
+    let json = serde_json::to_value(&sluice.advisories).unwrap();
+    assert_eq!(json["status"], "known_to_no_lookup");
+    assert!(json.get("affected").is_none(), "{json}");
+    assert_eq!(sluice.status, Status::Read);
+}
+
+/// 18, 3: a dependency whose one declaration gives no known pin is of
+/// unknown pin, neither affected nor not.
+#[test]
+fn eighteen_never_none_for_an_unknown_pin() {
+    let r = reading(
+        vec![dependency_of(
+            "pkg:npm/left-pad",
+            vec![declared(
+                "package.json#/dependencies/left-pad",
+                Pin::Unknown("a git branch".into()),
+                "left-pad",
+                None,
+            )],
+        )],
+        "",
+    );
+    let report = derive(&r, &BTreeMap::new(), &BTreeMap::new(), &options(None));
+    let left_pad = find(&report, "pkg:npm/left-pad");
+    assert_eq!(left_pad.advisories.status, AdvisoriesStatus::PinUnknown);
+    let json = serde_json::to_value(&left_pad.advisories).unwrap();
+    assert_eq!(json["status"], "pin_unknown");
+    assert!(json.get("affected").is_none(), "{json}");
+}
