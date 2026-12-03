@@ -25,10 +25,9 @@ each entry of `dependencies`, `devDependencies` and
 A declaration that names a registry range SHALL have the identity
 `pkg:npm/<name>`, its scope percent-encoded as the namespace; an alias
 `npm:<other>@<range>` SHALL have `<other>`'s. One naming GitHub with
-`github:` or a `git` URL SHALL have `pkg:github/<owner>/<repo>`. One
-naming `workspace:`, `file:` or `link:` is the repository's own and no
-declaration; any other SHALL be unread, naming what it says (1, 2, C.1,
-C.2).
+`github:`, or with a `git` URL whose host is `github.com`, SHALL have
+`pkg:github/<owner>/<repo>`. Any other that is not the repository's own
+SHALL be unread, naming what it says (1, 2, C.1, C.2).
 
 #### Scenario: A scoped package
 
@@ -39,6 +38,17 @@ C.2).
 
 - **WHEN** `package.json` names `@acme/ui` at `workspace:*` and `left-pad` at `https://example.com/left-pad.tgz`
 - **THEN** `@acme/ui` is no declaration, and `left-pad` is unread naming the URL
+
+### Requirement: The repository's own package is no declaration
+
+An entry naming `workspace:`, `file:` or `link:`, or a path written bare
+from `./`, `../`, `/` or `~/`, which npm reads as `file:`, SHALL be the
+repository's own and no declaration (2, C.2).
+
+#### Scenario: A bare path
+
+- **WHEN** `apps/web/package.json` names `shared` at `../shared`
+- **THEN** `shared` is no declaration, and nothing is unread
 
 ### Requirement: The pin is the version the lockfile resolves
 

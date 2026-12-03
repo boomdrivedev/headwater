@@ -134,7 +134,8 @@ fn unread(location: &str, reason: String) -> Unread {
 }
 
 /// What a `package.json` entry names: none where it is the repository's
-/// own, and unread where it names neither the registry nor GitHub.
+/// own, `workspace:`, `file:`, `link:` or a path written bare, and unread
+/// where it names neither the registry nor GitHub.
 fn declaration(
     name: &str,
     says: &str,
@@ -142,7 +143,8 @@ fn declaration(
     dir: &str,
     lock: Option<(&str, &Result<Lock, String>)>,
 ) -> Result<Option<(Identity, Declaration)>, String> {
-    if ["workspace:", "file:", "link:"]
+    // A path written bare is one npm reads as `file:`.
+    if ["workspace:", "file:", "link:", "./", "../", "/", "~/"]
         .iter()
         .any(|own| says.starts_with(own))
     {
@@ -379,6 +381,18 @@ mod tests {
         assert!(deps.unread[0]
             .reason
             .contains("https://example.com/left-pad.tgz"));
+    }
+
+    /// C.2: a path written bare is one npm reads as `file:`, the
+    /// repository's own and no declaration.
+    #[test]
+    fn c2_a_bare_path_is_the_repositorys_own() {
+        let deps = read_files(&[(
+            "apps/web/package.json",
+            r#"{"dependencies": {"shared": "../shared", "ui": "./ui", "abs": "/opt/pkg", "home": "~/pkg"}}"#,
+        )]);
+        assert!(deps.dependencies.is_empty(), "{deps:?}");
+        assert!(deps.unread.is_empty(), "{deps:?}");
     }
 
     /// C.2, 1: GitHub is a URL's host, so a git URL on any other host is
