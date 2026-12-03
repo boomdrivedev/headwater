@@ -204,6 +204,23 @@ mod tests {
             declaration.location,
             ".config/headwater-watch.toml#/entry/mise"
         );
+        let scheme = declaration.tag_scheme.as_ref().unwrap();
+        assert_eq!((scheme.prefix.as_str(), scheme.calendar), ("v", false));
+    }
+
+    /// 1: an entry without a `name` or a `pin` is unread with the reason,
+    /// and a well-formed one beside it is read.
+    #[test]
+    fn one_an_entry_without_a_name_or_a_pin() {
+        let deps = read_text(
+            "[[entry]]\npurl = \"pkg:github/jdx/mise\"\npin = \"2026.10.10\"\n\n[[entry]]\nname = \"jq\"\npurl = \"pkg:github/jqlang/jq\"\n\n[[entry]]\nname = \"gh\"\npurl = \"pkg:github/cli/cli\"\npin = \"2.62.0\"\n",
+        );
+        assert_eq!(deps.dependencies.len(), 1);
+        assert_eq!(deps.unread.len(), 2, "{deps:?}");
+        assert_eq!(deps.unread[0].location, format!("{PATH}#/entry/1"));
+        assert!(deps.unread[0].reason.contains("name"), "{deps:?}");
+        assert_eq!(deps.unread[1].location, format!("{PATH}#/entry/jq"));
+        assert!(deps.unread[1].reason.contains("pin"), "{deps:?}");
     }
 
     /// 1: a table the file does not define, `[entry]` or `[[entries]]`, is

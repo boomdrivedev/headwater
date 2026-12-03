@@ -350,6 +350,7 @@ mod tests {
         let vitest = &find(&deps, "pkg:npm/vitest").declarations[0];
         assert_eq!(vitest.location, "package.json#/devDependencies/vitest");
         assert_eq!(vitest.label.as_deref(), Some("vitest"));
+        assert!(deps.unread.is_empty(), "{deps:?}");
     }
 
     #[test]

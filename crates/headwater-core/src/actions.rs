@@ -207,12 +207,34 @@ jobs:
         assert_eq!(codeql.pin(), Pin::Known("3.27.0".into()));
     }
 
+    /// 1, C.2: a `uses:` that names no owner and repository is unread
+    /// with the reason, beside every other.
+    #[test]
+    fn one_a_value_with_no_owner_and_repository() {
+        let deps = read(&Files::inline([(
+            ".github/workflows/lint.yaml",
+            "jobs:\n  lint:\n    steps:\n      - uses: checkout@v4.2.2\n      - uses: actions/checkout@v4.2.2\n",
+        )]))
+        .unwrap();
+        assert_eq!(deps.dependencies.len(), 1);
+        assert_eq!(deps.unread.len(), 1, "{deps:?}");
+        assert_eq!(deps.unread[0].location, ".github/workflows/lint.yaml:4");
+        assert!(deps.unread[0]
+            .reason
+            .contains("names no owner and repository"));
+    }
+
     #[test]
     fn three_a_full_version_a_major_tag_and_a_commit() {
         let deps = deps();
+        let checkout = find(&deps, "pkg:github/actions/checkout");
+        assert_eq!(checkout.pin(), Pin::Known("4.2.2".into()));
         assert_eq!(
-            find(&deps, "pkg:github/actions/checkout").pin(),
-            Pin::Known("4.2.2".into())
+            checkout.declarations[0].tag_scheme,
+            Some(crate::version::TagScheme {
+                prefix: "v".into(),
+                calendar: false
+            })
         );
         assert!(matches!(
             find(&deps, "pkg:github/actions/setup-node").pin(),

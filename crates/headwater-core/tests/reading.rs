@@ -146,8 +146,15 @@ fn thirty_one_a_description_reads_only_tracked_files() {
     );
     git(repo, &["add", ".gitignore", "package.json", "go.mod"]);
     git(repo, &["commit", "-q", "-m", "fixture"]);
-    write("tools/package.json", "{}");
-    write("node_modules/left-pad/package.json", "{}");
+    // Each untracked manifest declares a dependency no reading holds.
+    write(
+        "tools/package.json",
+        "{\"dependencies\": {\"left-pad\": \"^1.3.0\"}}",
+    );
+    write(
+        "node_modules/left-pad/package.json",
+        "{\"dependencies\": {\"is-even\": \"^1.0.0\"}}",
+    );
     write(
         "go.mod",
         "module example.com/m\n\nrequire github.com/spf13/cobra v1.8.1\n",
@@ -168,6 +175,10 @@ fn thirty_one_a_description_reads_only_tracked_files() {
     let reading = read_repository(repo);
     assert!(reading.state.changes);
     assert_eq!(reading.descriptions, vec!["npm", "go"]);
+    assert!(reading.deps.dependencies.iter().all(
+        |d| !["pkg:npm/left-pad", "pkg:npm/is-even"].contains(&d.identity.to_string().as_str())
+    ));
+    assert!(reading.deps.unread.is_empty(), "{:?}", reading.deps.unread);
     let react = reading
         .deps
         .dependencies

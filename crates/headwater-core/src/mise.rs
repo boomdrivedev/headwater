@@ -305,8 +305,10 @@ mod tests {
         )]);
         let node = &find(&deps, "pkg:github/nodejs/node").declarations[0];
         assert_eq!(node.tool.as_deref(), Some("node"));
+        assert_eq!(node.label.as_deref(), Some("node"));
         let mise = &find(&deps, "pkg:github/jdx/mise").declarations[0];
         assert_eq!(mise.tool.as_deref(), Some("github:jdx/mise"));
+        assert_eq!(mise.label.as_deref(), Some("github:jdx/mise"));
         assert_eq!(mise.pin, Pin::Known("2026.10.10".into()));
     }
 
@@ -412,6 +414,28 @@ mod tests {
             find(&deps, "pkg:cargo/cargo-deny").pin(),
             Pin::Known("0.16.2".into())
         );
+    }
+
+    /// 3, C.2: a `ref:`, `path:` or `prefix:` version is no one version,
+    /// and its pin is unknown, naming it.
+    #[test]
+    fn three_a_ref_a_path_and_a_prefix_name_no_version() {
+        let deps = read_files(&[(
+            "mise.toml",
+            "[tools]\n\"github:a/ref\" = \"ref:abc123\"\n\"github:a/path\" = \"path:/opt/tool\"\n\"github:a/prefix\" = \"prefix:1.2\"\n",
+        )]);
+        for (identity, says) in [
+            ("pkg:github/a/ref", "ref:abc123"),
+            ("pkg:github/a/path", "path:/opt/tool"),
+            ("pkg:github/a/prefix", "prefix:1.2"),
+        ] {
+            let declaration = &find(&deps, identity).declarations[0];
+            assert!(
+                matches!(&declaration.pin, Pin::Unknown(why) if why.contains(says)),
+                "{declaration:?}"
+            );
+            assert_eq!(declaration.range, None);
+        }
     }
 
     #[test]

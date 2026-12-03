@@ -454,6 +454,10 @@ source = { registry = "https://pypi.org/simple" }
         assert_eq!(deps.dependencies.len(), 1);
         assert_eq!(deps.unread.len(), 1);
         assert_eq!(deps.unread[0].location, "requirements-dev.txt:4");
+        assert!(
+            deps.unread[0].reason.contains("ruff === is no requirement"),
+            "{deps:?}"
+        );
     }
 
     #[test]
@@ -532,7 +536,7 @@ reference = "private"
         let deps = read_files(&[("requirements.txt", "ruff==0.6.9\nhttpx>=0.27\n")]);
         let ruff = find(&deps, "pkg:pypi/ruff");
         assert_eq!(ruff.pin(), Pin::Known("0.6.9".into()));
-        assert_eq!(ruff.declarations[0].range.as_deref(), Some("==0.6.9, <1"));
+        assert_eq!(ruff.declarations[0].range.as_deref(), Some("==0.6.9"));
         assert!(matches!(
             find(&deps, "pkg:pypi/httpx").pin(),
             Pin::Unknown(why) if why.contains("no lock resolves httpx") && why.contains("==")
