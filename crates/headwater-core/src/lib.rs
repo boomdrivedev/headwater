@@ -16,6 +16,7 @@ pub mod config;
 pub mod declaration;
 pub mod files;
 pub mod flake;
+pub mod golang;
 pub mod identity;
 pub mod moves;
 pub mod npm;
