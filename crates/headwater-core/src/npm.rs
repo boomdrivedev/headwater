@@ -177,7 +177,7 @@ fn declaration(
         return Ok(Some((Identity::github(owner, repo), declaration)));
     }
     let (package, range) = match says.strip_prefix("npm:") {
-        Some(alias) => alias_of(alias),
+        Some(alias) => alias_of(name, alias),
         None => (name.to_string(), says),
     };
     if range.contains("://") || range.contains(':') {
@@ -219,8 +219,12 @@ fn locked(
 }
 
 /// The package and the range an alias `npm:<package>@<range>` names, a
-/// scope's `@` kept.
-fn alias_of(alias: &str) -> (String, &str) {
+/// scope's `@` kept; or, for the npm protocol with a range alone,
+/// `npm:<range>` as Yarn Berry writes it, the declared name's own.
+fn alias_of<'a>(name: &str, alias: &'a str) -> (String, &'a str) {
+    if node_semver::Range::parse(alias).is_ok() {
+        return (name.to_string(), alias);
+    }
     let scoped = usize::from(alias.starts_with('@'));
     match alias[scoped..].split_once('@') {
         Some((package, range)) => (format!("{}{package}", &alias[..scoped]), range),
@@ -305,10 +309,12 @@ pub fn describe_move(
         return Some(format!("npm install {name}@github:{owner}/{repo}#{tag}"));
     }
     match declaration.says.strip_prefix("npm:") {
-        Some(alias) => {
-            let (package, _) = alias_of(alias);
-            Some(format!("npm install {name}@npm:{package}@{version}"))
-        }
+        Some(alias) => match alias_of(name, alias) {
+            (package, _) if package != name => {
+                Some(format!("npm install {name}@npm:{package}@{version}"))
+            }
+            _ => Some(format!("npm install {name}@{version}")),
+        },
         None => Some(format!("npm install {name}@{version}")),
     }
 }
@@ -485,6 +491,48 @@ mod tests {
         let unlocked = read_files(&[("package.json", manifest)]);
         assert!(
             matches!(&find(&unlocked, "pkg:github/acme/cli").declarations[0].pin, Pin::Unknown(why) if why == "no lockfile resolves cli")
+        );
+    }
+
+    /// 2, C.2: the npm protocol with a range alone names the declared
+    /// name's own package at that range.
+    #[test]
+    fn c2_the_npm_protocol_with_a_range_alone() {
+        let deps = read_files(&[
+            (
+                "package.json",
+                r#"{"dependencies": {"react": "npm:^18.2.0"}}"#,
+            ),
+            ("package-lock.json", LOCK),
+        ]);
+        assert!(deps.unread.is_empty(), "{deps:?}");
+        let react = find(&deps, "pkg:npm/react");
+        assert_eq!(react.declarations[0].range.as_deref(), Some("^18.2.0"));
+        assert_eq!(react.pin(), Pin::Known("18.3.1".into()));
+        assert_eq!(
+            crate::moves::describe_move(
+                &react.identity,
+                &react.declarations[0],
+                "19.0.0",
+                Some(false)
+            )
+            .as_deref(),
+            Some("npm install react@19.0.0")
+        );
+        let preact = read_files(&[(
+            "package.json",
+            r#"{"dependencies": {"react": "npm:preact@^10.24.0"}}"#,
+        )]);
+        let preact = find(&preact, "pkg:npm/preact");
+        assert_eq!(
+            crate::moves::describe_move(
+                &preact.identity,
+                &preact.declarations[0],
+                "10.25.0",
+                Some(true)
+            )
+            .as_deref(),
+            Some("npm update react")
         );
     }
 

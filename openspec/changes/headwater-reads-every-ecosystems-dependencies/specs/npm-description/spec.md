@@ -24,7 +24,8 @@ each entry of `dependencies`, `devDependencies` and
 
 A declaration that names a registry range SHALL have the identity
 `pkg:npm/<name>`, its scope percent-encoded as the namespace; an alias
-`npm:<other>@<range>` SHALL have `<other>`'s. One naming GitHub with
+`npm:<other>@<range>` SHALL have `<other>`'s, and the npm protocol with a
+range alone, `npm:<range>`, the declared name's. One naming GitHub with
 `github:`, or with a `git` URL whose host is `github.com`, SHALL have
 `pkg:github/<owner>/<repo>`. Any other that is not the repository's own
 SHALL be unread, naming what it says (1, 2, C.1, C.2).
@@ -33,6 +34,11 @@ SHALL be unread, naming what it says (1, 2, C.1, C.2).
 
 - **WHEN** `package.json` names `@babel/core` at `^7.24.0`
 - **THEN** its identity is `pkg:npm/%40babel/core` and its range `^7.24.0`
+
+#### Scenario: The npm protocol with a range alone
+
+- **WHEN** `package.json` names `react` at `npm:^18.2.0`
+- **THEN** its identity is `pkg:npm/react` and its range `^18.2.0`
 
 #### Scenario: A workspace package and a tarball URL
 
