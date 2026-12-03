@@ -140,6 +140,11 @@ fn c12_one_capture_per_newer_release_passes_the_pack() {
     let fix = &offers[1];
     assert_eq!(fix.source, "release");
     assert_eq!(fix.event_at, "2026-11-19T10:12:00Z");
+    assert_eq!(fix.title.as_deref(), Some("sluice 0.97.5"));
+    assert_eq!(
+        fix.url.as_deref(),
+        Some("https://github.com/boomdrivedev/sluice/releases/tag/v0.97.5")
+    );
     let excerpt = fix.excerpt.as_ref().unwrap();
     assert_eq!(excerpt.text, "## v0.97.5\r\n\r\n- a fix\r\n");
     assert_eq!(excerpt.kind.as_str(), "ask");
@@ -274,11 +279,14 @@ fn s11_a_watch_list_entry_keeps_its_labels_key() {
         ),
     );
     let report = derive(&reading_of(mise, vec![declaration]), &answers, &options());
-    let keys: Vec<String> = offers(&report)
-        .iter()
-        .map(|o| o.key.as_str().to_string())
-        .collect();
+    let offered = offers(&report);
+    let keys: Vec<String> = offered.iter().map(|o| o.key.as_str().to_string()).collect();
     assert_eq!(keys, vec!["release/mise/2026.11.9"]);
+    assert_eq!(offered[0].title.as_deref(), Some("mise 2026.11.9"));
+    assert_eq!(
+        offered[0].url.as_deref(),
+        Some("https://github.com/jdx/mise/releases/tag/v2026.11.9")
+    );
 }
 
 /// 66, section 9: the move its ecosystem spells travels in the offer's
