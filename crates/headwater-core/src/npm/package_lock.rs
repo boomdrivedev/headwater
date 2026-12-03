@@ -1,7 +1,8 @@
 //! `package-lock.json` and `npm-shrinkwrap.json`: the version installed at
 //! the path Node resolves a package from, the member's own `node_modules`
 //! first and then each directory above it; or, in a lock of the first
-//! version, the top-level `dependencies`.
+//! version, the top-level `dependencies`, which writes an alias's version
+//! after its package's name and a git dependency's as its ref.
 
 use serde_json::Value;
 
@@ -37,12 +38,24 @@ impl Lock {
             }
             return None;
         }
-        self.value
+        let version = self
+            .value
             .get("dependencies")?
             .get(name)?
             .get("version")?
-            .as_str()
-            .map(str::to_string)
+            .as_str()?;
+        // The first version writes an alias's version after its package's
+        // name, `npm:preact@10.24.3`, a scope's leading `@` kept with it.
+        Some(match version.strip_prefix("npm:") {
+            Some(alias) => {
+                let scoped = usize::from(alias.starts_with('@'));
+                alias[scoped..]
+                    .split_once('@')
+                    .map_or(alias, |(_, version)| version)
+                    .to_string()
+            }
+            None => version.to_string(),
+        })
     }
 }
 

@@ -210,8 +210,16 @@ fn locked(
         }
         Some((lock_path, Ok(lock))) => {
             let member = member_of(files::parent(lock_path), dir);
+            // A lock's text where a version goes is a pin only where it is
+            // one: a git ref, as some locks write for a dependency on
+            // GitHub, is none (3).
             match lock.resolve(&member, name, says) {
-                Some(version) => Pin::Known(Rules::Semver.normal(&version)),
+                Some(version) if Rules::Semver.reads(&version) => {
+                    Pin::Known(Rules::Semver.normal(&version))
+                }
+                Some(text) => Pin::Unknown(format!(
+                    "{lock_path} names no version for {name}: it gives {text}"
+                )),
                 None => Pin::Unknown(format!("{lock_path} resolves no version for {name}")),
             }
         }
@@ -516,6 +524,61 @@ mod tests {
         assert!(
             matches!(&find(&unlocked, "pkg:github/acme/cli").declarations[0].pin, Pin::Unknown(why) if why == "no lockfile resolves cli")
         );
+    }
+
+    /// 3, C.2: a lock's text where a version goes is a pin only where it is
+    /// a version: a first-format alias's after its package's name, and a
+    /// git ref none.
+    #[test]
+    fn three_a_lock_that_names_no_version() {
+        let manifest = r#"{"dependencies": {"cli": "github:acme/cli#4b7bdae",
+            "react": "npm:preact@^10.24.0", "ui": "npm:@acme/ui@^2.0.0"}}"#;
+        let first = r#"{"lockfileVersion": 1, "dependencies": {
+          "cli": {"version": "github:acme/cli#4b7bdae0c1f5", "from": "github:acme/cli#4b7bdae"},
+          "react": {"version": "npm:preact@10.24.3"},
+          "ui": {"version": "npm:@acme/ui@2.1.0"}
+        }}"#;
+        let bun = r#"{"lockfileVersion": 1, "packages": {
+          "cli": ["cli@github:acme/cli#4b7bdae", {}, "acme-cli-4b7bdae"],
+          "react": ["preact@10.24.3", "", {}, "sha512-x"],
+          "ui": ["@acme/ui@2.1.0", "", {}, "sha512-y"],
+        }}"#;
+        let deps = read_files(&[
+            ("a/package.json", manifest),
+            ("a/package-lock.json", first),
+            ("b/package.json", manifest),
+            ("b/bun.lock", bun),
+        ]);
+        assert!(deps.unread.is_empty(), "{deps:?}");
+        let cli = find(&deps, "pkg:github/acme/cli");
+        assert_eq!(cli.declarations.len(), 2);
+        for (declaration, lock, text) in [
+            (
+                &cli.declarations[0],
+                "a/package-lock.json",
+                "github:acme/cli#4b7bdae0c1f5",
+            ),
+            (
+                &cli.declarations[1],
+                "b/bun.lock",
+                "github:acme/cli#4b7bdae",
+            ),
+        ] {
+            assert_eq!(
+                declaration.pin,
+                Pin::Unknown(format!("{lock} names no version for cli: it gives {text}"))
+            );
+        }
+        let preact = find(&deps, "pkg:npm/preact");
+        assert!(preact
+            .declarations
+            .iter()
+            .all(|d| d.pin == Pin::Known("10.24.3".into())));
+        let ui = find(&deps, "pkg:npm/%40acme/ui");
+        assert!(ui
+            .declarations
+            .iter()
+            .all(|d| d.pin == Pin::Known("2.1.0".into())));
     }
 
     /// 2, C.2: the npm protocol with a range alone names the declared

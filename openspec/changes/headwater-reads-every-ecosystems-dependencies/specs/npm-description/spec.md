@@ -106,6 +106,11 @@ spells a tag, and never its pin (3, C.1, C.2).
 - **WHEN** `package.json` names `cli` at `github:acme/cli#4b7bdae` and `lint` at `github:acme/lint#semver:^1.2.0`, and `package-lock.json` gives `node_modules/cli` the version `1.2.0` and `node_modules/lint` the version `1.4.0`
 - **THEN** `pkg:github/acme/cli` is pinned at `1.2.0` and `pkg:github/acme/lint` at `1.4.0`, neither with a tag scheme
 
+#### Scenario: A lock that names no version
+
+- **WHEN** a `package-lock.json` of the first format gives `cli`, declared at `github:acme/cli#4b7bdae`, the version `github:acme/cli#4b7bdae0c1f5`, and `react`, declared at `npm:preact@^10.24.0`, the version `npm:preact@10.24.3`, and a `bun.lock` gives `cli` the package `cli@github:acme/cli#4b7bdae`
+- **THEN** each declaration of `pkg:github/acme/cli` has an unknown pin, saying its lock names no version for it, and `pkg:npm/preact` is pinned at `10.24.3`
+
 ### Requirement: A lockfile that does not parse is unread
 
 A lockfile that does not parse SHALL make every declaration it would pin
