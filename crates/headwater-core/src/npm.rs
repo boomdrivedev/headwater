@@ -18,7 +18,7 @@ use serde_json::Value;
 
 use crate::declaration::{Declaration, Dependency, Deps, Pin, Unread};
 use crate::files::{self, Files};
-use crate::identity::Identity;
+use crate::identity::{on_github, Identity};
 use crate::version::{Rules, TagScheme};
 
 /// The profile's name in a binding and a report.
@@ -232,7 +232,7 @@ fn identity(package: &str) -> Option<Identity> {
 
 /// The owner, repository and ref of a dependency naming GitHub:
 /// `github:<owner>/<repo>`, npm's `<owner>/<repo>` shorthand, or a git URL
-/// on github.com, each with an optional `#<ref>`.
+/// whose host is github.com, each with an optional `#<ref>`.
 fn github(says: &str) -> Option<(&str, &str, Option<&str>)> {
     let (path, reference) = match says.split_once('#') {
         Some((path, reference)) => (path, Some(reference)),
@@ -240,12 +240,11 @@ fn github(says: &str) -> Option<(&str, &str, Option<&str>)> {
     };
     let path = if let Some(rest) = path.strip_prefix("github:") {
         rest
-    } else if let Some(at) = path.find("github.com") {
-        let rest = &path[at + "github.com".len()..];
+    } else if let Some(rest) = on_github(path) {
         if !(path.starts_with("git") || path.ends_with(".git")) {
             return None;
         }
-        rest.trim_start_matches([':', '/'])
+        rest
     } else if !path.contains(':') && !path.starts_with(['@', '.', '/', '~']) {
         path
     } else {
@@ -380,6 +379,22 @@ mod tests {
         assert!(deps.unread[0]
             .reason
             .contains("https://example.com/left-pad.tgz"));
+    }
+
+    /// C.2, 1: GitHub is a URL's host, so a git URL on any other host is
+    /// unread, naming it.
+    #[test]
+    fn c2_a_url_on_another_host_is_unread() {
+        let deps = read_files(&[(
+            "package.json",
+            r#"{"dependencies": {"a": "git+https://notgithub.com/acme/a.git", "b": "git+https://github.example.com/acme/b.git"}}"#,
+        )]);
+        assert!(deps.dependencies.is_empty(), "{deps:?}");
+        assert_eq!(deps.unread.len(), 2);
+        assert!(deps.unread[0].reason.contains("notgithub.com/acme/a.git"));
+        assert!(deps.unread[1]
+            .reason
+            .contains("github.example.com/acme/b.git"));
     }
 
     #[test]

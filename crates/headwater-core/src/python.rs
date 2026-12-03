@@ -16,7 +16,7 @@ use pep508_rs::{Requirement, VersionOrUrl};
 
 use crate::declaration::{Declaration, Dependency, Deps, Pin, Unread};
 use crate::files::{self, Files};
-use crate::identity::Identity;
+use crate::identity::{on_github, Identity};
 use crate::version::{Rules, TagScheme};
 
 /// The profile's name in a binding and a report.
@@ -360,10 +360,10 @@ fn exact_or_unknown(exact: Option<String>, label: &str, lock: Option<&str>) -> P
     }
 }
 
-/// The owner, repository and ref of a URL on GitHub: `<…>github.com/<owner>/<repo>[.git][@<ref>]`.
+/// The owner, repository and ref of a URL whose host is github.com:
+/// `<…>github.com/<owner>/<repo>[.git][@<ref>]`.
 fn github(url: &str) -> Option<(&str, &str, Option<&str>)> {
-    let at = url.find("github.com/")?;
-    let rest = &url[at + "github.com/".len()..];
+    let rest = on_github(url)?;
     let rest = rest.split(['#', '?']).next()?;
     let (path, reference) = match rest.rsplit_once('@') {
         Some((path, reference)) => (path, Some(reference)),
@@ -477,6 +477,22 @@ source = { registry = "https://pypi.org/simple" }
         assert!(deps.unread[0]
             .reason
             .contains("https://example.com/other-1.0.tar.gz"));
+    }
+
+    /// C.2, 1: GitHub is a URL's host, so a URL on any other host is
+    /// unread, naming it.
+    #[test]
+    fn c2_a_url_on_another_host_is_unread() {
+        let deps = read_files(&[(
+            "requirements.txt",
+            "a @ git+https://notgithub.com/acme/a.git@v1.0.0\nb @ https://github.example.com/acme/b.tar.gz\n",
+        )]);
+        assert!(deps.dependencies.is_empty(), "{deps:?}");
+        assert_eq!(deps.unread.len(), 2);
+        assert!(deps.unread[0].reason.contains("notgithub.com/acme/a.git"));
+        assert!(deps.unread[1]
+            .reason
+            .contains("github.example.com/acme/b.tar.gz"));
     }
 
     #[test]

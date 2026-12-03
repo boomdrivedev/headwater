@@ -15,7 +15,7 @@ use toml::{Table, Value};
 
 use crate::declaration::{Declaration, Dependency, Deps, Pin, Unread};
 use crate::files::{self, Files};
-use crate::identity::Identity;
+use crate::identity::{on_github, Identity};
 use crate::version::{Rules, TagScheme};
 
 /// The profile's name in a binding and a report.
@@ -353,10 +353,9 @@ impl Written<'_> {
     }
 }
 
-/// The owner and repository of a git URL on github.com.
+/// The owner and repository of a git URL whose host is github.com.
 fn github(url: &str) -> Option<(&str, &str)> {
-    let at = url.find("github.com")?;
-    let rest = url[at + "github.com".len()..].trim_start_matches([':', '/']);
+    let rest = on_github(url)?;
     let mut parts = rest.split(['/', '?', '#']);
     let owner = parts.next().filter(|o| !o.is_empty())?;
     let repo = parts.next().filter(|r| !r.is_empty())?;
@@ -563,6 +562,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
             "[package]\nname = \"solo\"\n\n[dependencies]\nx = { git = \"https://gitlab.com/acme/x\" }\n",
         )]);
         assert!(deps.unread[0].reason.contains("gitlab.com"));
+    }
+
+    /// C.2, 1: GitHub is a URL's host, so a git URL whose host only holds
+    /// `github.com` in its name is unread, naming that host.
+    #[test]
+    fn c2_a_url_on_another_host_is_unread() {
+        let deps = read_files(&[(
+            "Cargo.toml",
+            "[package]\nname = \"solo\"\n\n[dependencies]\nx = { git = \"https://github.example.com/acme/x\" }\ny = { git = \"https://notgithub.com/acme/y\" }\n",
+        )]);
+        assert!(deps.dependencies.is_empty(), "{deps:?}");
+        assert_eq!(deps.unread.len(), 2);
+        assert!(deps.unread[0].reason.contains("on github.example.com"));
+        assert!(deps.unread[1].reason.contains("on notgithub.com"));
     }
 
     #[test]
