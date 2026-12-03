@@ -97,8 +97,8 @@ withdrawn where every file is yanked (8, 38, 43, C.3).
 
 #### Scenario: A yanked version
 
-- **WHEN** PyPI's recorded answer for `fastapi` holds files of `0.115.3`, all yanked, and of `0.115.4`
-- **THEN** the lookup lists `0.115.3` marked withdrawn and `0.115.4`, each dated by its first file's upload time
+- **WHEN** PyPI's recorded answer for `requests` holds files of `2.32.0`, all yanked, and of `2.32.2`
+- **THEN** the lookup lists `2.32.0` marked withdrawn and `2.32.2`, each dated by its first file's upload time
 
 #### Scenario: An index from the environment
 
