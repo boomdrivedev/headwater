@@ -6,8 +6,8 @@ use std::path::PathBuf;
 
 use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin, Unread};
-use headwater_core::report::{Answered, Status};
-use headwater_core::seams::{Listed, Listing, NotesAnswer};
+use headwater_core::report::{AdvisoriesStatus, AdvisoryAnswered, Answered, Status};
+use headwater_core::seams::{Advisories, Advisory, Listed, Listing, NotesAnswer, Severity};
 use headwater_core::{
     derive, Identity, Level, Options, Reading, Report, RepositoryState, TagScheme,
 };
@@ -31,6 +31,60 @@ fn dependency(owner: &str, repo: &str, declarations: Vec<Declaration>) -> Depend
         identity: Identity::github(owner, repo),
         declarations,
     }
+}
+
+/// A dependency of any Package URL type, as an npm or Cargo description
+/// would read it.
+fn dependency_of(purl: &str, declarations: Vec<Declaration>) -> Dependency {
+    Dependency {
+        identity: Identity::parse(purl).unwrap(),
+        declarations,
+    }
+}
+
+/// GHSA-35jh-r3h4-6jhm as OSV gives it, withdrawn where `withdrawn` says.
+fn ghsa_35jh(withdrawn: Option<&str>) -> Advisory {
+    Advisory {
+        id: "GHSA-35jh-r3h4-6jhm".into(),
+        aliases: vec!["CVE-2021-23337".into()],
+        summary: Some("Command Injection in lodash".into()),
+        severity: vec![Severity {
+            kind: "CVSS_V3".into(),
+            score: "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H".into(),
+        }],
+        database_severity: Some("HIGH".into()),
+        withdrawn: withdrawn.map(str::to_string),
+        link: "https://osv.dev/vulnerability/GHSA-35jh-r3h4-6jhm".into(),
+    }
+}
+
+/// OSV's answer for `version`.
+fn osv(version: &str, answer: Advisories) -> AdvisoryAnswered {
+    AdvisoryAnswered {
+        lookup: "osv".into(),
+        version: version.into(),
+        answer,
+    }
+}
+
+fn lodash_at_both_pins() -> Dependency {
+    dependency_of(
+        "pkg:npm/lodash",
+        vec![
+            declared(
+                "package-lock.json#/packages/a",
+                Pin::Known("4.17.20".into()),
+                "lodash",
+                None,
+            ),
+            declared(
+                "package-lock.json#/packages/b",
+                Pin::Known("4.17.21".into()),
+                "lodash",
+                None,
+            ),
+        ],
+    )
 }
 
 fn reading(dependencies: Vec<Dependency>, config: &str) -> Reading {
@@ -412,4 +466,110 @@ fn thirty_two_the_derivation_is_deterministic() {
     let two =
         serde_json::to_string(&derive(&r, &answers, &BTreeMap::new(), &options(None))).unwrap();
     assert_eq!(one, two);
+}
+
+/// 18, 47, 51: an advisory naming one of a dependency's two pins makes it
+/// affected, given once with the pin it names, its lookup and what OSV
+/// gave of it; and the report's binding names the advisory lookup asked.
+#[test]
+fn eighteen_affected_by_an_advisory_naming_one_of_two_pins() {
+    let r = reading(vec![lodash_at_both_pins()], "");
+    let mut advisories = BTreeMap::new();
+    advisories.insert(
+        Identity::parse("pkg:npm/lodash").unwrap(),
+        vec![
+            osv("4.17.20", Advisories::Read(vec![ghsa_35jh(None)])),
+            osv("4.17.21", Advisories::Read(vec![])),
+        ],
+    );
+    let report = derive(&r, &BTreeMap::new(), &advisories, &options(None));
+    let lodash = find(&report, "pkg:npm/lodash");
+    assert_eq!(
+        lodash.advisories.status,
+        AdvisoriesStatus::Read { affected: true }
+    );
+    assert_eq!(lodash.advisories.named.len(), 1);
+    let named = &lodash.advisories.named[0];
+    assert_eq!(named.advisory, "GHSA-35jh-r3h4-6jhm");
+    assert_eq!(named.pins, vec!["4.17.20"]);
+    assert_eq!(named.lookup, "osv");
+    assert_eq!(named.aliases, vec!["CVE-2021-23337"]);
+    assert_eq!(
+        named.summary.as_deref(),
+        Some("Command Injection in lodash")
+    );
+    assert_eq!(named.database_severity.as_deref(), Some("HIGH"));
+    assert_eq!(named.severity[0].kind, "CVSS_V3");
+    assert_eq!(
+        named.link,
+        "https://osv.dev/vulnerability/GHSA-35jh-r3h4-6jhm"
+    );
+    let asked = &lodash.advisories.lookups[0];
+    assert_eq!(
+        (asked.lookup.as_str(), asked.answer, asked.versions.clone()),
+        (
+            "osv",
+            "read",
+            vec!["4.17.20".to_string(), "4.17.21".to_string()]
+        )
+    );
+    assert_eq!(report.binding.advisory_lookups, vec!["osv"]);
+
+    let json = serde_json::to_value(&lodash.advisories).unwrap();
+    assert_eq!(json["status"], "read");
+    assert_eq!(json["affected"], true);
+    assert_eq!(json["named"][0]["withdrawn"], serde_json::Value::Null);
+}
+
+/// 18, 51: a dependency whose pins no advisory names is read and not
+/// affected; and a report of a flake's `pkg:github` dependency alone, which
+/// no advisory lookup answered for, names no advisory lookup.
+#[test]
+fn eighteen_affected_by_none_where_no_advisory_names_a_pin() {
+    let r = reading(
+        vec![dependency_of(
+            "pkg:cargo/time",
+            vec![declared(
+                "Cargo.lock#/package/time",
+                Pin::Known("0.3.36".into()),
+                "time",
+                None,
+            )],
+        )],
+        "",
+    );
+    let mut advisories = BTreeMap::new();
+    advisories.insert(
+        Identity::parse("pkg:cargo/time").unwrap(),
+        vec![osv("0.3.36", Advisories::Read(vec![]))],
+    );
+    let report = derive(&r, &BTreeMap::new(), &advisories, &options(None));
+    let time = find(&report, "pkg:cargo/time");
+    assert_eq!(
+        time.advisories.status,
+        AdvisoriesStatus::Read { affected: false }
+    );
+    assert!(time.advisories.named.is_empty());
+
+    let r = reading(
+        vec![dependency(
+            "boomdrivedev",
+            "sluice",
+            vec![declared(
+                "flake.lock#/nodes/sluice",
+                Pin::Known("0.97.2".into()),
+                "sluice",
+                None,
+            )],
+        )],
+        "",
+    );
+    let report = derive(&r, &BTreeMap::new(), &BTreeMap::new(), &options(None));
+    assert!(report.binding.advisory_lookups.is_empty());
+    assert_eq!(
+        find(&report, "pkg:github/boomdrivedev/sluice")
+            .advisories
+            .status,
+        AdvisoriesStatus::KnownToNoLookup
+    );
 }
