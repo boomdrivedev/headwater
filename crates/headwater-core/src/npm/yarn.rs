@@ -38,10 +38,13 @@ fn descriptors(key: &str) -> impl Iterator<Item = String> + '_ {
 }
 
 /// Yarn's first format: an entry's key unindented, ending with `:`, and its
-/// `version "<version>"` indented beneath it.
+/// `version "<version>"` among its fields, the lines at the indent of its
+/// first; a deeper line, such as a dependency named `version` beneath its
+/// `dependencies:`, is none of its fields.
 fn first_format_versions(text: &str) -> Result<BTreeMap<String, String>, String> {
     let mut versions = BTreeMap::new();
-    let mut key: Option<(usize, &str)> = None;
+    // The entry's line and key, and the indent of its fields once read.
+    let mut key: Option<(usize, &str, Option<usize>)> = None;
     for (n, line) in text.lines().enumerate() {
         if line.trim().is_empty() || line.starts_with('#') {
             continue;
@@ -50,13 +53,21 @@ fn first_format_versions(text: &str) -> Result<BTreeMap<String, String>, String>
             let header = line
                 .strip_suffix(':')
                 .ok_or_else(|| format!("line {} is no entry's key: {line}", n + 1))?;
-            key = Some((n + 1, header));
+            key = Some((n + 1, header, None));
+            continue;
+        }
+        let indent = line.len() - line.trim_start().len();
+        let fields = match &mut key {
+            Some((_, _, fields)) => *fields.get_or_insert(indent),
+            None => indent,
+        };
+        if indent != fields {
             continue;
         }
         let Some(version) = line.trim().strip_prefix("version ") else {
             continue;
         };
-        let (at, header) =
+        let (at, header, _) =
             key.ok_or_else(|| format!("line {} gives a version outside an entry", n + 1))?;
         let version = version.trim().trim_matches('"');
         if version.is_empty() {
@@ -119,6 +130,29 @@ react@^18.0.0, react@^18.2.0:
     loose-envify "^1.1.0"
 "#;
         assert_eq!(pin_of_react(lock), Pin::Known("18.3.1".into()));
+    }
+
+    /// 3, C.2: a dependency named `version` beneath an entry's
+    /// `dependencies:` is none of its fields, and leaves its version as it
+    /// is.
+    #[test]
+    fn c2_yarn_v1_a_dependency_named_version() {
+        let lock = r#"# yarn lockfile v1
+
+
+react@^18.2.0:
+  version "18.3.1"
+  resolved "https://registry.yarnpkg.com/react/-/react-18.3.1.tgz"
+  dependencies:
+    version "^0.1.2"
+    loose-envify "^1.1.0"
+
+version@^0.1.2:
+  version "0.1.2"
+"#;
+        assert_eq!(pin_of_react(lock), Pin::Known("18.3.1".into()));
+        let lock = super::Lock::parse(lock).unwrap();
+        assert_eq!(lock.resolve("version", "^0.1.2").as_deref(), Some("0.1.2"));
     }
 
     #[test]
