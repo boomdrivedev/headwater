@@ -86,6 +86,15 @@ dismissal never touches an advisory: a dependency whose pin an advisory
 names stays marked affected (22). When a bump moves the pin out of the
 advisory's range, the advisory no longer names it.
 
+OSV matches versions for the Package URL types `npm`, `pypi`, `cargo`,
+`golang`, `maven`, `nuget` and `gem`, so headwater asks it about those
+identities alone, at every pin their declarations give (59). Every other
+identity, each flake input among them, is known to no advisory lookup:
+OSV would answer it with no advisory whatever its version, and the report
+says nobody could tell rather than that it is not affected. Where OSV
+does not answer, or an advisory it names cannot be read, the dependency's
+advisories are unread, with the reason, and never not affected (18).
+
 <Figure wide={advisorySvg('wide')} tall={advisorySvg('tall')} />
 
 ## A brief for the fixer

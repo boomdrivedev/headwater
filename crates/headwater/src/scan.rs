@@ -1,14 +1,17 @@
 //! A scan (model section 5): one reading of the repository state, each
-//! dependency asked of the lookups the binding gives it, and the report
-//! derived from their answers. Every tier is scanned whether due or not:
-//! this version keeps no held state, so every scan reaches its lookups.
+//! dependency asked of the release lookups the binding gives it, each known
+//! pin asked of every advisory lookup the binding binds that knows its
+//! identity, and the report derived from their answers. Every tier is
+//! scanned whether due or not: this version keeps no held state, so every
+//! scan reaches its lookups.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use headwater_core::config::Config;
-use headwater_core::report::Answered;
-use headwater_core::seams::{Query, ReleaseLookup};
+use headwater_core::declaration::Pin;
+use headwater_core::report::{AdvisoryAnswered, Answered};
+use headwater_core::seams::{AdvisoryLookup, AdvisoryQuery, Query, ReleaseLookup};
 use headwater_core::{
     derive, mise, read_repository, Dependency, Identity, Options, Reading, Report,
 };
@@ -20,20 +23,24 @@ use headwater_lookups::npm::{self, Npm};
 use headwater_lookups::python_index::{self, PythonIndex};
 use headwater_lookups::seams::{HostHttp, HostRun, Http, Run};
 use headwater_lookups::timber::Bound;
-use headwater_lookups::{github, timber, GhCli, GitHubReleases, HostServer, Timber};
+use headwater_lookups::{
+    github, osv, timber, GhCli, GitHubReleases, HostServer, Osv, OsvHttps, Timber,
+};
 
 /// The lookups a scan asks: any GitHub GraphQL endpoint, any timber status
-/// source, any runner of a package manager and any HTTP client, real or
-/// recorded, and the Python index the asker's environment names.
-pub struct Lookups<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http> {
+/// source, any runner of a package manager, any HTTP client and any
+/// transport to OSV's API, real or recorded, and the Python index the
+/// asker's environment names.
+pub struct Lookups<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http, O: osv::OsvApi> {
     pub github: G,
     pub timber: S,
     pub run: R,
     pub http: H,
     pub python_index: Option<String>,
+    pub osv: O,
 }
 
-impl Default for Lookups<GhCli, HostServer, HostRun, HostHttp> {
+impl Default for Lookups<GhCli, HostServer, HostRun, HostHttp, OsvHttps> {
     fn default() -> Self {
         Lookups {
             github: GhCli,
@@ -41,6 +48,7 @@ impl Default for Lookups<GhCli, HostServer, HostRun, HostHttp> {
             run: HostRun,
             http: HostHttp::default(),
             python_index: PythonIndex::<HostHttp>::environment_index(),
+            osv: OsvHttps::default(),
         }
     }
 }
@@ -117,14 +125,79 @@ pub fn lookups_for(
 }
 
 /// The report of the checkout at `repo`.
-pub fn scan<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http>(
+pub fn scan<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http, O: osv::OsvApi>(
     repo: &Path,
-    lookups: Lookups<G, S, R, H>,
+    lookups: Lookups<G, S, R, H, O>,
     options: &Options,
 ) -> Report {
-    let reading = read_repository(repo);
-    let answers = ask(&reading, lookups);
-    derive(&reading, &answers, options)
+    report(&read_repository(repo), lookups, options)
+}
+
+/// The report of `reading`: its release lookups' answers and its advisory
+/// lookups', derived together (D9).
+pub fn report<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http, O: osv::OsvApi>(
+    reading: &Reading,
+    lookups: Lookups<G, S, R, H, O>,
+    options: &Options,
+) -> Report {
+    let Lookups {
+        github,
+        timber,
+        run,
+        http,
+        python_index,
+        osv,
+    } = lookups;
+    let advisories = ask_advisories(reading, &[&Osv::new(osv)]);
+    let answers = ask(reading, github, timber, &run, &http, python_index);
+    derive(reading, &answers, &advisories, options)
+}
+
+/// Each advisory lookup of `lookups` the binding binds asked, for every
+/// dependency of the reading whose identity it knows, unplaced ones among
+/// them, about each distinct known pin of its declarations, and about no
+/// unknown pin (18, 51, 59).
+pub fn ask_advisories(
+    reading: &Reading,
+    lookups: &[&dyn AdvisoryLookup],
+) -> BTreeMap<Identity, Vec<AdvisoryAnswered>> {
+    let mut answers: BTreeMap<Identity, Vec<AdvisoryAnswered>> = BTreeMap::new();
+    for lookup in lookups {
+        if !reading.config.binds_advisory_lookup(lookup.name()) {
+            continue;
+        }
+        let mut queries: Vec<AdvisoryQuery> = Vec::new();
+        for dependency in &reading.deps.dependencies {
+            if !lookup.knows(&dependency.identity) {
+                continue;
+            }
+            for declaration in &dependency.declarations {
+                if let Pin::Known(version) = &declaration.pin {
+                    let query = AdvisoryQuery {
+                        identity: dependency.identity.clone(),
+                        version: version.clone(),
+                    };
+                    if !queries.contains(&query) {
+                        queries.push(query);
+                    }
+                }
+            }
+        }
+        if queries.is_empty() {
+            continue;
+        }
+        for (query, answer) in lookup.read_advisories(&queries) {
+            answers
+                .entry(query.identity)
+                .or_default()
+                .push(AdvisoryAnswered {
+                    lookup: lookup.name().to_string(),
+                    version: query.version,
+                    answer,
+                });
+        }
+    }
+    answers
 }
 
 /// Whether a dependency of the reading would be asked of `lookup` were
@@ -144,15 +217,20 @@ fn wanted(reading: &Reading, lookup: &str) -> bool {
         .any(|d| lookups_for(&reading.config, d, every).contains(&lookup))
 }
 
-/// Every dependency of the reading asked of its lookups, batched by lookup.
+/// Every dependency of the reading asked of its release lookups, batched
+/// by lookup.
 pub fn ask<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http>(
     reading: &Reading,
-    lookups: Lookups<G, S, R, H>,
+    graphql: G,
+    status: S,
+    run: &R,
+    http: &H,
+    python_index: Option<String>,
 ) -> BTreeMap<Identity, Vec<Answered>> {
     let checkout = reading.state.path.clone();
-    let npm = Npm::new(&lookups.run, checkout.clone());
-    let go = Go::new(&lookups.run, checkout.clone());
-    let mise = Mise::new(&lookups.run, checkout);
+    let npm = Npm::new(run, checkout.clone());
+    let go = Go::new(run, checkout.clone());
+    let mise = Mise::new(run, checkout);
     // Each package manager is probed once, and only where it is wanted.
     let running = Running {
         npm: wanted(reading, npm::LOOKUP) && npm.runs(),
@@ -186,24 +264,14 @@ pub fn ask<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http>(
     record(&mise, None);
     record(
         &PythonIndex {
-            http: &lookups.http,
-            environment: lookups.python_index.clone(),
+            http,
+            environment: python_index,
         },
         None,
     );
-    record(
-        &CargoIndex {
-            http: &lookups.http,
-        },
-        None,
-    );
-    record(
-        &DepsDev {
-            http: &lookups.http,
-        },
-        None,
-    );
-    record(&GitHubReleases::new(lookups.github), Some(github::NOTES));
+    record(&CargoIndex { http }, None);
+    record(&DepsDev { http }, None);
+    record(&GitHubReleases::new(graphql), Some(github::NOTES));
     let bound = by_lookup
         .get(timber::LOOKUP)
         .into_iter()
@@ -218,7 +286,7 @@ pub fn ask<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http>(
         .collect();
     record(
         &Timber {
-            source: lookups.timber,
+            source: status,
             bound,
         },
         Some(timber::NOTES),

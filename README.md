@@ -15,9 +15,14 @@ change is theirs.
 > dependency's releases, or deps.dev where none runs, beside GitHub's
 > releases and a timber channel, and reports every newer release with its
 > level and notes; its Boomdrive plugin prints one capture per release, with
-> the move its ecosystem spells. The other lookups, tiers' cadence,
-> advisories and the held state are still to build. The
-> [roadmap](https://agentplot.github.io/headwater/roadmap/) orders the work.
+> the move its ecosystem spells. OSV is its advisory lookup: it is asked
+> about every pin of each npm, PyPI, Cargo, Go, Maven, NuGet and RubyGems
+> identity, and reports each dependency an advisory names as affected. Every
+> other identity, each flake input among them, is known to no advisory
+> lookup, and advisories OSV could not give are unread, never not affected.
+> The other lookups, tiers' cadence and the held state are still to build.
+> The [roadmap](https://agentplot.github.io/headwater/roadmap/) orders the
+> work.
 
 ```sh
 headwater scan --repo ~/Code/boomdrive        # for a person

@@ -68,6 +68,23 @@ over a prefix (51, 57, 67, C.3, C.7).
 - **WHEN** a `[[timber]]` entry names the prefix `pkg:github/boomdrivedev/` and the channel `stable`
 - **THEN** the timber binding for `pkg:github/boomdrivedev/sluice` reads the channel `stable`
 
+### Requirement: The binding names the advisory lookups
+
+`[binding] advisory_lookups` SHALL name the advisory lookups bound. Where
+it is absent, every advisory lookup that knows one of the repository's
+identities SHALL be bound; where it names none, no advisory lookup SHALL
+be bound (51, 67, C.7).
+
+#### Scenario: No advisory lookups named
+
+- **WHEN** `.config/headwater.toml` holds no `advisory_lookups`
+- **THEN** the binding binds the advisory lookup `osv`
+
+#### Scenario: An empty list
+
+- **WHEN** `[binding] advisory_lookups = []`
+- **THEN** the binding binds no advisory lookup
+
 ### Requirement: The binding names the dependency descriptions
 
 `[binding] dependency_descriptions` SHALL name the dependency descriptions

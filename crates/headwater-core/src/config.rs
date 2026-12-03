@@ -1,8 +1,8 @@
 //! The tiers declaration, `.config/headwater.toml` (C.7): each tier's name,
 //! its cadence, the identities it names outright or by a prefix and whether
 //! it asks for prereleases, with the default tier's cadence (41); and the
-//! binding: the lookups named, and the identities the timber lookup
-//! answers for, each with the channel it reads (67).
+//! binding: the lookups named, release and advisory, and the identities
+//! the timber lookup answers for, each with the channel it reads (67).
 //!
 //! ```toml
 //! [default]
@@ -15,6 +15,7 @@
 //!
 //! [binding]
 //! release_lookups = ["github-releases", "timber"]
+//! advisory_lookups = ["osv"]
 //!
 //! [[timber]]
 //! identities = ["pkg:github/boomdrivedev/sluice"]
@@ -109,6 +110,8 @@ pub struct Binding {
     pub dependency_descriptions: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release_lookups: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub advisory_lookups: Option<Vec<String>>,
 }
 
 /// Identities the timber lookup answers for, outright or by a prefix, and
@@ -286,6 +289,16 @@ impl Config {
             .as_ref()
             .is_none_or(|named| named.iter().any(|n| n == lookup))
     }
+
+    /// Whether the binding names `lookup` for the advisory lookups, or
+    /// names none, which binds every advisory lookup that knows one of the
+    /// repository's identities; an empty list binds none (51, 67).
+    pub fn binds_advisory_lookup(&self, lookup: &str) -> bool {
+        self.binding
+            .advisory_lookups
+            .as_ref()
+            .is_none_or(|named| named.iter().any(|n| n == lookup))
+    }
 }
 
 #[cfg(test)]
@@ -397,6 +410,23 @@ channel = "stable"
                 .join(", "),
         ));
         assert!(every.is_ok(), "{every:?}");
+    }
+
+    #[test]
+    fn c7_the_binding_names_the_advisory_lookups() {
+        // No advisory lookups named: every advisory lookup is bound.
+        let config = Config::parse(TEXT).unwrap();
+        assert_eq!(config.binding.advisory_lookups, None);
+        assert!(config.binds_advisory_lookup("osv"));
+
+        // An empty list: none is.
+        let config = Config::parse("[binding]\nadvisory_lookups = []\n").unwrap();
+        assert_eq!(config.binding.advisory_lookups, Some(vec![]));
+        assert!(!config.binds_advisory_lookup("osv"));
+
+        let config = Config::parse("[binding]\nadvisory_lookups = [\"osv\"]\n").unwrap();
+        assert!(config.binds_advisory_lookup("osv"));
+        assert!(!config.binds_advisory_lookup("another"));
     }
 
     #[test]

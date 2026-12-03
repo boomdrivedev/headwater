@@ -33,9 +33,10 @@ sha2 = "0.10"
 tempfile = "3"
 time = { version = "0.3", features = ["parsing", "formatting", "macros"] }
 toml = "0.9"
-# The HTTP client of the index and deps.dev lookups, over rustls with ring
-# as its crypto provider, which builds in the Nix sandbox with the
-# toolchain the flake pins (design D5).
+# The HTTP client of the index, deps.dev and OSV lookups (record 0002):
+# blocking, over rustls with ring as its crypto provider and its own roots,
+# which builds in the Nix sandbox with the toolchain the flake pins (design
+# D5) and leans on no host program or store.
 ureq = { version = "3", default-features = false, features = [
   "rustls",
   "gzip",

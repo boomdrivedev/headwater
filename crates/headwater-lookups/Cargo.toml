@@ -3,7 +3,7 @@ name = "headwater-lookups"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "headwater's release lookups: GitHub releases through the asker's own gh sign-in, timber's channel heads from the host's serving process, each ecosystem's package manager and index, and deps.dev (statement C.3, C.4)."
+description = "headwater's lookups: GitHub releases through the asker's own gh sign-in, timber's channel heads from the host's serving process, each ecosystem's package manager and index, deps.dev, and the advisories OSV publishes against each pinned version (statement C.3, C.4, C.5)."
 
 [dependencies]
 headwater-core = { path = "../headwater-core" }

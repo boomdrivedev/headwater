@@ -1,5 +1,5 @@
 ---
-number: 2
+number: 3
 title: A package manager runs from the checkout in the asker's environment, and headwater enters no shell
 status: proposed
 date: 2026-12-03
