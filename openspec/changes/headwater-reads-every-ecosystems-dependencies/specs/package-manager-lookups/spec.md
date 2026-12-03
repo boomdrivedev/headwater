@@ -24,6 +24,17 @@ the identities and versions asked about, and SHALL keep no credential
 - **WHEN** the npm lookup is asked about `pkg:npm/react` for a checkout
 - **THEN** it runs its probe `npm --version` once and `npm view react time versions --json`, each with the checkout as its working directory, and runs no other command
 
+### Requirement: Go keeps the asker's flags
+
+The Go lookup SHALL run each command with `-mod=readonly` added after
+every flag of the asker's `GOFLAGS`, which it SHALL otherwise keep as
+given, so Go writes nothing to the checkout's module files (5, 65, C.3).
+
+#### Scenario: What Go is given
+
+- **WHEN** the asker's `GOFLAGS` is `-tags=integration` and the Go lookup is asked about `pkg:golang/github.com/spf13/cobra`
+- **THEN** each `go list` runs with `GOFLAGS` set to `-tags=integration -mod=readonly`
+
 ### Requirement: A call is bounded by the family's limit
 
 Each command and each request to an index SHALL run no longer than the

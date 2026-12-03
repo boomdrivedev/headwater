@@ -23,7 +23,7 @@ read-only, from the checkout in your own environment, so it sees the
 registries the repository is configured for, private ones among them:
 `npm view <name> time versions --json`; `go list -m -versions -retracted
 -json <module>`, then one `go list -m -retracted -json` of every version
-for its date, with `GOFLAGS=-mod=readonly`; `mise ls-remote --json
+for its date, with `-mod=readonly` after your own `GOFLAGS`; `mise ls-remote --json
 --prerelease <tool>`; and the configured index for Python, through its
 JSON simple API, and for Cargo, through its sparse index. headwater
 enters no shell, and each command is stopped at thirty seconds. GitHub

@@ -11,7 +11,8 @@
 //!   none came. [`HostHttp`] asks it with `ureq` over rustls, the whole
 //!   call bounded by the same limit.
 //! - [`Recorded`]: both, answering from the files under one directory,
-//!   each named by the call's key, and keeping every call it was asked.
+//!   each named by the call's key, and keeping every call it was asked,
+//!   with its directory, its headers or its environment's additions.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -204,8 +205,9 @@ pub fn key(call: &str) -> String {
     format!("{}-{digest}", &plain[..80])
 }
 
-/// A URL asked, with each header's name and value.
-pub type Request = (String, Vec<(String, String)>);
+/// A call, with each pair it was given: a request's URL and headers, or a
+/// command and its environment's additions.
+pub type Call = (String, Vec<(String, String)>);
 
 /// Answers recorded under one directory: each call's answer in
 /// `<lookup>/<key>.json` of any lookup's directory beneath it. A command's
@@ -220,7 +222,10 @@ pub struct Recorded {
     /// Every command run, as a person writes it, with its directory.
     pub runs: Mutex<Vec<(String, PathBuf)>>,
     /// Every URL asked, with its headers.
-    pub requests: Mutex<Vec<Request>>,
+    pub requests: Mutex<Vec<Call>>,
+    /// Every command run, as a person writes it, with its environment's
+    /// additions.
+    pub environments: Mutex<Vec<Call>>,
 }
 
 impl Recorded {
@@ -229,6 +234,7 @@ impl Recorded {
             root: root.into(),
             runs: Mutex::default(),
             requests: Mutex::default(),
+            environments: Mutex::default(),
         }
     }
 
@@ -283,12 +289,21 @@ fn bytes(value: Option<&Value>) -> Vec<u8> {
 }
 
 impl Run for Recorded {
-    fn run(&self, program: &str, args: &[&str], dir: &Path, _env: &[(&str, &str)]) -> Ran {
+    fn run(&self, program: &str, args: &[&str], dir: &Path, env: &[(&str, &str)]) -> Ran {
         let call = line(program, args);
         self.runs
             .lock()
             .expect("no test panicked holding it")
             .push((call.clone(), dir.to_path_buf()));
+        self.environments
+            .lock()
+            .expect("no test panicked holding it")
+            .push((
+                call.clone(),
+                env.iter()
+                    .map(|(n, v)| (n.to_string(), v.to_string()))
+                    .collect(),
+            ));
         let answer = self.answer(&call);
         if answer.get("not_found").and_then(Value::as_bool) == Some(true) {
             return Ran::NotFound;

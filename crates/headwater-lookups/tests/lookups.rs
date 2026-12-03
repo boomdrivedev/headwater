@@ -412,6 +412,21 @@ fn c3_go_lists_retracted_versions_withdrawn() {
     assert_eq!(fix.link, "https://pkg.go.dev/github.com/spf13/cobra@v1.8.1");
     assert!(fix.date.is_some());
     assert!(recorded.ran()[0] == "go version");
+    // Every `go list` runs read-only, `-mod=readonly` after any flag of the
+    // asker's own `GOFLAGS`.
+    let environments = recorded.environments.lock().unwrap();
+    let listing: Vec<_> = environments
+        .iter()
+        .filter(|(call, _)| call.starts_with("go list"))
+        .collect();
+    assert_eq!(listing.len(), 4);
+    for (call, env) in listing {
+        let goflags = env.iter().find(|(name, _)| name == "GOFLAGS");
+        assert!(
+            goflags.is_some_and(|(_, flags)| flags.ends_with("-mod=readonly")),
+            "{call}: {env:?}"
+        );
+    }
 }
 
 /// 43, 65, C.3: mise lists a core tool's versions for the tool as its

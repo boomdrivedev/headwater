@@ -165,7 +165,8 @@ The commands:
   versions. npm's deprecation is not withdrawal, so npm marks none.
 - Go: `go list -m -versions -retracted -json <module>`, then one `go list
   -m -retracted -json <module>@v<version>…` for every listed version's
-  date and retraction, with `GOFLAGS=-mod=readonly`.
+  date and retraction, with `-mod=readonly` added after every flag of the
+  asker's own `GOFLAGS`, so Go writes nothing to `go.mod` or `go.sum`.
 - mise: `mise ls-remote --json --prerelease <tool>`.
 
 A lookup asks up to eight identities at once, in scoped threads, each
