@@ -51,6 +51,11 @@ names in place of a package (1, 2, C.2).
 - **WHEN** `mise.toml` names `"cargo:https://github.com/x/y" = "tag:v1.0.0"`
 - **THEN** it is unread, saying it names no crate of a registry
 
+#### Scenario: A pipx tool from a repository
+
+- **WHEN** `mise.toml` names `"pipx:psf/black" = "24.10.0"` and `"pipx:git+https://github.com/psf/black.git" = "24.10.0"`
+- **THEN** each is unread, saying it names no package of PyPI
+
 ### Requirement: A core tool written bare or on its backend
 
 A core tool SHALL be read alike written bare or on mise's `core:`

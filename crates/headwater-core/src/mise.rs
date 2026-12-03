@@ -193,6 +193,11 @@ fn identity(tool: &str) -> Result<(Identity, Option<TagScheme>), String> {
             Some(scoped) => Identity::parse(&format!("pkg:npm/%40{scoped}")),
             None => Identity::parse(&format!("pkg:npm/{name}")),
         },
+        "pipx" if !pypi_name(name) => {
+            return Err(format!(
+                "{tool} names {name}, no package of PyPI, as mise's pipx backend installs one from a repository"
+            ))
+        }
         "pipx" => Identity::parse(&format!("pkg:pypi/{}", python::normalise(name))),
         "go" => Identity::parse(&format!("pkg:golang/{name}")),
         _ => {
@@ -212,6 +217,17 @@ fn crate_name(name: &str) -> bool {
         && name
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+}
+
+/// Whether `name` is a package's name on PyPI, as PEP 508 spells one:
+/// letters and digits, with `.`, `_` and `-` between them.
+fn pypi_name(name: &str) -> bool {
+    let ends = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric());
+    ends(name.chars().next())
+        && ends(name.chars().last())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
 }
 
 fn declaration(named: &Named) -> Result<(Identity, Declaration), String> {
@@ -396,6 +412,30 @@ mod tests {
         )]);
         assert!(deps.dependencies.is_empty(), "{deps:?}");
         assert!(deps.unread[0].reason.contains("no crate of a registry"));
+    }
+
+    /// 1, 2, C.2: a `pipx:` tool from a repository names no package of
+    /// PyPI, and is unread saying so.
+    #[test]
+    fn c2_a_pipx_tool_from_a_repository() {
+        let deps = read_files(&[(
+            "mise.toml",
+            "[tools]\n\"pipx:psf/black\" = \"24.10.0\"\n\"pipx:git+https://github.com/psf/black.git\" = \"24.10.0\"\n\"pipx:ruff\" = \"0.6.9\"\n",
+        )]);
+        let read: Vec<String> = deps
+            .dependencies
+            .iter()
+            .map(|d| d.identity.to_string())
+            .collect();
+        assert_eq!(read, vec!["pkg:pypi/ruff"]);
+        assert_eq!(deps.unread.len(), 2, "{deps:?}");
+        for name in ["psf/black", "git+https://github.com/psf/black.git"] {
+            let said = format!("pipx:{name} names {name}, no package of PyPI");
+            assert!(
+                deps.unread.iter().any(|u| u.reason.starts_with(&said)),
+                "{said}: {deps:?}"
+            );
+        }
     }
 
     /// 10, C.1: a pin is spelled by its identity's rules, PEP 440's for a
