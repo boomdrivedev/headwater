@@ -1,0 +1,5 @@
+{
+ "exit": 0,
+ "stdout": "go version go1.26.7 darwin/arm64\n",
+ "stderr": ""
+}

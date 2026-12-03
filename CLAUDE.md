@@ -6,13 +6,18 @@ invariants in boomdrivedev/blueprints, `design/headwater/requirements.md`;
 this repository cites its clauses by number and never restates them. The
 design book is at https://boomdrivedev.github.io/blueprints/headwater/.
 
-A first version is built: the core (`crates/headwater-core`), the GitHub
-and timber release lookups (`crates/headwater-lookups`), the command line
-(`crates/headwater`) and the Boomdrive plugin's adapter
-(`plugins/boomdrive`). It reads one dependency description, the Nix flake
-(C.2), keeps no held state, binds no advisory lookup, and scans every tier
-on each run. The order of the rest is steps H4 to H7 of
-`design/capture/plan.md` in boomdrivedev/blueprints.
+A first version is built: the core (`crates/headwater-core`), the release
+lookups and the OSV advisory lookup (`crates/headwater-lookups`), the
+command line (`crates/headwater`) and the Boomdrive plugin's adapter
+(`plugins/boomdrive`). It reads every dependency description of C.2, asks
+each ecosystem's package manager, or deps.dev where none runs, beside
+GitHub's releases and timber, keeps no held state, and scans every tier on
+each run. OSV (C.5) is the advisory lookup bound: it answers for the
+Package URL types `npm`, `pypi`, `cargo`, `golang`, `maven`, `nuget` and
+`gem`, so every other type's advisories, each flake input's among them,
+are known to no lookup (record 0002 says how headwater reaches it). The
+order of the rest is steps H4 to H7 of `design/capture/plan.md` in
+boomdrivedev/blueprints.
 
 ## Rules
 

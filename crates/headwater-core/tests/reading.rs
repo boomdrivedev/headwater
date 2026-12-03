@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use headwater_core::{read_repository, Pin};
+use headwater_core::{read_repository, Files, Pin};
 
 fn git(dir: &Path, args: &[&str]) {
     let status = Command::new("git")
@@ -120,4 +120,195 @@ fn c7_a_tiers_declaration_that_does_not_read_is_named_unread() {
     let reading = read_repository(dir.path());
     assert_eq!(reading.deps.unread[0].location, ".config/headwater.toml");
     assert!(reading.descriptions.is_empty());
+}
+
+/// 5, 31, design D2: a description reads only what git tracks, as it
+/// stands: an untracked or ignored file is in no view, and a tracked file
+/// changed since its commit is read as changed.
+#[test]
+fn thirty_one_a_description_reads_only_tracked_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    git(repo, &["init", "-q", "-b", "main"]);
+    let write = |path: &str, text: &str| {
+        let file = repo.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    };
+    write(".gitignore", "node_modules/\n");
+    write(
+        "package.json",
+        "{\"dependencies\": {\"react\": \"^18.2.0\"}}",
+    );
+    write(
+        "go.mod",
+        "module example.com/m\n\nrequire github.com/spf13/cobra v1.8.0\n",
+    );
+    git(repo, &["add", ".gitignore", "package.json", "go.mod"]);
+    git(repo, &["commit", "-q", "-m", "fixture"]);
+    // Each untracked manifest declares a dependency no reading holds.
+    write(
+        "tools/package.json",
+        "{\"dependencies\": {\"left-pad\": \"^1.3.0\"}}",
+    );
+    write(
+        "node_modules/left-pad/package.json",
+        "{\"dependencies\": {\"is-even\": \"^1.0.0\"}}",
+    );
+    write(
+        "go.mod",
+        "module example.com/m\n\nrequire github.com/spf13/cobra v1.8.1\n",
+    );
+    // An untracked lock is no lock: the flake is read by no description.
+    write("flake.lock", LOCK);
+
+    let files = Files::tracked(repo);
+    assert_eq!(
+        files.named("package.json").collect::<Vec<_>>(),
+        vec!["package.json"]
+    );
+    assert!(files
+        .text("go.mod")
+        .is_some_and(|text| text.contains("cobra v1.8.1")));
+    assert_eq!(files.text("tools/package.json"), None);
+
+    let reading = read_repository(repo);
+    assert!(reading.state.changes);
+    assert_eq!(reading.descriptions, vec!["npm", "go"]);
+    assert!(reading.deps.dependencies.iter().all(
+        |d| !["pkg:npm/left-pad", "pkg:npm/is-even"].contains(&d.identity.to_string().as_str())
+    ));
+    assert!(reading.deps.unread.is_empty(), "{:?}", reading.deps.unread);
+    let react = reading
+        .deps
+        .dependencies
+        .iter()
+        .find(|d| d.identity.to_string() == "pkg:npm/react")
+        .unwrap();
+    assert_eq!(react.declarations.len(), 1);
+    assert_eq!(
+        react.declarations[0].location,
+        "package.json#/dependencies/react"
+    );
+    let cobra = reading
+        .deps
+        .dependencies
+        .iter()
+        .find(|d| d.identity.to_string() == "pkg:golang/github.com/spf13/cobra")
+        .unwrap();
+    assert_eq!(cobra.pin(), Pin::Known("1.8.1".into()));
+}
+
+/// A checkout whose git tracks each file given, and a tiers declaration
+/// where one is given.
+fn tracked(files: &[(&str, &str)], config: Option<&str>) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    git(repo, &["init", "-q", "-b", "main"]);
+    for (path, text) in files {
+        let file = repo.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+        git(repo, &["add", path]);
+    }
+    if let Some(config) = config {
+        std::fs::create_dir_all(repo.join(".config")).unwrap();
+        std::fs::write(repo.join(".config/headwater.toml"), config).unwrap();
+    }
+    dir
+}
+
+const PACKAGE_JSON: &str = r#"{"dependencies": {"react": "^18.2.0"}}"#;
+const CARGO_TOML: &str =
+    "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nserde = \"1\"\n";
+const WATCH: &str =
+    "[[entry]]\nname = \"mise\"\npurl = \"pkg:github/jdx/mise\"\npin = \"2026.10.10\"\n";
+
+fn identities(reading: &headwater_core::Reading) -> Vec<String> {
+    reading
+        .deps
+        .dependencies
+        .iter()
+        .map(|d| d.identity.to_string())
+        .collect()
+}
+
+/// 51, C.2: with no binding, every description that recognises a tracked
+/// file reads it, and the reading names each.
+#[test]
+fn fifty_one_a_reading_names_every_recognising_description() {
+    let dir = tracked(
+        &[
+            ("flake.lock", LOCK),
+            ("package.json", PACKAGE_JSON),
+            ("Cargo.toml", CARGO_TOML),
+        ],
+        None,
+    );
+    let reading = read_repository(dir.path());
+    assert_eq!(reading.descriptions, vec!["nix-flake", "npm", "cargo"]);
+    assert_eq!(
+        identities(&reading),
+        vec![
+            "pkg:cargo/serde",
+            "pkg:github/boomdrivedev/sluice",
+            "pkg:npm/react"
+        ]
+    );
+
+    let empty = tracked(&[("README.md", "# nothing\n")], None);
+    let reading = read_repository(empty.path());
+    assert!(reading.descriptions.is_empty());
+    assert!(reading.deps.dependencies.is_empty());
+}
+
+/// 51, 67: a binding that names one description binds it alone.
+#[test]
+fn sixty_seven_a_binding_names_one_description() {
+    let dir = tracked(
+        &[
+            ("flake.lock", LOCK),
+            ("package.json", PACKAGE_JSON),
+            ("Cargo.toml", CARGO_TOML),
+        ],
+        Some("[binding]\ndependency_descriptions = [\"npm\"]\n"),
+    );
+    let reading = read_repository(dir.path());
+    assert_eq!(reading.descriptions, vec!["npm"]);
+    assert_eq!(identities(&reading), vec!["pkg:npm/react"]);
+}
+
+/// C.7, 67: the binding names the dependency descriptions by their
+/// profiles' names, and no other is read.
+#[test]
+fn sixty_seven_the_binding_names_the_dependency_descriptions() {
+    let dir = tracked(
+        &[
+            ("flake.lock", LOCK),
+            ("package.json", PACKAGE_JSON),
+            ("Cargo.toml", CARGO_TOML),
+            (".config/headwater-watch.toml", WATCH),
+        ],
+        Some("[binding]\ndependency_descriptions = [\"npm\", \"watch-list\"]\n"),
+    );
+    let reading = read_repository(dir.path());
+    assert_eq!(reading.descriptions, vec!["npm", "watch-list"]);
+    assert_eq!(
+        identities(&reading),
+        vec!["pkg:github/jdx/mise", "pkg:npm/react"]
+    );
+}
+
+/// 51, 67: a description the binding names is named by the reading,
+/// whether or not it finds a file the checkout tracks.
+#[test]
+fn sixty_seven_a_bound_description_that_finds_no_file() {
+    let dir = tracked(
+        &[("package.json", PACKAGE_JSON), ("Cargo.toml", CARGO_TOML)],
+        Some("[binding]\ndependency_descriptions = [\"npm\", \"watch-list\"]\n"),
+    );
+    let reading = read_repository(dir.path());
+    assert_eq!(reading.descriptions, vec!["npm", "watch-list"]);
+    assert_eq!(identities(&reading), vec!["pkg:npm/react"]);
+    assert!(reading.deps.unread.is_empty(), "{:?}", reading.deps.unread);
 }

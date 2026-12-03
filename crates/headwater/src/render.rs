@@ -1,10 +1,12 @@
 //! The report for a person: a projection of the JSON form, holding
 //! nothing it does not (35). Each release's notes are given in the leading
-//! portion asked for, cut at a line's end, with their whole size (12).
+//! portion asked for, cut at a line's end, with their whole size (12); and
+//! under each dependency, after its releases, each advisory not withdrawn
+//! naming its pins, or that its advisories are unread and why (18).
 
 use std::fmt::Write;
 
-use headwater_core::report::{DependencyReport, ReleaseReport, Status};
+use headwater_core::report::{AdvisoriesStatus, DependencyReport, ReleaseReport, Status};
 use headwater_core::Report;
 
 /// The report as text.
@@ -73,6 +75,40 @@ fn dependency_text(out: &mut String, dependency: &DependencyReport) {
             "    {} newer prereleases left out: neither the pin nor the tier asks for them",
             dependency.prereleases_left_out
         );
+    }
+    advisories_text(out, dependency);
+}
+
+/// Each advisory not withdrawn naming the dependency's pins, with its
+/// summary on the next line; and where its advisories are unread, why.
+/// Nothing where they were read and name no pin, or could not be asked
+/// (D11).
+fn advisories_text(out: &mut String, dependency: &DependencyReport) {
+    for advisory in dependency
+        .advisories
+        .named
+        .iter()
+        .filter(|a| a.withdrawn.is_none())
+    {
+        let mut line = format!("    advisory {}", advisory.advisory);
+        if !advisory.aliases.is_empty() {
+            let _ = write!(line, " ({})", advisory.aliases.join(", "));
+        }
+        if let Some(severity) = &advisory.database_severity {
+            let _ = write!(line, " {severity}");
+        }
+        let _ = writeln!(
+            out,
+            "{line} names {} {}",
+            advisory.pins.join(", "),
+            advisory.link
+        );
+        if let Some(summary) = &advisory.summary {
+            let _ = writeln!(out, "      {summary}");
+        }
+    }
+    if let AdvisoriesStatus::Unread { reason } = &dependency.advisories.status {
+        let _ = writeln!(out, "    advisories unread: {reason}");
     }
 }
 

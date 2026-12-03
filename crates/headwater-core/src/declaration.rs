@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use crate::identity::Identity;
-use crate::version::{order, Order, TagScheme};
+use crate::version::{Order, Rules, TagScheme};
 
 /// The version a declaration makes the repository run, or unknown with why
 /// (3; vocabulary: *pin*).
@@ -44,17 +44,27 @@ pub struct Declaration {
     /// How the dependency's tags spell its versions, where it states one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tag_scheme: Option<TagScheme>,
-    /// The versions it accepts, as a Semantic Versioning requirement, where
-    /// it accepts more than one (56).
+    /// The versions it accepts, as its ecosystem writes them, where it
+    /// accepts more than one (56).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub range: Option<String>,
     /// The other places a move of its dependency changes (vocabulary:
     /// *claims*).
     pub claims: Vec<String>,
     /// Where upstream keeps the dependency's releases and notes, where it
-    /// states it (40, 68).
+    /// states it, as the repository's `pkg:github` identity (40, 68).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub upstream: Option<String>,
+    pub upstream: Option<Identity>,
+    /// The index a lock names for the package, where it names one: where
+    /// a request for its versions goes, and never sent anywhere itself
+    /// (37; design D3).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub registry: Option<String>,
+    /// The name a package manager gives the dependency where it differs
+    /// from the identity, as a mise tool as `mise.toml` writes it (65;
+    /// design D3).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
 }
 
 /// A declaration that could not be read, with the reason; never dropped
@@ -74,10 +84,11 @@ pub struct Dependency {
 }
 
 impl Dependency {
-    /// The dependency's pin: the oldest of its declarations' pins, unknown
-    /// when any of them is unknown or two of them cannot be ordered
-    /// (vocabulary: *pin*; 4).
+    /// The dependency's pin: the oldest of its declarations' pins by its
+    /// version rules, unknown when any of them is unknown or two of them
+    /// cannot be ordered (vocabulary: *pin*; 4).
     pub fn pin(&self) -> Pin {
+        let rules = self.rules();
         let mut oldest: Option<&str> = None;
         for declaration in &self.declarations {
             let version = match &declaration.pin {
@@ -91,7 +102,7 @@ impl Dependency {
             };
             oldest = match oldest {
                 None => Some(version),
-                Some(held) => match order(version, held) {
+                Some(held) => match rules.order(version, held) {
                     Order::Older => Some(version),
                     Order::Newer | Order::Same => Some(held),
                     Order::Undecided => {
@@ -119,12 +130,27 @@ impl Dependency {
         labels
     }
 
-    /// The tag scheme its declarations state: the first that states one,
-    /// or Semantic Versioning's `v` (C.1).
+    /// Its version rules, by its identity and its tag scheme (design D1).
+    pub fn rules(&self) -> Rules {
+        Rules::of(&self.identity, &self.tag_scheme())
+    }
+
+    /// The tag scheme its declarations state: the first that states a
+    /// calendar version, else the first that states one, or Semantic
+    /// Versioning's `v` (C.1, C.3). Only a declaration that says so states
+    /// a calendar version, while a ref's scheme is read off its spelling,
+    /// so a flake input's `v2026.10.10` never outweighs a watch-list entry's
+    /// `calendar = true`.
     pub fn tag_scheme(&self) -> TagScheme {
-        self.declarations
-            .iter()
-            .find_map(|d| d.tag_scheme.clone())
+        let stated = || {
+            self.declarations
+                .iter()
+                .filter_map(|d| d.tag_scheme.as_ref())
+        };
+        stated()
+            .find(|scheme| scheme.calendar)
+            .or_else(|| stated().next())
+            .cloned()
             .unwrap_or_default()
     }
 }
@@ -179,6 +205,8 @@ mod tests {
             range: None,
             claims: vec![],
             upstream: None,
+            registry: None,
+            tool: None,
         }
     }
 
@@ -217,6 +245,41 @@ mod tests {
         ])
         .pin();
         assert!(matches!(pin, Pin::Unknown(why) if why.contains("cannot be ordered")));
+    }
+
+    /// C.3, 70: a calendar scheme any declaration states is the
+    /// dependency's, before a flake input's scheme read off its ref, so its
+    /// level is undecided.
+    #[test]
+    fn c3_a_calendar_scheme_beside_a_flakes() {
+        let scheme = |calendar| {
+            Some(TagScheme {
+                prefix: "v".into(),
+                calendar,
+            })
+        };
+        let dependency = Dependency {
+            identity: Identity::github("jdx", "mise"),
+            declarations: vec![
+                Declaration {
+                    tag_scheme: scheme(false),
+                    ..declared("flake.lock#/nodes/mise", Pin::Known("2026.10.10".into()))
+                },
+                Declaration {
+                    tag_scheme: scheme(true),
+                    ..declared(
+                        ".config/headwater-watch.toml#/entry/mise",
+                        Pin::Known("2026.10.10".into()),
+                    )
+                },
+            ],
+        };
+        assert!(dependency.tag_scheme().calendar);
+        assert_eq!(dependency.rules(), Rules::Calendar);
+        assert_eq!(
+            dependency.rules().level("2026.10.10", "2026.11.1", false),
+            crate::version::Level::Undecided
+        );
     }
 
     #[test]

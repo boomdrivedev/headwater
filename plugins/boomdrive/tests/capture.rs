@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use headwater_boomdrive::run;
 use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin, Unread};
-use headwater_core::report::Answered;
-use headwater_core::seams::{Listed, Listing, NotesAnswer};
+use headwater_core::report::{AdvisoryAnswered, Answered};
+use headwater_core::seams::{Advisories, Advisory, Listed, Listing, NotesAnswer};
 use headwater_core::{derive, Identity, Options, Reading, RepositoryState, TagScheme};
 use weir_capture::{read_declarations, read_line, Line};
 use weir_pack::{check_lines, RawPlace};
@@ -24,7 +24,9 @@ fn reading() -> Reading {
         tag_scheme: Some(TagScheme::default()),
         range: None,
         claims: vec!["flake.nix:42".into()],
-        upstream: Some("https://github.com/boomdrivedev/sluice".into()),
+        upstream: Some(Identity::github("boomdrivedev", "sluice")),
+        registry: None,
+        tool: None,
     };
     Reading {
         state: RepositoryState {
@@ -99,6 +101,7 @@ fn report() -> headwater_core::Report {
     derive(
         &reading(),
         &answers,
+        &BTreeMap::new(),
         &Options {
             notes_bytes: None,
             asked_at: "2026-11-19T12:00:00Z".into(),
@@ -138,6 +141,11 @@ fn c12_one_capture_per_newer_release_passes_the_pack() {
     let fix = &offers[1];
     assert_eq!(fix.source, "release");
     assert_eq!(fix.event_at, "2026-11-19T10:12:00Z");
+    assert_eq!(fix.title.as_deref(), Some("sluice 0.97.5"));
+    assert_eq!(
+        fix.url.as_deref(),
+        Some("https://github.com/boomdrivedev/sluice/releases/tag/v0.97.5")
+    );
     let excerpt = fix.excerpt.as_ref().unwrap();
     assert_eq!(excerpt.text, "## v0.97.5\r\n\r\n- a fix\r\n");
     assert_eq!(excerpt.kind.as_str(), "ask");
@@ -203,4 +211,325 @@ fn c1_the_declaration_reads() {
     assert_eq!(declared[0].name, "headwater");
     assert_eq!(declared[0].command, vec!["headwater", "capture"]);
     assert!(declared[0].secrets.is_empty());
+}
+
+fn options() -> Options {
+    Options {
+        notes_bytes: None,
+        asked_at: "2026-11-19T12:00:00Z".into(),
+        headwater: "0.0.0".into(),
+    }
+}
+
+/// A reading of one dependency, its declarations given.
+fn reading_of(identity: Identity, declarations: Vec<Declaration>) -> Reading {
+    Reading {
+        deps: Deps {
+            dependencies: vec![Dependency {
+                identity,
+                declarations,
+            }],
+            unread: vec![],
+        },
+        ..reading()
+    }
+}
+
+fn listed(lookup: &str, releases: Vec<Listed>) -> Vec<Answered> {
+    vec![Answered {
+        lookup: lookup.into(),
+        notes_lookup: None,
+        listing: Listing::Listed(releases),
+    }]
+}
+
+fn offers(report: &headwater_core::Report) -> Vec<weir_capture::Offer> {
+    run(report).captures.into_iter().map(|c| c.offer).collect()
+}
+
+/// S11, section 9: a release of a dependency the watch list declares is
+/// keyed by its label, as swancloud's release records are.
+#[test]
+fn s11_a_watch_list_entry_keeps_its_labels_key() {
+    let declaration = Declaration {
+        description: "watch-list".into(),
+        location: ".config/headwater-watch.toml#/entry/mise".into(),
+        says: "2026.10.10".into(),
+        pin: Pin::Known("2026.10.10".into()),
+        label: Some("mise".into()),
+        tag_scheme: Some(TagScheme {
+            prefix: "v".into(),
+            calendar: true,
+        }),
+        range: None,
+        claims: vec!["lib/release-sources.nix:42".into()],
+        upstream: None,
+        registry: None,
+        tool: None,
+    };
+    let mise = Identity::github("jdx", "mise");
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        mise.clone(),
+        listed(
+            "github-releases",
+            vec![Listed {
+                link: "https://github.com/jdx/mise/releases/tag/v2026.11.9".into(),
+                ..release("2026.11.9", NotesAnswer::WroteNothing)
+            }],
+        ),
+    );
+    let report = derive(
+        &reading_of(mise, vec![declaration]),
+        &answers,
+        &BTreeMap::new(),
+        &options(),
+    );
+    let offered = offers(&report);
+    let keys: Vec<String> = offered.iter().map(|o| o.key.as_str().to_string()).collect();
+    assert_eq!(keys, vec!["release/mise/2026.11.9"]);
+    assert_eq!(offered[0].title.as_deref(), Some("mise 2026.11.9"));
+    assert_eq!(
+        offered[0].url.as_deref(),
+        Some("https://github.com/jdx/mise/releases/tag/v2026.11.9")
+    );
+}
+
+/// 66, section 9: the move its ecosystem spells travels in the offer's
+/// facts.
+#[test]
+fn sixty_six_the_move_travels_in_the_offer() {
+    let declaration = Declaration {
+        description: "npm".into(),
+        location: "package.json#/dependencies/react".into(),
+        says: "^18.2.0".into(),
+        pin: Pin::Known("18.3.1".into()),
+        label: Some("react".into()),
+        tag_scheme: None,
+        range: Some("^18.2.0".into()),
+        claims: vec![],
+        upstream: None,
+        registry: None,
+        tool: None,
+    };
+    let react = Identity::parse("pkg:npm/react").unwrap();
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        react.clone(),
+        listed(
+            "npm",
+            vec![Listed {
+                prerelease: None,
+                link: "https://www.npmjs.com/package/react/v/19.0.0".into(),
+                ..release("19.0.0", NotesAnswer::WroteNothing)
+            }],
+        ),
+    );
+    let report = derive(
+        &reading_of(react, vec![declaration]),
+        &answers,
+        &BTreeMap::new(),
+        &options(),
+    );
+    let offers = offers(&report);
+    assert_eq!(offers[0].key.as_str(), "release/npm/react/19.0.0");
+    assert_eq!(
+        offers[0].facts.to_json()["move"],
+        "npm install react@19.0.0"
+    );
+}
+
+/// 66: a flake input's ecosystem spells no move, and its capture carries
+/// none.
+#[test]
+fn sixty_six_a_flake_input_carries_no_move() {
+    let offers = offers(&report());
+    let fix = offers
+        .iter()
+        .find(|o| o.key.as_str() == "release/github/boomdrivedev/sluice/0.97.5")
+        .unwrap();
+    assert!(fix.facts.to_json().get("move").is_none());
+}
+
+/// A reading of lodash pinned at 4.17.20 and time at 0.3.47, as npm's and
+/// Cargo's descriptions would read them.
+fn packages_reading() -> Reading {
+    let declared = |location: &str, pin: &str, label: &str| Declaration {
+        description: "fixture".into(),
+        location: location.into(),
+        says: pin.into(),
+        pin: Pin::Known(pin.into()),
+        label: Some(label.into()),
+        tag_scheme: Some(TagScheme::default()),
+        range: None,
+        claims: vec![],
+        upstream: None,
+        registry: None,
+        tool: None,
+    };
+    Reading {
+        deps: Deps {
+            dependencies: vec![
+                Dependency {
+                    identity: Identity::parse("pkg:npm/lodash").unwrap(),
+                    declarations: vec![declared(
+                        "package-lock.json#/packages/node_modules~1lodash",
+                        "4.17.20",
+                        "lodash",
+                    )],
+                },
+                Dependency {
+                    identity: Identity::parse("pkg:cargo/time").unwrap(),
+                    declarations: vec![declared("Cargo.lock#/package/time", "0.3.47", "time")],
+                },
+            ],
+            unread: vec![],
+        },
+        descriptions: vec!["fixture".into()],
+        ..reading()
+    }
+}
+
+fn listed_at(identity: &str, version: &str) -> (Identity, Vec<Answered>) {
+    (
+        Identity::parse(identity).unwrap(),
+        vec![Answered {
+            lookup: "fixture".into(),
+            notes_lookup: Some("fixture".into()),
+            listing: Listing::Listed(vec![Listed {
+                tag: format!("v{version}"),
+                version: version.into(),
+                date: Some("2026-11-19T10:12:00Z".into()),
+                link: format!("https://example.invalid/{version}"),
+                prerelease: Some(false),
+                withdrawn: false,
+                notes: Some(("fixture".into(), NotesAnswer::Text("a fix\n".into()))),
+                upstream_facts: BTreeMap::new(),
+            }]),
+        }],
+    )
+}
+
+/// 71, 72, weir C.9: each capture's facts carry the advisories as the
+/// report gives them, a list of the advisories' identities or `none`,
+/// never a list of no values, and the pack finds no breach.
+#[test]
+fn seventy_one_a_captures_facts_name_its_advisories() {
+    let answers: BTreeMap<Identity, Vec<Answered>> = [
+        listed_at("pkg:npm/lodash", "4.17.21"),
+        listed_at("pkg:cargo/time", "0.3.48"),
+    ]
+    .into_iter()
+    .collect();
+    let mut advisories = BTreeMap::new();
+    advisories.insert(
+        Identity::parse("pkg:npm/lodash").unwrap(),
+        vec![AdvisoryAnswered {
+            lookup: "osv".into(),
+            version: "4.17.20".into(),
+            answer: Advisories::Read(vec![Advisory {
+                id: "GHSA-35jh-r3h4-6jhm".into(),
+                aliases: vec!["CVE-2021-23337".into()],
+                summary: Some("Command Injection in lodash".into()),
+                severity: vec![],
+                database_severity: Some("HIGH".into()),
+                withdrawn: None,
+                link: "https://osv.dev/vulnerability/GHSA-35jh-r3h4-6jhm".into(),
+            }]),
+        }],
+    );
+    advisories.insert(
+        Identity::parse("pkg:cargo/time").unwrap(),
+        vec![AdvisoryAnswered {
+            lookup: "osv".into(),
+            version: "0.3.47".into(),
+            answer: Advisories::Read(vec![]),
+        }],
+    );
+    let report = derive(&packages_reading(), &answers, &advisories, &options());
+    let raw = tempfile::tempdir().unwrap();
+    let mut out = Vec::new();
+    run(&report).print(raw.path(), &mut out).unwrap();
+    let text = String::from_utf8(out).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    let breaches = check_lines(&lines, RawPlace::Folder(raw.path()), true);
+    assert!(breaches.is_empty(), "the pack found breaches: {breaches:?}");
+
+    // The values of each offer's `advisories` fact, as the line read back
+    // gives them: weir spells a fact of one value as the value (C.9).
+    let facts: BTreeMap<String, Vec<serde_json::Value>> = lines
+        .iter()
+        .filter_map(|l| match read_line(l).unwrap() {
+            Line::Offer(offer) => Some((
+                offer.key.as_str().to_string(),
+                offer
+                    .facts
+                    .get("advisories")
+                    .expect("every capture states its advisories")
+                    .iter()
+                    .map(|v| v.to_json())
+                    .collect(),
+            )),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        facts["release/npm/lodash/4.17.21"],
+        vec![serde_json::json!("GHSA-35jh-r3h4-6jhm")]
+    );
+    assert_eq!(
+        facts["release/cargo/time/0.3.48"],
+        vec![serde_json::json!("none")]
+    );
+}
+
+/// 18, 16, millpond C.1: OSV unreached for lodash fails it in the
+/// completion naming `osv: HTTP 503`, while its newer release is still
+/// captured, its advisories `unread`, and the pack finds no breach.
+#[test]
+fn eighteen_an_unreached_advisory_lookup_fails_its_dependency_and_keeps_its_captures() {
+    let answers: BTreeMap<Identity, Vec<Answered>> = [listed_at("pkg:npm/lodash", "4.17.21")]
+        .into_iter()
+        .collect();
+    let mut advisories = BTreeMap::new();
+    advisories.insert(
+        Identity::parse("pkg:npm/lodash").unwrap(),
+        vec![AdvisoryAnswered {
+            lookup: "osv".into(),
+            version: "4.17.20".into(),
+            answer: Advisories::Unreached("HTTP 503".into()),
+        }],
+    );
+    let reading = Reading {
+        deps: Deps {
+            dependencies: packages_reading().deps.dependencies[..1].to_vec(),
+            unread: vec![],
+        },
+        ..packages_reading()
+    };
+    let report = derive(&reading, &answers, &advisories, &options());
+    let raw = tempfile::tempdir().unwrap();
+    let mut out = Vec::new();
+    run(&report).print(raw.path(), &mut out).unwrap();
+    let text = String::from_utf8(out).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    let breaches = check_lines(&lines, RawPlace::Folder(raw.path()), true);
+    assert!(breaches.is_empty(), "the pack found breaches: {breaches:?}");
+
+    let Line::Offer(offer) = read_line(lines[0]).unwrap() else {
+        panic!("the first line is no offer");
+    };
+    assert_eq!(offer.key.as_str(), "release/npm/lodash/4.17.21");
+    assert_eq!(offer.facts.to_json()["advisories"], "unread");
+
+    let Line::Done(done) = read_line(lines.last().unwrap()).unwrap() else {
+        panic!("the last line is no completion");
+    };
+    let failed: Vec<(&str, &str)> = done
+        .failed
+        .iter()
+        .map(|f| (f.what.as_str(), f.why.as_str()))
+        .collect();
+    assert_eq!(failed, vec![("pkg:npm/lodash", "osv: HTTP 503")]);
+    assert_eq!(done.listed, 2);
 }

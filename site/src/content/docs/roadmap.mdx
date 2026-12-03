@@ -5,10 +5,10 @@ description: The steps that build headwater, in order, and what each one is done
 
 import RoadmapSteps from '../../components/RoadmapSteps.astro';
 
-The statement is written and under review, and nothing is built. These
-steps build headwater, in the order of the capture design's plan in
-agentplot/blueprints. Each is done by a check or an observation, never by
-a list ticked by hand.
+The statement is written and under review, and a first version is
+built. These steps build headwater, in the order of the capture design's
+plan in agentplot/blueprints. Each is done by a check or an observation,
+never by a list ticked by hand.
 
 <RoadmapSteps />
 
@@ -24,7 +24,8 @@ a list ticked by hand.
 **H4 · Build the core.** The seams as traits with fakes, the store in the git directory, scan, notes, brief, acknowledge and overview with JSON output, and a conformance suite whose cases cite clauses.\
 *Needs* H3. *Done when* the suite passes against the fakes, and every Part A clause is cited.
 
-**H5 · Build the lookups.** Each ecosystem's package manager, read-only in the repository's shell: npm, Go and mise by their own commands, and the configured registry's index for Python and Cargo; deps.dev in batches where no package manager runs; GitHub through GraphQL with your own `gh` sign-in, ecosyste.ms, and OSV in batches; the range each declaration gives, and the published package's diff for a brief.\
+**H5 · Build the lookups.** Each ecosystem's package manager, read-only from the checkout in your own environment: npm, Go and mise by their own commands, and the configured registry's index for Python and Cargo; deps.dev where no package manager runs; GitHub through GraphQL with your own `gh` sign-in, ecosyste.ms, and OSV in batches; the range each declaration gives, and the published package's diff for a brief.\
+*Built:* npm, Go and mise, the Python and Cargo indexes, deps.dev one package to a request, GitHub's releases for every dependency whose upstream is on GitHub, and the range each declaration gives, read by its ecosystem's grammar. *Waiting:* ecosyste.ms, OSV, a registry's link to a package's upstream, and the published package's diff.\
 *Needs* H4. *Done when* recorded requests and recorded package-manager output replay in the suite, a scan of swancloud's watch list matches its release adapter release for release, and a package on a private registry is found through its package manager with a release outside its declared range marked so.
 
 **H6 · Build the Boomdrive plugin.** `headwater capture` prints a capture for every release newer than its pin.\

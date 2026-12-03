@@ -1,14 +1,21 @@
-//! A scan from the command line's own code, over a checkout on disk and
-//! recorded lookups: the binding gives each identity its lookup (51; C.3),
+//! A scan from the command line's own code, over a checkout on disk or a
+//! reading built here, and recorded lookups: the binding gives each
+//! identity its lookup (51; C.3), every known pin is asked of OSV (59),
 //! and the binary's capture of a repository no lookup is asked about.
 
-use std::path::Path;
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use headwater::scan::{scan, Lookups};
-use headwater_core::report::Status;
-use headwater_core::Options;
+use headwater::render;
+use headwater::scan::{report, scan, Lookups};
+use headwater_core::config::Config;
+use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
+use headwater_core::report::{AdvisoriesStatus, DependencyReport, Status};
+use headwater_core::{Identity, Options, Reading, Report, RepositoryState, TagScheme};
 use headwater_lookups::github::GraphQl;
+use headwater_lookups::osv::OsvApi;
+use headwater_lookups::seams::{key, Answer, Http, Ran, Recorded, Run};
 use headwater_lookups::timber::StatusSource;
 use serde_json::{json, Value};
 
@@ -26,11 +33,22 @@ identities = ["pkg:github/boomdrivedev/sluice"]
 channel = "stable"
 "#;
 
+/// A checkout whose git tracks `flake.lock`, and the tiers declaration
+/// where one is given: a description reads only what git tracks.
 fn checkout(dir: &Path, lock: &str, config: Option<&str>) {
     std::fs::write(dir.join("flake.lock"), lock).unwrap();
     if let Some(config) = config {
         std::fs::create_dir_all(dir.join(".config")).unwrap();
         std::fs::write(dir.join(".config/headwater.toml"), config).unwrap();
+    }
+    for args in [&["init", "-q"][..], &["add", "."][..]] {
+        let status = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
     }
 }
 
@@ -72,6 +90,183 @@ impl StatusSource for TimberHost {
     }
 }
 
+/// OSV, asked of nothing: a scan of identities it does not know, a
+/// flake's inputs among them, never reaches it (C.5).
+struct NoOsv;
+
+impl OsvApi for NoOsv {
+    fn post(&self, _: &str, body: &Value) -> Result<Value, String> {
+        panic!("OSV was asked {body}")
+    }
+    fn get(&self, path: &str) -> Result<Value, String> {
+        panic!("OSV was asked {path}")
+    }
+}
+
+/// OSV answering every batched request with `batch` and GHSA-35jh-r3h4-6jhm
+/// as it gives it, keeping each request's body.
+struct RecordedOsv {
+    batch: Value,
+    sent: RefCell<Vec<Value>>,
+}
+
+impl OsvApi for &RecordedOsv {
+    fn post(&self, path: &str, body: &Value) -> Result<Value, String> {
+        assert_eq!(path, "/v1/querybatch");
+        self.sent.borrow_mut().push(body.clone());
+        Ok(self.batch.clone())
+    }
+    fn get(&self, path: &str) -> Result<Value, String> {
+        assert_eq!(path, "/v1/vulns/GHSA-35jh-r3h4-6jhm");
+        Ok(
+            json!({"id": "GHSA-35jh-r3h4-6jhm", "summary": "Command Injection in lodash",
+            "aliases": ["CVE-2021-23337"], "database_specific": {"severity": "HIGH"},
+            "severity": [{"type": "CVSS_V3", "score": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H"}]}),
+        )
+    }
+}
+
+/// OSV, naming no advisory of any version it is asked about.
+struct QuietOsv;
+
+impl OsvApi for QuietOsv {
+    fn post(&self, _: &str, body: &Value) -> Result<Value, String> {
+        let asked = body["queries"].as_array().map_or(0, Vec::len);
+        Ok(json!({"results": vec![json!({}); asked]}))
+    }
+    fn get(&self, path: &str) -> Result<Value, String> {
+        panic!("OSV was asked {path}, though it named no advisory")
+    }
+}
+
+/// A host with no package manager on its path, whose every request is
+/// unreached: the readings built here are of no checkout.
+struct Offline;
+
+impl Run for Offline {
+    fn run(&self, _: &str, _: &[&str], _: &Path, _: &[(&str, &str)]) -> Ran {
+        Ran::NotFound
+    }
+}
+
+impl Http for Offline {
+    fn get(&self, url: &str, _: &[(&str, &str)]) -> Result<Answer, String> {
+        Err(format!("{url} is not reached here"))
+    }
+}
+
+/// OSV, answering every batched request with HTTP 503.
+struct Unavailable;
+
+impl OsvApi for Unavailable {
+    fn post(&self, _: &str, _: &Value) -> Result<Value, String> {
+        Err("HTTP 503".into())
+    }
+    fn get(&self, path: &str) -> Result<Value, String> {
+        panic!("OSV was asked {path} after it answered HTTP 503")
+    }
+}
+
+/// GitHub, answering every repository asked with no release.
+struct NoReleases;
+
+impl GraphQl for NoReleases {
+    fn query(&self, query: &str) -> Result<Value, String> {
+        let empty = json!({"releases": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": []}});
+        let n = query.matches("repository(").count();
+        let data: serde_json::Map<String, Value> =
+            (0..n).map(|i| (format!("r{i}"), empty.clone())).collect();
+        Ok(json!({ "data": data }))
+    }
+}
+
+/// timber, never asked.
+struct NoTimber;
+
+impl StatusSource for NoTimber {
+    fn status(&self, owner: &str, name: &str) -> Result<Value, String> {
+        panic!("timber was asked of {owner}/{name}")
+    }
+}
+
+fn declared(location: &str, pin: Pin) -> Declaration {
+    Declaration {
+        description: "fixture".into(),
+        location: location.into(),
+        says: String::new(),
+        pin,
+        label: None,
+        tag_scheme: Some(TagScheme::default()),
+        range: None,
+        claims: vec![],
+        upstream: None,
+        registry: None,
+        tool: None,
+    }
+}
+
+/// A reading of lodash at 4.17.20 and 4.17.21, named alike by two tiers;
+/// left-pad at an unknown pin; and sluice on GitHub at 0.97.2.
+fn npm_reading(config: &str) -> Reading {
+    let npm = |name: &str, declarations| Dependency {
+        identity: Identity::parse(&format!("pkg:npm/{name}")).unwrap(),
+        declarations,
+    };
+    Reading {
+        state: RepositoryState {
+            path: PathBuf::from("/work/fixture"),
+            commit: Some("4f2e9c1".into()),
+            changes: false,
+        },
+        deps: Deps {
+            dependencies: vec![
+                npm(
+                    "lodash",
+                    vec![
+                        declared(
+                            "package-lock.json#/packages/a",
+                            Pin::Known("4.17.20".into()),
+                        ),
+                        declared(
+                            "package-lock.json#/packages/b",
+                            Pin::Known("4.17.21".into()),
+                        ),
+                        declared(
+                            "apps/package-lock.json#/packages/a",
+                            Pin::Known("4.17.20".into()),
+                        ),
+                    ],
+                ),
+                npm(
+                    "left-pad",
+                    vec![declared(
+                        "package.json#/dependencies/left-pad",
+                        Pin::Unknown("a git branch".into()),
+                    )],
+                ),
+                Dependency {
+                    identity: Identity::github("boomdrivedev", "sluice"),
+                    declarations: vec![declared(
+                        "flake.lock#/nodes/sluice",
+                        Pin::Known("0.97.2".into()),
+                    )],
+                },
+            ],
+            unread: vec![],
+        },
+        config: Config::parse(config).unwrap(),
+        descriptions: vec!["fixture".into()],
+    }
+}
+
+const ALIKE: &str = r#"
+[tiers.a]
+identities = ["pkg:npm/lodash"]
+
+[tiers.b]
+identities = ["pkg:npm/lodash"]
+"#;
+
 fn options() -> Options {
     Options {
         notes_bytes: None,
@@ -92,6 +287,10 @@ fn s17_the_binding_gives_each_identity_its_lookup() {
         Lookups {
             github: GitHub,
             timber: TimberHost,
+            run: &answers(),
+            http: &answers(),
+            python_index: None,
+            osv: NoOsv,
         },
         &options(),
     );
@@ -143,10 +342,150 @@ fn fifty_one_the_binding_names_its_lookups() {
         Lookups {
             github: Both,
             timber: Nobody,
+            run: &answers(),
+            http: &answers(),
+            python_index: None,
+            osv: NoOsv,
         },
         &options(),
     );
     assert_eq!(report.binding.release_lookups, vec!["github-releases"]);
+}
+
+/// 59, 18: OSV is asked about each distinct known pin of every dependency
+/// it knows, whichever tier names it, and about no unknown pin and no
+/// identity it does not know; and the unplaced lodash carries its
+/// advisories.
+#[test]
+fn fifty_nine_every_known_pin_is_asked_of_osv() {
+    let recorded = RecordedOsv {
+        batch: json!({"results": [
+            {"vulns": [{"id": "GHSA-35jh-r3h4-6jhm", "modified": "2026-10-17T02:55:38.085813Z"}]},
+            {}
+        ]}),
+        sent: RefCell::new(vec![]),
+    };
+    let report = report(
+        &npm_reading(ALIKE),
+        Lookups {
+            github: NoReleases,
+            timber: NoTimber,
+            run: Offline,
+            http: Offline,
+            python_index: None,
+            osv: &recorded,
+        },
+        &options(),
+    );
+    assert_eq!(
+        *recorded.sent.borrow(),
+        vec![json!({"queries": [
+            {"package": {"purl": "pkg:npm/lodash"}, "version": "4.17.20"},
+            {"package": {"purl": "pkg:npm/lodash"}, "version": "4.17.21"}
+        ]})]
+    );
+    let lodash = &report.unplaced[0];
+    assert_eq!(lodash.identity.to_string(), "pkg:npm/lodash");
+    assert_eq!(
+        lodash.advisories.status,
+        AdvisoriesStatus::Read { affected: true }
+    );
+    assert_eq!(lodash.advisories.named[0].advisory, "GHSA-35jh-r3h4-6jhm");
+    assert_eq!(lodash.advisories.named[0].pins, vec!["4.17.20"]);
+    assert_eq!(report.binding.advisory_lookups, vec!["osv"]);
+}
+
+/// 51, C.7: `[binding] advisory_lookups = []` binds no advisory lookup:
+/// OSV is asked nothing, though it knows lodash, and the report's binding
+/// names no advisory lookup.
+#[test]
+fn fifty_one_the_binding_names_its_advisory_lookups() {
+    let config = format!("{ALIKE}\n[binding]\nadvisory_lookups = []\n");
+    let report = report(
+        &npm_reading(&config),
+        Lookups {
+            github: NoReleases,
+            timber: NoTimber,
+            run: Offline,
+            http: Offline,
+            python_index: None,
+            osv: NoOsv,
+        },
+        &options(),
+    );
+    assert!(report.binding.advisory_lookups.is_empty());
+    assert_eq!(
+        report.unplaced[0].advisories.status,
+        AdvisoriesStatus::KnownToNoLookup
+    );
+}
+
+/// The lines of the text under the dependency `identity`, up to the next.
+fn under(text: &str, identity: &str) -> String {
+    text.split("\n\n")
+        .find(|block| block.lines().next().is_some_and(|l| l.contains(identity)))
+        .unwrap_or_else(|| panic!("{identity} is not in the text:\n{text}"))
+        .to_string()
+}
+
+/// 35, 18: the text gives, under an affected dependency, each advisory
+/// with its identity, aliases, severity, the pins it names, its summary
+/// and link; and says where a dependency's advisories are unread, and why.
+#[test]
+fn thirty_five_the_text_gives_each_advisory() {
+    let recorded = RecordedOsv {
+        batch: json!({"results": [
+            {"vulns": [{"id": "GHSA-35jh-r3h4-6jhm", "modified": "2026-10-17T02:55:38.085813Z"}]},
+            {}
+        ]}),
+        sent: RefCell::new(vec![]),
+    };
+    let affected = report(
+        &npm_reading(""),
+        Lookups {
+            github: NoReleases,
+            timber: NoTimber,
+            run: Offline,
+            http: Offline,
+            python_index: None,
+            osv: &recorded,
+        },
+        &options(),
+    );
+    let lodash = under(&render::text(&affected), "pkg:npm/lodash");
+    for said in [
+        "GHSA-35jh-r3h4-6jhm",
+        "CVE-2021-23337",
+        "HIGH",
+        "names 4.17.20 ",
+        "Command Injection in lodash",
+        "https://osv.dev/vulnerability/GHSA-35jh-r3h4-6jhm",
+    ] {
+        assert!(
+            lodash.contains(said),
+            "{said} is not under lodash:\n{lodash}"
+        );
+    }
+    assert!(!lodash.contains("4.17.21 "), "{lodash}");
+
+    let unread = report(
+        &npm_reading(""),
+        Lookups {
+            github: NoReleases,
+            timber: NoTimber,
+            run: Offline,
+            http: Offline,
+            python_index: None,
+            osv: Unavailable,
+        },
+        &options(),
+    );
+    let lodash = under(&render::text(&unread), "pkg:npm/lodash");
+    assert!(
+        lodash.contains("advisories unread: osv: HTTP 503"),
+        "{lodash}"
+    );
+    assert!(!lodash.contains("advisory GHSA"), "{lodash}");
 }
 
 /// The binary says its version, revision and build, as the family's do.
@@ -190,4 +529,405 @@ fn c1_the_binarys_capture_passes_the_pack() {
     );
     assert_eq!(lines.len(), 1);
     assert!(lines[0].contains("type tarball"));
+}
+
+/// The lookups' answers recorded under headwater-lookups' `tests/answers`.
+fn answers() -> Recorded {
+    Recorded::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../headwater-lookups/tests/answers"
+    ))
+}
+
+/// A checkout whose git tracks each file given.
+fn tracked(dir: &Path, files: &[(&str, &str)]) {
+    for (path, text) in files {
+        let file = dir.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+    for args in [&["init", "-q"][..], &["add", "."][..]] {
+        let status = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    }
+}
+
+/// GitHub that is never asked.
+struct NoGitHub;
+
+impl GraphQl for NoGitHub {
+    fn query(&self, query: &str) -> Result<Value, String> {
+        panic!("GitHub was asked: {query}")
+    }
+}
+
+fn dependency<'a>(report: &'a Report, identity: &str) -> &'a DependencyReport {
+    report
+        .tiers
+        .iter()
+        .flat_map(|t| t.dependencies.iter())
+        .find(|d| d.identity.to_string() == identity)
+        .unwrap_or_else(|| panic!("{identity} is not in the report"))
+}
+
+fn asked_of(report: &Report, identity: &str) -> Vec<String> {
+    dependency(report, identity)
+        .lookups
+        .iter()
+        .map(|l| l.lookup.clone())
+        .collect()
+}
+
+const PACKAGE_JSON: &str = r#"{"dependencies": {"react": "^18.2.0"}}"#;
+const PACKAGE_LOCK: &str =
+    r#"{"lockfileVersion": 3, "packages": {"node_modules/react": {"version": "18.3.1"}}}"#;
+
+/// 51, 65, C.3: each identity is asked of its own ecosystem's package
+/// manager where it runs, and deps.dev of none.
+#[test]
+fn c3_a_package_manager_first() {
+    let dir = tempfile::tempdir().unwrap();
+    tracked(
+        dir.path(),
+        &[
+            ("package.json", PACKAGE_JSON),
+            ("package-lock.json", PACKAGE_LOCK),
+            ("pyproject.toml", "[project]\nname = \"app\"\ndependencies = [\"fastapi>=0.110\"]\n"),
+            (
+                "uv.lock",
+                "version = 1\n\n[[package]]\nname = \"fastapi\"\nversion = \"0.115.4\"\nsource = { registry = \"https://pypi.org/simple\" }\n",
+            ),
+            ("Cargo.toml", "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nserde = \"1\"\n"),
+            (
+                "Cargo.lock",
+                "version = 4\n\n[[package]]\nname = \"app\"\nversion = \"0.1.0\"\ndependencies = [\"serde\"]\n\n[[package]]\nname = \"serde\"\nversion = \"1.0.215\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
+            ),
+            ("go.mod", "module example.com/app\n\nrequire github.com/spf13/cobra v1.8.1\n"),
+        ],
+    );
+    let recorded = answers();
+    let report = scan(
+        dir.path(),
+        Lookups {
+            github: NoGitHub,
+            timber: NoTimber,
+            run: &recorded,
+            http: &recorded,
+            python_index: None,
+            osv: QuietOsv,
+        },
+        &options(),
+    );
+    assert_eq!(asked_of(&report, "pkg:npm/react"), vec!["npm"]);
+    assert_eq!(asked_of(&report, "pkg:pypi/fastapi"), vec!["python-index"]);
+    assert_eq!(asked_of(&report, "pkg:cargo/serde"), vec!["cargo-index"]);
+    assert_eq!(
+        asked_of(&report, "pkg:golang/github.com/spf13/cobra"),
+        vec!["go"]
+    );
+    assert!(recorded.asked().iter().all(|url| !url.contains("deps.dev")));
+    assert_eq!(
+        report.binding.release_lookups,
+        vec!["cargo-index", "go", "npm", "python-index"]
+    );
+    let react = dependency(&report, "pkg:npm/react");
+    assert!(react
+        .newer
+        .as_ref()
+        .unwrap()
+        .iter()
+        .any(|r| r.version == "19.0.0"));
+    // Each package manager was probed once.
+    let ran = recorded.ran();
+    assert_eq!(ran.iter().filter(|c| *c == "npm --version").count(), 1);
+    assert_eq!(ran.iter().filter(|c| *c == "go version").count(), 1);
+}
+
+/// 39, C.3: with no Go on the asker's path, deps.dev answers for a Go
+/// module, and the Go lookup is asked about nothing.
+#[test]
+fn c3_deps_dev_where_no_package_manager_runs() {
+    let root = tempfile::tempdir().unwrap();
+    let url = "https://api.deps.dev/v3/systems/go/packages/github.com%2Fspf13%2Fcobra";
+    let name = format!("{}.json", key(url));
+    std::fs::create_dir_all(root.path().join("deps-dev")).unwrap();
+    std::fs::copy(
+        format!(
+            "{}/../headwater-lookups/tests/answers/deps-dev/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        ),
+        root.path().join("deps-dev").join(&name),
+    )
+    .unwrap();
+    std::fs::create_dir_all(root.path().join("go")).unwrap();
+    std::fs::write(
+        root.path()
+            .join("go")
+            .join(format!("{}.json", key("go version"))),
+        json!({"not_found": true}).to_string(),
+    )
+    .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    tracked(
+        dir.path(),
+        &[(
+            "go.mod",
+            "module example.com/app\n\nrequire github.com/spf13/cobra v1.8.1\n",
+        )],
+    );
+    let recorded = Recorded::new(root.path());
+    let report = scan(
+        dir.path(),
+        Lookups {
+            github: NoGitHub,
+            timber: NoTimber,
+            run: &recorded,
+            http: &recorded,
+            python_index: None,
+            osv: QuietOsv,
+        },
+        &options(),
+    );
+    let cobra = "pkg:golang/github.com/spf13/cobra";
+    assert_eq!(asked_of(&report, cobra), vec!["deps-dev"]);
+    assert_eq!(recorded.ran(), vec!["go version"]);
+    assert!(dependency(&report, cobra)
+        .newer
+        .as_ref()
+        .unwrap()
+        .iter()
+        .any(|r| r.version == "1.10.2"));
+}
+
+/// 51, 67: a binding of deps.dev alone asks deps.dev, and runs npm for no
+/// identity.
+#[test]
+fn fifty_one_a_binding_of_deps_dev_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    tracked(
+        dir.path(),
+        &[
+            ("package.json", PACKAGE_JSON),
+            ("package-lock.json", PACKAGE_LOCK),
+            (
+                ".config/headwater.toml",
+                "[binding]\nrelease_lookups = [\"deps-dev\"]\n",
+            ),
+        ],
+    );
+    let recorded = answers();
+    let report = scan(
+        dir.path(),
+        Lookups {
+            github: NoGitHub,
+            timber: NoTimber,
+            run: &recorded,
+            http: &recorded,
+            python_index: None,
+            osv: QuietOsv,
+        },
+        &options(),
+    );
+    assert_eq!(asked_of(&report, "pkg:npm/react"), vec!["deps-dev"]);
+    assert!(recorded.ran().is_empty());
+    assert_eq!(report.binding.release_lookups, vec!["deps-dev"]);
+}
+
+/// 39, 68, C.3: a mise core tool is asked of mise and of GitHub's releases,
+/// and a release both list carries each account.
+#[test]
+fn thirty_nine_a_mise_tool_carries_both_accounts() {
+    struct Node;
+    impl GraphQl for Node {
+        fn query(&self, query: &str) -> Result<Value, String> {
+            assert!(query.contains("repository(owner: \"nodejs\", name: \"node\")"));
+            Ok(
+                json!({"data": {"r0": {"releases": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [
+                    {"tagName": "v22.12.0", "url": "https://github.com/nodejs/node/releases/tag/v22.12.0",
+                     "publishedAt": "2024-12-03T15:19:31Z", "createdAt": "2024-12-03T15:19:31Z",
+                     "isPrerelease": false, "isDraft": false, "description": "## 2024-12-03, Version 22.12.0\n"}
+                ]}}}}),
+            )
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    tracked(
+        dir.path(),
+        &[("mise.toml", "[tools]\nnode = \"22.11.0\"\n")],
+    );
+    let recorded = answers();
+    let report = scan(
+        dir.path(),
+        Lookups {
+            github: Node,
+            timber: NoTimber,
+            run: &recorded,
+            http: &recorded,
+            python_index: None,
+            osv: NoOsv,
+        },
+        &options(),
+    );
+    let node = "pkg:github/nodejs/node";
+    assert_eq!(asked_of(&report, node), vec!["mise", "github-releases"]);
+    let release = dependency(&report, node)
+        .newer
+        .as_ref()
+        .unwrap()
+        .iter()
+        .find(|r| r.version == "22.12.0")
+        .unwrap()
+        .clone();
+    let accounts: Vec<&str> = release.attested.iter().map(|a| a.lookup.as_str()).collect();
+    assert_eq!(accounts, vec!["mise", "github-releases"]);
+}
+
+/// 51, C.3: an identity the binding names for timber, while timber is not
+/// bound, is asked of its package manager, whose probe runs for it.
+#[test]
+fn fifty_one_timbers_identity_unbound_asks_its_package_manager() {
+    struct Sluice;
+    impl GraphQl for Sluice {
+        fn query(&self, query: &str) -> Result<Value, String> {
+            assert!(query.contains("repository(owner: \"boomdrivedev\", name: \"sluice\")"));
+            Ok(
+                json!({"data": {"r0": {"releases": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": []}}}}),
+            )
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    tracked(
+        dir.path(),
+        &[
+            (
+                "mise.toml",
+                "[tools]\n\"github:boomdrivedev/sluice\" = \"0.21.2\"\n",
+            ),
+            (
+                ".config/headwater.toml",
+                "[binding]\nrelease_lookups = [\"github-releases\", \"mise\"]\n\n[[timber]]\nidentities = [\"pkg:github/boomdrivedev/sluice\"]\nchannel = \"stable\"\n",
+            ),
+        ],
+    );
+    let answers = tempfile::tempdir().unwrap();
+    let mise = answers.path().join("mise");
+    std::fs::create_dir_all(&mise).unwrap();
+    for (call, answer) in [
+        (
+            "mise --version",
+            json!({"exit": 0, "stdout": "2026.10.10\n"}),
+        ),
+        (
+            "mise ls-remote --json --prerelease github:boomdrivedev/sluice",
+            json!({"exit": 0, "stdout": [{"version": "0.21.2"}, {"version": "0.22.0"}]}),
+        ),
+    ] {
+        std::fs::write(mise.join(format!("{}.json", key(call))), answer.to_string()).unwrap();
+    }
+    let recorded = Recorded::new(answers.path());
+    let report = scan(
+        dir.path(),
+        Lookups {
+            github: Sluice,
+            timber: NoTimber,
+            run: &recorded,
+            http: &recorded,
+            python_index: None,
+            osv: NoOsv,
+        },
+        &options(),
+    );
+    let sluice = "pkg:github/boomdrivedev/sluice";
+    assert_eq!(asked_of(&report, sluice), vec!["mise", "github-releases"]);
+    assert_eq!(
+        recorded.ran(),
+        vec![
+            "mise --version",
+            "mise ls-remote --json --prerelease github:boomdrivedev/sluice"
+        ]
+    );
+}
+
+/// 68, C.3: an npm and a PyPI identity whose declaration states an
+/// upstream on GitHub are asked of GitHub's releases, the stated
+/// repository named in the query and the identity in neither.
+#[test]
+fn sixty_eight_a_stated_upstream_is_asked_of_github() {
+    struct Upstreams;
+    impl GraphQl for Upstreams {
+        fn query(&self, query: &str) -> Result<Value, String> {
+            assert!(query.contains("repository(owner: \"acme\", name: \"cli\")"));
+            assert!(query.contains("repository(owner: \"acme\", name: \"tool\")"));
+            assert!(!query.contains("acme-cli") && !query.contains("acme-tool"));
+            let empty = json!({"releases": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": []}});
+            Ok(json!({"data": {"r0": empty, "r1": empty}}))
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    tracked(
+        dir.path(),
+        &[
+            (
+                ".config/headwater-watch.toml",
+                "[[entry]]\nname = \"acme-cli\"\npurl = \"pkg:npm/acme-cli\"\npin = \"1.2.0\"\nupstream = \"acme/cli\"\n\n[[entry]]\nname = \"acme-tool\"\npurl = \"pkg:pypi/acme-tool\"\npin = \"2.0.0\"\nupstream = \"acme/tool\"\n",
+            ),
+            (
+                ".config/headwater.toml",
+                "[binding]\nrelease_lookups = [\"github-releases\"]\n",
+            ),
+        ],
+    );
+    let recorded = answers();
+    let report = scan(
+        dir.path(),
+        Lookups {
+            github: Upstreams,
+            timber: NoTimber,
+            run: &recorded,
+            http: &recorded,
+            python_index: None,
+            osv: QuietOsv,
+        },
+        &options(),
+    );
+    assert_eq!(
+        asked_of(&report, "pkg:npm/acme-cli"),
+        vec!["github-releases"]
+    );
+    assert_eq!(
+        asked_of(&report, "pkg:pypi/acme-tool"),
+        vec!["github-releases"]
+    );
+    assert!(recorded.ran().is_empty());
+    assert!(recorded.asked().is_empty());
+}
+
+/// 58: a container image is known to no lookup, and none is asked.
+#[test]
+fn fifty_eight_a_container_image_is_known_to_no_lookup() {
+    let dir = tempfile::tempdir().unwrap();
+    tracked(dir.path(), &[("Dockerfile", "FROM node:22.11.0\n")]);
+    let recorded = answers();
+    let report = scan(
+        dir.path(),
+        Lookups {
+            github: NoGitHub,
+            timber: NoTimber,
+            run: &recorded,
+            http: &recorded,
+            python_index: None,
+            osv: NoOsv,
+        },
+        &options(),
+    );
+    assert_eq!(
+        dependency(&report, "pkg:docker/library/node").status,
+        Status::KnownToNoLookup
+    );
+    assert!(recorded.ran().is_empty() && recorded.asked().is_empty());
 }
