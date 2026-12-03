@@ -8,7 +8,7 @@ test cites the clauses it exercises in its name, as the crates' tests do.
 
 ## 1. The advisory lookup's seam and its binding
 
-- [ ] 1.1 Add the advisory lookup's seam to `crates/headwater-core/src/seams.rs` as design D1 gives it: `AdvisoryQuery`, `Advisories`, `Advisory`, `Severity` (OSV's `type` and `score`) and the `AdvisoryLookup` trait with `name`, `knows` and `read_advisories`, each type serialisable in the form design D3 gives. Verify with `devenv shell -- moon run core:typecheck`.
+- [x] 1.1 Add the advisory lookup's seam to `crates/headwater-core/src/seams.rs` as design D1 gives it: `AdvisoryQuery`, `Advisories`, `Advisory`, `Severity` (OSV's `type` and `score`) and the `AdvisoryLookup` trait with `name`, `knows` and `read_advisories`, each type serialisable in the form design D3 gives. Verify with `devenv shell -- moon run core:typecheck`.
 - [ ] 1.2 Add `[binding] advisory_lookups` to `crates/headwater-core/src/config.rs`, with `Config::binds_advisory_lookup`, binding every advisory lookup where it is absent and none where it is an empty list, and name it in the module's example (tiers-declaration spec: the binding names the advisory lookups). Add the test `c7_the_binding_names_the_advisory_lookups` to the module's tests, for both scenarios. Verify with `devenv shell -- moon run core:test -- c7_the_binding_names_the_advisory_lookups`.
 
 ## 2. Advisories in the report
