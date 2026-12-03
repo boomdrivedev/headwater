@@ -1,7 +1,9 @@
 //! The GitHub releases lookup (C.3) and the GitHub release notes lookup
-//! (C.4): every release of each `pkg:github` identity's repository, through
-//! GraphQL, fifty repositories a query, paged a hundred releases at a time,
-//! with the asker's own `gh` sign-in (38). A release's notes are its body,
+//! (C.4): every release of the repository its declaration states as its
+//! upstream, or else of a `pkg:github` identity's own, listed under the
+//! identity by its tag scheme (68, S11), through GraphQL, fifty
+//! repositories a query, paged a hundred releases at a time, with the
+//! asker's own `gh` sign-in (38). A release's notes are its body,
 //! as upstream wrote it (11). GitHub's own flag marks a prerelease, and a
 //! draft is no release, since nothing is published yet.
 
@@ -94,7 +96,7 @@ impl<G: GraphQl> ReleaseLookup for GitHubReleases<G> {
     fn list_releases(&self, queries: &[Query]) -> Vec<(Identity, Listing)> {
         let mut paging: Vec<Paging> = queries
             .iter()
-            .map(|query| match query.identity.github_repository() {
+            .map(|query| match repository(query) {
                 Some((owner, name)) => Paging {
                     query,
                     owner,
@@ -112,7 +114,7 @@ impl<G: GraphQl> ReleaseLookup for GitHubReleases<G> {
                     pages: 0,
                     releases: vec![],
                     done: Some(Listing::Unreached(format!(
-                        "{} is no pkg:github identity",
+                        "{} is neither on GitHub nor stated an upstream there, and nothing was sent for it",
                         query.identity
                     ))),
                 },
@@ -152,6 +154,16 @@ impl<G: GraphQl> ReleaseLookup for GitHubReleases<G> {
             })
             .collect()
     }
+}
+
+/// The repository whose releases answer for a query: the upstream its
+/// declaration states, before its own `pkg:github` identity (68, S11).
+fn repository(query: &Query) -> Option<(&str, &str)> {
+    query
+        .upstream
+        .as_ref()
+        .and_then(Identity::github_repository)
+        .or_else(|| query.identity.github_repository())
 }
 
 fn graphql_query<'a>(paging: impl Iterator<Item = &'a Paging<'a>>) -> String {

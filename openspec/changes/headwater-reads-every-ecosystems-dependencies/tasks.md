@@ -55,7 +55,7 @@ rule no-credential-in-the-repository).
 
 ## 7. GitHub's releases by a stated upstream
 
-- [ ] 7.1 Make the GitHub releases lookup read a query's `upstream` before its identity, listing the stated repository's releases under the identity by its tag scheme, and answer unreached for a type that is neither `pkg:github` nor stated an upstream (github-releases-lookup spec; design D6). Write `s11_a_stated_upstream_lists_its_releases` and `forty_three_an_npm_identity_with_no_upstream_is_unreached` in `crates/headwater-lookups/tests/lookups.rs`, keeping its five tests. Check with `devenv shell -- cargo test -p headwater-lookups --test lookups`.
+- [x] 7.1 Make the GitHub releases lookup read a query's `upstream` before its identity, listing the stated repository's releases under the identity by its tag scheme, and answer unreached for a type that is neither `pkg:github` nor stated an upstream (github-releases-lookup spec; design D6). Write `s11_a_stated_upstream_lists_its_releases` and `forty_three_an_npm_identity_with_no_upstream_is_unreached` in `crates/headwater-lookups/tests/lookups.rs`, keeping its five tests. Check with `devenv shell -- cargo test -p headwater-lookups --test lookups`.
 
 ## 8. The scan's lookups
 

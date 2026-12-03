@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 
 use headwater_core::seams::{Listing, NotesAnswer, Query, ReleaseLookup};
-use headwater_core::Identity;
+use headwater_core::{Identity, TagScheme};
 use headwater_lookups::cargo_index::CargoIndex;
 use headwater_lookups::deps_dev::DepsDev;
 use headwater_lookups::github::{GitHubReleases, GraphQl};
@@ -606,4 +606,60 @@ fn forty_three_deps_dev_404_is_unreached() {
     let listed = deps_dev.list_releases(&[npm_query("left-padd"), npm_query("react")]);
     assert!(matches!(&listed[0].1, Listing::Unreached(why) if why.contains("404")));
     assert!(matches!(&listed[1].1, Listing::Listed(l) if !l.is_empty()));
+}
+
+/// S11, 68, 37: a watch-list entry naming an npm package with its upstream
+/// on GitHub lists that repository's releases under its identity, by its
+/// tag scheme, and the query names the repository alone.
+#[test]
+fn s11_a_stated_upstream_lists_its_releases() {
+    let page = json!({"data": {"r0": {"releases": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [
+        {"tagName": "cli-v1.3.0", "url": "https://github.com/acme/cli/releases/tag/cli-v1.3.0",
+         "publishedAt": "2026-11-02T09:00:00Z", "createdAt": "2026-11-02T09:00:00Z",
+         "isPrerelease": false, "isDraft": false, "description": "## cli 1.3.0\n"},
+        {"tagName": "lib-v4.0.0", "url": "https://github.com/acme/cli/releases/tag/lib-v4.0.0",
+         "publishedAt": "2026-11-01T09:00:00Z", "createdAt": "2026-11-01T09:00:00Z",
+         "isPrerelease": false, "isDraft": false, "description": ""}
+    ]}}}});
+    let recorded = Recorded {
+        pages: RefCell::new(VecDeque::from([Ok(page)])),
+        sent: RefCell::new(vec![]),
+    };
+    let entry = Query {
+        tag_scheme: TagScheme {
+            prefix: "cli-v".into(),
+            calendar: false,
+        },
+        upstream: Some(Identity::github("acme", "cli")),
+        ..npm_query("acme-cli")
+    };
+    let listed = GitHubReleases::new(&recorded).list_releases(&[entry]);
+    assert_eq!(listed[0].0.to_string(), "pkg:npm/acme-cli");
+    let Listing::Listed(releases) = &listed[0].1 else {
+        panic!("acme-cli was not listed: {:?}", listed[0].1)
+    };
+    assert_eq!(releases.len(), 1);
+    assert_eq!(releases[0].version, "1.3.0");
+    assert_eq!(
+        releases[0].link,
+        "https://github.com/acme/cli/releases/tag/cli-v1.3.0"
+    );
+    let sent = recorded.sent.borrow();
+    assert!(sent[0].contains("repository(owner: \"acme\", name: \"cli\")"));
+    assert!(!sent[0].contains("acme-cli"));
+}
+
+/// 43, 37: an npm identity with no upstream stated is unreached, and
+/// nothing is sent for it.
+#[test]
+fn forty_three_an_npm_identity_with_no_upstream_is_unreached() {
+    let recorded = Recorded {
+        pages: RefCell::new(VecDeque::new()),
+        sent: RefCell::new(vec![]),
+    };
+    let listed = GitHubReleases::new(&recorded).list_releases(&[npm_query("react")]);
+    assert!(
+        matches!(&listed[0].1, Listing::Unreached(why) if why.contains("neither on GitHub nor stated an upstream"))
+    );
+    assert!(recorded.sent.borrow().is_empty());
 }
