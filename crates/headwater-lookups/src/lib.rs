@@ -7,6 +7,7 @@
 //! What either sends beyond the host is the identities asked about and
 //! nothing else of the repository (37); neither keeps a credential (38).
 
+pub mod cargo_index;
 pub mod github;
 pub mod golang;
 pub mod mise;

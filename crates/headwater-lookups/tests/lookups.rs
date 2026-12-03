@@ -6,6 +6,7 @@ use std::collections::VecDeque;
 
 use headwater_core::seams::{Listing, NotesAnswer, Query, ReleaseLookup};
 use headwater_core::Identity;
+use headwater_lookups::cargo_index::CargoIndex;
 use headwater_lookups::github::{GitHubReleases, GraphQl};
 use headwater_lookups::golang::Go;
 use headwater_lookups::mise::Mise;
@@ -497,4 +498,55 @@ fn c3_python_index_from_the_environment() {
         .1
         .iter()
         .any(|(name, value)| name == "Authorization" && value.starts_with("Basic ")));
+}
+
+fn cargo(name: &str, registry: Option<&str>) -> Query {
+    Query {
+        registry: registry.map(str::to_string),
+        ..Query::of_identity(Identity::parse(&format!("pkg:cargo/{name}")).unwrap())
+    }
+}
+
+/// 8, 43, C.3: crates.io's sparse index, each version dated by its
+/// publish time and withdrawn where yanked, linked to crates.io.
+#[test]
+fn c3_cargo_index_marks_a_yanked_version_withdrawn() {
+    let recorded = recorded();
+    let index = CargoIndex { http: &recorded };
+    let listed = index.list_releases(&[cargo(
+        "serde",
+        Some("registry+https://github.com/rust-lang/crates.io-index"),
+    )]);
+    let Listing::Listed(serde) = &listed[0].1 else {
+        panic!("serde was not listed: {:?}", listed[0].1)
+    };
+    let release = |version: &str| serde.iter().find(|r| r.version == version).unwrap();
+    assert!(release("1.0.95").withdrawn);
+    let next = release("1.0.96");
+    assert!(!next.withdrawn);
+    assert!(next.date.is_some());
+    assert_eq!(next.link, "https://crates.io/crates/serde/1.0.96");
+    assert_eq!(
+        release("1.0.215").date.as_deref(),
+        Some("2024-11-11T21:04:04Z")
+    );
+    assert_eq!(
+        recorded.asked(),
+        vec!["https://index.crates.io/se/rd/serde"]
+    );
+    assert!(recorded.requests.lock().unwrap()[0].1.is_empty());
+}
+
+/// 43, C.3: a registry with no sparse index is unreached, and nothing is
+/// asked.
+#[test]
+fn c3_cargo_index_of_a_git_registry_is_unreached() {
+    let recorded = recorded();
+    let index = CargoIndex { http: &recorded };
+    let listed = index.list_releases(&[cargo(
+        "serde",
+        Some("registry+https://git.example.com/index.git"),
+    )]);
+    assert!(matches!(&listed[0].1, Listing::Unreached(why) if why.contains("no sparse index")));
+    assert!(recorded.asked().is_empty());
 }
