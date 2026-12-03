@@ -8,6 +8,7 @@
 use serde_json::Value;
 
 use crate::declaration::{Declaration, Dependency, Deps, Pin, Unread};
+use crate::files::Files;
 use crate::identity::Identity;
 use crate::version::TagScheme;
 
@@ -17,11 +18,14 @@ pub const PROFILE: &str = "nix-flake";
 const LOCK: &str = "flake.lock";
 const NIX: &str = "flake.nix";
 
-/// What the profile reads of a repository state from its `flake.lock`
-/// and `flake.nix`, as they stand; none where it holds no lock (51).
-pub fn read(lock: Option<&str>, nix: Option<&str>) -> Option<Deps> {
-    let lock = lock?;
-    let parsed: Value = match serde_json::from_str(lock) {
+/// What the profile reads of a repository state from its tracked
+/// `flake.lock` and `flake.nix`, as they stand; none where it tracks no
+/// lock (51).
+pub fn read(files: &Files) -> Option<Deps> {
+    let lock = files.text(LOCK)?;
+    let nix = files.text(NIX);
+    let nix = nix.as_deref();
+    let parsed: Value = match serde_json::from_str(&lock) {
         Ok(value) => value,
         Err(error) => return Some(unparsed(format!("the lock does not parse: {error}"))),
     };
@@ -125,7 +129,7 @@ fn declaration(
         (None, None) => (Pin::Unknown("the input names no ref".to_string()), None),
     };
     Ok((
-        identity,
+        identity.clone(),
         Declaration {
             description: PROFILE.to_string(),
             location: location.to_string(),
@@ -135,7 +139,9 @@ fn declaration(
             tag_scheme,
             range: None,
             claims: claims(nix, owner, repo),
-            upstream: Some(format!("https://github.com/{owner}/{repo}")),
+            upstream: Some(identity),
+            registry: None,
+            tool: None,
         },
     ))
 }
@@ -185,7 +191,7 @@ mod tests {
     const NIX_TEXT: &str = "{\n  inputs = {\n    sluice.url = \"github:boomdrivedev/sluice/v0.97.2\";\n    sluice-extra.url = \"github:boomdrivedev/sluice-extra\";\n  };\n}\n";
 
     fn read_fixture() -> Deps {
-        read(Some(LOCK_TEXT), Some(NIX_TEXT)).unwrap()
+        read(&Files::inline([(LOCK, LOCK_TEXT), (NIX, NIX_TEXT)])).unwrap()
     }
 
     #[test]
@@ -230,9 +236,9 @@ mod tests {
 
     #[test]
     fn one_a_lock_that_does_not_parse_is_unread() {
-        let deps = read(Some("{ not json"), None).unwrap();
+        let deps = read(&Files::inline([(LOCK, "{ not json")])).unwrap();
         assert!(deps.dependencies.is_empty());
         assert_eq!(deps.unread[0].location, "flake.lock");
-        assert!(read(None, Some(NIX_TEXT)).is_none());
+        assert!(read(&Files::inline([(NIX, NIX_TEXT)])).is_none());
     }
 }

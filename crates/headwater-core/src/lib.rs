@@ -13,6 +13,7 @@
 
 pub mod config;
 pub mod declaration;
+pub mod files;
 pub mod flake;
 pub mod identity;
 pub mod reading;
@@ -22,6 +23,7 @@ pub mod version;
 
 pub use config::{Binding, Config, ConfigError, TierDeclaration, TimberBinding};
 pub use declaration::{Declaration, Dependency, Pin, Unread};
+pub use files::Files;
 pub use identity::Identity;
 pub use reading::{read_repository, Reading, RepositoryState};
 pub use report::{derive, Options, Report};

@@ -1,8 +1,9 @@
 //! One reading of a repository state (31): the checkout as it stands,
 //! committed or not, named by its commit and whether it holds changes,
 //! read by the bound dependency descriptions and the tiers declaration.
-//! Reading writes nothing (5): files are read as plain files, and git is
-//! asked only with `--no-optional-locks`, so it refreshes no index.
+//! Each description reads the files git tracks (design D2). Reading writes
+//! nothing (5): files are read as plain files, and git is asked only with
+//! `--no-optional-locks`, so it refreshes no index.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -11,6 +12,7 @@ use serde::Serialize;
 
 use crate::config::{self, Config};
 use crate::declaration::{Deps, Unread};
+use crate::files::Files;
 use crate::flake;
 
 /// The repository state a report is of (31).
@@ -65,9 +67,9 @@ pub fn read_repository(path: &Path) -> Reading {
     };
     let mut descriptions = Vec::new();
     let mut parts = Vec::new();
+    let files = Files::tracked(path);
     if binds(flake::PROFILE) {
-        if let Some(deps) = flake::read(file("flake.lock").as_deref(), file("flake.nix").as_deref())
-        {
+        if let Some(deps) = flake::read(&files) {
             descriptions.push(flake::PROFILE.to_string());
             parts.push(deps);
         }

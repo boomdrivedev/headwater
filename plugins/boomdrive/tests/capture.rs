@@ -24,7 +24,9 @@ fn reading() -> Reading {
         tag_scheme: Some(TagScheme::default()),
         range: None,
         claims: vec!["flake.nix:42".into()],
-        upstream: Some("https://github.com/boomdrivedev/sluice".into()),
+        upstream: Some(Identity::github("boomdrivedev", "sluice")),
+        registry: None,
+        tool: None,
     };
     Reading {
         state: RepositoryState {

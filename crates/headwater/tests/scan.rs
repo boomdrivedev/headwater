@@ -26,11 +26,22 @@ identities = ["pkg:github/boomdrivedev/sluice"]
 channel = "stable"
 "#;
 
+/// A checkout whose git tracks `flake.lock`, and the tiers declaration
+/// where one is given: a description reads only what git tracks.
 fn checkout(dir: &Path, lock: &str, config: Option<&str>) {
     std::fs::write(dir.join("flake.lock"), lock).unwrap();
     if let Some(config) = config {
         std::fs::create_dir_all(dir.join(".config")).unwrap();
         std::fs::write(dir.join(".config/headwater.toml"), config).unwrap();
+    }
+    for args in [&["init", "-q"][..], &["add", "."][..]] {
+        let status = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
     }
 }
 

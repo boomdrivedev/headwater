@@ -9,16 +9,57 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
+use crate::declaration::{Declaration, Dependency};
 use crate::identity::Identity;
 use crate::version::TagScheme;
 
 /// What a lookup is asked of one identity: the identity, its tag scheme
-/// where a declaration states one (43), and where upstream keeps its
-/// releases where a declaration states it (68).
+/// where a declaration states one (43), where upstream keeps its releases
+/// where a declaration states it (68), the index a lock names for it, and
+/// the name its package manager gives it (65; design D3). Each is taken
+/// from the dependency's first declaration that states it. The registry
+/// and the tool are where a request goes and the argument of a command on
+/// the asker's host, never sent themselves (37).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Query {
     pub identity: Identity,
     pub tag_scheme: TagScheme,
+    pub upstream: Option<Identity>,
+    pub registry: Option<String>,
+    pub tool: Option<String>,
+}
+
+impl Query {
+    /// The identity alone, with Semantic Versioning's `v` tag scheme.
+    pub fn of_identity(identity: Identity) -> Query {
+        Query {
+            identity,
+            tag_scheme: TagScheme::default(),
+            upstream: None,
+            registry: None,
+            tool: None,
+        }
+    }
+
+    /// What a lookup is asked of `dependency`.
+    pub fn of(dependency: &Dependency) -> Query {
+        let first = |field: fn(&Declaration) -> Option<&String>| {
+            dependency
+                .declarations
+                .iter()
+                .find_map(|d| field(d).cloned())
+        };
+        Query {
+            identity: dependency.identity.clone(),
+            tag_scheme: dependency.tag_scheme(),
+            upstream: dependency
+                .declarations
+                .iter()
+                .find_map(|d| d.upstream.clone()),
+            registry: first(|d| d.registry.as_ref()),
+            tool: first(|d| d.tool.as_ref()),
+        }
+    }
 }
 
 /// What upstream wrote of a release, whole and unchanged; that it wrote

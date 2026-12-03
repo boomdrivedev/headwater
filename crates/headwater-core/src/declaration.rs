@@ -52,9 +52,19 @@ pub struct Declaration {
     /// *claims*).
     pub claims: Vec<String>,
     /// Where upstream keeps the dependency's releases and notes, where it
-    /// states it (40, 68).
+    /// states it, as the repository's `pkg:github` identity (40, 68).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub upstream: Option<String>,
+    pub upstream: Option<Identity>,
+    /// The index a lock names for the package, where it names one: where
+    /// a request for its versions goes, and never sent anywhere itself
+    /// (37; design D3).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub registry: Option<String>,
+    /// The name a package manager gives the dependency where it differs
+    /// from the identity, as a mise tool as `mise.toml` writes it (65;
+    /// design D3).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
 }
 
 /// A declaration that could not be read, with the reason; never dropped
@@ -185,6 +195,8 @@ mod tests {
             range: None,
             claims: vec![],
             upstream: None,
+            registry: None,
+            tool: None,
         }
     }
 

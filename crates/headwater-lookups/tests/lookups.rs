@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 
 use headwater_core::seams::{Listing, NotesAnswer, Query, ReleaseLookup};
-use headwater_core::{Identity, TagScheme};
+use headwater_core::Identity;
 use headwater_lookups::github::{GitHubReleases, GraphQl};
 use headwater_lookups::timber::{Bound, StatusSource, Timber};
 use serde_json::Value;
@@ -33,10 +33,7 @@ impl GraphQl for &Recorded {
 }
 
 fn query(owner: &str, repo: &str) -> Query {
-    Query {
-        identity: Identity::github(owner, repo),
-        tag_scheme: TagScheme::default(),
-    }
+    Query::of_identity(Identity::github(owner, repo))
 }
 
 /// C.3, 43, 37: GitHub's releases, paged; a draft is none; a tag the

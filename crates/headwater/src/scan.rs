@@ -61,10 +61,10 @@ pub fn ask<G: github::GraphQl, S: timber::StatusSource>(
     let mut by_lookup: BTreeMap<&str, Vec<Query>> = BTreeMap::new();
     for dependency in &reading.deps.dependencies {
         if let Some(lookup) = lookup_for(&reading.config, &dependency.identity) {
-            by_lookup.entry(lookup).or_default().push(Query {
-                identity: dependency.identity.clone(),
-                tag_scheme: dependency.tag_scheme(),
-            });
+            by_lookup
+                .entry(lookup)
+                .or_default()
+                .push(Query::of(dependency));
         }
     }
     let mut answers: BTreeMap<Identity, Vec<Answered>> = BTreeMap::new();

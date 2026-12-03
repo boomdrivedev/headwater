@@ -18,7 +18,7 @@ rule no-credential-in-the-repository).
 
 ## 2. The reading's files
 
-- [ ] 2.1 Make the reading ask git once, `git --no-optional-locks ls-files -z`, and hand each description a `Files` view of the tracked paths and their bytes as they stand; move `flake::read` onto it; give `Declaration` the fields `registry` and `tool` and `Query` the fields `upstream`, `registry` and `tool`, each taken from the dependency's first declaration that states it (repository-reading spec, "A description reads the files the checkout tracks"; design D2, D3). Write `thirty_one_a_description_reads_only_tracked_files` in `crates/headwater-core/tests/reading.rs`, keeping its two tests. Check with `devenv shell -- cargo test -p headwater-core --test reading`.
+- [x] 2.1 Make the reading ask git once, `git --no-optional-locks ls-files -z`, and hand each description a `Files` view of the tracked paths and their bytes as they stand; move `flake::read` onto it; give `Declaration` the fields `registry` and `tool` and `Query` the fields `upstream`, `registry` and `tool`, each taken from the dependency's first declaration that states it (repository-reading spec, "A description reads the files the checkout tracks"; design D2, D3). Write `thirty_one_a_description_reads_only_tracked_files` in `crates/headwater-core/tests/reading.rs`, keeping its two tests. Check with `devenv shell -- cargo test -p headwater-core --test reading`.
 - [ ] 2.2 Give `headwater_core` the module `moves` with `describe_move(declaration, version, inside)`, keyed by the declaration's description, answering none for the Nix flake (66; design D3). Write the unit test `sixty_six_a_flake_input_has_no_move`. Check with `devenv shell -- cargo test -p headwater-core moves::`.
 
 ## 3. The dependency descriptions

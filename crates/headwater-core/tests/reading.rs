@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use headwater_core::{read_repository, Pin};
+use headwater_core::{read_repository, Files, Pin};
 
 fn git(dir: &Path, args: &[&str]) {
     let status = Command::new("git")
@@ -120,4 +120,52 @@ fn c7_a_tiers_declaration_that_does_not_read_is_named_unread() {
     let reading = read_repository(dir.path());
     assert_eq!(reading.deps.unread[0].location, ".config/headwater.toml");
     assert!(reading.descriptions.is_empty());
+}
+
+/// 5, 31, design D2: a description reads only what git tracks, as it
+/// stands: an untracked or ignored file is in no view, and a tracked file
+/// changed since its commit is read as changed.
+#[test]
+fn thirty_one_a_description_reads_only_tracked_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    git(repo, &["init", "-q", "-b", "main"]);
+    let write = |path: &str, text: &str| {
+        let file = repo.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    };
+    write(".gitignore", "node_modules/\n");
+    write(
+        "package.json",
+        "{\"dependencies\": {\"react\": \"^18.2.0\"}}",
+    );
+    write(
+        "go.mod",
+        "module example.com/m\n\nrequire github.com/spf13/cobra v1.8.0\n",
+    );
+    git(repo, &["add", ".gitignore", "package.json", "go.mod"]);
+    git(repo, &["commit", "-q", "-m", "fixture"]);
+    write("tools/package.json", "{}");
+    write("node_modules/left-pad/package.json", "{}");
+    write(
+        "go.mod",
+        "module example.com/m\n\nrequire github.com/spf13/cobra v1.8.1\n",
+    );
+    // An untracked lock is no lock: the flake is read by no description.
+    write("flake.lock", LOCK);
+
+    let files = Files::tracked(repo);
+    assert_eq!(
+        files.named("package.json").collect::<Vec<_>>(),
+        vec!["package.json"]
+    );
+    assert!(files
+        .text("go.mod")
+        .is_some_and(|text| text.contains("cobra v1.8.1")));
+    assert_eq!(files.text("tools/package.json"), None);
+
+    let reading = read_repository(repo);
+    assert!(reading.state.changes);
+    assert!(!reading.descriptions.contains(&"nix-flake".to_string()));
 }

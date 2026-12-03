@@ -23,6 +23,8 @@ fn declared(location: &str, pin: Pin, label: &str, range: Option<&str>) -> Decla
         range: range.map(str::to_string),
         claims: vec![format!("{location}.claim")],
         upstream: None,
+        registry: None,
+        tool: None,
     }
 }
 
