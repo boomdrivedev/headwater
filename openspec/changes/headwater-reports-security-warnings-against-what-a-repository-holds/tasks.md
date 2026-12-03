@@ -35,7 +35,7 @@ test cites the clauses it exercises in its name, as the crates' tests do.
 - [x] 4.2 Hold the scan to `[binding] advisory_lookups = []` asking OSV nothing, its report's binding naming no advisory lookup, with the test `fifty_one_the_binding_names_its_advisory_lookups`. Verify with `devenv shell -- moon run cli:test -- fifty_one_the_binding_names_its_advisory_lookups`.
 - [x] 4.3 Give each advisory not withdrawn under its dependency in `crates/headwater/src/render.rs`, and say where a dependency's advisories are unread and why, as design D11 gives them (command-line spec: advisories in the text for a person). Add the test `thirty_five_the_text_gives_each_advisory`, for an affected dependency and for one whose advisories are unread. Verify with `devenv shell -- moon run cli:test -- thirty_five_the_text_gives_each_advisory`.
 - [x] 4.4 Say on the site's how-it-works page, under "Advisories beside releases", which identities OSV answers for, that every other identity, each flake input among them, is known to no advisory lookup, and that advisories OSV could not give are unread, never not affected. Verify with `devenv shell -- moon run site:build`.
-- [ ] 4.5 Say in `README.md` and `CLAUDE.md` that the OSV advisory lookup is bound and what it answers for, in place of "binds no advisory lookup" and the note that advisories are not built. Read by hand: no task reads a Markdown file (record 0001).
+- [x] 4.5 Say in `README.md` and `CLAUDE.md` that the OSV advisory lookup is bound and what it answers for, in place of "binds no advisory lookup" and the note that advisories are not built. Read by hand: no task reads a Markdown file (record 0001).
 
 ## 5. The Boomdrive plugin
 
