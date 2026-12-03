@@ -1,89 +1,93 @@
 # Verify: headwater-reads-every-ecosystems-dependencies
 
 This report covers the change as `change/headwater-reads-every-ecosystems-dependencies`
-held it at 88f740f on 2026-12-03. The whole checks pass, OpenSpec
-passes, and the work meets every requirement and scenario of the change's
-18 delta specs. The change is archived.
+held it at 871d8f3 on 2026-12-03. That is after the merge of
+`bolt/headwater-reads-and-reports-every-ecosystem` at e387305, where
+headwater-reports-security-warnings-against-what-a-repository-holds had
+landed OSV's advisories. The whole checks pass and OpenSpec passes. The
+work meets every requirement and scenario of the change's 18 delta specs,
+beside the specs the bolt landed. The change is archived.
 
 ## The whole checks
 
-`devenv shell -- moon run ':#check-fast'` ran once at 88f740f and
-**passed**: 27 tasks, 8 of them cached, exit 0.
+`devenv shell -- moon run ':#check-fast'` ran once at 871d8f3 and
+**passed**: 27 tasks, 24 of them cached, exit 0.
 
 | project | format | lint | typecheck | test |
 |---|---|---|---|---|
-| `core` | passed | passed | passed | 146 passed (125 unit, 7 `tests/reading.rs`, 14 `tests/report.rs`) |
-| `lookups` | passed | passed | passed | 35 passed (8 unit, 27 `tests/lookups.rs`) |
-| `cli` | passed | passed | passed | 11 passed (`tests/scan.rs`) |
-| `plugin-boomdrive` | passed | passed | passed | 6 passed (`tests/capture.rs`) |
-| `nix` | | passed (cached) | passed (cached) | |
-| `site` | passed (cached) | passed (cached) | passed (cached) | build passed (cached) |
-| `root` | passed (treefmt) | | | toolchain passed; versions and release passed (cached) |
+| `core` | passed | passed | passed | 155 passed (126 unit, 7 `tests/reading.rs`, 22 `tests/report.rs`) |
+| `lookups` | passed | passed | passed | 44 passed (8 unit, 36 `tests/lookups.rs`) |
+| `cli` | passed | passed | passed | 14 passed (`tests/scan.rs`) |
+| `plugin-boomdrive` | passed | passed | passed | 8 passed (`tests/capture.rs`) |
+| `nix` | | passed | passed | |
+| `site` | passed | passed | passed | build passed |
+| `root` | passed (treefmt) | | | toolchain, versions and release passed |
 
 ## OpenSpec
 
 - `openspec instructions apply --change headwater-reads-every-ecosystems-dependencies --json`:
-  state `all_done`, with each of the 66 tasks of `tasks.md` done.
+  state `all_done`, with each of the 67 tasks of `tasks.md` done.
 - `openspec validate headwater-reads-every-ecosystems-dependencies --strict`:
   `Change 'headwater-reads-every-ecosystems-dependencies' is valid`.
-- `openspec archive headwater-reads-every-ecosystems-dependencies --yes`,
-  run first in a scratch copy of `openspec/`, applied 68 added, 8 modified
-  and 1 renamed requirement, and `openspec validate --specs --strict`
-  then passed each of the 21 specs.
+- `openspec archive headwater-reads-every-ecosystems-dependencies --yes`
+  ran first in a scratch copy of `openspec/`. It applied 68 added,
+  8 modified and 1 renamed requirement. `openspec validate --specs --strict`
+  then passed each of the 22 specs.
 
-## The shortfalls the last verify found
+## The change beside OSV's advisories
 
-Each is met at 88f740f. Where the code was right and the spec silent, the
-spec now says what the code does; each is asserted by a test that ran
-and passed:
+The bolt's change modified `scan-report`, `release-captures`,
+`tiers-declaration` and `command-line`, and added `osv-advisory-lookup`.
+This change modifies requirements of `scan-report` and `release-captures`
+as well. Each modified requirement replaces the whole of the
+requirement. The scratch archive removes none of the bolt's text and none
+of its scenarios:
 
-- **npm, "A dependency on GitHub".** npm's `<owner>/<repo>` shorthand is
-  `pkg:github/<owner>/<repo>`, in its own requirement
-  (`c2_npms_github_shorthand`).
-- **npm, "The move npm spells".** An alias outside its range moves by
-  `npm install <name>@npm:<package>@<version>`, and a dependency on
-  GitHub by `npm install <name>@github:<owner>/<repo>#<tag>`; an alias
-  inside its range is `npm update` (`sixty_six_an_alias_and_a_dependency_on_github`,
-  each `inside` given by the range's own grammar).
-- **npm, "The pin is the version the lockfile resolves".**
-  - A lock's text where a version goes is a pin only where it is a
-    version (`npm.rs` `locked`). A first-format `package-lock.json`'s
-    alias is pinned at the version after its package's name. A git ref in
-    the first format or in `bun.lock` is an unknown pin, "names no version
-    for cli" (`three_a_lock_that_names_no_version`).
-  - A dependency on GitHub in `pnpm-lock.yaml` is pinned at its
-    `packages` entry's version, in lock versions 9 and 6
-    (`c2_pnpm_lock_resolves_a_github_dependency`).
-  - A first-format `yarn.lock` entry's version is read from its own
-    fields alone, never from a dependency named `version` beneath it
-    (`c2_yarn_v1_a_dependency_named_version`).
-- **mise, "The pin is the version named, unknown for a prefix".**
-  `24.1.0rc1` and `3.13.0rc2` give three release numbers and a known pin;
-  `22.1` stays a prefix (`c1_a_prerelease_joined_to_its_last_release_number`).
-- **repository-reading, "The bound dependency descriptions".** A bound
-  description that finds no file is named by the reading
-  (`sixty_seven_a_bound_description_that_finds_no_file`).
-- **watch-list, "An entry that misnames is unread".** The spec gives an
-  `upstream` that is not `<owner>/<repo>` and a key of the wrong type
-  among its reasons, and the reason names the key
-  (`one_an_upstream_and_a_key_of_the_wrong_type`).
-- **scan-report, "Each dependency says how it was read".** The change
-  carries a MODIFIED delta: a dependency that one lookup leaves unreached
-  is unread with that lookup's reason. It gives the newer releases that
-  another lookup listed, and null where no lookup listed it
-  (`sixteen_a_lookup_unreached_beside_one_that_lists`). This is what
-  `report.rs` derives. The capture adapter gives one capture for each of
-  those releases and one failure for the unread dependency, as the
-  release-captures spec says.
+- **scan-report, "Each dependency says how it was read".** The delta
+  carries the bolt's wording, "a release lookup or advisory lookup asked
+  was not reached", and its scenario "An unreached advisory lookup". It
+  adds that the newer releases are those that the release lookups listed,
+  and null where none listed it. `report.rs` `dependency_report` derives
+  exactly this. An `AdvisoriesStatus::Unread` reason joins the unreached
+  release lookups' reasons. `newer` is null only where no release lookup
+  listed the dependency. `sixteen_a_lookup_unreached_beside_one_that_lists`
+  asserts the release side, and the bolt's tests assert the advisory side.
+  The cli test `advisories unread: osv: HTTP 503` and the boomdrive test
+  `an unreached advisory lookup fails its dependency and keeps its
+  captures` are among those tests.
+- **scan-report, "Every release has a level from the two versions
+  alone".** The level comes from the dependency's own version rules, and
+  it still is never read "from notes, a date or an advisory".
+- **release-captures, "One capture per newer release".** The bolt's
+  requirements on each capture's `advisories` fact stand as the bolt wrote
+  them.
+
+The merge resolutions in `report.rs`, `seams.rs`, `config.rs`, `lib.rs`,
+`scan.rs` and `headwater-lookups/src/lib.rs` keep both changes whole:
+
+- A scan's `Lookups` carries OSV's transport beside the package managers'
+  runner, the HTTP client and the Python index.
+- `ask` asks the release lookups as `lookups_for` gives them.
+- `ask_advisories` asks OSV about each known pin of each dependency of
+  `npm`, `pypi`, `cargo`, `golang`, `maven`, `nuget` or `gem` identity.
+  This change reads more of these dependencies now, and OSV is asked
+  about each of them.
+- The advisories' pins are ordered by the dependency's own `Rules`, as
+  its releases are.
+- This change's record is renumbered
+  `docs/adr/0003-a-package-manager-runs-from-the-checkout-in-the-askers-environment.md`.
+  No file names its old number. `CLAUDE.md`'s "record 0002" is the OSV
+  record, as it should be.
 
 ## Each spec against the work
 
-The code changed since the last verify only in `npm.rs`, `npm/`,
-`mise.rs`, `reading.rs` and `watch.rs`. Each requirement and scenario of
-the npm, mise, repository-reading, watch-list and scan-report deltas
-was traced through that code again, and so was each spec those files
-serve. Every other spec's code is as the last verify traced it, so its
-findings hold. Each of the 18 specs is met:
+Since the last trace of this change, its code changed only in the
+merge's resolutions above. Each requirement and scenario of the specs
+those files serve was traced through them again: `scan-report`,
+`release-captures`, `tiers-declaration`, `lookup-binding`,
+`package-manager-lookups`, `deps-dev-lookup`, `github-releases-lookup`,
+`timber-lookup` and `version-rules`. Every other spec's code is as it was
+traced before, and so its findings hold. Each of the 18 specs is met:
 
 - `version-rules`, `npm-description`, `python-description`, `cargo-description`
 - `go-description`, `mise-description`, `container-image-description`
@@ -96,20 +100,20 @@ findings hold. Each of the 18 specs is met:
 
 - **python-description, the pin:** a `uv.lock` resolves two versions of
   `numpy` (a fork by markers), beside `numpy==1.26.4`. The pin is
-  unknown, "resolves numpy to several versions" (`python.rs:331-337`).
-  The `==` version is never consulted.
+  unknown, "resolves numpy to several versions" (`python.rs:333`). The
+  `==` version is never consulted.
 - **package-manager-lookups, "A package manager that does not run":** in
-  a scan, `ask` (`scan.rs:148`) does not ask a lookup whose probe
+  a scan, `ask` (`scan.rs:235-239`) does not ask a lookup whose probe
   failed. That lookup's words, "not found" or "its probe failed", then
   reach no report. The lookup itself says them, as the scenarios ask.
 - **version-rules:** a lookup's `false` prerelease mark outweighs the
-  version's own rules (`report.rs:396-406`). Take a `pkg:pypi` identity
+  version's own rules (`report.rs:618-623`). Take a `pkg:pypi` identity
   whose GitHub upstream lists `v2.0.0rc1` and does not mark it. That
   release is then no prerelease.
 - **mise-description, the pin:** `1.2rc1` has fewer than three release
   numbers and a prerelease joined to the last one, so it is not a
   release-number prefix. Its pin is unknown, "names 1.2rc1, not one
-  version", and it has no range (`mise.rs:236-270`). The spec's "a
+  version", and it has no range (`mise.rs:263-268`). The spec's "a
   version of fewer, a prefix" does not say whether such a version is a
   prefix.
 - **npm-description, the move of a dependency on GitHub with no tag
