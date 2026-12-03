@@ -1,0 +1,586 @@
+//! The Cargo dependency description (C.2): each entry of
+//! `[dependencies]`, `[dev-dependencies]` and `[build-dependencies]`, and
+//! of the same tables under each `[target.<platform>]`, in every tracked
+//! `Cargo.toml` that declares a `[package]`, labelled by its key. A
+//! registry dependency is `pkg:cargo/<package>`, a `git` one on GitHub
+//! `pkg:github/<owner>/<repo>`, and a `path` one the repository's own. A
+//! dependency written `{ workspace = true }` takes what
+//! `[workspace.dependencies]` gives it. The pin is the version the
+//! `Cargo.lock` beside the package's workspace resolves for that package's
+//! dependency, and the registry the lock names its source.
+
+use std::collections::BTreeMap;
+
+use toml::{Table, Value};
+
+use crate::declaration::{Declaration, Dependency, Deps, Pin, Unread};
+use crate::files::{self, Files};
+use crate::identity::Identity;
+use crate::version::{Rules, TagScheme};
+
+/// The profile's name in a binding and a report.
+pub const PROFILE: &str = "cargo";
+
+const MANIFEST: &str = "Cargo.toml";
+const LOCK: &str = "Cargo.lock";
+const TABLES: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencies"];
+
+/// A `Cargo.lock`: each package's entries, by name.
+struct Lock {
+    packages: Vec<LockedPackage>,
+}
+
+struct LockedPackage {
+    name: String,
+    version: String,
+    source: Option<String>,
+    dependencies: Vec<String>,
+}
+
+impl Lock {
+    fn parse(text: &str) -> Result<Lock, String> {
+        let value: Table = toml::from_str(text).map_err(|e| e.message().to_string())?;
+        let packages = value
+            .get("package")
+            .and_then(Value::as_array)
+            .ok_or("it lists no [[package]]")?
+            .iter()
+            .filter_map(|p| {
+                let text = |field: &str| p.get(field).and_then(Value::as_str).map(str::to_string);
+                Some(LockedPackage {
+                    name: text("name")?,
+                    version: text("version")?,
+                    source: text("source"),
+                    dependencies: p
+                        .get("dependencies")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect(),
+                })
+            })
+            .collect();
+        Ok(Lock { packages })
+    }
+
+    /// The package `dependent`'s entry names for `name`: its version and
+    /// its source. The workspace's own member is the entry with no source.
+    fn resolve(&self, dependent: &str, name: &str) -> Option<(&str, Option<&str>)> {
+        let member = self
+            .packages
+            .iter()
+            .filter(|p| p.name == dependent)
+            .min_by_key(|p| p.source.is_some())?;
+        let named = member.dependencies.iter().find_map(|d| {
+            let mut words = d.split(' ');
+            (words.next() == Some(name)).then(|| words.next())
+        })?;
+        let mut candidates = self
+            .packages
+            .iter()
+            .filter(|p| p.name == name && named.is_none_or(|v| p.version == v));
+        let found = candidates.next()?;
+        candidates
+            .next()
+            .is_none()
+            .then_some((found.version.as_str(), found.source.as_deref()))
+    }
+}
+
+/// One `Cargo.toml` as it stands.
+struct Manifest {
+    path: String,
+    table: Table,
+}
+
+/// What the profile reads of every tracked `Cargo.toml` that declares a
+/// package; none where the checkout tracks none (51).
+pub fn read(files: &Files) -> Option<Deps> {
+    let paths: Vec<&str> = files.named(MANIFEST).collect();
+    if paths.is_empty() {
+        return None;
+    }
+    let mut deps = Deps::default();
+    let mut manifests: BTreeMap<String, Manifest> = BTreeMap::new();
+    for path in paths {
+        let Some(text) = files.text(path) else {
+            continue;
+        };
+        match toml::from_str::<Table>(&text) {
+            Ok(table) => {
+                manifests.insert(
+                    path.to_string(),
+                    Manifest {
+                        path: path.to_string(),
+                        table,
+                    },
+                );
+            }
+            Err(error) => deps.unread.push(unread(
+                path,
+                format!("{path} does not parse: {}", error.message()),
+            )),
+        }
+    }
+    let mut locks: BTreeMap<String, Result<Lock, String>> = BTreeMap::new();
+    for manifest in manifests.values() {
+        let Some(package) = manifest.table.get("package").and_then(Value::as_table) else {
+            continue;
+        };
+        let Some(own_name) = package.get("name").and_then(Value::as_str) else {
+            deps.unread.push(unread(
+                &manifest.path,
+                "its [package] names no name".to_string(),
+            ));
+            continue;
+        };
+        let root = workspace_of(&manifests, &manifest.path);
+        let lock_dir = root.map_or(files::parent(&manifest.path), |r| files::parent(&r.path));
+        let lock_path = files::join(lock_dir, LOCK);
+        let lock = files.holds(&lock_path).then(|| {
+            &*locks.entry(lock_path.clone()).or_insert_with(|| {
+                files
+                    .text(&lock_path)
+                    .ok_or_else(|| format!("{lock_path} cannot be read"))
+                    .and_then(|text| Lock::parse(&text))
+            })
+        });
+        let lock = lock.map(|lock| (lock_path.as_str(), lock));
+        let inherited = root
+            .and_then(|r| r.table.get("workspace"))
+            .and_then(|w| w.get("dependencies"))
+            .and_then(Value::as_table);
+        let mut tables: Vec<(String, &Table)> = TABLES
+            .iter()
+            .filter_map(|t| Some((t.to_string(), manifest.table.get(*t)?.as_table()?)))
+            .collect();
+        for (platform, target) in manifest
+            .table
+            .get("target")
+            .and_then(Value::as_table)
+            .into_iter()
+            .flatten()
+        {
+            for table in TABLES {
+                if let Some(entries) = target.get(table).and_then(Value::as_table) {
+                    tables.push((format!("target/{platform}/{table}"), entries));
+                }
+            }
+        }
+        for (table, entries) in tables {
+            for (key, value) in entries {
+                let location = format!("{}#/{table}/{key}", manifest.path);
+                let read = Written {
+                    key,
+                    value,
+                    location: &location,
+                    dependent: own_name,
+                };
+                match read.declaration(inherited, lock) {
+                    Ok(Some((identity, declaration))) => deps.dependencies.push(Dependency {
+                        identity,
+                        declarations: vec![declaration],
+                    }),
+                    Ok(None) => {}
+                    Err(reason) => deps.unread.push(unread(&location, reason)),
+                }
+            }
+        }
+    }
+    Some(Deps::merge([deps]))
+}
+
+fn unread(location: &str, reason: String) -> Unread {
+    Unread {
+        description: PROFILE.to_string(),
+        location: location.to_string(),
+        reason,
+    }
+}
+
+/// The nearest `Cargo.toml` at or above `path` that declares a
+/// `[workspace]`.
+fn workspace_of<'a>(manifests: &'a BTreeMap<String, Manifest>, path: &str) -> Option<&'a Manifest> {
+    let mut dir = Some(files::parent(path));
+    while let Some(at) = dir {
+        if let Some(manifest) = manifests.get(&files::join(at, MANIFEST)) {
+            if manifest.table.contains_key("workspace") {
+                return Some(manifest);
+            }
+        }
+        dir = (!at.is_empty()).then(|| files::parent(at));
+    }
+    None
+}
+
+/// One entry of a dependency table, and the package that names it.
+struct Written<'a> {
+    key: &'a str,
+    value: &'a Value,
+    location: &'a str,
+    dependent: &'a str,
+}
+
+impl Written<'_> {
+    fn declaration(
+        &self,
+        inherited: Option<&Table>,
+        lock: Option<(&str, &Result<Lock, String>)>,
+    ) -> Result<Option<(Identity, Declaration)>, String> {
+        let key = self.key;
+        let mut entry: Table = match self.value {
+            Value::String(requirement) => {
+                Table::from_iter([("version".to_string(), Value::String(requirement.clone()))])
+            }
+            Value::Table(table) => table.clone(),
+            other => {
+                return Err(format!(
+                    "{key} is given as {other}, neither a requirement nor a table"
+                ))
+            }
+        };
+        if entry.get("workspace").and_then(Value::as_bool) == Some(true) {
+            let from = inherited.and_then(|w| w.get(key)).ok_or_else(|| {
+                format!("{key} is inherited, and no [workspace.dependencies] above names it")
+            })?;
+            match from {
+                Value::String(requirement) => {
+                    entry.insert("version".into(), Value::String(requirement.clone()));
+                }
+                Value::Table(table) => {
+                    for (field, value) in table {
+                        entry.entry(field.clone()).or_insert_with(|| value.clone());
+                    }
+                }
+                other => return Err(format!("the workspace gives {key} as {other}")),
+            }
+        }
+        let text = |field: &str| entry.get(field).and_then(Value::as_str);
+        let package = text("package").unwrap_or(key);
+        let says = match self.value {
+            Value::String(requirement) => requirement.clone(),
+            other => other.to_string(),
+        };
+        let base = Declaration {
+            description: PROFILE.to_string(),
+            location: self.location.to_string(),
+            says,
+            pin: Pin::Unknown(String::new()),
+            label: Some(key.to_string()),
+            tag_scheme: None,
+            range: None,
+            claims: vec![],
+            upstream: None,
+            registry: None,
+            tool: None,
+        };
+        if let Some(git) = text("git") {
+            let Some((owner, repo)) = github(git) else {
+                let host = git
+                    .split("://")
+                    .nth(1)
+                    .and_then(|rest| rest.split(['/', ':']).next())
+                    .unwrap_or(git);
+                return Err(format!(
+                    "{key} names the git repository {git} on {host}, and only one on GitHub has an identity (C.2)"
+                ));
+            };
+            let (pin, tag_scheme) = match (text("tag"), text("rev"), text("branch")) {
+                (Some(tag), _, _) => match TagScheme::of_ref(tag) {
+                    Some((scheme, version)) => (Pin::Known(version), Some(scheme)),
+                    None => (
+                        Pin::Unknown(format!("the tag {tag} spells no version")),
+                        None,
+                    ),
+                },
+                (None, Some(rev), _) => (
+                    Pin::Unknown(format!("{key} names the revision {rev}, not a tag")),
+                    None,
+                ),
+                (None, None, Some(branch)) => (
+                    Pin::Unknown(format!("{key} names the branch {branch}, not a tag")),
+                    None,
+                ),
+                (None, None, None) => (Pin::Unknown(format!("{key} names no tag")), None),
+            };
+            // Cargo names the package, which differs from the identity.
+            let tool = Some(package.to_string());
+            return Ok(Some((
+                Identity::github(owner, repo),
+                Declaration {
+                    pin,
+                    tag_scheme,
+                    tool,
+                    ..base
+                },
+            )));
+        }
+        let Some(requirement) = text("version") else {
+            if entry.contains_key("path") {
+                return Ok(None);
+            }
+            return Err(format!("{key} names no version, path or git repository"));
+        };
+        let identity = Identity::parse(&format!("pkg:cargo/{package}"))
+            .ok_or_else(|| format!("{package} is no crate's name"))?;
+        let (pin, registry) = match lock {
+            None => (Pin::Unknown(format!("no {LOCK} resolves {key}")), None),
+            Some((lock_path, Err(reason))) => {
+                return Err(format!("the lock {lock_path} does not parse: {reason}"))
+            }
+            Some((lock_path, Ok(lock))) => match lock.resolve(self.dependent, package) {
+                Some((version, source)) => (
+                    Pin::Known(Rules::Semver.normal(version)),
+                    source.map(str::to_string),
+                ),
+                None => (
+                    Pin::Unknown(format!(
+                        "{lock_path} resolves no single version of {package} for {}",
+                        self.dependent
+                    )),
+                    None,
+                ),
+            },
+        };
+        Ok(Some((
+            identity,
+            Declaration {
+                pin,
+                range: Some(requirement.to_string()),
+                registry,
+                ..base
+            },
+        )))
+    }
+}
+
+/// The owner and repository of a git URL on github.com.
+fn github(url: &str) -> Option<(&str, &str)> {
+    let at = url.find("github.com")?;
+    let rest = url[at + "github.com".len()..].trim_start_matches([':', '/']);
+    let mut parts = rest.split(['/', '?', '#']);
+    let owner = parts.next().filter(|o| !o.is_empty())?;
+    let repo = parts.next().filter(|r| !r.is_empty())?;
+    Some((owner, repo.strip_suffix(".git").unwrap_or(repo)))
+}
+
+/// The move Cargo spells (66, C.2): `cargo update -p <package>`, the
+/// package a registry identity names, or the one a git dependency's
+/// declaration names.
+pub fn describe_move(identity: &Identity, declaration: &Declaration) -> Option<String> {
+    let package = match identity.kind() {
+        "cargo" => identity.name(),
+        _ => declaration
+            .tool
+            .as_deref()
+            .or(declaration.label.as_deref())?,
+    };
+    Some(format!("cargo update -p {package}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read_files(files: &[(&str, &str)]) -> Deps {
+        read(&Files::inline(files.iter().copied())).unwrap()
+    }
+
+    fn find<'a>(deps: &'a Deps, identity: &str) -> &'a Dependency {
+        deps.dependencies
+            .iter()
+            .find(|d| d.identity.to_string() == identity)
+            .unwrap_or_else(|| panic!("{identity} is not read: {deps:?}"))
+    }
+
+    const ROOT: &str = r#"
+[workspace]
+members = ["crates/core"]
+
+[workspace.dependencies]
+semver = "1"
+"#;
+
+    const CORE: &str = r#"
+[package]
+name = "core"
+version = "0.1.0"
+
+[dependencies]
+serde = "1"
+semver = { workspace = true }
+json = { package = "serde_json", version = "1" }
+syn = "2"
+weir-capture = { git = "https://github.com/boomdrivedev/weir", rev = "4b7bdae" }
+headwater-core = { path = "../headwater-core" }
+
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2"
+"#;
+
+    const LOCK_TEXT: &str = r#"
+version = 4
+
+[[package]]
+name = "core"
+version = "0.1.0"
+dependencies = ["libc", "semver", "serde", "serde_json", "syn 2.0.87", "weir-capture"]
+
+[[package]]
+name = "libc"
+version = "0.2.164"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "semver"
+version = "1.0.23"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "serde"
+version = "1.0.215"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "serde_json"
+version = "1.0.133"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "syn"
+version = "1.0.109"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "syn"
+version = "2.0.87"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+"#;
+
+    fn workspace() -> Deps {
+        read_files(&[
+            ("Cargo.toml", ROOT),
+            ("crates/core/Cargo.toml", CORE),
+            ("Cargo.lock", LOCK_TEXT),
+        ])
+    }
+
+    #[test]
+    fn c2_a_targets_dev_dependency() {
+        let deps = workspace();
+        assert!(find(&deps, "pkg:cargo/serde").declarations[0]
+            .location
+            .ends_with("#/dependencies/serde"));
+        assert_eq!(
+            find(&deps, "pkg:cargo/libc").declarations[0].location,
+            "crates/core/Cargo.toml#/target/cfg(unix)/dev-dependencies/libc"
+        );
+    }
+
+    #[test]
+    fn c1_a_renamed_dependency() {
+        let deps = workspace();
+        let json = find(&deps, "pkg:cargo/serde_json");
+        assert_eq!(json.declarations[0].label.as_deref(), Some("json"));
+        assert_eq!(json.pin(), Pin::Known("1.0.133".into()));
+    }
+
+    #[test]
+    fn three_a_git_dependency_at_a_revision() {
+        let deps = workspace();
+        let weir = find(&deps, "pkg:github/boomdrivedev/weir");
+        assert!(matches!(weir.pin(), Pin::Unknown(why) if why.contains("4b7bdae")));
+    }
+
+    #[test]
+    fn two_a_path_dependency_is_none() {
+        let deps = workspace();
+        assert!(deps
+            .dependencies
+            .iter()
+            .all(|d| d.identity.name() != "headwater-core"));
+        assert!(deps.unread.is_empty(), "{:?}", deps.unread);
+    }
+
+    #[test]
+    fn two_inherited_semver() {
+        let deps = workspace();
+        let semver = &find(&deps, "pkg:cargo/semver").declarations[0];
+        assert_eq!(
+            semver.location,
+            "crates/core/Cargo.toml#/dependencies/semver"
+        );
+        assert_eq!(semver.range.as_deref(), Some("1"));
+        assert_eq!(semver.pin, Pin::Known("1.0.23".into()));
+    }
+
+    #[test]
+    fn c2_two_versions_of_one_crate_in_the_lock() {
+        let deps = workspace();
+        let syn = &find(&deps, "pkg:cargo/syn").declarations[0];
+        assert_eq!(syn.pin, Pin::Known("2.0.87".into()));
+        assert_eq!(
+            syn.registry.as_deref(),
+            Some("registry+https://github.com/rust-lang/crates.io-index")
+        );
+    }
+
+    #[test]
+    fn three_no_lock() {
+        let deps = read_files(&[(
+            "Cargo.toml",
+            "[package]\nname = \"solo\"\nversion = \"0.1.0\"\n\n[dependencies]\nserde = \"1\"\n",
+        )]);
+        let serde = &find(&deps, "pkg:cargo/serde").declarations[0];
+        assert!(
+            matches!(&serde.pin, Pin::Unknown(why) if why.contains("no Cargo.lock resolves serde"))
+        );
+        assert_eq!(serde.range.as_deref(), Some("1"));
+    }
+
+    #[test]
+    fn one_a_broken_cargo_lock_is_unread() {
+        let deps = read_files(&[
+            ("Cargo.toml", ROOT),
+            ("crates/core/Cargo.toml", CORE),
+            ("Cargo.lock", "[[package\n"),
+        ]);
+        let serde = deps
+            .unread
+            .iter()
+            .find(|u| u.location.ends_with("/serde"))
+            .unwrap();
+        assert!(serde.reason.contains("Cargo.lock"));
+        assert!(deps
+            .dependencies
+            .iter()
+            .all(|d| d.identity.kind() == "github"));
+    }
+
+    #[test]
+    fn one_a_git_dependency_on_another_host_is_unread() {
+        let deps = read_files(&[(
+            "Cargo.toml",
+            "[package]\nname = \"solo\"\n\n[dependencies]\nx = { git = \"https://gitlab.com/acme/x\" }\n",
+        )]);
+        assert!(deps.unread[0].reason.contains("gitlab.com"));
+    }
+
+    #[test]
+    fn sixty_six_moving_serde() {
+        let deps = workspace();
+        let serde = &find(&deps, "pkg:cargo/serde").declarations[0];
+        assert_eq!(
+            crate::moves::describe_move(
+                &find(&deps, "pkg:cargo/serde").identity,
+                serde,
+                "1.0.215",
+                Some(true)
+            )
+            .as_deref(),
+            Some("cargo update -p serde")
+        );
+    }
+}

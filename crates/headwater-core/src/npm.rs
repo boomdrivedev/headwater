@@ -461,11 +461,23 @@ mod tests {
         let deps = read_files(&[("package.json", r#"{"dependencies": {"react": "^18.2.0"}}"#)]);
         let react = &find(&deps, "pkg:npm/react").declarations[0];
         assert_eq!(
-            crate::moves::describe_move(react, "18.3.1", Some(true)).as_deref(),
+            crate::moves::describe_move(
+                &find(&deps, "pkg:npm/react").identity,
+                react,
+                "18.3.1",
+                Some(true)
+            )
+            .as_deref(),
             Some("npm update react")
         );
         assert_eq!(
-            crate::moves::describe_move(react, "19.0.0", Some(false)).as_deref(),
+            crate::moves::describe_move(
+                &find(&deps, "pkg:npm/react").identity,
+                react,
+                "19.0.0",
+                Some(false)
+            )
+            .as_deref(),
             Some("npm install react@19.0.0")
         );
     }

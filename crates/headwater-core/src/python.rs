@@ -538,7 +538,13 @@ reference = "private"
         let deps = read_files(&[("pyproject.toml", PYPROJECT_TEXT)]);
         let fastapi = &find(&deps, "pkg:pypi/fastapi").declarations[0];
         assert_eq!(
-            crate::moves::describe_move(fastapi, "0.116.0", Some(false)).as_deref(),
+            crate::moves::describe_move(
+                &find(&deps, "pkg:pypi/fastapi").identity,
+                fastapi,
+                "0.116.0",
+                Some(false)
+            )
+            .as_deref(),
             Some("uv lock --upgrade-package fastapi")
         );
     }
