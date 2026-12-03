@@ -1,0 +1,11 @@
+{
+ "exit": 1,
+ "stdout": {
+  "error": {
+   "code": "E404",
+   "summary": "Not Found - GET https://registry.npmjs.org/left-padd - Not found",
+   "detail": "The requested resource 'left-padd@*' could not be found or you do not have permission to access it.\n\nNote that you can also install from a\ntarball, folder, http url, or git url."
+  }
+ },
+ "stderr": "npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/left-padd - Not found\nnpm error 404\nnpm error 404  The requested resource 'left-padd@*' could not be found or you do not have permission to access it.\nnpm error 404\nnpm error 404 Note that you can also install from a\nnpm error 404 tarball, folder, http url, or git url.\n"
+}

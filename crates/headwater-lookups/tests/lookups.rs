@@ -7,8 +7,10 @@ use std::collections::VecDeque;
 use headwater_core::seams::{Listing, NotesAnswer, Query, ReleaseLookup};
 use headwater_core::Identity;
 use headwater_lookups::github::{GitHubReleases, GraphQl};
+use headwater_lookups::npm::Npm;
+use headwater_lookups::seams::{key, Recorded as Answers};
 use headwater_lookups::timber::{Bound, StatusSource, Timber};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 fn answer(name: &str) -> Value {
     let path = format!("{}/tests/answers/{name}", env!("CARGO_MANIFEST_DIR"));
@@ -204,4 +206,135 @@ fn forty_three_timber_unreached() {
         matches!(&lookup.list_releases(&[query("boomdrivedev", "sluice")])[0].1,
         Listing::Unreached(why) if why.contains("not_landed"))
     );
+}
+
+/// The answers recorded under `tests/answers`.
+fn recorded() -> Answers {
+    Answers::new(format!("{}/tests/answers", env!("CARGO_MANIFEST_DIR")))
+}
+
+/// Answers made for one test: each call's under `<lookup>/<key>.json`.
+fn made(answers: &[(&str, &str, Value)]) -> (tempfile::TempDir, Answers) {
+    let root = tempfile::tempdir().unwrap();
+    for (lookup, call, answer) in answers {
+        let dir = root.path().join(lookup);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(format!("{}.json", key(call))), answer.to_string()).unwrap();
+    }
+    let recorded = Answers::new(root.path());
+    (root, recorded)
+}
+
+fn npm_query(name: &str) -> Query {
+    Query::of_identity(Identity::parse(&format!("pkg:npm/{name}")).unwrap())
+}
+
+const CHECKOUT: &str = "/work/checkout";
+
+/// 65, 5, 37, C.3: npm runs its probe and `npm view` alone, each with the
+/// checkout as its working directory.
+#[test]
+fn sixty_five_npm_runs_read_only_in_the_checkout() {
+    let recorded = recorded();
+    let npm = Npm {
+        run: &recorded,
+        checkout: CHECKOUT.into(),
+    };
+    npm.list_releases(&[npm_query("react")]);
+    assert_eq!(
+        recorded.ran(),
+        vec!["npm --version", "npm view react time versions --json"]
+    );
+    assert!(recorded
+        .runs
+        .lock()
+        .unwrap()
+        .iter()
+        .all(|(_, dir)| dir == std::path::Path::new(CHECKOUT)));
+}
+
+/// 43, C.3: each version npm's registry lists, dated by its publish time
+/// and linked to its page on npmjs.com.
+#[test]
+fn c3_npm_lists_each_version_dated_and_linked() {
+    let recorded = recorded();
+    let npm = Npm {
+        run: &recorded,
+        checkout: CHECKOUT.into(),
+    };
+    let listed = npm.list_releases(&[npm_query("react")]);
+    let Listing::Listed(react) = &listed[0].1 else {
+        panic!("react was not listed: {:?}", listed[0].1)
+    };
+    let release = |version: &str| react.iter().find(|r| r.version == version).unwrap();
+    assert_eq!(
+        release("18.3.1").date.as_deref(),
+        Some("2024-04-26T16:42:26.496Z")
+    );
+    assert_eq!(
+        release("18.3.1").link,
+        "https://www.npmjs.com/package/react/v/18.3.1"
+    );
+    assert_eq!(
+        release("19.0.0").date.as_deref(),
+        Some("2024-12-05T18:10:21.804Z")
+    );
+    assert_eq!(
+        release("19.0.0").link,
+        "https://www.npmjs.com/package/react/v/19.0.0"
+    );
+    assert!(react.iter().all(|r| r.prerelease.is_none() && !r.withdrawn));
+}
+
+/// 43: a package npm does not know is unreached with npm's words.
+#[test]
+fn forty_three_npm_e404_is_unreached() {
+    let recorded = recorded();
+    let npm = Npm {
+        run: &recorded,
+        checkout: CHECKOUT.into(),
+    };
+    let listed = npm.list_releases(&[npm_query("left-padd"), npm_query("react")]);
+    assert!(
+        matches!(&listed[0].1, Listing::Unreached(why) if why.contains("E404") && why.contains("left-padd"))
+    );
+    assert!(matches!(&listed[1].1, Listing::Listed(_)));
+}
+
+/// 43, 64: a call stopped at the family's limit is unreached, saying so.
+#[test]
+fn forty_three_an_npm_call_stopped_is_unreached() {
+    let words = "`npm view slow time versions --json` with npm was still going after 30s, the most a try may take, and was stopped";
+    let (_root, recorded) = made(&[
+        (
+            "npm",
+            "npm --version",
+            json!({"exit": 0, "stdout": "11.19.0\n"}),
+        ),
+        (
+            "npm",
+            "npm view slow time versions --json",
+            json!({ "stopped": words }),
+        ),
+    ]);
+    let npm = Npm {
+        run: &recorded,
+        checkout: CHECKOUT.into(),
+    };
+    let listed = npm.list_releases(&[npm_query("slow")]);
+    assert_eq!(listed[0].1, Listing::Unreached(words.to_string()));
+}
+
+/// C.3: npm not found on the asker's path runs for no identity.
+#[test]
+fn c3_npm_not_found_does_not_run() {
+    let (_root, recorded) = made(&[("npm", "npm --version", json!({"not_found": true}))]);
+    let npm = Npm {
+        run: &recorded,
+        checkout: CHECKOUT.into(),
+    };
+    assert!(!npm.runs());
+    let listed = npm.list_releases(&[npm_query("react")]);
+    assert!(matches!(&listed[0].1, Listing::Unreached(why) if why.contains("does not run")));
+    assert!(recorded.ran().iter().all(|call| call == "npm --version"));
 }

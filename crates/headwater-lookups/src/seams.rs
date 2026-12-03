@@ -79,6 +79,28 @@ impl Run for HostRun {
     }
 }
 
+/// How many identities a lookup asks at once, each call bounded on its own
+/// (design D4).
+pub const AT_ONCE: usize = 8;
+
+/// `f` of each item, [`AT_ONCE`] at a time in scoped threads, in the
+/// items' order.
+pub fn at_once<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let mut answers = Vec::with_capacity(items.len());
+    for chunk in items.chunks(AT_ONCE) {
+        std::thread::scope(|scope| {
+            let running: Vec<_> = chunk.iter().map(|item| scope.spawn(|| f(item))).collect();
+            for one in running {
+                match one.join() {
+                    Ok(answer) => answers.push(answer),
+                    Err(panic) => std::panic::resume_unwind(panic),
+                }
+            }
+        });
+    }
+    answers
+}
+
 /// A command as a person writes it.
 pub fn line(program: &str, args: &[&str]) -> String {
     std::iter::once(program)
