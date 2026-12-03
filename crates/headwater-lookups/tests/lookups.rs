@@ -7,6 +7,7 @@ use std::collections::VecDeque;
 use headwater_core::seams::{Listing, NotesAnswer, Query, ReleaseLookup};
 use headwater_core::Identity;
 use headwater_lookups::github::{GitHubReleases, GraphQl};
+use headwater_lookups::golang::Go;
 use headwater_lookups::npm::Npm;
 use headwater_lookups::seams::{key, Recorded as Answers};
 use headwater_lookups::timber::{Bound, StatusSource, Timber};
@@ -337,4 +338,50 @@ fn c3_npm_not_found_does_not_run() {
     let listed = npm.list_releases(&[npm_query("react")]);
     assert!(matches!(&listed[0].1, Listing::Unreached(why) if why.contains("does not run")));
     assert!(recorded.ran().iter().all(|call| call == "npm --version"));
+}
+
+/// 8, 10, 43, C.1, C.3: Go lists every version of a module, retracted ones
+/// marked withdrawn, each without its `v`, dated and linked to pkg.go.dev.
+#[test]
+fn c3_go_lists_retracted_versions_withdrawn() {
+    let recorded = recorded();
+    let go = Go {
+        run: &recorded,
+        checkout: CHECKOUT.into(),
+    };
+    let module =
+        |path: &str| Query::of_identity(Identity::parse(&format!("pkg:golang/{path}")).unwrap());
+    let listed = go.list_releases(&[
+        module("github.com/klauspost/compress"),
+        module("github.com/spf13/cobra"),
+    ]);
+    let Listing::Listed(compress) = &listed[0].1 else {
+        panic!("compress was not listed: {:?}", listed[0].1)
+    };
+    let release = |list: &[headwater_core::seams::Listed], version: &str| {
+        list.iter()
+            .find(|r| r.version == version)
+            .unwrap_or_else(|| panic!("{version} is not listed"))
+            .clone()
+    };
+    assert!(release(compress, "1.18.1").withdrawn);
+    assert!(release(compress, "1.14.2").withdrawn);
+    let next = release(compress, "1.18.2");
+    assert!(!next.withdrawn);
+    assert_eq!(
+        next.link,
+        "https://pkg.go.dev/github.com/klauspost/compress@v1.18.2"
+    );
+    assert!(next.date.is_some());
+
+    let Listing::Listed(cobra) = &listed[1].1 else {
+        panic!("cobra was not listed: {:?}", listed[1].1)
+    };
+    assert_eq!(cobra.len(), 27);
+    let fix = release(cobra, "1.8.1");
+    assert_eq!(fix.tag, "v1.8.1");
+    assert!(!fix.withdrawn);
+    assert_eq!(fix.link, "https://pkg.go.dev/github.com/spf13/cobra@v1.8.1");
+    assert!(fix.date.is_some());
+    assert!(recorded.ran()[0] == "go version");
 }

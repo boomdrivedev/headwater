@@ -8,6 +8,7 @@
 //! nothing else of the repository (37); neither keeps a credential (38).
 
 pub mod github;
+pub mod golang;
 pub mod npm;
 pub mod seams;
 pub mod timber;
