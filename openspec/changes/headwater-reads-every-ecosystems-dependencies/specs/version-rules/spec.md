@@ -54,6 +54,11 @@ version or no rules (10, C.1).
 - **WHEN** a PyPI dependency is pinned at `1.0.0RC1`
 - **THEN** its pin is `1.0.0rc1`
 
+#### Scenario: A tag of a PyPI identity's upstream
+
+- **WHEN** GitHub lists the tag `v2.0.0rc1` of the upstream a `pkg:pypi` identity's declaration states
+- **THEN** its version is `2.0.0rc1`, PEP 440's spelling, and one release with the Python index's `2.0.0rc1`
+
 ### Requirement: The order by the rules
 
 Two versions of one identity SHALL be ordered by its rules: Semantic

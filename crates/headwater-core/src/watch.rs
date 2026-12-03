@@ -239,7 +239,10 @@ mod tests {
             Some("pkg:github/acme/tools")
         );
         let scheme = cli.tag_scheme.as_ref().unwrap();
-        assert_eq!(scheme.version_of("cli-v1.2.3").as_deref(), Some("1.2.3"));
+        assert_eq!(
+            scheme.version_of("cli-v1.2.3", Rules::Semver).as_deref(),
+            Some("1.2.3")
+        );
         let mise = &deps.dependencies[0];
         assert!(mise.tag_scheme().calendar);
         assert_eq!(mise.rules(), Rules::Calendar);

@@ -11,7 +11,7 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 
 use headwater_core::seams::{Listed, Listing, NotesAnswer, Query, ReleaseLookup};
-use headwater_core::Identity;
+use headwater_core::{Identity, Rules};
 use serde_json::{json, Value};
 
 /// The profiles' names in a binding and a report.
@@ -211,6 +211,7 @@ fn read_page(paging: &mut Paging, response: &Value, alias: usize) {
         return;
     };
     let scheme = &paging.query.tag_scheme;
+    let rules = Rules::of(&paging.query.identity, scheme);
     for node in releases
         .get("nodes")
         .and_then(Value::as_array)
@@ -223,8 +224,9 @@ fn read_page(paging: &mut Paging, response: &Value, alias: usize) {
         }
         let Some(tag) = text("tagName") else { continue };
         // A tag the scheme does not spell names none of the dependency's
-        // versions (43).
-        let Some(version) = scheme.version_of(tag) else {
+        // versions (43); one it does is spelled by the identity's rules, so
+        // it is one release with a package manager's account of it (10).
+        let Some(version) = scheme.version_of(tag, rules) else {
             continue;
         };
         let notes = match text("description") {

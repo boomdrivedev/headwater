@@ -685,6 +685,41 @@ fn s11_a_stated_upstream_lists_its_releases() {
     assert!(!sent[0].contains("acme-cli"));
 }
 
+/// 10, C.1: a stated upstream's tag is spelled by the identity's rules, so
+/// a PyPI identity's `v2.0.0rc1` is PEP 440's `2.0.0rc1`, the spelling the
+/// Python index gives the same release.
+#[test]
+fn c1_a_stated_upstreams_tag_in_pep_440s_spelling() {
+    let page = json!({"data": {"r0": {"releases": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [
+        {"tagName": "v2.0.0rc1", "url": "https://github.com/acme/tool/releases/tag/v2.0.0rc1",
+         "publishedAt": "2026-11-02T09:00:00Z", "createdAt": "2026-11-02T09:00:00Z",
+         "isPrerelease": true, "isDraft": false, "description": ""},
+        {"tagName": "v1.0.0-post1", "url": "https://github.com/acme/tool/releases/tag/v1.0.0-post1",
+         "publishedAt": "2026-11-01T09:00:00Z", "createdAt": "2026-11-01T09:00:00Z",
+         "isPrerelease": false, "isDraft": false, "description": ""}
+    ]}}}});
+    let recorded = Recorded {
+        pages: RefCell::new(VecDeque::from([Ok(page)])),
+        sent: RefCell::new(vec![]),
+    };
+    let entry = Query {
+        upstream: Some(Identity::github("acme", "tool")),
+        ..Query::of_identity(Identity::parse("pkg:pypi/acme-tool").unwrap())
+    };
+    let listed = GitHubReleases::new(&recorded).list_releases(&[entry]);
+    let Listing::Listed(releases) = &listed[0].1 else {
+        panic!("acme-tool was not listed: {:?}", listed[0].1)
+    };
+    let versions: Vec<(&str, &str)> = releases
+        .iter()
+        .map(|r| (r.tag.as_str(), r.version.as_str()))
+        .collect();
+    assert_eq!(
+        versions,
+        vec![("v2.0.0rc1", "2.0.0rc1"), ("v1.0.0-post1", "1.0.0.post1")]
+    );
+}
+
 /// 43, 37: an npm identity with no upstream stated is unreached, and
 /// nothing is sent for it.
 #[test]

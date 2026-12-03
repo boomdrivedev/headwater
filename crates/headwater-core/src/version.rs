@@ -60,14 +60,15 @@ impl TagScheme {
         Some((scheme, normal(rest)))
     }
 
-    /// The version `tag` spells under this scheme, in its normal spelling,
-    /// or none where the tag is not one of the scheme's (43).
-    pub fn version_of(&self, tag: &str) -> Option<String> {
+    /// The version `tag` spells under this scheme, in the normal spelling
+    /// of `rules`, the identity's (10, C.1), or none where the tag is not
+    /// one of the scheme's (43).
+    pub fn version_of(&self, tag: &str, rules: Rules) -> Option<String> {
         let rest = match self.prefix.as_str() {
             "" | "v" => tag.strip_prefix('v').unwrap_or(tag),
             prefix => tag.strip_prefix(prefix)?,
         };
-        spells_a_version(rest).then(|| normal(rest))
+        spells_a_version(rest).then(|| rules.normal(rest))
     }
 
     /// The tag this scheme spells `version` as: the release's link (10).
@@ -379,15 +380,24 @@ mod tests {
     #[test]
     fn a_scheme_reads_only_its_own_tags() {
         let v = TagScheme::default();
-        assert_eq!(v.version_of("v1.2.3").as_deref(), Some("1.2.3"));
-        assert_eq!(v.version_of("1.2.3").as_deref(), Some("1.2.3"));
-        assert_eq!(v.version_of("nightly"), None);
+        assert_eq!(
+            v.version_of("v1.2.3", Rules::Semver).as_deref(),
+            Some("1.2.3")
+        );
+        assert_eq!(
+            v.version_of("1.2.3", Rules::Semver).as_deref(),
+            Some("1.2.3")
+        );
+        assert_eq!(v.version_of("nightly", Rules::Semver), None);
         let cli = TagScheme {
             prefix: "cli-v".into(),
             calendar: false,
         };
-        assert_eq!(cli.version_of("cli-v1.2.3").as_deref(), Some("1.2.3"));
-        assert_eq!(cli.version_of("v1.2.3"), None);
+        assert_eq!(
+            cli.version_of("cli-v1.2.3", Rules::Semver).as_deref(),
+            Some("1.2.3")
+        );
+        assert_eq!(cli.version_of("v1.2.3", Rules::Semver), None);
     }
 
     #[test]
