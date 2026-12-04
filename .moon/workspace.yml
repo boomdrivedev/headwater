@@ -1,13 +1,20 @@
 # moon runs headwater's checks: one project per crate, for the Boomdrive
 # plugin, for the flake and for the site, each holding its own checks, and
-# the root, holding what spans the tree. Each check is one task, tagged
-# with its layer, which a branch's policy requires by tag
-# (.config/sluice.toml):
+# the root, holding what spans the tree. Each check is one task. A
+# branch's policy requires checks by tag (.config/sluice.toml):
+#   check-static  each project's format, lint and typecheck tasks, which
+#                 run no test and no cargo, nix or site build: each crate's
+#                 rustfmt, clippy and cargo check; the flake's statix and
+#                 its parse, which evaluates nothing; the site's Biome
+#                 format and lint and astro check; the root's treefmt. The
+#                 one tag main and every bolt require, for the projects a
+#                 candidate affects (the user, 2026-12-03; record 0004)
+# Each check is tagged with its layer too, which agents and people run by
+# hand and no gate requires:
 #   check-fast    each crate's format, lint, type check and tests against
 #                 recorded lookups; the flake's lint and type check; the
 #                 site's format, lint, type check and build; the root's
-#                 format, toolchain, versions and release. main and every
-#                 bolt require it
+#                 format, toolchain, versions and release
 # No task reads a Markdown file for its words: a page, a README or a record
 # is kept by its writers (boomdrivedev/blueprints principle 16; record
 # 0001).

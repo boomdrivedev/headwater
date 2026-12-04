@@ -12,17 +12,17 @@ tasks:
   format:
     command: 'cargo fmt -p headwater-core --check'
     inputs: ['/crates/headwater-core/**/*', '/Cargo.toml', '/rust-toolchain.toml', '/.prototools']
-    tags: [check-fast]
+    tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
   lint:
     command: 'cargo clippy -p headwater-core --all-targets -- -D warnings'
     inputs: ['/crates/headwater-core/**/*', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.prototools', '/devenv.nix', '/devenv.lock']
-    tags: [check-fast]
+    tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
   typecheck:
     command: 'cargo check -p headwater-core --all-targets'
     inputs: ['/crates/headwater-core/**/*', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.prototools', '/devenv.nix', '/devenv.lock']
-    tags: [check-fast]
+    tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
   test:
     command: 'cargo test -p headwater-core'

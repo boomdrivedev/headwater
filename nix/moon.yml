@@ -12,11 +12,11 @@ tasks:
   lint:
     command: 'statix check flake.nix'
     inputs: ['/flake.nix', '/devenv.nix', '/devenv.lock']
-    tags: [check-fast]
+    tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
   # The flake parses, and its lock names every input it declares.
   typecheck:
     command: 'sh nix/check.sh'
     inputs: ['/flake.nix', '/flake.lock', '/nix/check.sh', '/devenv.nix', '/devenv.lock']
-    tags: [check-fast]
+    tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}

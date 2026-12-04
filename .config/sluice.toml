@@ -1,8 +1,15 @@
-# sluice gates every merge into a bolt and onto main: the checks moon tags
-# check-fast, in headwater's devenv shell. main and the bolts live on GitHub:
-# every round fetches them from origin and forms on what it holds, and a
-# landing is a leased push as the host's [forge] app. crew makes each bolt
-# there with `sluice branch create`.
+# sluice gates every merge into a bolt and onto main on the checks moon
+# tags, in headwater's devenv shell. Every branch requires the tasks tagged
+# check-static alone, each project's format, lint and typecheck, for the
+# projects a candidate affects: no test, and no cargo, nix or site build,
+# runs in any gate of a boomdrive kit. The user, 2026-12-03, through
+# afterthought-design and boomdrive-design: "We still want Crew, Flume, and
+# Sluice running but we do not want the slow tests running anywhere." The
+# layer's tag, check-fast, stays on its tasks for agents and people to run
+# by hand (.moon/workspace.yml; record 0004). main and the bolts live on
+# GitHub: every round fetches them from origin and forms on what it holds,
+# and a landing is a leased push as the host's [forge] app. crew makes each
+# bolt there with `sluice branch create`.
 [tests]
 runner = "moon"
 toolchain = ["devenv", "print-dev-env"]
@@ -16,7 +23,7 @@ toolchain = ["devenv", "print-dev-env"]
 ssh = "deneb ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHGx/Ip3yodP/Rg3DdMAjJXoYuBmMxTLpPrka3ei69M/ sluice deneb"
 
 [branches."bolt/*"]
-required = ["#check-fast"]
+required = ["#check-static"]
 trust = ["sessions"]
 parallel = 4
 batch = false
@@ -25,7 +32,7 @@ timeout = "10m"
 remote = "origin"
 
 [branches.main]
-required = ["#check-fast"]
+required = ["#check-static"]
 trust = ["sessions"]
 parallel = 2
 batch = false
