@@ -59,11 +59,14 @@ build, runs in a gate (the user, 2026-12-03; record 0004). The layer
 `moon run <project>:<task>` one check: the projects are `core`
 (`crates/headwater-core`), `lookups` (`crates/headwater-lookups`), `cli`
 (`crates/headwater`), `plugin-boomdrive` (`plugins/boomdrive`), `nix`,
-`site` (`site/`) and `root`. Run the tasks of each project that you
-changed, the tests among them, since no gate runs a test. Once your work
-is committed, `sluice exec main` runs the gate's checks under the host's
-bound. No task reads a Markdown file for its words (principle 16; record
-0001).
+`site` (`site/`) and `root`. A project's `test` always runs its whole
+suite and takes no argument after `--`; some of its tests run by its
+`test-files`, which is never cached, as
+`moon run core:test-files -- --test <file>` or a test name. Run the
+tasks of each project that you changed, the tests among them, since no
+gate runs a test. Once your work is committed, `sluice exec main` runs
+the gate's checks under the host's bound. No task reads a Markdown file
+for its words (principle 16; record 0001).
 
 ## The site
 
