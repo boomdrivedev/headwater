@@ -1,7 +1,7 @@
 // How it works: advisories beside releases. Notes and advisories arrive
-// apart (headwater 19); a person dismisses a release and it leaves the
-// report, while the advisory naming the pin stays (21, 22); a bump moves the
-// pin past every release and out of the advisory's range, and both go (9, 18).
+// apart; a person dismisses a release and it leaves the report, while the
+// advisory naming the pin stays; a bump moves the pin past every release and
+// out of the advisory's range, and both go.
 // The dependency is made up, so no real project's notes or advisories are
 // put in its mouth.
 import { BASE, Loop, esc, scope } from "./loop";
@@ -181,7 +181,7 @@ export function advisorySvg(layout: Layout): string {
   add(
     `<text class="xxs b ackt" x="${r.x + r.w - 90}" y="${dy + 41.5}" text-anchor="middle">dismissed by a person</text></g>`,
   );
-  // Where it went: the acknowledgement stays readable (24).
+  // Where it went: the acknowledgement stays readable.
   const gy = r.row(2);
   L.show("gone", 30, 55);
   add(

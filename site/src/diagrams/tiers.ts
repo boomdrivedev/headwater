@@ -1,8 +1,8 @@
 // How it works: tiers and cadence. Over eight days a repository's sessions
 // start seven times. At each start headwater scans the tiers that are due
 // and reaches their sources; a tier that is not due is answered from what
-// headwater holds, and reaches none (headwater 15, 17). A scan that cannot
-// reach a source leaves its tier due (16).
+// headwater holds, and reaches none. A scan that cannot reach a source
+// leaves its tier due.
 import { BASE, Loop, esc, scope } from "./loop";
 import type { Layout } from "./hero";
 
