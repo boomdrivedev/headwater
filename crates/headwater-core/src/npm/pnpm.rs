@@ -140,9 +140,8 @@ packages:
         );
     }
 
-    /// 3, C.2: a dependency on GitHub's importer names its package's entry,
-    /// whose version is the pin, in a lock of the ninth version and of the
-    /// sixth.
+    /// A dependency on GitHub's importer names its package's entry, whose
+    /// version is the pin, in a lock of the ninth version and of the sixth.
     #[test]
     fn c2_pnpm_lock_resolves_a_github_dependency() {
         let ninth = "lockfileVersion: '9.0'
@@ -209,8 +208,8 @@ packages:
         );
     }
 
-    /// 3, C.2: an alias's version names its package, and the pin is the
-    /// version after the package's name.
+    /// An alias's version names its package, and the pin is the version
+    /// after the package's name.
     #[test]
     fn c2_pnpm_lock_resolves_an_alias() {
         let lock = "lockfileVersion: '9.0'

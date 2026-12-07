@@ -1,4 +1,5 @@
-//! One reading of a checkout (31), which changes nothing in it (5).
+//! One reading of a checkout, which names its commit and whether it holds
+//! changes the commit does not, and changes nothing in it.
 
 use std::path::Path;
 use std::process::Command;
@@ -122,9 +123,9 @@ fn c7_a_tiers_declaration_that_does_not_read_is_named_unread() {
     assert!(reading.descriptions.is_empty());
 }
 
-/// 5, 31, design D2: a description reads only what git tracks, as it
-/// stands: an untracked or ignored file is in no view, and a tracked file
-/// changed since its commit is read as changed.
+/// A description reads only what git tracks, as it stands: an untracked or
+/// ignored file is in no view, and a tracked file changed since its commit
+/// is read as changed.
 #[test]
 fn thirty_one_a_description_reads_only_tracked_files() {
     let dir = tempfile::tempdir().unwrap();
@@ -233,8 +234,8 @@ fn identities(reading: &headwater_core::Reading) -> Vec<String> {
         .collect()
 }
 
-/// 51, C.2: with no binding, every description that recognises a tracked
-/// file reads it, and the reading names each.
+/// With no binding, every description that recognises a tracked file reads
+/// it, and the reading names each.
 #[test]
 fn fifty_one_a_reading_names_every_recognising_description() {
     let dir = tracked(
@@ -262,7 +263,7 @@ fn fifty_one_a_reading_names_every_recognising_description() {
     assert!(reading.deps.dependencies.is_empty());
 }
 
-/// 51, 67: a binding that names one description binds it alone.
+/// A binding that names one description binds it alone.
 #[test]
 fn sixty_seven_a_binding_names_one_description() {
     let dir = tracked(
@@ -278,8 +279,8 @@ fn sixty_seven_a_binding_names_one_description() {
     assert_eq!(identities(&reading), vec!["pkg:npm/react"]);
 }
 
-/// C.7, 67: the binding names the dependency descriptions by their
-/// profiles' names, and no other is read.
+/// The binding names the dependency descriptions by their profiles' names,
+/// and no other is read.
 #[test]
 fn sixty_seven_the_binding_names_the_dependency_descriptions() {
     let dir = tracked(
@@ -299,8 +300,8 @@ fn sixty_seven_the_binding_names_the_dependency_descriptions() {
     );
 }
 
-/// 51, 67: a description the binding names is named by the reading,
-/// whether or not it finds a file the checkout tracks.
+/// A description the binding names is named by the reading, whether or not
+/// it finds a file the checkout tracks.
 #[test]
 fn sixty_seven_a_bound_description_that_finds_no_file() {
     let dir = tracked(

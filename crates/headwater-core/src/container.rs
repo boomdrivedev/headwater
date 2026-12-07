@@ -1,9 +1,8 @@
-//! The container image description (C.2; design D3): the image each
-//! `FROM` of every tracked Dockerfile names, read line by line, as
-//! `pkg:docker/<namespace>/<name>`, Docker Hub's official images under
-//! `library` and another registry's host leading the namespace, pinned at
-//! the tag it names. `FROM scratch` and a `FROM` naming an earlier stage
-//! are none.
+//! The container image description: the image each `FROM` of every tracked
+//! Dockerfile names, read line by line, as `pkg:docker/<namespace>/<name>`,
+//! Docker Hub's official images under `library` and another registry's host
+//! leading the namespace, pinned at the tag it names. `FROM scratch` and a
+//! `FROM` naming an earlier stage are none.
 
 use crate::declaration::{Declaration, Dependency, Deps, Pin, Unread};
 use crate::files::{self, Files};
@@ -20,7 +19,8 @@ fn is_dockerfile(name: &str) -> bool {
 }
 
 /// What the profile reads of every tracked Dockerfile; none where the
-/// checkout tracks none (51).
+/// checkout tracks none, so that a repository that binds no description
+/// binds this one only where it recognises a file.
 pub fn read(files: &Files) -> Option<Deps> {
     let dockerfiles: Vec<&str> = files
         .paths()

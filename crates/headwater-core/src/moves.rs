@@ -1,6 +1,7 @@
-//! **describe-move** (66; design D3): the move to a version as the
-//! ecosystem of the declaration's description spells it, or none. A move
-//! is text for a person or a fixer to run; headwater runs none (5, 26).
+//! **describe-move**: the move to a version as the ecosystem of the
+//! declaration's description spells it, or none. A move is text for a
+//! person or a fixer to run; headwater runs none, since it never changes a
+//! repository.
 
 use crate::declaration::Declaration;
 use crate::identity::Identity;

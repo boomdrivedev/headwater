@@ -1,10 +1,10 @@
 // How it fits: one core answers every surface with the same release under
-// the same name (headwater 10, 32, 33). Alone, a key in herdr starts an agent
-// in a worktree and sluice lands its bump; with an inbox, the Boomdrive
-// plugin hands the release to millpond, which keeps it once however often
-// it is reported. Either way the landed bump moves the pin, and the release
-// leaves every surface (9). The loop runs the two ways in turn. millpond is
-// drawn in its own accent, from the family's list in @agentplot/site-theme.
+// the same name. Alone, a key in herdr starts an agent in a worktree and
+// sluice lands its bump; with an inbox, the Boomdrive plugin hands the
+// release to millpond, which keeps it once however often it is reported.
+// Either way the landed bump moves the pin, and the release leaves every
+// surface. The loop runs the two ways in turn. millpond is drawn in its own
+// accent, from the family's list in @agentplot/site-theme.
 import { member, pairCss } from "@agentplot/site-theme";
 import { BASE, Loop, esc, scope } from "./loop";
 import type { Layout } from "./hero";

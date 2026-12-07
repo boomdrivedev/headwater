@@ -1,8 +1,8 @@
-//! The Cargo dependency description (C.2): each entry of
-//! `[dependencies]`, `[dev-dependencies]` and `[build-dependencies]`, and
-//! of the same tables under each `[target.<platform>]`, in every tracked
-//! `Cargo.toml` that declares a `[package]`, labelled by its key. A
-//! registry dependency is `pkg:cargo/<package>`, a `git` one on GitHub
+//! The Cargo dependency description: each entry of `[dependencies]`,
+//! `[dev-dependencies]` and `[build-dependencies]`, and of the same tables
+//! under each `[target.<platform>]`, in every tracked `Cargo.toml` that
+//! declares a `[package]`, labelled by its key. A registry dependency is
+//! `pkg:cargo/<package>`, a `git` one on GitHub
 //! `pkg:github/<owner>/<repo>`, and a `path` one the repository's own. A
 //! dependency written `{ workspace = true }` takes what
 //! `[workspace.dependencies]` gives it. The pin is the version the
@@ -128,7 +128,8 @@ struct Manifest {
 }
 
 /// What the profile reads of every tracked `Cargo.toml` that declares a
-/// package; none where the checkout tracks none (51).
+/// package; none where the checkout tracks none, so that a repository that
+/// binds no description binds this one only where it recognises a file.
 pub fn read(files: &Files) -> Option<Deps> {
     let paths: Vec<&str> = files.named(MANIFEST).collect();
     if paths.is_empty() {
@@ -405,7 +406,7 @@ impl Written<'_> {
                     pin,
                     tag_scheme,
                     // The name Cargo gives the package, where its identity
-                    // is the repository's: the move names it (66).
+                    // is the repository's: the move names it.
                     tool: Some(package.to_string()),
                     ..base
                 },
@@ -460,9 +461,9 @@ fn github(url: &str) -> Option<(&str, &str)> {
     Some((owner, repo.strip_suffix(".git").unwrap_or(repo)))
 }
 
-/// The move Cargo spells (66, C.2): `cargo update -p <package>`, the
-/// package a registry identity names, or, for a git dependency, the one
-/// its declaration carries as its tool: the `package` its entry names after
+/// The move Cargo spells: `cargo update -p <package>`, the package a
+/// registry identity names, or, for a git dependency, the one its
+/// declaration carries as its tool: the `package` its entry names after
 /// workspace inheritance, or else its key.
 pub fn describe_move(identity: &Identity, declaration: &Declaration) -> Option<String> {
     let package = match identity.kind() {
@@ -619,8 +620,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
         );
     }
 
-    /// 3, C.2: a package that depends on two versions of one crate has
-    /// each declaration pinned at the version its requirement admits.
+    /// A package that depends on two versions of one crate has each
+    /// declaration pinned at the version its requirement admits.
     #[test]
     fn three_two_versions_of_one_crate_in_one_member() {
         let deps = read_files(&[
@@ -704,7 +705,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
         assert!(deps.unread[0].reason.contains("gitlab.com"));
     }
 
-    /// C.2, 1: GitHub is a URL's host, so a git URL whose host only holds
+    /// GitHub is a URL's host, so a git URL whose host only holds
     /// `github.com` in its name is unread, naming that host.
     #[test]
     fn c2_a_url_on_another_host_is_unread() {
@@ -732,9 +733,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
         );
     }
 
-    /// 3, C.2: a package its workspace excludes is its own workspace,
-    /// pinned by the lock beside it, and one whose `package.workspace`
-    /// names a root is pinned by that root's lock.
+    /// A package its workspace excludes is its own workspace, pinned by the
+    /// lock beside it, and one whose `package.workspace` names a root is
+    /// pinned by that root's lock.
     #[test]
     fn three_a_package_its_workspace_excludes() {
         let root = "[workspace]\nmembers = [\"crates/a\", \"nested/inner\"]\nexclude = [\"fuzz\", \"./nested\"]\n";
@@ -807,9 +808,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
         );
     }
 
-    /// 66, 2, C.2: an inherited, renamed git dependency moves the package
-    /// its workspace's entry names, carried as its tool, and a git
-    /// dependency named by its key moves that key.
+    /// An inherited, renamed git dependency moves the package its
+    /// workspace's entry names, carried as its tool, and a git dependency
+    /// named by its key moves that key.
     #[test]
     fn sixty_six_an_inherited_renamed_git_dependency() {
         let deps = read_files(&[

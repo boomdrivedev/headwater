@@ -1,4 +1,4 @@
-//! The npm release lookup (C.3, 65; design D4): for each `pkg:npm`
+//! The npm release lookup, run on the asker's host: for each `pkg:npm`
 //! identity, `npm view <name> time versions --json`, run read-only with
 //! the checkout as its working directory in the asker's environment, so it
 //! asks the registry the repository is configured for. Each version is
@@ -36,7 +36,7 @@ impl<R: Run> Npm<'_, R> {
         }
     }
 
-    /// Whether npm runs: its probe, `npm --version`, run once (C.3).
+    /// Whether npm runs: its probe, `npm --version`, run once.
     pub fn runs(&self) -> bool {
         self.probe().is_ok()
     }
@@ -49,7 +49,7 @@ impl<R: Run> Npm<'_, R> {
 }
 
 /// Whether a program's probe runs to a success, or why not: the program is
-/// not found on the asker's path, or the probe failed or was stopped (C.3).
+/// not found on the asker's path, or the probe failed or was stopped.
 pub fn probe(run: &impl Run, program: &str, args: &[&str], dir: &Path) -> Result<(), String> {
     let call = line(program, args);
     match run.run(program, args, dir, &[]) {

@@ -1,11 +1,12 @@
-//! The npm dependency description (C.2): each entry of `dependencies`,
+//! The npm dependency description: each entry of `dependencies`,
 //! `devDependencies` and `optionalDependencies` in every tracked
-//! `package.json`, never one of `peerDependencies`, labelled by its name.
-//! A registry range is `pkg:npm/<name>`, an alias `npm:<other>@<range>` is
+//! `package.json`, never one of `peerDependencies`, labelled by its name. A
+//! registry range is `pkg:npm/<name>`, an alias `npm:<other>@<range>` is
 //! `<other>`'s, and one naming GitHub, npm's `<owner>/<repo>` shorthand
 //! among them, is `pkg:github/<owner>/<repo>`; one naming `workspace:`,
-//! `file:` or `link:` is the repository's own, and any other is unread. The pin is the version the nearest lockfile
-//! resolves for it, a module for each lockfile's format.
+//! `file:` or `link:` is the repository's own, and any other is unread. The
+//! pin is the version the nearest lockfile resolves for it, a module for
+//! each lockfile's format.
 
 mod bun;
 mod package_lock;
@@ -26,11 +27,11 @@ pub const PROFILE: &str = "npm";
 
 const MANIFEST: &str = "package.json";
 
-/// The fields read, in order; `peerDependencies` is not one (C.2).
+/// The fields read, in order; `peerDependencies` is not one.
 const FIELDS: [&str; 3] = ["dependencies", "devDependencies", "optionalDependencies"];
 
 /// The lockfiles, in the order one is chosen where several stand in one
-/// directory (C.2).
+/// directory.
 const LOCKS: [&str; 5] = [
     "package-lock.json",
     "npm-shrinkwrap.json",
@@ -71,7 +72,8 @@ impl Lock {
 }
 
 /// What the profile reads of every tracked `package.json`; none where the
-/// checkout tracks none (51).
+/// checkout tracks none, so that a repository that binds no description
+/// binds this one only where it recognises a file.
 pub fn read(files: &Files) -> Option<Deps> {
     let manifests: Vec<&str> = files.named(MANIFEST).collect();
     if manifests.is_empty() {
@@ -165,7 +167,7 @@ fn declaration(
     };
     if let Some((owner, repo, reference)) = github(says) {
         // The ref gives the tag scheme where it spells a tag, and never the
-        // pin, which is the lockfile's as for every declaration (C.2).
+        // pin, which is the lockfile's as for every declaration.
         let tag_scheme = reference
             .and_then(TagScheme::of_ref)
             .map(|(scheme, _)| scheme);
@@ -196,7 +198,8 @@ fn declaration(
 
 /// The version the lockfile resolves for `name`, declared as `says` by the
 /// package in `dir`; unknown, saying why, where none stands or it resolves
-/// none, and an error where it does not parse (3, 1, C.2).
+/// none, and an error where it does not parse, so that every dependency it
+/// would pin is unread and none is of unknown pin.
 fn locked(
     name: &str,
     says: &str,
@@ -212,7 +215,7 @@ fn locked(
             let member = member_of(files::parent(lock_path), dir);
             // A lock's text where a version goes is a pin only where it is
             // one: a git ref, as some locks write for a dependency on
-            // GitHub, is none (3).
+            // GitHub, is none, and the pin is unknown.
             match lock.resolve(&member, name, says) {
                 Some(version) if Rules::Semver.reads(&version) => {
                     Pin::Known(Rules::Semver.normal(&version))
@@ -240,7 +243,8 @@ fn alias_of<'a>(name: &str, alias: &'a str) -> (String, &'a str) {
     }
 }
 
-/// `pkg:npm/<name>`, a scope percent-encoded as its namespace (C.1).
+/// `pkg:npm/<name>`, a scope percent-encoded as its namespace, as Package
+/// URL spells it.
 fn identity(package: &str) -> Option<Identity> {
     match package.strip_prefix('@') {
         Some(scoped) => {
@@ -296,11 +300,11 @@ fn member_of(lock_dir: &str, dir: &str) -> String {
         .unwrap_or_default()
 }
 
-/// The move npm spells (66, C.2): `npm update <name>` for a version
-/// inside the declaration's range, and otherwise `npm install
-/// <name>@<version>`, an alias's naming its package,
-/// `<name>@npm:<package>@<version>`, and a dependency on GitHub's the tag
-/// its tag scheme spells, `<name>@github:<owner>/<repo>#<tag>`.
+/// The move npm spells: `npm update <name>` for a version inside the
+/// declaration's range, and otherwise `npm install <name>@<version>`, an
+/// alias's naming its package, `<name>@npm:<package>@<version>`, and a
+/// dependency on GitHub's the tag its tag scheme spells,
+/// `<name>@github:<owner>/<repo>#<tag>`.
 pub fn describe_move(
     declaration: &Declaration,
     version: &str,
@@ -408,8 +412,8 @@ mod tests {
             .contains("https://example.com/left-pad.tgz"));
     }
 
-    /// C.2: a path written bare is one npm reads as `file:`, the
-    /// repository's own and no declaration.
+    /// A path written bare is one npm reads as `file:`, the repository's
+    /// own and no declaration.
     #[test]
     fn c2_a_bare_path_is_the_repositorys_own() {
         let deps = read_files(&[(
@@ -420,8 +424,8 @@ mod tests {
         assert!(deps.unread.is_empty(), "{deps:?}");
     }
 
-    /// C.2, 1: GitHub is a URL's host, so a git URL on any other host is
-    /// unread, naming it.
+    /// GitHub is a URL's host, so a git URL on any other host is unread,
+    /// naming it.
     #[test]
     fn c2_a_url_on_another_host_is_unread() {
         let deps = read_files(&[(
@@ -464,7 +468,7 @@ mod tests {
         );
     }
 
-    /// C.2: npm reads `<owner>/<repo>` as `github:<owner>/<repo>`, so the
+    /// npm reads `<owner>/<repo>` as `github:<owner>/<repo>`, so the
     /// shorthand names GitHub, its ref giving the tag scheme.
     #[test]
     fn c2_npms_github_shorthand() {
@@ -486,9 +490,9 @@ mod tests {
         assert_eq!(tool.declarations[0].tag_scheme, None);
     }
 
-    /// 3, C.2: a dependency on GitHub is pinned at the version the lockfile
-    /// resolves, never at its ref, and takes its tag scheme from a ref
-    /// that spells a tag alone.
+    /// A dependency on GitHub is pinned at the version the lockfile
+    /// resolves, never at its ref, and takes its tag scheme from a ref that
+    /// spells a tag alone.
     #[test]
     fn three_a_github_dependency_is_pinned_by_its_lock() {
         let manifest = r#"{"dependencies": {"cli": "github:acme/cli#4b7bdae",
@@ -526,9 +530,9 @@ mod tests {
         );
     }
 
-    /// 3, C.2: a lock's text where a version goes is a pin only where it is
-    /// a version: a first-format alias's after its package's name, and a
-    /// git ref none.
+    /// A lock's text where a version goes is a pin only where it is a
+    /// version: a first-format alias's after its package's name, and a git
+    /// ref none.
     #[test]
     fn three_a_lock_that_names_no_version() {
         let manifest = r#"{"dependencies": {"cli": "github:acme/cli#4b7bdae",
@@ -581,8 +585,8 @@ mod tests {
             .all(|d| d.pin == Pin::Known("2.1.0".into())));
     }
 
-    /// 2, C.2: the npm protocol with a range alone names the declared
-    /// name's own package at that range.
+    /// The npm protocol with a range alone names the declared name's own
+    /// package at that range.
     #[test]
     fn c2_the_npm_protocol_with_a_range_alone() {
         let deps = read_files(&[
@@ -678,9 +682,9 @@ mod tests {
             .all(|u| u.reason.contains("package-lock.json")));
     }
 
-    /// 66, C.2: an alias moves outside its range by its package's name, and
-    /// a dependency on GitHub, which has no range, by the tag its tag
-    /// scheme spells.
+    /// An alias moves outside its range by its package's name, and a
+    /// dependency on GitHub, which has no range, by the tag its tag scheme
+    /// spells.
     #[test]
     fn sixty_six_an_alias_and_a_dependency_on_github() {
         let deps = read_files(&[(

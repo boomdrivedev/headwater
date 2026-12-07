@@ -1,8 +1,8 @@
 // The start page's diagram: headwater reads the declarations, asks each
 // package manager first and the lookups after it, reports every release
 // newer than each pin, inside its declared range or outside it, and a landed
-// bump moves the pin so its releases leave the report. One claim: the pin alone
-// decides what is new (headwater 9). Drawn twice, wide and tall, from the same
+// bump moves the pin so its releases leave the report. Its one point: the pin
+// alone decides what is new. Drawn twice, wide and tall, from the same
 // timeline; Figure.astro shows the one that fits.
 import { BASE, Loop, esc, scope } from "./loop";
 
@@ -347,7 +347,7 @@ export function heroSvg(layout: Layout): string {
     );
   });
 
-  // The identities, asked about and nothing else of the repository (37).
+  // The identities, asked about and nothing else of the repository.
   deps.forEach((d, i) => {
     const [fx, fy] = g.chipFrom(i);
     const [tx, ty] = g.chipTo(i);

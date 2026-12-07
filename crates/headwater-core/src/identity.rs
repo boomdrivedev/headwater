@@ -1,12 +1,14 @@
-//! An identity is a Package URL without its version, and a release's
-//! identity the same Package URL with its version (2, 10; C.1).
+//! An identity is a Package URL without its version, the name a
+//! dependency has where its declaration says it is published. A
+//! release's identity is the same Package URL with its version, so every
+//! scan names one release the same way.
 
 use std::fmt;
 
 use serde::{Serialize, Serializer};
 
 /// A dependency's identity: `pkg:<type>/<namespace>/<name>`, lowercased
-/// where its type's names are case-insensitive, as GitHub's are (C.1).
+/// where its type's names are case-insensitive, as GitHub's are.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Identity {
     kind: String,
@@ -78,7 +80,8 @@ impl Identity {
         })
     }
 
-    /// The release's identity: this Package URL with `version` (10).
+    /// The release's identity: this Package URL with `version`, in the
+    /// normal spelling of the dependency's version rules.
     pub fn release(&self, version: &str) -> String {
         format!("{self}@{version}")
     }
@@ -86,7 +89,7 @@ impl Identity {
 
 /// What follows the host of a URL whose host is GitHub's, `github.com` or
 /// `www.github.com` and no other, after any scheme, user and port; none
-/// for a URL on any other host (C.2). A URL with a scheme,
+/// for a URL on any other host. A URL with a scheme,
 /// `git+ssh://git@github.com/o/r.git`, and git's short form,
 /// `git@github.com:o/r.git`, are each read, the latter after a scheme too,
 /// as npm writes it.
@@ -154,8 +157,8 @@ mod tests {
         assert_eq!(identity.release("1.2.3"), "pkg:github/nixos/nixpkgs@1.2.3");
     }
 
-    /// C.2: GitHub is a URL's host, never a part of another host's name or
-    /// of its path.
+    /// GitHub is a URL's host, never a part of another host's name or of
+    /// its path.
     #[test]
     fn c2_github_is_a_urls_host() {
         let cases = [
