@@ -1,8 +1,8 @@
-//! The tiers declaration, `.config/headwater.toml` (C.7): each tier's name,
-//! its cadence, the identities it names outright or by a prefix and whether
-//! it asks for prereleases, with the default tier's cadence (41); and the
-//! binding: the lookups named, release and advisory, and the identities
-//! the timber lookup answers for, each with the channel it reads (67).
+//! The tiers declaration, `.config/headwater.toml`: each tier's name, its
+//! cadence, the identities it names outright or by a prefix and whether it
+//! asks for prereleases, with the default tier's cadence; and the binding:
+//! the lookups named, release and advisory, and the identities the timber
+//! lookup answers for, each with the channel it reads.
 //!
 //! ```toml
 //! [default]
@@ -24,7 +24,7 @@
 //!
 //! A repository with no such file has the default tier alone, with a
 //! cadence of seven days, and binds every profile: each description that
-//! recognises a file it tracks, and every release lookup (51).
+//! recognises a file it tracks, and every release lookup.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -36,8 +36,7 @@ use crate::identity::Identity;
 /// Where the file stands in a repository state.
 pub const PATH: &str = ".config/headwater.toml";
 
-/// The release lookups a binding names, by their profiles' names (C.3,
-/// C.7).
+/// The release lookups a binding names, by their profiles' names.
 pub const RELEASE_LOOKUPS: [&str; 8] = [
     "timber",
     "github-releases",
@@ -49,7 +48,7 @@ pub const RELEASE_LOOKUPS: [&str; 8] = [
     "deps-dev",
 ];
 
-/// The default tier's name and cadence where the file sets none (C.7).
+/// The default tier's name and cadence where the file sets none.
 pub const DEFAULT_TIER: &str = "default";
 pub const DEFAULT_CADENCE: &str = "7d";
 
@@ -85,7 +84,7 @@ fn default_cadence() -> String {
     DEFAULT_CADENCE.to_string()
 }
 
-/// A named set of a repository's dependencies, with a cadence (41).
+/// A named set of a repository's dependencies, with a cadence.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TierDeclaration {
@@ -102,7 +101,7 @@ pub struct TierDeclaration {
 /// The profiles named for each seam, each by a name its seam defines; a
 /// seam left out binds every profile of it, each dependency description
 /// that recognises a file the checkout tracks, and one that names none
-/// binds none (51, 67).
+/// binds none.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Binding {
@@ -115,9 +114,9 @@ pub struct Binding {
 }
 
 /// Identities the timber lookup answers for, outright or by a prefix, and
-/// the channel it reads for them (C.3, C.7). `component` names the
-/// component of the publishing repository where it publishes more than
-/// one.
+/// the channel it reads for them; no other release lookup answers for
+/// them. `component` names the component of the publishing repository
+/// where it publishes more than one.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct TimberBinding {
@@ -131,7 +130,7 @@ pub struct TimberBinding {
 }
 
 impl TimberBinding {
-    /// How closely it names `identity`: outright beats a prefix (57).
+    /// How closely it names `identity`: outright beats a prefix.
     fn names(&self, identity: &str) -> Option<Naming> {
         naming(&self.identities, &self.prefixes, identity)
     }
@@ -168,7 +167,8 @@ fn naming(identities: &[String], prefixes: &[String], identity: &str) -> Option<
     }
 }
 
-/// A dependency's tier, or the tiers that name it alike (13, 57).
+/// A dependency's tier, or the tiers that name it alike, which headwater
+/// never chooses between.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Placed {
     Tier { name: String, prereleases: bool },
@@ -177,8 +177,8 @@ pub enum Placed {
 
 impl Config {
     /// The file's text read, or why it is refused. Every identity it names
-    /// must be a Package URL (C.1), and every profile its binding names one
-    /// of its seam's (67, C.7).
+    /// must be a Package URL, and every profile its binding names one of
+    /// its seam's.
     pub fn parse(text: &str) -> Result<Config, ConfigError> {
         let config: Config =
             toml::from_str(text).map_err(|e| ConfigError(e.message().to_string()))?;
@@ -233,7 +233,7 @@ impl Config {
     /// The tier that names `identity`: one naming it outright before one
     /// naming it by a prefix, and the default tier where none names it.
     /// Two that name it alike are both given, and headwater chooses
-    /// neither (13, 57).
+    /// neither.
     pub fn place(&self, identity: &Identity) -> Placed {
         let identity = identity.to_string();
         let named: Vec<(Naming, &String, &TierDeclaration)> = self
@@ -270,7 +270,7 @@ impl Config {
     }
 
     /// The timber binding that answers for `identity`, the closest naming
-    /// first (C.3).
+    /// first.
     pub fn timber_for(&self, identity: &Identity) -> Option<&TimberBinding> {
         let identity = identity.to_string();
         self.timber
@@ -282,7 +282,7 @@ impl Config {
 
     /// Whether the binding names `lookup` for the release lookups, or
     /// leaves them out, which binds every one; a list that names none
-    /// binds none (51).
+    /// binds none.
     pub fn binds_release_lookup(&self, lookup: &str) -> bool {
         self.binding
             .release_lookups
@@ -292,7 +292,7 @@ impl Config {
 
     /// Whether the binding names `lookup` for the advisory lookups, or
     /// names none, which binds every advisory lookup that knows one of the
-    /// repository's identities; an empty list binds none (51, 67).
+    /// repository's identities; an empty list binds none.
     pub fn binds_advisory_lookup(&self, lookup: &str) -> bool {
         self.binding
             .advisory_lookups
@@ -378,8 +378,8 @@ channel = "stable"
         assert!(config.binds_release_lookup("github-releases"));
     }
 
-    /// 67, C.7: a binding that names a description or a lookup by a name
-    /// its seam does not define is refused, naming it.
+    /// A binding that names a description or a lookup by a name its seam
+    /// does not define is refused, naming it.
     #[test]
     fn sixty_seven_a_misspelt_binding_is_refused() {
         let cases = [

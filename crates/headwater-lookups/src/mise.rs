@@ -1,6 +1,6 @@
-//! The mise release lookup (C.3, 65; design D4): for each identity a mise
-//! declaration names, `mise ls-remote --json --prerelease <tool>`, the tool
-//! as the declaration writes it, run with the checkout as its working
+//! The mise release lookup, run on the asker's host: for each identity a
+//! mise declaration names, `mise ls-remote --json --prerelease <tool>`, the
+//! tool as the declaration writes it, run with the checkout as its working
 //! directory, so mise reads the repository's own configuration. Each
 //! version comes with its date, its link and its prerelease mark where
 //! mise gives them; a tool whose release mise links to nothing is linked
@@ -38,7 +38,7 @@ impl<R: Run> Mise<'_, R> {
         }
     }
 
-    /// Whether mise runs: its probe, `mise --version`, run once (C.3).
+    /// Whether mise runs: its probe, `mise --version`, run once.
     pub fn runs(&self) -> bool {
         self.probe().is_ok()
     }

@@ -1,5 +1,5 @@
 //! The derivation against fixed readings and fixed lookup answers. Each
-//! case names the clauses of the statement it holds the core to.
+//! case says, in its doc comment, what of a report it holds the core to.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -152,8 +152,8 @@ fn text(notes: &str) -> NotesAnswer {
     NotesAnswer::Text(notes.into())
 }
 
-/// S16, 70, 8, 6: levels from the versions alone, and a newer prerelease
-/// held back where neither the pin nor the tier asks for it.
+/// Levels from the versions alone, and a newer prerelease held back where
+/// neither the pin nor the tier asks for it.
 #[test]
 fn s16_levels_and_prereleases() {
     let r = reading(
@@ -206,8 +206,8 @@ fn s16_levels_and_prereleases() {
     assert_eq!(ui.tier.as_deref(), Some("favorites"));
 }
 
-/// 3, 4, 58, 1: an unknown pin is never "nothing newer"; an identity no
-/// lookup knows is said so; an unread declaration is in every report.
+/// An unknown pin is never "nothing newer"; an identity no lookup knows is
+/// said so; an unread declaration is in every report.
 #[test]
 fn three_unknown_pins_and_fifty_eight_unknown_identities() {
     let r = reading(
@@ -246,8 +246,8 @@ fn three_unknown_pins_and_fifty_eight_unknown_identities() {
     assert_eq!(report.unread_declarations.len(), 1);
 }
 
-/// 16, 55, S3: an unreached lookup makes the dependency unread with the
-/// reason, and other dependencies are reported as usual.
+/// An unreached lookup makes the dependency unread with the reason, and
+/// other dependencies are reported as usual.
 #[test]
 fn s3_an_unreached_lookup_is_unread_with_its_reason() {
     let r = reading(
@@ -294,9 +294,9 @@ fn s3_an_unreached_lookup_is_unread_with_its_reason() {
     );
 }
 
-/// 16, 39, S3: a dependency one lookup leaves unreached and another lists
-/// is unread with the unreached lookup's reason alone, and gives the newer
-/// releases the listing lookup gave.
+/// A dependency one lookup leaves unreached and another lists is unread
+/// with the unreached lookup's reason alone, and gives the newer releases
+/// the listing lookup gave.
 #[test]
 fn sixteen_a_lookup_unreached_beside_one_that_lists() {
     let r = reading(
@@ -344,7 +344,7 @@ fn sixteen_a_lookup_unreached_beside_one_that_lists() {
     assert_eq!(newer, vec!["2.63.0"]);
 }
 
-/// 7: a release whose order against the pin cannot be decided is beside the
+/// A release whose order against the pin cannot be decided is beside the
 /// newer ones, never among them and never left out.
 #[test]
 fn seven_undecided_releases_are_given_apart() {
@@ -368,8 +368,8 @@ fn seven_undecided_releases_are_given_apart() {
     assert_eq!(cal.undecided[0].level, Level::Undecided);
 }
 
-/// 4, 26, 56, S13: the oldest declared pin decides, and each release is
-/// marked inside or outside each declaration's range.
+/// The oldest declared pin decides, and each release is marked inside or
+/// outside each declaration's range.
 #[test]
 fn s13_ranges_mark_releases_and_the_oldest_pin_decides() {
     let r = reading(
@@ -409,8 +409,8 @@ fn s13_ranges_mark_releases_and_the_oldest_pin_decides() {
     assert_eq!(marks, vec![("4.0.0", false), ("3.2.0", true)]);
 }
 
-/// 12, S7, 11: notes whole and unchanged, or the leading portion asked for
-/// cut at a line's end, with the whole's size.
+/// Notes whole and unchanged, or the leading portion asked for cut at a
+/// line's end, with the whole's size.
 #[test]
 fn s7_notes_whole_or_a_portion() {
     let long: String = (0..4096)
@@ -442,8 +442,8 @@ fn s7_notes_whole_or_a_portion() {
     assert_eq!((notes.whole, notes.bytes), (Some(false), Some(long.len())));
 }
 
-/// 10, 71, 53: a release's identity is its Package URL with its version,
-/// and its facts are read from the reading and the lookup alone.
+/// A release's identity is its Package URL with its version, and its facts
+/// are read from the reading and the lookup alone.
 #[test]
 fn seventy_one_facts_and_ten_identity() {
     let r = reading(
@@ -473,8 +473,8 @@ fn seventy_one_facts_and_ten_identity() {
     );
 }
 
-/// 57, S14: two tiers naming one identity alike leave it unread naming
-/// both, and every other dependency is reported as usual.
+/// Two tiers naming one identity alike leave it unread naming both, and
+/// every other dependency is reported as usual.
 #[test]
 fn s14_two_tiers_alike() {
     let r = reading(
@@ -494,7 +494,7 @@ fn s14_two_tiers_alike() {
     );
 }
 
-/// 32: the same reading, answers and options give the same report.
+/// The same reading, answers and options give the same report.
 #[test]
 fn thirty_two_the_derivation_is_deterministic() {
     let r = reading(
@@ -552,8 +552,8 @@ fn newer(report: &Report, identity: &str) -> Vec<(String, Level)> {
         .collect()
 }
 
-/// 6, 45, C.3: a PyPI dependency's releases are newer by PEP 440's order,
-/// a post release after its final, and an older one is not held.
+/// A PyPI dependency's releases are newer by PEP 440's order, a post
+/// release after its final, and an older one is not held.
 #[test]
 fn six_a_pypi_dependency_is_newer_by_pep_440() {
     let r = reading(
@@ -584,9 +584,9 @@ fn six_a_pypi_dependency_is_newer_by_pep_440() {
     assert!(find(&report, "pkg:pypi/fastapi").undecided.is_empty());
 }
 
-/// 70, C.3: a calendar tag scheme's release is newer field by field, at
-/// level undecided; with no calendar scheme, the same versions are
-/// undecided against the pin.
+/// A calendar tag scheme's release is newer field by field, at level
+/// undecided; with no calendar scheme, the same versions are undecided
+/// against the pin.
 #[test]
 fn seventy_a_calendar_tag_scheme_levels_undecided() {
     let calendar = TagScheme {
@@ -635,8 +635,8 @@ fn seventy_a_calendar_tag_scheme_levels_undecided() {
     assert_eq!(cal.undecided[0].level, Level::Undecided);
 }
 
-/// 56, S13: a PEP 440 range marks each release by its specifiers, and
-/// the marks leave none out.
+/// A PEP 440 range marks each release by its specifiers, and the marks
+/// leave none out.
 #[test]
 fn fifty_six_a_pep_440_range_marks() {
     let r = reading(
@@ -668,7 +668,7 @@ fn fifty_six_a_pep_440_range_marks() {
     assert_eq!(marks, vec![("0.116.0", false), ("0.115.4", true)]);
 }
 
-/// 8, C.3: where no lookup marks a prerelease, the version's own rules do:
+/// Where no lookup marks a prerelease, the version's own rules do:
 /// PEP 440's `rc` and `dev` and Semantic Versioning's pre-release
 /// identifiers, each left out where neither the pin nor the tier asks for
 /// it, and held at level prerelease where the tier does.
@@ -731,9 +731,9 @@ fn eight_an_unmarked_prerelease_by_its_rules() {
     );
 }
 
-/// 18, 47, 51: an advisory naming one of a dependency's two pins makes it
-/// affected, given once with the pin it names, its lookup and what OSV
-/// gave of it; and the report's binding names the advisory lookup asked.
+/// An advisory naming one of a dependency's two pins makes it affected,
+/// given once with the pin it names, its lookup and what OSV gave of it;
+/// and the report's binding names the advisory lookup asked.
 #[test]
 fn eighteen_affected_by_an_advisory_naming_one_of_two_pins() {
     let r = reading(vec![lodash_at_both_pins()], "");
@@ -784,9 +784,9 @@ fn eighteen_affected_by_an_advisory_naming_one_of_two_pins() {
     assert_eq!(json["named"][0]["withdrawn"], serde_json::Value::Null);
 }
 
-/// 18, 51: a dependency whose pins no advisory names is read and not
-/// affected; and a report of a flake's `pkg:github` dependency alone, which
-/// no advisory lookup answered for, names no advisory lookup.
+/// A dependency whose pins no advisory names is read and not affected; and
+/// a report of a flake's `pkg:github` dependency alone, which no advisory
+/// lookup answered for, names no advisory lookup.
 #[test]
 fn eighteen_affected_by_none_where_no_advisory_names_a_pin() {
     let r = reading(
@@ -837,8 +837,9 @@ fn eighteen_affected_by_none_where_no_advisory_names_a_pin() {
     );
 }
 
-/// Vocabulary *advisory*, 39: the one advisory naming a pin, withdrawn, is
-/// given with its withdrawn time, and the dependency is not affected.
+/// A withdrawn advisory no longer names a version as unsafe: the one
+/// advisory naming a pin, withdrawn, is given as OSV gave it, with its
+/// withdrawn time, and the dependency is not affected.
 #[test]
 fn eighteen_withdrawn_advisory_affects_nothing() {
     let r = reading(
@@ -873,9 +874,9 @@ fn eighteen_withdrawn_advisory_affects_nothing() {
     );
 }
 
-/// 18, 16, D4: OSV unreached leaves lodash's advisories unread naming
-/// `osv: HTTP 503`, neither affected nor not; the dependency is unread
-/// naming it, and keeps the newer release its release lookup listed.
+/// OSV unreached leaves lodash's advisories unread naming `osv: HTTP 503`,
+/// neither affected nor not; the dependency is unread naming it, and keeps
+/// the newer release its release lookup listed.
 #[test]
 fn eighteen_never_none_when_osv_is_unreached() {
     let r = reading(
@@ -919,8 +920,8 @@ fn eighteen_never_none_when_osv_is_unreached() {
     assert_eq!(lodash.newer.as_ref().unwrap()[0].version, "4.17.21");
 }
 
-/// 18, 58: an identity no advisory lookup answered for, as every flake
-/// input is, is known to no lookup, neither affected nor not.
+/// An identity no advisory lookup answered for, as every flake input is, is
+/// known to no lookup, neither affected nor not.
 #[test]
 fn eighteen_never_none_for_an_identity_no_advisory_lookup_knows() {
     let r = reading(
@@ -950,8 +951,8 @@ fn eighteen_never_none_for_an_identity_no_advisory_lookup_knows() {
     assert_eq!(sluice.status, Status::Read);
 }
 
-/// 18, 3: a dependency whose one declaration gives no known pin is of
-/// unknown pin, neither affected nor not.
+/// A dependency whose one declaration gives no known pin is of unknown pin,
+/// neither affected nor not.
 #[test]
 fn eighteen_never_none_for_an_unknown_pin() {
     let r = reading(
@@ -974,8 +975,8 @@ fn eighteen_never_none_for_an_unknown_pin() {
     assert!(json.get("affected").is_none(), "{json}");
 }
 
-/// 19, 11: notes that name a CVE make nothing affected, and are given as
-/// upstream wrote them, whatever OSV answered.
+/// Notes that name a CVE make nothing affected, and are given as upstream
+/// wrote them, whatever OSV answered.
 #[test]
 fn nineteen_advisories_stand_apart_from_notes() {
     let r = reading(
@@ -1013,9 +1014,9 @@ fn nineteen_advisories_stand_apart_from_notes() {
     assert_eq!(release.notes[0].whole, Some(true));
 }
 
-/// 71, D5: each release's facts name the advisories, not withdrawn, naming
-/// its dependency's pins; else `none` where they were read and none names
-/// them; never a list of no values.
+/// Each release's facts name the advisories, not withdrawn, naming its
+/// dependency's pins; else `none` where they were read and none names them;
+/// never a list of no values, which weir refuses as a fact.
 #[test]
 fn seventy_one_facts_name_the_advisories() {
     let time = dependency_of(

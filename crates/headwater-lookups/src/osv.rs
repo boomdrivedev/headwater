@@ -1,9 +1,8 @@
-//! The OSV advisory lookup (C.5): every advisory OSV holds that names a
-//! version a repository pins, asked by Package URL and version, each with
-//! its identity, its severity as the advisory gives it and a link (47).
-//! It reaches `https://api.osv.dev` over HTTPS and sends nothing of the
-//! repository but the identities and versions asked (37), and no
-//! credential (38).
+//! The OSV advisory lookup: every advisory OSV holds that names a version
+//! a repository pins, asked by Package URL and version, each with its
+//! identity, its severity as the advisory gives it and a link. It reaches
+//! `https://api.osv.dev` over HTTPS and sends nothing of the repository
+//! but the identities and versions asked, and no credential.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -29,7 +28,7 @@ pub trait OsvApi {
 }
 
 /// OSV's API over HTTPS, one agent a scan: thirty seconds a request, the
-/// User-Agent `headwater`, and no credential (38).
+/// User-Agent `headwater`, and no credential.
 pub struct OsvHttps {
     agent: ureq::Agent,
     base: String,
@@ -89,15 +88,15 @@ impl OsvApi for OsvHttps {
     }
 }
 
-/// The most queries one batched request asks (C.5).
+/// The most queries one batched request asks, OSV's own limit.
 pub const BATCH: usize = 1000;
 
 /// The most pages read of one query.
 pub const MOST_PAGES: usize = 30;
 
-/// The Package URL types whose versions OSV matches (C.5): it answers a
-/// query of any other type with no advisory, which would read as not
-/// affected where nobody can tell (18).
+/// The Package URL types whose versions OSV matches: it answers a query of
+/// any other type with no advisory, which would read as not affected where
+/// nobody can tell.
 pub const KNOWN_TYPES: [&str; 7] = ["npm", "pypi", "cargo", "golang", "maven", "nuget", "gem"];
 
 /// The lookup, over any transport to OSV's API.
@@ -157,7 +156,8 @@ impl<A: OsvApi> AdvisoryLookup for Osv<A> {
                 }
             }
         }
-        // Each advisory named, read once, in order (47).
+        // Each advisory named, read once, in order, for the severity and
+        // summary the batched answer leaves out.
         let named: BTreeSet<String> = paging
             .iter()
             .filter(|p| p.unreached.is_none())
@@ -261,7 +261,7 @@ impl<A: OsvApi> Osv<A> {
         }
     }
 
-    /// The advisory `id` whole, as OSV gives it, computing nothing (11).
+    /// The advisory `id` whole, as OSV gives it, computing nothing.
     fn advisory(&self, id: &str) -> Result<Advisory, String> {
         if !id
             .chars()

@@ -8,7 +8,7 @@
 #                 its parse, which evaluates nothing; the site's Biome
 #                 format and lint and astro check; the root's treefmt. The
 #                 one tag main and every bolt require, for the projects a
-#                 candidate affects (the user, 2026-12-03; record 0004)
+#                 candidate affects, as the user ruled on 2026-12-03
 # Each check is tagged with its layer too, which agents and people run by
 # hand and no gate requires:
 #   check-fast    each crate's format, lint, type check and tests against
@@ -16,8 +16,7 @@
 #                 site's format, lint, type check and build; the root's
 #                 format, toolchain, versions and release
 # No task reads a Markdown file for its words: a page, a README or a record
-# is kept by its writers (boomdrivedev/blueprints principle 16; record
-# 0001).
+# is kept by its writers (`no-task-reads-markdown`).
 # A task whose inputs are identical to a run that passed on this host, in
 # any worktree, replays from .moon/cache/outputs (a link into the git common
 # dir, made by devenv.nix), so every task's inputs name everything it reads.

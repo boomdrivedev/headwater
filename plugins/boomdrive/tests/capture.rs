@@ -1,6 +1,7 @@
-//! The adapter's lines, held to the capture contract by the family's
-//! conformance pack (weir-pack's adapter checks; millpond C.1), and each
-//! capture as millpond C.12 and headwater section 9 give it.
+//! The adapter's lines, held to the capture contract by the adapter
+//! checks of the family's conformance pack, weir-pack, and each capture as
+//! the adapter prints it: its key, source, event time, raw material, facts
+//! and excerpt.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -110,8 +111,8 @@ fn report() -> headwater_core::Report {
     )
 }
 
-/// Section 9, millpond C.1 and C.12: one capture per newer release, its
-/// raw files in the raw place, and lines the pack's adapter checks pass.
+/// One capture per newer release, its raw files in the raw place, and
+/// lines the pack's adapter checks pass.
 #[test]
 fn c12_one_capture_per_newer_release_passes_the_pack() {
     let raw = tempfile::tempdir().unwrap();
@@ -186,7 +187,7 @@ fn c12_one_capture_per_newer_release_passes_the_pack() {
     assert_eq!(done.listed, 4);
 }
 
-/// S6: the same report gives the same keys on every run.
+/// The same report gives the same keys on every run.
 #[test]
 fn s6_the_same_release_keeps_its_key() {
     let one: Vec<String> = run(&report())
@@ -247,8 +248,8 @@ fn offers(report: &headwater_core::Report) -> Vec<weir_capture::Offer> {
     run(report).captures.into_iter().map(|c| c.offer).collect()
 }
 
-/// S11, section 9: a release of a dependency the watch list declares is
-/// keyed by its label, as swancloud's release records are.
+/// A release of a dependency the watch list declares is keyed by its
+/// label, as swancloud's release records are.
 #[test]
 fn s11_a_watch_list_entry_keeps_its_labels_key() {
     let declaration = Declaration {
@@ -295,8 +296,7 @@ fn s11_a_watch_list_entry_keeps_its_labels_key() {
     );
 }
 
-/// 66, section 9: the move its ecosystem spells travels in the offer's
-/// facts.
+/// The move its ecosystem spells travels in the offer's facts.
 #[test]
 fn sixty_six_the_move_travels_in_the_offer() {
     let declaration = Declaration {
@@ -339,7 +339,7 @@ fn sixty_six_the_move_travels_in_the_offer() {
     );
 }
 
-/// 66: a flake input's ecosystem spells no move, and its capture carries
+/// A flake input's ecosystem spells no move, and its capture carries
 /// none.
 #[test]
 fn sixty_six_a_flake_input_carries_no_move() {
@@ -410,9 +410,9 @@ fn listed_at(identity: &str, version: &str) -> (Identity, Vec<Answered>) {
     )
 }
 
-/// 71, 72, weir C.9: each capture's facts carry the advisories as the
-/// report gives them, a list of the advisories' identities or `none`,
-/// never a list of no values, and the pack finds no breach.
+/// Each capture's facts carry the advisories as the report gives them, a
+/// list of the advisories' identities or `none`, never a list of no
+/// values, which weir refuses, and the pack finds no breach.
 #[test]
 fn seventy_one_a_captures_facts_name_its_advisories() {
     let answers: BTreeMap<Identity, Vec<Answered>> = [
@@ -456,7 +456,7 @@ fn seventy_one_a_captures_facts_name_its_advisories() {
     assert!(breaches.is_empty(), "the pack found breaches: {breaches:?}");
 
     // The values of each offer's `advisories` fact, as the line read back
-    // gives them: weir spells a fact of one value as the value (C.9).
+    // gives them: weir spells a fact of one value as the value.
     let facts: BTreeMap<String, Vec<serde_json::Value>> = lines
         .iter()
         .filter_map(|l| match read_line(l).unwrap() {
@@ -483,9 +483,9 @@ fn seventy_one_a_captures_facts_name_its_advisories() {
     );
 }
 
-/// 18, 16, millpond C.1: OSV unreached for lodash fails it in the
-/// completion naming `osv: HTTP 503`, while its newer release is still
-/// captured, its advisories `unread`, and the pack finds no breach.
+/// OSV unreached for lodash fails it in the completion naming `osv: HTTP
+/// 503`, while its newer release is still captured, its advisories
+/// `unread`, and the pack finds no breach.
 #[test]
 fn eighteen_an_unreached_advisory_lookup_fails_its_dependency_and_keeps_its_captures() {
     let answers: BTreeMap<Identity, Vec<Answered>> = [listed_at("pkg:npm/lodash", "4.17.21")]

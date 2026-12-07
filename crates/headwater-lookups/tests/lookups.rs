@@ -1,5 +1,6 @@
-//! The lookups against their recorded answers (37): what each sends, and
-//! what it lists from what it was given.
+//! The lookups against their recorded answers: what each sends, which is
+//! the identities and versions asked and nothing else of the repository,
+//! and what it lists from what it was given.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
@@ -47,10 +48,10 @@ fn query(owner: &str, repo: &str) -> Query {
     Query::of_identity(Identity::github(owner, repo))
 }
 
-/// C.3, 43, 37: GitHub's releases, paged; a draft is none; a tag the
-/// scheme does not spell is none; GitHub's flag marks a prerelease; a body
-/// is the notes whole; a missing repository is unreached with GitHub's
-/// words; and the queries name only the repositories and cursors.
+/// GitHub's releases, paged; a draft is none; a tag the scheme does not
+/// spell is none; GitHub's flag marks a prerelease; a body is the notes
+/// whole; a missing repository is unreached with GitHub's words; and the
+/// queries name only the repositories and cursors.
 #[test]
 fn c3_github_lists_every_release_through_its_pages() {
     let recorded = Recorded {
@@ -96,7 +97,7 @@ fn c3_github_lists_every_release_through_its_pages() {
     assert!(!sent[1].contains("acme"));
 }
 
-/// 43: a lookup that cannot be reached says so for every identity asked.
+/// A lookup that cannot be reached says so for every identity asked.
 #[test]
 fn forty_three_github_unreached() {
     let recorded = Recorded {
@@ -111,7 +112,7 @@ fn forty_three_github_unreached() {
         .all(|(_, l)| matches!(l, Listing::Unreached(why) if why.contains("HTTP 502"))));
 }
 
-/// 37, C.3: fifty repositories a query.
+/// Fifty repositories a query.
 #[test]
 fn c3_fifty_repositories_a_query() {
     let empty = |n: usize| {
@@ -151,8 +152,8 @@ fn bound(channel: &str) -> Bound {
     }
 }
 
-/// C.3, C.4, S17: timber's lookup lists the channel's head alone, dated by
-/// its promotion, linked to its tag, with the notes its index carries.
+/// timber's lookup lists the channel's head alone, dated by its promotion,
+/// linked to its tag, with the notes its index carries.
 #[test]
 fn s17_timber_lists_the_channels_head_alone() {
     let lookup = Timber {
@@ -194,7 +195,7 @@ fn s17_timber_lists_the_channels_head_alone() {
     );
 }
 
-/// 43: no serving process, or a refusal, is unreached with the reason.
+/// No serving process, or a refusal, is unreached with the reason.
 #[test]
 fn forty_three_timber_unreached() {
     let down = Timber {
@@ -240,8 +241,8 @@ fn npm_query(name: &str) -> Query {
 
 const CHECKOUT: &str = "/work/checkout";
 
-/// 65, 5, 37, C.3: npm runs its probe and `npm view` alone, each with the
-/// checkout as its working directory.
+/// npm runs its probe and `npm view` alone, each with the checkout as its
+/// working directory.
 #[test]
 fn sixty_five_npm_runs_read_only_in_the_checkout() {
     let recorded = recorded();
@@ -259,8 +260,8 @@ fn sixty_five_npm_runs_read_only_in_the_checkout() {
         .all(|(_, dir)| dir == std::path::Path::new(CHECKOUT)));
 }
 
-/// 43, C.3: each version npm's registry lists, dated by its publish time
-/// and linked to its page on npmjs.com.
+/// Each version npm's registry lists, dated by its publish time and linked
+/// to its page on npmjs.com.
 #[test]
 fn c3_npm_lists_each_version_dated_and_linked() {
     let recorded = recorded();
@@ -289,7 +290,7 @@ fn c3_npm_lists_each_version_dated_and_linked() {
     assert!(react.iter().all(|r| r.prerelease.is_none() && !r.withdrawn));
 }
 
-/// 43: a package npm does not know is unreached with npm's words.
+/// A package npm does not know is unreached with npm's words.
 #[test]
 fn forty_three_npm_e404_is_unreached() {
     let recorded = recorded();
@@ -301,7 +302,7 @@ fn forty_three_npm_e404_is_unreached() {
     assert!(matches!(&listed[1].1, Listing::Listed(_)));
 }
 
-/// 43, 64: a call stopped at the family's limit is unreached, saying so.
+/// A call stopped at the family's limit is unreached, saying so.
 #[test]
 fn forty_three_an_npm_call_stopped_is_unreached() {
     let words = "`npm view slow time versions --json` with npm was still going after 30s, the most a try may take, and was stopped";
@@ -322,7 +323,7 @@ fn forty_three_an_npm_call_stopped_is_unreached() {
     assert_eq!(listed[0].1, Listing::Unreached(words.to_string()));
 }
 
-/// C.3: npm not found on the asker's path runs for no identity.
+/// npm not found on the asker's path runs for no identity.
 #[test]
 fn c3_npm_not_found_does_not_run() {
     let (_root, recorded) = made(&[("npm", "npm --version", json!({"not_found": true}))]);
@@ -333,8 +334,8 @@ fn c3_npm_not_found_does_not_run() {
     assert!(recorded.ran().iter().all(|call| call == "npm --version"));
 }
 
-/// 65, C.3: a probe that fails or is stopped says so, in place of not
-/// found, and its lookup asks about no identity.
+/// A probe that fails or is stopped says so, in place of not found, and
+/// its lookup asks about no identity.
 #[test]
 fn sixty_five_a_failed_probe_says_why() {
     let stopped =
@@ -375,8 +376,8 @@ fn sixty_five_a_failed_probe_says_why() {
     assert_eq!(recorded.ran(), vec!["npm --version", "go version"]);
 }
 
-/// 8, 10, 43, C.1, C.3: Go lists every version of a module, retracted ones
-/// marked withdrawn, each without its `v`, dated and linked to pkg.go.dev.
+/// Go lists every version of a module, retracted ones marked withdrawn,
+/// each without its `v`, dated and linked to pkg.go.dev.
 #[test]
 fn c3_go_lists_retracted_versions_withdrawn() {
     let recorded = recorded();
@@ -448,8 +449,8 @@ fn c3_go_lists_retracted_versions_withdrawn() {
     }
 }
 
-/// 43, 65, C.3: mise lists a core tool's versions for the tool as its
-/// declaration writes it, with mise's dates, linked to its release.
+/// mise lists a core tool's versions for the tool as its declaration
+/// writes it, with mise's dates, linked to its release.
 #[test]
 fn c3_mise_lists_a_core_tools_versions() {
     let recorded = recorded();
@@ -493,8 +494,8 @@ fn pypi(name: &str) -> Query {
     Query::of_identity(Identity::parse(&format!("pkg:pypi/{name}")).unwrap())
 }
 
-/// 8, 43, C.3: PyPI's JSON simple API, each version dated by its first
-/// file's upload time, and withdrawn where every file of it is yanked.
+/// PyPI's JSON simple API, each version dated by its first file's upload
+/// time, and withdrawn where every file of it is yanked.
 #[test]
 fn c3_python_index_marks_a_yanked_version_withdrawn() {
     let recorded = recorded();
@@ -534,8 +535,8 @@ fn c3_python_index_marks_a_yanked_version_withdrawn() {
     );
 }
 
-/// 38, C.3: with no index declared, the one the environment names is
-/// asked, and no other; its user information alone is the credential.
+/// With no index declared, the one the environment names is asked, and no
+/// other; its user information alone is the credential.
 #[test]
 fn c3_python_index_from_the_environment() {
     let page = json!({"status": 200, "body": {"meta": {"api-version": "1.1"}, "name": "fastapi",
@@ -569,9 +570,9 @@ fn c3_python_index_from_the_environment() {
         .any(|(name, value)| name == "Authorization" && value.starts_with("Basic ")));
 }
 
-/// 38, C.3: the index a declaration carries is asked before the one the
-/// environment names, and the environment's is the first of
-/// `UV_DEFAULT_INDEX`, `UV_INDEX_URL` and `PIP_INDEX_URL` that is set.
+/// The index a declaration carries is asked before the one the environment
+/// names, and the environment's is the first of `UV_DEFAULT_INDEX`,
+/// `UV_INDEX_URL` and `PIP_INDEX_URL` that is set.
 #[test]
 fn c3_python_index_declared_before_the_environment() {
     use headwater_lookups::python_index::environment_index_from;
@@ -630,7 +631,7 @@ fn c3_python_index_declared_before_the_environment() {
     assert!(asked[0].1.iter().all(|(name, _)| name != "Authorization"));
 }
 
-/// 43, 64: a `go list` stopped at the family's limit leaves that identity
+/// A `go list` stopped at the family's limit leaves that identity
 /// unreached, saying so, and every other identity answered.
 #[test]
 fn forty_three_a_go_call_stopped_leaves_the_others_answered() {
@@ -669,8 +670,8 @@ fn forty_three_a_go_call_stopped_leaves_the_others_answered() {
     assert_eq!(fast[0].date.as_deref(), Some("2026-01-02T03:04:05Z"));
 }
 
-/// C.3: a declaration that carries no registry is asked of crates.io's
-/// sparse index.
+/// A declaration that carries no registry is asked of crates.io's sparse
+/// index.
 #[test]
 fn c3_cargo_index_of_no_registry_is_crates_io() {
     let recorded = recorded();
@@ -690,8 +691,8 @@ fn cargo(name: &str, registry: Option<&str>) -> Query {
     }
 }
 
-/// 8, 43, C.3: crates.io's sparse index, each version dated by its
-/// publish time and withdrawn where yanked, linked to crates.io.
+/// crates.io's sparse index, each version dated by its publish time and
+/// withdrawn where yanked, linked to crates.io.
 #[test]
 fn c3_cargo_index_marks_a_yanked_version_withdrawn() {
     let recorded = recorded();
@@ -720,8 +721,7 @@ fn c3_cargo_index_marks_a_yanked_version_withdrawn() {
     assert!(recorded.requests.lock().unwrap()[0].1.is_empty());
 }
 
-/// 43, C.3: a registry with no sparse index is unreached, and nothing is
-/// asked.
+/// A registry with no sparse index is unreached, and nothing is asked.
 #[test]
 fn c3_cargo_index_of_a_git_registry_is_unreached() {
     let recorded = recorded();
@@ -734,8 +734,8 @@ fn c3_cargo_index_of_a_git_registry_is_unreached() {
     assert!(recorded.asked().is_empty());
 }
 
-/// 37, 38, C.3: deps.dev is asked by the identity's system and package
-/// name alone, with no key and nothing else.
+/// deps.dev is asked by the identity's system and package name alone, with
+/// no key and nothing else.
 #[test]
 fn thirty_seven_deps_dev_is_asked_by_system_and_name_alone() {
     let recorded = recorded();
@@ -752,7 +752,7 @@ fn thirty_seven_deps_dev_is_asked_by_system_and_name_alone() {
     );
 }
 
-/// C.3: a type deps.dev does not hold is unreached, and nothing is sent.
+/// A type deps.dev does not hold is unreached, and nothing is sent.
 #[test]
 fn c3_deps_dev_holds_no_github_type() {
     let recorded = recorded();
@@ -764,8 +764,8 @@ fn c3_deps_dev_holds_no_github_type() {
     assert!(recorded.asked().is_empty());
 }
 
-/// 6, 10, 43, C.1: each version in its normal spelling, dated by
-/// deps.dev's publish time, and linked to its page on deps.dev.
+/// Each version in its normal spelling, dated by deps.dev's publish time,
+/// and linked to its page on deps.dev.
 #[test]
 fn c3_deps_dev_lists_a_version_dated_and_linked() {
     let recorded = recorded();
@@ -779,8 +779,8 @@ fn c3_deps_dev_lists_a_version_dated_and_linked() {
     assert_eq!(release.link, "https://deps.dev/pypi/fastapi/0.115.4");
 }
 
-/// 43, 64: a package deps.dev does not know is unreached naming the
-/// status, and one asked beside it is listed.
+/// A package deps.dev does not know is unreached naming the status, and
+/// one asked beside it is listed.
 #[test]
 fn forty_three_deps_dev_404_is_unreached() {
     let recorded = recorded();
@@ -790,9 +790,9 @@ fn forty_three_deps_dev_404_is_unreached() {
     assert!(matches!(&listed[1].1, Listing::Listed(l) if !l.is_empty()));
 }
 
-/// S11, 68, 37: a watch-list entry naming an npm package with its upstream
-/// on GitHub lists that repository's releases under its identity, by its
-/// tag scheme, and the query names the repository alone.
+/// A watch-list entry naming an npm package with its upstream on GitHub
+/// lists that repository's releases under its identity, by its tag scheme,
+/// and the query names the repository alone.
 #[test]
 fn s11_a_stated_upstream_lists_its_releases() {
     let page = json!({"data": {"r0": {"releases": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [
@@ -831,9 +831,9 @@ fn s11_a_stated_upstream_lists_its_releases() {
     assert!(!sent[0].contains("acme-cli"));
 }
 
-/// 10, C.1: a stated upstream's tag is spelled by the identity's rules, so
-/// a PyPI identity's `v2.0.0rc1` is PEP 440's `2.0.0rc1`, the spelling the
-/// Python index gives the same release.
+/// A stated upstream's tag is spelled by the identity's rules, so a PyPI
+/// identity's `v2.0.0rc1` is PEP 440's `2.0.0rc1`, the spelling the Python
+/// index gives the same release.
 #[test]
 fn c1_a_stated_upstreams_tag_in_pep_440s_spelling() {
     let page = json!({"data": {"r0": {"releases": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [
@@ -866,8 +866,8 @@ fn c1_a_stated_upstreams_tag_in_pep_440s_spelling() {
     );
 }
 
-/// 43, 37: an npm identity with no upstream stated is unreached, and
-/// nothing is sent for it.
+/// An npm identity with no upstream stated is unreached, and nothing is
+/// sent for it.
 #[test]
 fn forty_three_an_npm_identity_with_no_upstream_is_unreached() {
     let recorded = Recorded {
@@ -952,8 +952,8 @@ fn asked(purl: &str, version: &str) -> AdvisoryQuery {
     }
 }
 
-/// C.5, 51: OSV knows the Package URL types whose versions it matches, and
-/// no other, a flake's `pkg:github` inputs among them.
+/// OSV knows the Package URL types whose versions it matches, and no
+/// other, a flake's `pkg:github` inputs among them.
 #[test]
 fn c5_osv_knows_the_types_whose_versions_it_matches() {
     let recorded = RecordedOsv::default();
@@ -980,7 +980,7 @@ fn c5_osv_knows_the_types_whose_versions_it_matches() {
     assert!(recorded.sent.borrow().is_empty());
 }
 
-/// C.5: a thousand queries a request; a thousand and one versions are two
+/// A thousand queries a request; a thousand and one versions are two
 /// requests, and each version OSV names no advisory for is read with none.
 #[test]
 fn c5_osv_queries_a_thousand_a_request() {
@@ -1003,9 +1003,9 @@ fn c5_osv_queries_a_thousand_a_request() {
     assert!(recorded.gets().is_empty());
 }
 
-/// 37, 38, C.5: a batched request names each identity as its Package URL
-/// and its version and nothing else of the repository; each advisory is
-/// then asked by its identity alone.
+/// A batched request names each identity as its Package URL and its
+/// version and nothing else of the repository; each advisory is then asked
+/// by its identity alone.
 #[test]
 fn c5_osv_queries_name_only_identities_and_versions() {
     let recorded = RecordedOsv::new(
@@ -1037,10 +1037,10 @@ fn c5_osv_queries_name_only_identities_and_versions() {
     );
 }
 
-/// 47: a query OSV answers with a page token is asked again alone with
-/// it, and the advisories of every page are the query's. OSV gave no token
-/// for any version recorded here, so the two pages replay its answer for
-/// lodash at 4.17.20 in its form, split in two.
+/// A query OSV answers with a page token is asked again alone with it, and
+/// the advisories of every page are the query's. OSV gave no token for any
+/// version recorded here, so the two pages replay its answer for lodash at
+/// 4.17.20 in its form, split in two.
 #[test]
 fn c5_osv_queries_follow_each_page_token() {
     let recorded = RecordedOsv::new(
@@ -1077,9 +1077,9 @@ fn read_of(answer: &Advisories) -> &[Advisory] {
     }
 }
 
-/// 47, 11, C.5: an advisory two versions name is read once and given for
-/// both, with its identity, aliases, summary, its database's severity and
-/// its link, each as OSV gave it.
+/// An advisory two versions name is read once and given for both, with its
+/// identity, aliases, summary, its database's severity and its link, each
+/// as OSV gave it.
 #[test]
 fn c5_osv_reads_each_advisory_once() {
     let recorded = RecordedOsv::new(
@@ -1125,9 +1125,9 @@ fn c5_osv_reads_each_advisory_once() {
     );
 }
 
-/// 11, 47: a severity entry is given with its type and vector as OSV
-/// gives them, and no score of headwater's own; a database that gives no
-/// severity word is given with none.
+/// A severity entry is given with its type and vector as OSV gives them,
+/// and no score of headwater's own; a database that gives no severity word
+/// is given with none.
 #[test]
 fn c5_osv_reads_a_cvss_vector_as_given() {
     let recorded = RecordedOsv::new(
@@ -1158,7 +1158,7 @@ fn c5_osv_reads_a_cvss_vector_as_given() {
     );
 }
 
-/// 47: a version OSV answers with no advisory is read with none, never
+/// A version OSV answers with no advisory is read with none, never
 /// unreached, and no advisory is asked after.
 #[test]
 fn c5_osv_reads_no_advisory_as_none() {
@@ -1171,8 +1171,8 @@ fn c5_osv_reads_no_advisory_as_none() {
     assert!(recorded.gets().is_empty());
 }
 
-/// 47: OSV answering a batched request with HTTP 503 leaves every version
-/// of it unreached naming `HTTP 503`; an answer that does not read leaves
+/// OSV answering a batched request with HTTP 503 leaves every version of
+/// it unreached naming `HTTP 503`; an answer that does not read leaves
 /// them unreached saying so.
 #[test]
 fn forty_seven_osv_unreached_by_http_503() {
@@ -1197,8 +1197,8 @@ fn forty_seven_osv_unreached_by_http_503() {
         .all(|(_, a)| matches!(a, Advisories::Unreached(why) if why.contains("answered 1 of 2"))));
 }
 
-/// 47: an advisory that cannot be read leaves the query naming it
-/// unreached, naming the advisory and why, and every other query read.
+/// An advisory that cannot be read leaves the query naming it unreached,
+/// naming the advisory and why, and every other query read.
 #[test]
 fn forty_seven_osv_unreached_by_an_advisory_that_cannot_be_read() {
     let mut recorded = RecordedOsv::new(

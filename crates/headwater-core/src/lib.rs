@@ -1,15 +1,14 @@
-//! headwater's core, after the statement in boomdrivedev/blueprints
-//! `design/headwater/requirements.md` and its model,
-//! `design/headwater/models/reconstruction-1.md` with its rulings.
+//! headwater's core: what a repository depends on, which releases of each
+//! dependency are newer than its pin, and the report of both.
 //!
 //! The core is one derivation over one reading of a repository state and
-//! what the lookups answered (model section 1):
+//! what the lookups answered:
 //! `report = derive(reading, listings, options, now)`. Reading a
-//! repository changes nothing in it (5), and the derivation reaches no
-//! lookup and writes nothing. The seams are traits (model section 6): a
-//! dependency description reads declarations, a release lookup lists an
-//! identity's releases with the notes it carries, and the tiers
-//! declaration binds tiers and lookups (C.7).
+//! repository changes nothing in it, and the derivation reaches no
+//! lookup and writes nothing. The seams are traits: a dependency
+//! description reads declarations, a release lookup lists an identity's
+//! releases with the notes it carries, and the tiers declaration,
+//! `.config/headwater.toml`, binds tiers and lookups.
 
 pub mod actions;
 pub mod cargo;

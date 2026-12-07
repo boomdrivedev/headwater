@@ -1,11 +1,11 @@
-//! The Python index release lookup (C.3; design D5): for each `pkg:pypi`
+//! The Python index release lookup, asked over HTTP: for each `pkg:pypi`
 //! identity, the index its declaration carries, else the one
 //! `UV_DEFAULT_INDEX`, `UV_INDEX_URL` or `PIP_INDEX_URL` names, else
 //! PyPI's, asked through its JSON simple API (PEP 691) at
 //! `<index>/<name>/`. Each version is dated by its first file's upload
 //! time and withdrawn where every file of it is yanked. The only
 //! credentials it sends are the user information of the index URL the
-//! environment names, to that index's host alone, and it keeps none (38).
+//! environment names, to that index's host alone, and it keeps none.
 
 use std::collections::BTreeMap;
 

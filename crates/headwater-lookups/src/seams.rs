@@ -1,7 +1,6 @@
 //! The seams the package-manager lookups and deps.dev reach the world
-//! through (design D4, D5), each with its real form and a recorded one
-//! that tests replay, so no test starts a package manager or reaches the
-//! network.
+//! through, each with its real form and a recorded one that tests replay,
+//! so no test starts a package manager or reaches the network.
 //!
 //! - [`Run`]: a program, its arguments, its environment's additions and
 //!   its working directory, to what it printed, that it is not found, or
@@ -37,7 +36,7 @@ pub enum Ran {
     Stopped(String),
 }
 
-/// Whatever runs a command for a lookup (65).
+/// Whatever runs a command for a lookup.
 pub trait Run: Sync {
     /// `program` with `args`, in `dir`, the asker's environment as given
     /// with `env` added.
@@ -51,7 +50,7 @@ impl<T: Run + ?Sized> Run for &T {
 }
 
 /// The asker's host: each command run in a process group of its own, to
-/// the family's limit for a try (design D4).
+/// the family's limit for a try.
 #[derive(Clone, Debug, Default)]
 pub struct HostRun;
 
@@ -86,8 +85,8 @@ impl Run for HostRun {
     }
 }
 
-/// How many identities a lookup asks at once, each call bounded on its own
-/// (design D4).
+/// How many identities a lookup asks at once, each call bounded on its
+/// own.
 pub const AT_ONCE: usize = 8;
 
 /// `f` of each item, [`AT_ONCE`] at a time in scoped threads, in the
@@ -123,7 +122,7 @@ pub struct Answer {
     pub body: Vec<u8>,
 }
 
-/// Whatever asks a URL for a lookup (37).
+/// Whatever asks a URL for a lookup.
 pub trait Http: Sync {
     /// `url` asked with `headers`: its status and body, or why none came.
     fn get(&self, url: &str, headers: &[(&str, &str)]) -> Result<Answer, String>;
@@ -139,7 +138,7 @@ impl<T: Http + ?Sized> Http for &T {
 const MOST_BODY: u64 = 64 * 1024 * 1024;
 
 /// `ureq` over rustls, its whole call bounded by the family's limit for a
-/// try (design D5).
+/// try.
 #[derive(Clone, Debug)]
 pub struct HostHttp {
     agent: ureq::Agent,
@@ -399,15 +398,15 @@ mod tests {
         assert_eq!(recorded.runs.lock().unwrap()[0].1, here);
     }
 
-    /// 64: each command and each request is bounded by the family's limit
-    /// for a try, thirty seconds.
+    /// Each command and each request is bounded by the family's limit for a
+    /// try, thirty seconds.
     #[test]
     fn sixty_four_a_try_is_bounded_at_thirty_seconds() {
         assert_eq!(TRY_FOR, std::time::Duration::from_secs(30));
     }
 
-    /// Design D4: a lookup asks up to eight identities at once, and gives
-    /// their answers in the items' order.
+    /// A lookup asks up to eight identities at once, and gives their
+    /// answers in the items' order.
     #[test]
     fn sixty_five_eight_at_once_in_order() {
         use std::sync::atomic::{AtomicUsize, Ordering};

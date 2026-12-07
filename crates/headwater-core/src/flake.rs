@@ -1,4 +1,4 @@
-//! The Nix flake dependency description (C.2): each input of the root of
+//! The Nix flake dependency description: each input of the root of
 //! `flake.lock`, never one that follows another's, labelled by the input's
 //! name, its claim the input's URL in `flake.nix`. The pin is the version
 //! the ref the lock records for the input spells as a tag; unknown where
@@ -20,7 +20,8 @@ const NIX: &str = "flake.nix";
 
 /// What the profile reads of a repository state from its tracked
 /// `flake.lock` and `flake.nix`, as they stand; none where it tracks no
-/// lock (51).
+/// lock, so that a repository that binds no description binds this one only
+/// where it tracks a lock.
 pub fn read(files: &Files) -> Option<Deps> {
     let lock = files.text(LOCK)?;
     let nix = files.text(NIX);
@@ -45,7 +46,7 @@ pub fn read(files: &Files) -> Option<Deps> {
     let mut deps = Deps::default();
     for (input, target) in inputs {
         // An input that follows another's names a path, a list: it is the
-        // other's, and never a declaration of its own (C.2).
+        // other's, and never a declaration of its own.
         let Some(node_name) = target.as_str() else {
             continue;
         };
@@ -146,8 +147,8 @@ fn declaration(
     ))
 }
 
-/// The lines of `flake.nix` that give the input's URL: each a place a
-/// move of the input changes (vocabulary: *claims*; C.2).
+/// The lines of `flake.nix` that give the input's URL: each a place a move
+/// of the input changes, the declaration's claims.
 fn claims(nix: Option<&str>, owner: &str, repo: &str) -> Vec<String> {
     let Some(nix) = nix else {
         return vec![];

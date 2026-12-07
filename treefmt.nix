@@ -8,7 +8,7 @@
   settings.excludes = [
     # Markdown: the README, the site's pages and their notes are kept by
     # their writers, and no task reads one for its words or its form
-    # (boomdrivedev/blueprints principle 16).
+    # (`no-task-reads-markdown`).
     "*.md"
     "*.mdx"
     # Written by devenv and bun in their own layouts.

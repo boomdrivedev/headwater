@@ -1,11 +1,11 @@
-//! The Python dependency description (C.2): each requirement of
+//! The Python dependency description: each requirement of
 //! `[project] dependencies`, of every extra in
 //! `[project.optional-dependencies]` and of every group in
 //! `[dependency-groups]` in every tracked `pyproject.toml`, and each
 //! requirement line of every tracked `requirements*.txt`, labelled by its
-//! name as written. A requirement is `pkg:pypi/<name>`, its name
-//! normalised as PyPI normalises it, or `pkg:github/<owner>/<repo>` where
-//! it names a GitHub URL. The pin is the version the nearest `uv.lock` or
+//! name as written. A requirement is `pkg:pypi/<name>`, its name normalised
+//! as PyPI normalises it, or `pkg:github/<owner>/<repo>` where it names a
+//! GitHub URL. The pin is the version the nearest `uv.lock` or
 //! `poetry.lock` resolves, else the one version a `==` names; the range is
 //! the requirement's specifiers.
 
@@ -85,7 +85,7 @@ impl Lock {
 }
 
 /// PyPI's normal form of a name: lowercased, each run of `-`, `_` and `.`
-/// one `-` (C.1).
+/// one `-`, the name a Package URL of PyPI carries.
 pub fn normalise(name: &str) -> String {
     let mut out = String::with_capacity(name.len());
     let mut run = false;
@@ -110,7 +110,9 @@ struct Written {
 }
 
 /// What the profile reads of every tracked `pyproject.toml` and
-/// `requirements*.txt`; none where the checkout tracks none (51).
+/// `requirements*.txt`; none where the checkout tracks none, so that a
+/// repository that binds no description binds this one only where it
+/// recognises a file.
 pub fn read(files: &Files) -> Option<Deps> {
     let sources: Vec<&str> = files
         .paths()
@@ -232,7 +234,7 @@ fn pyproject(path: &str, text: &str) -> Result<Vec<Written>, String> {
 }
 
 /// The requirement lines of a requirements file, each at its line: an
-/// option, a comment and an editable path are none (C.2).
+/// option, a comment and an editable path are none.
 fn requirements(path: &str, text: &str, unread_lines: &mut Vec<Unread>) -> Vec<Written> {
     let mut written = Vec::new();
     for (n, line) in text.lines().enumerate() {
@@ -294,7 +296,7 @@ fn declaration(
                 ));
             };
             // The ref gives the tag scheme where it spells a tag, and never
-            // the pin, which is the lock's as for every requirement (C.2).
+            // the pin, which is the lock's as for every requirement.
             let tag_scheme = reference
                 .and_then(TagScheme::of_ref)
                 .map(|(scheme, _)| scheme);
@@ -377,7 +379,7 @@ fn github(url: &str) -> Option<(&str, &str, Option<&str>)> {
     Some((owner, repo.strip_suffix(".git").unwrap_or(repo), reference))
 }
 
-/// The move uv spells (66, C.2): `uv lock --upgrade-package <name>`.
+/// The move uv spells: `uv lock --upgrade-package <name>`.
 pub fn describe_move(declaration: &Declaration) -> Option<String> {
     let name = declaration.label.as_deref()?;
     Some(format!("uv lock --upgrade-package {name}"))
@@ -493,8 +495,8 @@ source = { registry = "https://pypi.org/simple" }
             .contains("https://example.com/other-1.0.tar.gz"));
     }
 
-    /// 3, C.2: a requirement on GitHub is pinned at the version the lock
-    /// resolves, never at its ref, a commit's giving no tag scheme.
+    /// A requirement on GitHub is pinned at the version the lock resolves,
+    /// never at its ref, a commit's giving no tag scheme.
     #[test]
     fn three_a_github_dependency_is_pinned_by_its_lock() {
         let lock = r#"
@@ -532,8 +534,8 @@ source = { git = "https://github.com/acme/lint.git?tag=v0.4.0#abcdef1234567890ab
         );
     }
 
-    /// C.2, 1: GitHub is a URL's host, so a URL on any other host is
-    /// unread, naming it.
+    /// GitHub is a URL's host, so a URL on any other host is unread, naming
+    /// it.
     #[test]
     fn c2_a_url_on_another_host_is_unread() {
         let deps = read_files(&[(
@@ -590,7 +592,7 @@ reference = "private"
         ));
     }
 
-    /// 3, C.2: one `==` beside a bound that admits it names the pin.
+    /// One `==` beside a bound that admits it names the pin.
     #[test]
     fn three_an_exact_version_beside_a_bound() {
         let deps = read_files(&[("requirements.txt", "ruff==0.6.9,<1\nblack==24.1.0,>=25\n")]);

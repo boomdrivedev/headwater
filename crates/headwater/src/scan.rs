@@ -1,9 +1,9 @@
-//! A scan (model section 5): one reading of the repository state, each
-//! dependency asked of the release lookups the binding gives it, each known
-//! pin asked of every advisory lookup the binding binds that knows its
-//! identity, and the report derived from their answers. Every tier is
-//! scanned whether due or not: this version keeps no held state, so every
-//! scan reaches its lookups.
+//! A scan: one reading of the repository state, each dependency asked of
+//! the release lookups the binding gives it, each known pin asked of every
+//! advisory lookup the binding binds that knows its identity, and the
+//! report derived from their answers. Every tier is scanned whether due or
+//! not: this version keeps no held state, so every scan reaches its
+//! lookups.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -54,7 +54,7 @@ impl Default for Lookups<GhCli, HostServer, HostRun, HostHttp, OsvHttps> {
 }
 
 /// Which package managers are found on the asker's path, each probed once
-/// a scan, and only where a dependency of its ecosystem asks for it (C.3).
+/// a scan, and only where a dependency of its ecosystem asks for it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Running {
     pub npm: bool,
@@ -81,11 +81,12 @@ fn mise_names(dependency: &Dependency) -> bool {
         .any(|d| d.description == mise::PROFILE)
 }
 
-/// The lookups that answer for `dependency` under the binding (51, 68;
-/// C.3): timber alone where the binding names it for timber; else the
+/// The lookups that answer for `dependency` under the binding: timber
+/// alone where the binding names it for timber and binds timber; else the
 /// package-manager lookup of its type, and `mise` where a mise declaration
 /// names it, each where bound and running; else `deps-dev` for a type it
-/// holds, while bound; and `github-releases` beside them for a `pkg:github`
+/// holds, while bound, so deps.dev and a package manager never both answer
+/// for one identity; and `github-releases` beside them for a `pkg:github`
 /// identity or a stated upstream on GitHub, while bound.
 pub fn lookups_for(
     config: &Config,
@@ -134,7 +135,7 @@ pub fn scan<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http, O: osv
 }
 
 /// The report of `reading`: its release lookups' answers and its advisory
-/// lookups', derived together (D9).
+/// lookups', derived together.
 pub fn report<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http, O: osv::OsvApi>(
     reading: &Reading,
     lookups: Lookups<G, S, R, H, O>,
@@ -156,7 +157,7 @@ pub fn report<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http, O: o
 /// Each advisory lookup of `lookups` the binding binds asked, for every
 /// dependency of the reading whose identity it knows, unplaced ones among
 /// them, about each distinct known pin of its declarations, and about no
-/// unknown pin (18, 51, 59).
+/// unknown pin, whichever tiers the scan covers.
 pub fn ask_advisories(
     reading: &Reading,
     lookups: &[&dyn AdvisoryLookup],
@@ -203,7 +204,7 @@ pub fn ask_advisories(
 /// Whether a dependency of the reading would be asked of `lookup` were
 /// every package manager running, as [`lookups_for`] gives it, so its
 /// probe is wanted: one the binding names for timber among them, where
-/// timber is not bound (C.3).
+/// timber is not bound and so does not answer for it alone.
 fn wanted(reading: &Reading, lookup: &str) -> bool {
     let every = Running {
         npm: true,

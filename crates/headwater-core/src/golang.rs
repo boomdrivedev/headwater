@@ -1,8 +1,8 @@
-//! The Go dependency description (C.2): each requirement of every tracked
+//! The Go dependency description: each requirement of every tracked
 //! `go.mod`, in a `require` block or on a `require` line, never one marked
 //! `// indirect`, labelled by its module path. Its identity is
-//! `pkg:golang/<module>`, its pin the version it names without its `v`
-//! (C.1), and it gives no range.
+//! `pkg:golang/<module>`, its pin the version it names without its `v`, as
+//! Semantic Versioning spells a version, and it gives no range.
 
 use crate::declaration::{Declaration, Dependency, Deps, Pin, Unread};
 use crate::files::Files;
@@ -23,7 +23,8 @@ struct Required<'a> {
 }
 
 /// What the profile reads of every tracked `go.mod`; none where the
-/// checkout tracks none (51).
+/// checkout tracks none, so that a repository that binds no description
+/// binds this one only where it recognises a file.
 pub fn read(files: &Files) -> Option<Deps> {
     let paths: Vec<&str> = files.named(MANIFEST).collect();
     if paths.is_empty() {
@@ -165,7 +166,7 @@ fn requirements(text: &str) -> Result<Vec<Required<'_>>, String> {
     }
 }
 
-/// The move Go spells (66, C.2): `go get <module>@v<version>`.
+/// The move Go spells: `go get <module>@v<version>`.
 pub fn describe_move(identity: &Identity, version: &str) -> Option<String> {
     let module = match identity.namespace() {
         Some(namespace) => format!("{namespace}/{}", identity.name()),
@@ -244,9 +245,9 @@ require (
         assert_eq!(deps.unread[0].location, "tools/go.mod");
     }
 
-    /// 1, C.2: text that is no directive of Go's, or a block of any
-    /// directive never closed, makes the `go.mod` one unread declaration,
-    /// while every directive of Go's grammar reads.
+    /// Text that is no directive of Go's, or a block of any directive never
+    /// closed, makes the `go.mod` one unread declaration, while every
+    /// directive of Go's grammar reads.
     #[test]
     fn one_a_go_mod_of_no_directive_is_unread() {
         let cases = [
