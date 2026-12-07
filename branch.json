@@ -1,0 +1,23 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/headwaters-comments-say-their-point-plainly",
+  "log": "sluice/log@1",
+  "base": "c3acff82bde4f27e99fd737e13420c1316c51e71",
+  "verified": true,
+  "covered_by": {
+    "at": "c3acff82bde4f27e99fd737e13420c1316c51e71",
+    "result": "passed",
+    "ran": 0,
+    "replayed": 18
+  },
+  "window": 4,
+  "next_place": 2,
+  "next_candidate": 2,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "c3acff82bde4f27e99fd737e13420c1316c51e71",
+  "kept": "2026-12-07T01:23:11Z"
+}

@@ -1,0 +1,4 @@
+{"format": "weir-delivery/1", "key": "1:landed", "readers": ["chore/headwaters-comments-say-their-point"], "message": "[sluice] #1 landed on bolt/headwaters-comments-say-their-point-plainly as c3acff8.", "recorded_at": "2026-12-07T01:23:00Z", "expires_at": "2026-12-14T01:23:00Z"}
+{"format": "weir-handover/1", "key": "1:landed", "reader": "chore/headwaters-comments-say-their-point", "by": "inbox", "at": "2026-12-07T01:23:08Z"}
+{"format": "weir-confirmation/1", "key": "1:landed", "reader": "chore/headwaters-comments-say-their-point", "at": "2026-12-07T01:23:11Z"}
+{"format": "weir-known/1", "reader": "chore/headwaters-comments-say-their-point", "known_at": "2026-12-07T01:23:11Z"}

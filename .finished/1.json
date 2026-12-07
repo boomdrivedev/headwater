@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 1,
+  "branch": "bolt/headwaters-comments-say-their-point-plainly",
+  "head": "94b5ee8e915568fadef48eb43b0814b5cac2e6b3",
+  "from": {
+    "agent": "chore/headwaters-comments-say-their-point",
+    "worktree": "chore/headwaters-comments-say-their-point",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/chore--headwaters-comments-say-their-point",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-07T01:22:19Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "00ab64fbc1382c3fa7846a6ff6e038bbfdc10fca",
+    "on": "3147dc9841cff1e2680ced275c28d67542000c8f",
+    "submissions": [
+      1
+    ]
+  },
+  "result": "passed",
+  "landed_as": "c3acff82bde4f27e99fd737e13420c1316c51e71",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 23000
+}
