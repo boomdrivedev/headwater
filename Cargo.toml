@@ -18,33 +18,33 @@ license = "MIT"
 
 [workspace.dependencies]
 clap = { version = "4", features = ["derive"] }
-# npm's range grammar, as npm reads a declared range (design D1).
+# npm's range grammar, as npm reads a declared range.
 node-semver = "2"
 # PEP 440's versions and specifiers, and PEP 508's requirement lines, as
-# Python's packaging reads them (design D1).
+# Python's packaging reads them.
 pep440_rs = "0.7"
 pep508_rs = "0.9"
 semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# A YAML reader for pnpm-lock.yaml and Yarn Berry's lock (design D3).
+# A YAML reader for pnpm-lock.yaml and Yarn Berry's lock.
 serde_yaml_ng = "0.10"
 sha2 = "0.10"
 tempfile = "3"
 time = { version = "0.3", features = ["parsing", "formatting", "macros"] }
 toml = "0.9"
-# The HTTP client of the index, deps.dev and OSV lookups (record 0002):
-# blocking, over rustls with ring as its crypto provider and its own roots,
-# which builds in the Nix sandbox with the toolchain the flake pins (design
-# D5) and leans on no host program or store.
+# The HTTP client of the index, deps.dev and OSV lookups: blocking, over
+# rustls with ring as its crypto provider and its own roots, which builds
+# in the Nix sandbox with the toolchain the flake pins and leans on no host
+# program or store.
 ureq = { version = "3", default-features = false, features = [
   "rustls",
   "gzip",
 ] }
 # The family's shared crates, at one revision of weir's main: the family's
-# limit for a try of a call to a remote and a command run to it (design
-# D4), the capture contract an adapter prints (millpond C.1, C.12), and the
-# conformance pack its lines are held to.
+# limit for a try of a call to a remote and a command run to it, the
+# capture contract an adapter prints for millpond, and the conformance pack
+# its lines are held to.
 weir-bounded = { git = "https://github.com/boomdrivedev/weir", rev = "4b7bdae2809e0f48e87d3cbad8c59ef8e2b73faf" }
 weir-capture = { git = "https://github.com/boomdrivedev/weir", rev = "4b7bdae2809e0f48e87d3cbad8c59ef8e2b73faf" }
 weir-pack = { git = "https://github.com/boomdrivedev/weir", rev = "4b7bdae2809e0f48e87d3cbad8c59ef8e2b73faf" }
