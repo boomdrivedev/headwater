@@ -1,10 +1,10 @@
-//! The release lookup's seam (B.3, B.4) and the advisory lookup's (B.5),
-//! each a trait its profiles implement (model section 6). A lookup is
-//! asked for many identities at once, and learns nothing of the repository
-//! but them and their tag schemes or versions (37). A profile that reads
-//! notes in the same answer, as GitHub's release bodies come with their
-//! releases, gives each release's notes under its notes lookup's name
-//! (C.4).
+//! The release lookup's seam, which lists releases and may carry their
+//! notes, and the advisory lookup's, each a trait its profiles implement.
+//! A lookup is asked for many identities at once, and learns nothing of
+//! the repository but them and their tag schemes or versions. A profile
+//! that reads notes in the same answer, as GitHub's release bodies come
+//! with their releases, gives each release's notes under its notes
+//! lookup's name.
 
 use std::collections::BTreeMap;
 
@@ -15,13 +15,14 @@ use crate::identity::Identity;
 use crate::version::TagScheme;
 
 /// What a lookup is asked of one identity: the identity, its tag scheme
-/// where a declaration states one (43), where upstream keeps its releases
-/// where a declaration states it (68), the index a lock names for it, and
-/// the name mise gives it (65; design D3). Each is taken from the
-/// dependency's first declaration that states it, the tool from its first
-/// mise declaration, since mise's lookup alone asks by it. The registry
-/// and the tool are where a request goes and the argument of a command on
-/// the asker's host, never sent themselves (37).
+/// where a declaration states one, where upstream keeps its releases where
+/// a declaration states it, the index a lock names for it, and the name
+/// mise gives it. Each is taken from the dependency's first declaration
+/// that states it, the tool from its first mise declaration, since mise's
+/// lookup alone asks by it. The registry and the tool are where a request
+/// goes and the argument of a command on the asker's host, never sent
+/// themselves, so a lookup learns nothing of the repository but
+/// identities and versions.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Query {
     pub identity: Identity,
@@ -69,7 +70,8 @@ impl Query {
 }
 
 /// What upstream wrote of a release, whole and unchanged; that it wrote
-/// nothing; or that the notes lookup could not be read (46, 55).
+/// nothing; or that the notes lookup could not be read, which never keeps
+/// the release out of a report.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NotesAnswer {
@@ -78,27 +80,28 @@ pub enum NotesAnswer {
     Unread(String),
 }
 
-/// One release as a lookup lists it (43).
+/// One release as a lookup lists it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Listed {
     /// The tag the release is at: its link's name.
     pub tag: String,
-    /// The version in its normal spelling (10; C.1).
+    /// The version in its normal spelling, without a tag's prefix: the
+    /// release's one identity, whichever tag spells it.
     pub version: String,
     /// When it was published, in RFC 3339, where the lookup says.
     pub date: Option<String>,
     pub link: String,
-    /// The lookup's own prerelease mark, where it gives one (43).
+    /// The lookup's own prerelease mark, where it gives one.
     pub prerelease: Option<bool>,
     pub withdrawn: bool,
     /// The notes, read in the same answer by the notes lookup named.
     pub notes: Option<(String, NotesAnswer)>,
     /// The facts upstream states of the release, where the lookup gives
-    /// any (72).
+    /// any, given apart from headwater's own and never standing for them.
     pub upstream_facts: BTreeMap<String, serde_json::Value>,
 }
 
-/// A lookup's answer for one identity (43).
+/// A lookup's answer for one identity.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Listing {
@@ -106,9 +109,10 @@ pub enum Listing {
     Unreached(String),
 }
 
-/// A release lookup (43, 44, 68, 73). The order and the level are the
-/// core's, by the dependency's own version rules, for every profile
-/// (`crate::version::Rules`; design D1).
+/// A release lookup. The order and the level are the core's, by the
+/// dependency's own version rules, for every profile
+/// (`crate::version::Rules`), so two versions order the same way whoever
+/// lists them.
 pub trait ReleaseLookup {
     /// The profile's name, as a binding and a report give it.
     fn name(&self) -> &str;
@@ -117,7 +121,7 @@ pub trait ReleaseLookup {
 }
 
 /// What an advisory lookup is asked of one identity: one version it is
-/// pinned at, and nothing else of the repository (37, 47).
+/// pinned at, and nothing else of the repository.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub struct AdvisoryQuery {
     pub identity: Identity,
@@ -125,7 +129,8 @@ pub struct AdvisoryQuery {
 }
 
 /// One severity entry as the advisory gives it: its type, as `CVSS_V3`,
-/// and its score, as the vector or number written there (11, 47).
+/// and its score, as the vector or number written there, never judged or
+/// reworded by headwater.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Severity {
     #[serde(rename = "type")]
@@ -133,10 +138,10 @@ pub struct Severity {
     pub score: String,
 }
 
-/// One advisory as its lookup gives it: its identity, its aliases, its
+/// One advisory, a published warning that names versions of a dependency
+/// as unsafe, as its lookup gives it: its identity, its aliases, its
 /// summary, its severity as written, the time it was withdrawn where it
-/// was, and a link (47; vocabulary: *advisory*). Nothing of it is
-/// computed by headwater (11).
+/// was, and a link. Nothing of it is computed by headwater.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Advisory {
     pub id: String,
@@ -152,8 +157,7 @@ pub struct Advisory {
 }
 
 /// An advisory lookup's answer for one identity at one version: every
-/// advisory naming it, or that the lookup could not be reached, with why
-/// (47).
+/// advisory naming it, or that the lookup could not be reached, with why.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Advisories {
@@ -161,13 +165,14 @@ pub enum Advisories {
     Unreached(String),
 }
 
-/// An advisory lookup (B.5; 47): given identities and versions, every
-/// advisory naming each version, or that it could not be reached.
+/// An advisory lookup: given identities and versions, every advisory
+/// naming each version, or that it could not be reached.
 pub trait AdvisoryLookup {
     /// The profile's name, as a binding and a report give it.
     fn name(&self) -> &str;
     /// Whether it answers for `identity`, so it is never asked of one it
-    /// would answer with nothing where nobody can tell (51).
+    /// would answer with nothing where nobody can tell. Where the binding
+    /// names no advisory lookup, every one that knows an identity is bound.
     fn knows(&self, identity: &Identity) -> bool;
     /// Every advisory naming each version asked, in the order asked.
     fn read_advisories(&self, queries: &[AdvisoryQuery]) -> Vec<(AdvisoryQuery, Advisories)>;
@@ -194,9 +199,8 @@ mod tests {
         }
     }
 
-    /// 65, design D3: a query's tool is its first mise declaration's, so
-    /// a Cargo git dependency's package, declared first, is never mise's
-    /// argument.
+    /// A query's tool is its first mise declaration's, so a Cargo git
+    /// dependency's package, declared first, is never mise's argument.
     #[test]
     fn sixty_five_a_querys_tool_is_mises() {
         let weir = Dependency {

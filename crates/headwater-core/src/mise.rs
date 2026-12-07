@@ -1,12 +1,12 @@
-//! The mise dependency description (C.2): each tool of `[tools]` in every
-//! tracked `mise.toml`, and each line of every tracked `.tool-versions`,
-//! one declaration for each version a tool names, labelled by the tool as
-//! written and carrying it as the tool mise knows (design D3). A core tool
-//! is its upstream's `pkg:github` identity, by headwater's own table; a
-//! `github:` or `ubi:` tool its repository's; a `cargo:`, `npm:`, `pipx:`
-//! or `go:` tool its registry's Package URL. A short name of mise's
-//! registry is unread: its backend is the registry's, and a description's
-//! answer never depends on the host (42).
+//! The mise dependency description: each tool of `[tools]` in every tracked
+//! `mise.toml`, and each line of every tracked `.tool-versions`, one
+//! declaration for each version a tool names, labelled by the tool as
+//! written and carrying it as the tool mise knows. A core tool is its
+//! upstream's `pkg:github` identity, by headwater's own table; a `github:`
+//! or `ubi:` tool its repository's; a `cargo:`, `npm:`, `pipx:` or `go:`
+//! tool its registry's Package URL. A short name of mise's registry is
+//! unread: its backend is the registry's, and a description's answer never
+//! depends on the host.
 
 use crate::declaration::{Declaration, Dependency, Deps, Pin, Unread};
 use crate::files::{self, Files};
@@ -21,8 +21,8 @@ const MISE_TOML: &str = "mise.toml";
 const TOOL_VERSIONS: &str = ".tool-versions";
 
 /// mise's core tools: each one's upstream repository on GitHub, and the
-/// prefix its tags give a version (design D3). `java` names no one
-/// upstream, and is in [`CORE_WITH_NO_UPSTREAM`] instead.
+/// prefix its tags give a version. `java` names no one upstream, and is in
+/// [`CORE_WITH_NO_UPSTREAM`] instead.
 const CORE: [(&str, &str, &str, &str); 11] = [
     ("node", "nodejs", "node", "v"),
     ("python", "python", "cpython", "v"),
@@ -45,7 +45,9 @@ struct Named {
 }
 
 /// What the profile reads of every tracked `mise.toml` and
-/// `.tool-versions`; none where the checkout tracks neither (51).
+/// `.tool-versions`; none where the checkout tracks neither, so that a
+/// repository that binds no description binds this one only where it
+/// recognises a file.
 pub fn read(files: &Files) -> Option<Deps> {
     let paths: Vec<&str> = files
         .paths()
@@ -148,7 +150,7 @@ fn tool_versions(path: &str, text: &str) -> Vec<Named> {
     named
 }
 
-/// mise's core tools that name no one upstream repository (design D3).
+/// mise's core tools that name no one upstream repository.
 const CORE_WITH_NO_UPSTREAM: [&str; 1] = ["java"];
 
 /// The identity of a tool as written, and its tag scheme where headwater's
@@ -287,8 +289,8 @@ fn declaration(named: &Named) -> Result<(Identity, Declaration), String> {
     ))
 }
 
-/// The move mise spells (66, C.2): `mise use <tool>@<version>`, the tool
-/// as the declaration writes it.
+/// The move mise spells: `mise use <tool>@<version>`, the tool as the
+/// declaration writes it.
 pub fn describe_move(declaration: &Declaration, version: &str) -> Option<String> {
     let tool = declaration.tool.as_deref()?;
     Some(format!("mise use {tool}@{version}"))
@@ -379,7 +381,7 @@ mod tests {
         assert!(aqua.reason.contains("aqua backend"));
     }
 
-    /// C.2: a core tool written on its `core:` backend is the core tool.
+    /// A core tool written on its `core:` backend is the core tool.
     #[test]
     fn c2_a_core_tool_written_with_its_backend() {
         let deps = read_files(&[("mise.toml", "[tools]\n\"core:node\" = \"22.11.0\"\n")]);
@@ -392,8 +394,8 @@ mod tests {
         );
     }
 
-    /// 1, C.2: `java`, a core tool that names no one upstream, is unread
-    /// saying so, not as a short name of mise's registry.
+    /// `java`, a core tool that names no one upstream, is unread saying so,
+    /// not as a short name of mise's registry.
     #[test]
     fn c2_java_names_no_one_upstream() {
         let deps = read_files(&[(
@@ -416,7 +418,7 @@ mod tests {
         assert!(reason("core:jq").contains("no core tool of mise"));
     }
 
-    /// 1, C.2: a `cargo:` tool built from a git repository names no crate.
+    /// A `cargo:` tool built from a git repository names no crate.
     #[test]
     fn c2_a_cargo_url_names_no_crate() {
         let deps = read_files(&[(
@@ -427,8 +429,8 @@ mod tests {
         assert!(deps.unread[0].reason.contains("no crate of a registry"));
     }
 
-    /// 1, 2, C.2: a `pipx:` tool from a repository names no package of
-    /// PyPI, and is unread saying so.
+    /// A `pipx:` tool from a repository names no package of PyPI, and is
+    /// unread saying so.
     #[test]
     fn c2_a_pipx_tool_from_a_repository() {
         let deps = read_files(&[(
@@ -451,8 +453,8 @@ mod tests {
         }
     }
 
-    /// 10, C.1: a pin is spelled by its identity's rules, PEP 440's for a
-    /// `pipx:` tool.
+    /// A pin is spelled by its identity's rules, PEP 440's for a `pipx:`
+    /// tool.
     #[test]
     fn c1_a_pipx_pin_in_pep_440s_spelling() {
         let deps = read_files(&[(
@@ -469,9 +471,9 @@ mod tests {
         );
     }
 
-    /// 3, 10, C.2: a prerelease joined to the last release number, as PEP
-    /// 440 writes one, ends the release numbers, so the version gives three
-    /// and is one version.
+    /// A prerelease joined to the last release number, as PEP 440 writes
+    /// one, ends the release numbers, so the version gives three and is one
+    /// version.
     #[test]
     fn c1_a_prerelease_joined_to_its_last_release_number() {
         let deps = read_files(&[(
@@ -489,8 +491,8 @@ mod tests {
         assert_eq!(node.declarations[0].range.as_deref(), Some("22.1"));
     }
 
-    /// 3, C.2: a `ref:`, `path:` or `prefix:` version is no one version,
-    /// and its pin is unknown, naming it.
+    /// A `ref:`, `path:` or `prefix:` version is no one version, and its
+    /// pin is unknown, naming it.
     #[test]
     fn three_a_ref_a_path_and_a_prefix_name_no_version() {
         let deps = read_files(&[(

@@ -1,6 +1,7 @@
-//! The files a reading's dependency descriptions read (5, 31; design D2):
-//! every path git tracks in the checkout, and each file's bytes as they
-//! stand, committed or not. git is asked once, with `--no-optional-locks`,
+//! The files a reading's dependency descriptions read: every path git
+//! tracks in the checkout, and each file's bytes as they stand, committed
+//! or not, so every description reads the same repository state and
+//! writes nothing in it. git is asked once, with `--no-optional-locks`,
 //! so it refreshes no index; a file git does not track, an ignored one
 //! among them, is in no view. Tests build a view from inline text.
 

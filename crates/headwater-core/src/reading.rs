@@ -1,9 +1,10 @@
-//! One reading of a repository state (31): the checkout as it stands,
+//! One reading of a repository state: the checkout as it stands,
 //! committed or not, named by its commit and whether it holds changes,
 //! read by the bound dependency descriptions and the tiers declaration.
-//! Each description reads the files git tracks (design D2). Reading writes
-//! nothing (5): files are read as plain files, and git is asked only with
-//! `--no-optional-locks`, so it refreshes no index.
+//! A report is made from one reading, so it never mixes the declarations
+//! of two repository states. Each description reads the files git
+//! tracks. Reading writes nothing: files are read as plain files, and git
+//! is asked only with `--no-optional-locks`, so it refreshes no index.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -16,11 +17,11 @@ use crate::files::Files;
 use crate::{actions, cargo, container, flake, golang, mise, npm, python, watch};
 
 /// A dependency description: what it reads of the files the checkout
-/// tracks, none where it recognises none (design D2).
+/// tracks, none where it recognises none.
 pub type Description = fn(&Files) -> Option<Deps>;
 
-/// The dependency descriptions of C.2, by their profiles' names, in the
-/// order a reading names them (51, 67).
+/// Every dependency description headwater has, by its profile's name, in
+/// the order a reading names them.
 pub const DESCRIPTIONS: [(&str, Description); 9] = [
     (flake::PROFILE, flake::read),
     (npm::PROFILE, npm::read),
@@ -33,7 +34,8 @@ pub const DESCRIPTIONS: [(&str, Description); 9] = [
     (watch::PROFILE, watch::read),
 ];
 
-/// The repository state a report is of (31).
+/// The repository state a report is of: its commit and whether it holds
+/// uncommitted changes, which every report names.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct RepositoryState {
     pub path: PathBuf,
@@ -43,7 +45,8 @@ pub struct RepositoryState {
     pub changes: bool,
 }
 
-/// Everything a scan derives from, made once (31).
+/// Everything a scan derives from, made once, so a report never mixes the
+/// declarations of two repository states.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reading {
     pub state: RepositoryState,
@@ -51,7 +54,7 @@ pub struct Reading {
     pub config: Config,
     /// The dependency descriptions bound: those the binding names, or,
     /// where it names none, each that recognised a file the checkout
-    /// tracks (51, 67).
+    /// tracks.
     pub descriptions: Vec<String>,
 }
 

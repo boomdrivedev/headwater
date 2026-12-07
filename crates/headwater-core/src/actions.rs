@@ -1,6 +1,6 @@
-//! The GitHub Actions dependency description (C.2): each `uses:` of every
-//! tracked workflow under `.github/workflows`, read line by line, since a
-//! declaration's location is its line (design D3). `<owner>/<repo>` and
+//! The GitHub Actions dependency description: each `uses:` of every tracked
+//! workflow under `.github/workflows`, read line by line, since a
+//! declaration's location is its line. `<owner>/<repo>` and
 //! `<owner>/<repo>/<path>` are `pkg:github/<owner>/<repo>`, pinned at the
 //! version the ref spells as a tag; a local action is none, and a
 //! `docker://` image is read as a container image's `FROM` is.
@@ -17,7 +17,8 @@ pub const PROFILE: &str = "github-actions";
 const WORKFLOWS: &str = ".github/workflows";
 
 /// What the profile reads of every tracked workflow; none where the
-/// checkout tracks none (51).
+/// checkout tracks none, so that a repository that binds no description
+/// binds this one only where it recognises a file.
 pub fn read(files: &Files) -> Option<Deps> {
     let workflows: Vec<&str> = files
         .paths()
@@ -207,7 +208,7 @@ jobs:
         assert_eq!(codeql.pin(), Pin::Known("3.27.0".into()));
     }
 
-    /// 1, C.2: a `uses:` that names no owner and repository is unread
+    /// A `uses:` that names no owner and repository is unread
     /// with the reason, beside every other.
     #[test]
     fn one_a_value_with_no_owner_and_repository() {

@@ -1,6 +1,6 @@
 //! What a dependency description reads of a repository state: every
 //! dependency, each with every declaration of it, and every declaration
-//! that could not be read, with the reason (1, 2, 4, 40, 53).
+//! that could not be read, with the reason.
 
 use std::collections::BTreeMap;
 
@@ -9,8 +9,8 @@ use serde::Serialize;
 use crate::identity::Identity;
 use crate::version::{Order, Rules, TagScheme};
 
-/// The version a declaration makes the repository run, or unknown with why
-/// (3; vocabulary: *pin*).
+/// The version a declaration makes the repository run, exactly one, or
+/// unknown with why.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Pin {
@@ -28,7 +28,7 @@ impl Pin {
 }
 
 /// One place in a repository state that names a dependency, and what it
-/// says of the version (vocabulary: *declaration*; 40).
+/// says of the version.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Declaration {
     /// The dependency description that read it.
@@ -38,37 +38,39 @@ pub struct Declaration {
     /// What it says of the version, as written.
     pub says: String,
     pub pin: Pin,
-    /// The name it gives its dependency for people and recorders (53).
+    /// The name it gives its dependency for people and recorders, given
+    /// beside the identity and never in its place.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
     /// How the dependency's tags spell its versions, where it states one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tag_scheme: Option<TagScheme>,
     /// The versions it accepts, as its ecosystem writes them, where it
-    /// accepts more than one (56).
+    /// accepts more than one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub range: Option<String>,
-    /// The other places a move of its dependency changes (vocabulary:
-    /// *claims*).
+    /// Its claims: the other places in the repository state that a move of
+    /// its dependency changes, where it names them.
     pub claims: Vec<String>,
     /// Where upstream keeps the dependency's releases and notes, where it
-    /// states it, as the repository's `pkg:github` identity (40, 68).
+    /// states it, as the repository's `pkg:github` identity.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub upstream: Option<Identity>,
     /// The index a lock names for the package, where it names one: where
-    /// a request for its versions goes, and never sent anywhere itself
-    /// (37; design D3).
+    /// a request for its versions goes, and never sent anywhere itself,
+    /// since a lookup learns nothing of the repository but identities and
+    /// versions.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub registry: Option<String>,
     /// The name a package manager gives the dependency where it differs
-    /// from the identity, as a mise tool as `mise.toml` writes it (65;
-    /// design D3).
+    /// from the identity, as a mise tool as `mise.toml` writes it: the
+    /// argument of a command run on the asker's host, never sent beyond it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool: Option<String>,
 }
 
 /// A declaration that could not be read, with the reason; never dropped
-/// from a report (1).
+/// from a report.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Unread {
     pub description: String,
@@ -76,7 +78,8 @@ pub struct Unread {
     pub reason: String,
 }
 
-/// Every declaration of one identity, wherever it sits (2, 4).
+/// Every declaration of one identity, wherever it sits: two declarations
+/// of one identity are one dependency, each kept with its own pin.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Dependency {
     pub identity: Identity,
@@ -86,7 +89,7 @@ pub struct Dependency {
 impl Dependency {
     /// The dependency's pin: the oldest of its declarations' pins by its
     /// version rules, unknown when any of them is unknown or two of them
-    /// cannot be ordered (vocabulary: *pin*; 4).
+    /// cannot be ordered.
     pub fn pin(&self) -> Pin {
         let rules = self.rules();
         let mut oldest: Option<&str> = None;
@@ -119,7 +122,7 @@ impl Dependency {
         )
     }
 
-    /// The labels its declarations give, each once, in their order (53).
+    /// The labels its declarations give, each once, in their order.
     pub fn labels(&self) -> Vec<String> {
         let mut labels: Vec<String> = Vec::new();
         for label in self.declarations.iter().filter_map(|d| d.label.clone()) {
@@ -130,16 +133,16 @@ impl Dependency {
         labels
     }
 
-    /// Its version rules, by its identity and its tag scheme (design D1).
+    /// Its version rules, by its identity and its tag scheme.
     pub fn rules(&self) -> Rules {
         Rules::of(&self.identity, &self.tag_scheme())
     }
 
     /// The tag scheme its declarations state: the first that states a
     /// calendar version, else the first that states one, or Semantic
-    /// Versioning's `v` (C.1, C.3). Only a declaration that says so states
-    /// a calendar version, while a ref's scheme is read off its spelling,
-    /// so a flake input's `v2026.10.10` never outweighs a watch-list entry's
+    /// Versioning's `v`. Only a declaration that says so states a calendar
+    /// version, while a ref's scheme is read off its spelling, so a flake
+    /// input's `v2026.10.10` never outweighs a watch-list entry's
     /// `calendar = true`.
     pub fn tag_scheme(&self) -> TagScheme {
         let stated = || {
@@ -164,7 +167,7 @@ pub struct Deps {
 
 impl Deps {
     /// Declarations of one identity become one dependency, wherever they
-    /// sit and whichever description read them (2), in identity order.
+    /// sit and whichever description read them, in identity order.
     pub fn merge(parts: impl IntoIterator<Item = Deps>) -> Deps {
         let mut by_identity: BTreeMap<Identity, Vec<Declaration>> = BTreeMap::new();
         let mut unread = Vec::new();
@@ -247,9 +250,9 @@ mod tests {
         assert!(matches!(pin, Pin::Unknown(why) if why.contains("cannot be ordered")));
     }
 
-    /// C.3, 70: a calendar scheme any declaration states is the
-    /// dependency's, before a flake input's scheme read off its ref, so its
-    /// level is undecided.
+    /// A calendar scheme any declaration states is the dependency's,
+    /// before a flake input's scheme read off its ref, so its level is
+    /// undecided.
     #[test]
     fn c3_a_calendar_scheme_beside_a_flakes() {
         let scheme = |calendar| {

@@ -1,4 +1,4 @@
-//! The watch list dependency description (C.2, S11): each `[[entry]]` of
+//! The watch list dependency description: each `[[entry]]` of
 //! `.config/headwater-watch.toml`, for the pins only an evaluation of the
 //! repository gives. An entry names its dependency's Package URL outright,
 //! its label, its pin and its claims, and where it states them, its
@@ -48,7 +48,8 @@ struct Entry {
 }
 
 /// What the profile reads of the tracked watch list; none where the
-/// checkout tracks none (51).
+/// checkout tracks none, so that a repository that binds no description
+/// binds this one only where it tracks a watch list.
 pub fn read(files: &Files) -> Option<Deps> {
     let text = files.text(PATH)?;
     let mut deps = Deps::default();
@@ -63,7 +64,7 @@ pub fn read(files: &Files) -> Option<Deps> {
         }
     };
     // Each key but an array of `[[entry]]` tables is one the file does not
-    // define, and would leave its entries unread with nothing said (1).
+    // define, and would leave its entries unread with nothing said.
     for (key, given) in &value {
         let reason = match (key.as_str(), given) {
             ("entry", toml::Value::Array(_)) => continue,
@@ -130,8 +131,8 @@ fn of_its_type(key: &str, value: &toml::Value) -> bool {
 }
 
 fn entry(given: &toml::Value, location: &str) -> Result<(Identity, Declaration), String> {
-    // A key given a value not of its type is named, as serde's words for
-    // it do not (1).
+    // A key given a value not of its type is named, as serde's words for it
+    // do not.
     if let Some(table) = given.as_table() {
         for (key, holds) in KEYS {
             if let Some(value) = table.get(key).filter(|v| !of_its_type(key, v)) {
@@ -239,8 +240,8 @@ mod tests {
         assert_eq!((scheme.prefix.as_str(), scheme.calendar), ("v", false));
     }
 
-    /// 1: an entry without a `name` or a `pin` is unread with the reason,
-    /// and a well-formed one beside it is read.
+    /// An entry without a `name` or a `pin` is unread with the reason, and
+    /// a well-formed one beside it is read.
     #[test]
     fn one_an_entry_without_a_name_or_a_pin() {
         let deps = read_text(
@@ -254,9 +255,9 @@ mod tests {
         assert!(deps.unread[1].reason.contains("pin"), "{deps:?}");
     }
 
-    /// 1: a table the file does not define, `[entry]` or `[[entries]]`, is
-    /// one unread declaration at its path naming it, beside every entry
-    /// that is well formed.
+    /// A table the file does not define, `[entry]` or `[[entries]]`, is one
+    /// unread declaration at its path naming it, beside every entry that is
+    /// well formed.
     #[test]
     fn one_a_misnamed_table_is_unread() {
         let one = read_text(
@@ -311,7 +312,7 @@ mod tests {
         assert_eq!(broken.unread[0].location, PATH);
     }
 
-    /// 1: an upstream that is not `<owner>/<repo>`, and a key given a value
+    /// An upstream that is not `<owner>/<repo>`, and a key given a value
     /// not of its type, each leave their entry unread naming it, beside a
     /// well-formed entry.
     #[test]

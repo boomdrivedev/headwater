@@ -132,9 +132,8 @@ react@^18.0.0, react@^18.2.0:
         assert_eq!(pin_of_react(lock), Pin::Known("18.3.1".into()));
     }
 
-    /// 3, C.2: a dependency named `version` beneath an entry's
-    /// `dependencies:` is none of its fields, and leaves its version as it
-    /// is.
+    /// A dependency named `version` beneath an entry's `dependencies:` is
+    /// none of its fields, and leaves its version as it is.
     #[test]
     fn c2_yarn_v1_a_dependency_named_version() {
         let lock = r#"# yarn lockfile v1

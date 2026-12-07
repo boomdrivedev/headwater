@@ -1,14 +1,13 @@
-//! The version rules of each dependency's ecosystem (6, 7, 44, 45, 70,
-//! 73; C.1, C.3): how its versions are spelled, ordered and levelled, and
-//! which mark a prerelease; and the tag scheme that spells a version as a
-//! tag (10; C.1).
+//! The version rules of each dependency's ecosystem: how its versions are
+//! spelled, ordered and levelled, and which mark a prerelease; and the tag
+//! scheme that spells a version as a tag.
 //!
 //! The rules follow from the identity's Package URL type and its tag
-//! scheme (design D1): Semantic Versioning for `npm`, `cargo`, `golang` and
-//! `github`, PEP 440 for `pypi`, a calendar version where the tag scheme
-//! says so, and none for every other type. Under any rules a pair that
-//! does not parse is undecided unless the two are spelled alike. Never a
-//! date, a name's spelling or a lookup's listing order (6).
+//! scheme: Semantic Versioning for `npm`, `cargo`, `golang` and `github`,
+//! PEP 440 for `pypi`, a calendar version where the tag scheme says so,
+//! and none for every other type. Under any rules a pair that does not
+//! parse is undecided unless the two are spelled alike. Never a date, a
+//! name's spelling or a lookup's listing order.
 
 use std::cmp::Ordering;
 use std::str::FromStr;
@@ -18,10 +17,10 @@ use serde::Serialize;
 use crate::identity::Identity;
 
 /// How a dependency's tags spell its versions: the prefix that comes off a
-/// tag to leave the version (C.1). `v` and the empty prefix each read a tag
-/// with or without a leading `v`, since Semantic Versioning's normal form
-/// has none. `calendar` says its versions are calendar versions, compared
-/// field by field (C.3), and is given only where true.
+/// tag to leave the version. `v` and the empty prefix each read a tag with
+/// or without a leading `v`, since Semantic Versioning's normal form has
+/// none. `calendar` says its versions are calendar versions, compared
+/// field by field, and is given only where true.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
 pub struct TagScheme {
     pub prefix: String,
@@ -48,7 +47,7 @@ impl TagScheme {
     /// is the prefix, and the rest the version. None where the ref spells
     /// no version: a branch's name, a commit, or a prefix holding anything
     /// but letters, digits, `-`, `_`, `.` and `@`, as npm's
-    /// `semver:^1.2.0` does (C.2).
+    /// `semver:^1.2.0` does.
     pub fn of_ref(reference: &str) -> Option<(TagScheme, String)> {
         if commit(reference) {
             return None;
@@ -69,8 +68,8 @@ impl TagScheme {
     }
 
     /// The version `tag` spells under this scheme, in the normal spelling
-    /// of `rules`, the identity's (10, C.1), or none where the tag is not
-    /// one of the scheme's (43).
+    /// of `rules`, the identity's, or none where the tag is not one of the
+    /// scheme's.
     pub fn version_of(&self, tag: &str, rules: Rules) -> Option<String> {
         let rest = match self.prefix.as_str() {
             "" | "v" => tag.strip_prefix('v').unwrap_or(tag),
@@ -79,7 +78,7 @@ impl TagScheme {
         spells_a_version(rest).then(|| rules.normal(rest))
     }
 
-    /// The tag this scheme spells `version` as: the release's link (10).
+    /// The tag this scheme spells `version` as: the release's link.
     pub fn tag_of(&self, version: &str) -> String {
         format!("{}{version}", self.prefix)
     }
@@ -103,12 +102,12 @@ fn spells_a_version(text: &str) -> bool {
 }
 
 /// Semantic Versioning's own spelling where the version parses, and the
-/// text as written otherwise (C.1).
+/// text as written otherwise.
 fn normal(text: &str) -> String {
     semver::Version::parse(text).map_or_else(|_| text.to_string(), |v| v.to_string())
 }
 
-/// Of two versions, which is newer (44).
+/// Of two versions, which is newer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Order {
@@ -130,7 +129,8 @@ impl From<Ordering> for Order {
     }
 }
 
-/// Which part of the version a release changes against the pin (70).
+/// Which part of the version a release changes against the pin; it names
+/// the part that changed and nothing of what the release changes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Level {
@@ -153,7 +153,7 @@ impl Level {
     }
 }
 
-/// A dependency's version rules (design D1).
+/// A dependency's version rules.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Rules {
@@ -170,7 +170,7 @@ pub enum Rules {
 
 impl Rules {
     /// The rules of `identity`'s ecosystem, or the calendar version's
-    /// where its tag scheme says so, whatever the type (6, 45, C.3).
+    /// where its tag scheme says so, whatever the type.
     pub fn of(identity: &Identity, scheme: &TagScheme) -> Rules {
         if scheme.calendar {
             return Rules::Calendar;
@@ -184,7 +184,7 @@ impl Rules {
 
     /// `version` in the rules' normal spelling: Semantic Versioning's with
     /// no leading `v`, PEP 440's normalised form, and as written under a
-    /// calendar version or no rules (10, C.1).
+    /// calendar version or no rules.
     pub fn normal(self, version: &str) -> String {
         match self {
             Rules::Semver => {
@@ -197,9 +197,9 @@ impl Rules {
         }
     }
 
-    /// The order of `a` against `b`: `Newer` where `a` is later (6, 7, 44,
-    /// 45). A pair the rules cannot read is the same where spelled alike,
-    /// and undecided otherwise.
+    /// The order of `a` against `b`: `Newer` where `a` is later. A pair the
+    /// rules cannot read is the same where spelled alike, and undecided
+    /// otherwise, never guessed.
     pub fn order(self, a: &str, b: &str) -> Order {
         let read = match self {
             Rules::Semver => match (semver_of(a), semver_of(b)) {
@@ -236,7 +236,7 @@ impl Rules {
 
     /// Whether the version's own grammar marks it a prerelease: Semantic
     /// Versioning's pre-release identifiers, and PEP 440's `a`, `b`, `rc`
-    /// and `dev` (8, C.3).
+    /// and `dev`.
     pub fn marks_prerelease(self, version: &str) -> bool {
         match self {
             Rules::Semver => semver_of(version).is_some_and(|v| !v.pre.is_empty()),
@@ -245,7 +245,7 @@ impl Rules {
         }
     }
 
-    /// The level of `version` against `pin` (70, 73): undecided where their
+    /// The level of `version` against `pin`: undecided where their
     /// order is, prerelease for a prerelease, and otherwise the first of
     /// the major, minor and patch numbers that differs, or patch where none
     /// does; PEP 440's first three release numbers, a missing one read as
@@ -288,8 +288,8 @@ impl Rules {
 
 impl Rules {
     /// Whether `version` is inside `range`, read by the grammar of the
-    /// ecosystem whose description declared it (56): npm's range grammar
-    /// for `npm`, Cargo's requirement grammar for `cargo`, PEP 440's
+    /// ecosystem whose description declared it: npm's range grammar for
+    /// `npm`, Cargo's requirement grammar for `cargo`, PEP 440's
     /// specifiers for `python`, and mise's version prefix for `mise`; for
     /// any other description, the grammar of these rules, Cargo's for
     /// Semantic Versioning and PEP 440's specifiers for PEP 440. None where
@@ -337,7 +337,7 @@ fn mise_prefix(prefix: &str, version: &str) -> Option<bool> {
 }
 
 /// A Semantic Versioning version, a leading `v` read off, as a Go module
-/// and a tag spell it (C.1).
+/// and a tag spell it.
 fn semver_of(text: &str) -> Option<semver::Version> {
     semver::Version::parse(text.strip_prefix('v').unwrap_or(text)).ok()
 }
@@ -386,8 +386,8 @@ mod tests {
         assert_eq!(scheme.tag_of("1.2.4"), "cli-v1.2.4");
     }
 
-    /// C.1, C.2: a commit, whole or abbreviated, and a range under npm's
-    /// `semver:` spell no tag; a tag whose prefix holds `@` or `_` does.
+    /// A commit, whole or abbreviated, and a range under npm's `semver:`
+    /// spell no tag; a tag whose prefix holds `@` or `_` does.
     #[test]
     fn c1_a_commit_and_a_range_spell_no_tag() {
         assert_eq!(TagScheme::of_ref("4b7bdae"), None);

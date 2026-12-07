@@ -1,7 +1,7 @@
-//! The derivation: a report from one reading and what the lookups answered
-//! (model section 3). It reaches no lookup and writes nothing; the same
-//! reading, answers and options give the same report, byte for byte (32,
-//! D12).
+//! The derivation: a report from one reading and what the lookups
+//! answered. It reaches no lookup and writes nothing; the same reading,
+//! answers and options give the same report, byte for byte, whoever asks
+//! and through whichever surface.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -17,15 +17,15 @@ use crate::reading::{Reading, RepositoryState};
 use crate::seams::{Advisories, Listed, Listing, NotesAnswer, Severity};
 use crate::version::{Level, Order, Rules};
 
-/// What the asker chose (model section 1).
+/// What the asker chose.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Options {
     /// The leading portion of each release's notes to give, in bytes, cut
-    /// at the end of a line; whole where none (12).
+    /// at the end of a line; whole where none.
     pub notes_bytes: Option<usize>,
     /// When the report was asked for, in RFC 3339.
     pub asked_at: String,
-    /// headwater's own version (32).
+    /// headwater's own version, one of the things an answer depends on.
     pub headwater: String,
 }
 
@@ -38,7 +38,7 @@ pub struct Answered {
 }
 
 /// One advisory lookup's answer for one identity at one version, by the
-/// lookup's name (47).
+/// lookup's name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AdvisoryAnswered {
     pub lookup: String,
@@ -55,7 +55,8 @@ pub struct BindingReport {
     pub advisory_lookups: Vec<String>,
 }
 
-/// The answer of a scan (35): one form for every surface.
+/// The answer of a scan: one form a program reads, the same for every
+/// surface, which only ever gains fields.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Report {
     pub answer: &'static str,
@@ -63,9 +64,9 @@ pub struct Report {
     pub repository: RepositoryState,
     pub asked_at: String,
     pub binding: BindingReport,
-    /// Declarations that could not be read, whatever tiers were asked (1).
+    /// Declarations that could not be read, whatever tiers were asked.
     pub unread_declarations: Vec<Unread>,
-    /// Dependencies two tiers name alike, reported unread (57).
+    /// Dependencies two tiers name alike, reported unread.
     pub unplaced: Vec<DependencyReport>,
     pub tiers: Vec<TierReport>,
 }
@@ -105,8 +106,7 @@ pub struct LookupReport {
 }
 
 /// How a dependency's advisories were read: whether it is affected only
-/// where they were, else why they could not be, never not affected then
-/// (18).
+/// where they were, else why they could not be, never not affected then.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum AdvisoriesStatus {
@@ -117,7 +117,7 @@ pub enum AdvisoriesStatus {
 }
 
 /// One advisory lookup's account of a dependency: the versions it was
-/// asked about, and whether it answered (47).
+/// asked about, and whether it answered.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct AdvisoryLookupReport {
     pub lookup: String,
@@ -128,7 +128,7 @@ pub struct AdvisoryLookupReport {
 }
 
 /// One advisory naming a dependency's pins, as its lookup gave it, once
-/// per lookup (18, 47).
+/// per lookup.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct NamedAdvisory {
     pub advisory: String,
@@ -143,7 +143,7 @@ pub struct NamedAdvisory {
     pub pins: Vec<String>,
 }
 
-/// A dependency's advisories (18, 35).
+/// A dependency's advisories.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct AdvisoriesReport {
     #[serde(flatten)]
@@ -157,7 +157,7 @@ pub struct AdvisoriesReport {
 pub struct DependencyReport {
     pub identity: Identity,
     pub labels: Vec<String>,
-    /// Its tier, or none where two tiers name it alike (57).
+    /// Its tier, or none where two tiers name it alike.
     pub tier: Option<String>,
     #[serde(flatten)]
     pub status: Status,
@@ -166,15 +166,17 @@ pub struct DependencyReport {
     pub lookups: Vec<LookupReport>,
     pub advisories: AdvisoriesReport,
     /// Every release newer than the pin: null where the pin is unknown or
-    /// no lookup that knows it answered, never an empty list then (3).
+    /// no lookup that knows it answered, never an empty list then, so an
+    /// unknown pin never reads as having nothing newer.
     pub newer: Option<Vec<ReleaseReport>>,
-    /// Releases whose order against the pin is undecided (7).
+    /// Releases whose order against the pin is undecided, given beside the
+    /// newer ones and never left out.
     pub undecided: Vec<ReleaseReport>,
     /// The newest release listed, given where the pin is unknown.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub newest: Option<ReleaseReport>,
     /// Newer prereleases a report does not hold, since neither the pin
-    /// nor the tier asks for them (8).
+    /// nor the tier asks for them.
     pub prereleases_left_out: usize,
 }
 
@@ -201,7 +203,7 @@ pub struct NotesReport {
     pub reason: Option<String>,
 }
 
-/// One lookup's account of a release (39).
+/// One lookup's account of a release, given as that lookup gave it.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Attested {
     pub lookup: String,
@@ -213,7 +215,7 @@ pub struct Attested {
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ReleaseReport {
-    /// The release's identity, for ever (10).
+    /// The release's identity, for ever.
     pub release: String,
     pub version: String,
     pub level: Level,
@@ -224,16 +226,16 @@ pub struct ReleaseReport {
     pub attested: Vec<Attested>,
     pub ranges: Vec<RangeMark>,
     pub notes: Vec<NotesReport>,
-    /// headwater's own facts of the release, for a program to match (71).
+    /// headwater's own facts of the release, for a program to match.
     pub facts: Map<String, Value>,
-    /// What upstream states of it, apart, by lookup (72).
+    /// What upstream states of it, apart, by lookup.
     pub upstream_facts: BTreeMap<String, BTreeMap<String, Value>>,
 }
 
 /// The report of `reading` from `answers`, each identity's release
 /// lookups' answers, and `advisories`, each identity's advisory lookups'
 /// answers by version; an identity with no answer of a kind is known to no
-/// lookup of that kind (18, 58).
+/// lookup of that kind.
 pub fn derive(
     reading: &Reading,
     answers: &BTreeMap<Identity, Vec<Answered>>,
@@ -313,7 +315,8 @@ pub fn derive(
     }
 }
 
-/// A release as every lookup that lists it gave it, merged by version (39).
+/// A release as every lookup that lists it gave it, merged by version:
+/// one release carrying each lookup's account, never one chosen.
 struct Merged<'a> {
     version: String,
     accounts: Vec<(&'a Answered, &'a Listed)>,
@@ -347,8 +350,7 @@ fn dependency_report(
         })
         .collect();
     // Unread where any lookup asked, release or advisory, was not reached,
-    // naming each; known to no lookup where no release lookup was asked
-    // (16, 58; vocabulary: *unread*).
+    // naming each; known to no lookup where no release lookup was asked.
     let mut unreached: Vec<String> = answered
         .iter()
         .filter_map(|a| match &a.listing {
@@ -451,8 +453,8 @@ fn dependency_report(
 }
 
 /// A dependency's advisories from what its advisory lookups answered of
-/// each version asked (18, 47): of unknown pin where no declaration gives
-/// a known pin; known to no lookup where none answered; unread, naming
+/// each version asked: of unknown pin where no declaration gives a known
+/// pin; known to no lookup where none answered; unread, naming
 /// each reason, where a lookup was not reached or not asked about a known
 /// pin; and read otherwise, affected where an advisory not withdrawn names
 /// a pin.
@@ -543,7 +545,7 @@ fn advisories_report(dependency: &Dependency, answered: &[AdvisoryAnswered]) -> 
         }
     } else {
         // A withdrawn advisory no longer names a version as unsafe: it is
-        // given, and affects nothing (vocabulary: *advisory*).
+        // given, and affects nothing.
         AdvisoriesStatus::Read {
             affected: named.iter().any(|a| a.withdrawn.is_none()),
         }
@@ -555,7 +557,7 @@ fn advisories_report(dependency: &Dependency, answered: &[AdvisoryAnswered]) -> 
     }
 }
 
-/// The `advisories` fact (71): the identities of the advisories, not
+/// The `advisories` fact: the identities of the advisories, not
 /// withdrawn, naming the dependency's pins; else a word a recorder's rule
 /// can match, never a list of no values, which weir refuses.
 fn advisories_fact(advisories: &AdvisoriesReport) -> Value {
@@ -618,7 +620,7 @@ impl Context<'_> {
             .filter_map(|(_, l)| l.prerelease)
             .collect();
         // The lookup's own mark, and the version's grammar where no lookup
-        // gives one (vocabulary: *prerelease*).
+        // gives one.
         let prerelease = if marks.is_empty() {
             self.rules.marks_prerelease(&version)
         } else {
@@ -711,7 +713,7 @@ impl Context<'_> {
 }
 
 /// The notes as a report gives them: whole, or the leading portion asked
-/// for, cut at the end of a line, with the whole's size and digest (12).
+/// for, cut at the end of a line, with the whole's size and digest.
 pub fn notes_report(lookup: &str, answer: &NotesAnswer, part: Option<usize>) -> NotesReport {
     let base = NotesReport {
         lookup: lookup.to_string(),
@@ -747,7 +749,7 @@ pub fn notes_report(lookup: &str, answer: &NotesAnswer, part: Option<usize>) -> 
 }
 
 /// The leading portion of `text` within `n` bytes, cut back to the end of
-/// its last whole line; the whole where it fits (12).
+/// its last whole line; the whole where it fits.
 pub fn cut(text: &str, n: usize) -> &str {
     if text.len() <= n {
         return text;
