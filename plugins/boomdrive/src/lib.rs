@@ -1,8 +1,7 @@
-//! headwater's Boomdrive plugin: the adapter millpond runs (statement
-//! section 9; millpond C.12). On each run it prints, in the capture
-//! contract the family's shared crates define (weir-capture; millpond
-//! C.1), one capture for each release newer than its dependency's pin,
-//! and millpond lands each one once, by its key.
+//! headwater's Boomdrive plugin: the adapter millpond runs. On each run it
+//! prints, in the capture contract the family's shared crates define in
+//! weir-capture, one capture for each release newer than its dependency's
+//! pin, and millpond lands each one once, by its key.
 //!
 //! The capture of a release:
 //! - its key is `release/<label>/<version>` where the watch list declares
@@ -12,14 +11,14 @@
 //! - its source is `release`, and its event time the release's date;
 //! - its raw material holds the notes whole, and what the lookups
 //!   answered;
-//! - its facts are the release's own (71), with the move to it that each
-//!   declaration's ecosystem spells as `move` where any does (66), and
-//!   upstream's apart under `upstream-` (72);
+//! - its facts are the release's own, with the move to it that each
+//!   declaration's ecosystem spells as `move` where any does, and the
+//!   facts upstream states apart, each under `upstream-`;
 //! - it is its own excerpt: the notes, asserted by the upstream, of kind
 //!   `ask`, saying that the release is out and what the repository pins,
 //!   and arguing with the declarations a move changes.
 //!
-//! It builds every line from one report of the core's (33), and computes
+//! It builds every line from one report of the core's, and computes
 //! nothing of a release itself.
 
 use std::path::Path;
@@ -29,7 +28,7 @@ use headwater_core::{describe_move, watch, Report};
 use serde_json::{Map, Value};
 use weir_capture::{Completion, Excerpt, Facts, Failure, Key, Line, Nature, Offer};
 
-/// The source every capture names (millpond C.12).
+/// The source every capture names.
 pub const SOURCE: &str = "release";
 
 /// A capture and the raw files it names, by their paths from the raw place.
@@ -115,7 +114,7 @@ pub fn run(report: &Report) -> Run {
     Run { captures, failed }
 }
 
-/// The key of a release (millpond C.12; section 9):
+/// The key of a release, by which millpond keeps it once:
 /// `release/<label>/<version>` where the watch list declares its
 /// dependency, and `release/<type>/<namespace>/<name>/<version>`
 /// otherwise.
@@ -203,7 +202,7 @@ fn capture(dependency: &DependencyReport, release: &ReleaseReport) -> Result<Cap
 }
 
 /// The moves to `release` that its dependency's declarations' ecosystems
-/// spell, each once, in the declarations' order (66).
+/// spell, each once, in the declarations' order.
 pub fn moves(dependency: &DependencyReport, release: &ReleaseReport) -> Vec<String> {
     let mut moves: Vec<String> = Vec::new();
     for declaration in &dependency.declarations {
@@ -220,9 +219,10 @@ pub fn moves(dependency: &DependencyReport, release: &ReleaseReport) -> Vec<Stri
     moves
 }
 
-/// The release's facts (71), the move to it as text where any declaration
-/// spells one (66), and upstream's apart, each name under `upstream-` (72),
-/// as C.9 of weir's statement spells them.
+/// The release's facts, the move to it as text where any declaration
+/// spells one, and the facts upstream states apart, each name under
+/// `upstream-`, stated as the offer's facts through weir, which refuses a
+/// fact it cannot state.
 fn facts(dependency: &DependencyReport, release: &ReleaseReport) -> Result<Facts, String> {
     let mut all: Map<String, Value> = release.facts.clone();
     let moves = moves(dependency, release);
