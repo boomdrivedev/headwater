@@ -8,7 +8,7 @@ dependsOn: [core]
 # Each check is one task in the fast layer, run from the workspace root by
 # the toolchain .prototools pins: the crate's layout by rustfmt, its lint by
 # clippy at -D warnings, its types by cargo check over every target, and its
-# tests. No task reads a Markdown file (record 0001).
+# tests. No task reads a Markdown file (`no-task-reads-markdown`).
 tasks:
   format:
     command: 'cargo fmt -p headwater-lookups --check'

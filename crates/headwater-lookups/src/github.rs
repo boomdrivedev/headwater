@@ -1,10 +1,11 @@
-//! The GitHub releases lookup (C.3) and the GitHub release notes lookup
-//! (C.4): every release of the repository its declaration states as its
-//! upstream, or else of a `pkg:github` identity's own, listed under the
-//! identity by its tag scheme (68, S11), through GraphQL, fifty
-//! repositories a query, paged a hundred releases at a time, with the
-//! asker's own `gh` sign-in (38). A release's notes are its body,
-//! as upstream wrote it (11). GitHub's own flag marks a prerelease, and a
+//! The GitHub releases lookup and the GitHub release notes lookup: every
+//! release of the repository its declaration states as its upstream, or
+//! else of a `pkg:github` identity's own, listed under the identity by its
+//! tag scheme, so a watch-list entry naming an npm package lists its
+//! upstream's GitHub releases; through GraphQL, fifty repositories a query,
+//! paged a hundred releases at a time, with the asker's own `gh` sign-in,
+//! keeping no credential. A release's notes are its body, as upstream
+//! wrote it, never reworded. GitHub's own flag marks a prerelease, and a
 //! draft is no release, since nothing is published yet.
 
 use std::io::Write;
@@ -18,7 +19,7 @@ use serde_json::{json, Value};
 pub const LOOKUP: &str = "github-releases";
 pub const NOTES: &str = "github-release";
 
-/// The most repositories one query asks about (C.3).
+/// The most repositories one query asks about.
 pub const BATCH: usize = 50;
 /// The releases one page holds.
 const PAGE: usize = 100;
@@ -157,7 +158,9 @@ impl<G: GraphQl> ReleaseLookup for GitHubReleases<G> {
 }
 
 /// The repository whose releases answer for a query: the upstream its
-/// declaration states, before its own `pkg:github` identity (68, S11).
+/// declaration states, before its own `pkg:github` identity, so a
+/// watch-list entry naming a package elsewhere lists its upstream's
+/// releases.
 fn repository(query: &Query) -> Option<(&str, &str)> {
     query
         .upstream
@@ -224,8 +227,9 @@ fn read_page(paging: &mut Paging, response: &Value, alias: usize) {
         }
         let Some(tag) = text("tagName") else { continue };
         // A tag the scheme does not spell names none of the dependency's
-        // versions (43); one it does is spelled by the identity's rules, so
-        // it is one release with a package manager's account of it (10).
+        // versions; one it does is spelled by the identity's rules, so it
+        // is one release with a package manager's account of it, under the
+        // one name every lookup gives that release.
         let Some(version) = scheme.version_of(tag, rules) else {
             continue;
         };

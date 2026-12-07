@@ -1,10 +1,12 @@
-//! The deps.dev release lookup (C.3; design D5): for an npm, PyPI, Cargo,
+//! The deps.dev release lookup, asked over HTTP: for an npm, PyPI, Cargo,
 //! Go, Maven, NuGet or RubyGems identity no package manager answers for,
 //! `GET https://api.deps.dev/v3/systems/<system>/packages/<name>`, one
 //! request an identity, naming its system and its package's name alone,
-//! with no key (37, 38). Each version is spelled by its ecosystem's rules,
-//! dated by deps.dev's publish time, and linked to its page on deps.dev;
-//! deps.dev's order and its default version decide nothing (6), and its
+//! with no key, so it carries nothing else of the repository and no
+//! credential. Each version is spelled by its ecosystem's rules, dated by
+//! deps.dev's publish time, and linked to its page on deps.dev; deps.dev's
+//! order and its default version decide nothing, since only the
+//! ecosystem's own version order says which release is newer, and its
 //! deprecation is not withdrawal.
 
 use headwater_core::seams::{Listed, Listing, Query, ReleaseLookup};

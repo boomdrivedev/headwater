@@ -1,15 +1,15 @@
-//! The timber release lookup (C.3, C.7): for each identity the binding
-//! names for it, the head of the channel the binding names, the one
-//! accepted version it names (timber 31, 40), as timber answers on the
-//! asker's host. The host's one timber serving process answers each
-//! repository's status at `/<owner>/<name>/status.json` (timber 132),
-//! read from that repository's ledger with the asker's own sign-in; the
-//! release is dated by the promotion that moved the channel to it and
-//! linked to the version's tag, and its notes are the ones its index
-//! carries (timber 134; C.4).
+//! The timber release lookup: for each identity `.config/headwater.toml`
+//! binds to it, the head of the channel the binding names, which is the
+//! one version timber has accepted onto that channel, as timber answers on
+//! the asker's host. The host's one timber serving process answers each
+//! repository's status at `/<owner>/<name>/status.json`, read from that
+//! repository's ledger with the asker's own sign-in; the release is dated
+//! by the promotion that moved the channel to it and linked to the
+//! version's tag, and its notes are the ones the version's index carries.
 //!
 //! Where the binding names the timber lookup for an identity, no other
-//! release lookup answers for it (C.3).
+//! release lookup answers for it, so a version reaches a report only once
+//! a promotion puts it on the channel.
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -133,7 +133,9 @@ impl<S: StatusSource> Timber<S> {
     }
 }
 
-/// The channel's head from a repository's status (timber 31, 57, 134).
+/// The channel's head from a repository's status: its one accepted
+/// version, dated by the promotion that put it there, with the notes the
+/// status carries for that version.
 pub fn read_head(status: &Value, query: &Query, bound: &Bound, owner: &str, name: &str) -> Listing {
     let refused = |what: &str, answer: &Value| {
         Listing::Unreached(format!(

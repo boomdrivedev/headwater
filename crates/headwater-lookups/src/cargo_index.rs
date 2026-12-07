@@ -1,4 +1,4 @@
-//! The Cargo index release lookup (C.3; design D5): for each `pkg:cargo`
+//! The Cargo index release lookup, asked over HTTP: for each `pkg:cargo`
 //! identity, the sparse index of the registry its declaration carries,
 //! crates.io's where it carries none or names crates.io's git index, read
 //! line by line. Each version is dated by its `pubtime` where the index

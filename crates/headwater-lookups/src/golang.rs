@@ -1,4 +1,4 @@
-//! The Go release lookup (C.3, 65; design D4): for each `pkg:golang`
+//! The Go release lookup, run on the asker's host: for each `pkg:golang`
 //! identity, `go list -m -versions -retracted -json <module>`, then one
 //! `go list -m -retracted -json` of every version it lists for each one's
 //! date and retraction, each run with `-mod=readonly` among its arguments
@@ -6,9 +6,9 @@
 //! private modules the asker's environment names. Go applies a flag on the
 //! command line after every flag of `GOFLAGS`, so the asker's own, from the
 //! shell or from `go env -w`, stands as given, and Go writes nothing to the
-//! checkout's module files (5, 65). A retracted version is listed
-//! and marked withdrawn; each is spelled without its `v` (C.1) and linked
-//! to its page on pkg.go.dev.
+//! checkout's module files. A retracted version is listed and marked
+//! withdrawn; each is spelled in its normal form, without its `v`, and
+//! linked to its page on pkg.go.dev.
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -42,7 +42,7 @@ impl<R: Run> Go<'_, R> {
         }
     }
 
-    /// Whether Go runs: its probe, `go version`, run once (C.3).
+    /// Whether Go runs: its probe, `go version`, run once.
     pub fn runs(&self) -> bool {
         self.probe().is_ok()
     }
