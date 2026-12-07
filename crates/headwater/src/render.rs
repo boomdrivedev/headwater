@@ -1,8 +1,9 @@
 //! The report for a person: a projection of the JSON form, holding
-//! nothing it does not (35). Each release's notes are given in the leading
-//! portion asked for, cut at a line's end, with their whole size (12); and
+//! nothing it does not. Each release's notes are given in the leading
+//! portion asked for, cut at a line's end, with their whole size; and
 //! under each dependency, after its releases, each advisory not withdrawn
-//! naming its pins, or that its advisories are unread and why (18).
+//! naming its pins, or that its advisories are unread and why, never that
+//! the dependency is not affected.
 
 use std::fmt::Write;
 
@@ -81,8 +82,8 @@ fn dependency_text(out: &mut String, dependency: &DependencyReport) {
 
 /// Each advisory not withdrawn naming the dependency's pins, with its
 /// summary on the next line; and where its advisories are unread, why.
-/// Nothing where they were read and name no pin, or could not be asked
-/// (D11).
+/// Nothing where they were read and name no pin, or could not be asked,
+/// as the text says nothing else of a dependency's lookups but its state.
 fn advisories_text(out: &mut String, dependency: &DependencyReport) {
     for advisory in dependency
         .advisories

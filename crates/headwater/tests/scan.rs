@@ -1,7 +1,7 @@
 //! A scan from the command line's own code, over a checkout on disk or a
 //! reading built here, and recorded lookups: the binding gives each
-//! identity its lookup (51; C.3), every known pin is asked of OSV (59),
-//! and the binary's capture of a repository no lookup is asked about.
+//! identity its lookup, every known pin is asked of OSV, and the binary's
+//! capture of a repository no lookup is asked about.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -73,7 +73,7 @@ impl GraphQl for GitHub {
 }
 
 /// timber's status of sluice: the stable channel at 0.22.0, though 0.22.1
-/// is published (S17).
+/// is published.
 struct TimberHost;
 
 impl StatusSource for TimberHost {
@@ -91,7 +91,7 @@ impl StatusSource for TimberHost {
 }
 
 /// OSV, asked of nothing: a scan of identities it does not know, a
-/// flake's inputs among them, never reaches it (C.5).
+/// flake's inputs among them, never reaches it.
 struct NoOsv;
 
 impl OsvApi for NoOsv {
@@ -275,9 +275,8 @@ fn options() -> Options {
     }
 }
 
-/// S17, C.3, C.7: a flake's tool bound to timber's stable channel reports
-/// the channel's head alone, at level minor; every other GitHub input is
-/// GitHub's.
+/// A flake's tool bound to timber's stable channel reports the channel's
+/// head alone, at level minor; every other GitHub input is GitHub's.
 #[test]
 fn s17_the_binding_gives_each_identity_its_lookup() {
     let dir = tempfile::tempdir().unwrap();
@@ -318,7 +317,7 @@ fn s17_the_binding_gives_each_identity_its_lookup() {
     );
 }
 
-/// 51: a binding that names only GitHub's lookup leaves timber unasked.
+/// A binding that names only GitHub's lookup leaves timber unasked.
 #[test]
 fn fifty_one_the_binding_names_its_lookups() {
     struct Nobody;
@@ -352,8 +351,8 @@ fn fifty_one_the_binding_names_its_lookups() {
     assert_eq!(report.binding.release_lookups, vec!["github-releases"]);
 }
 
-/// 59, 18: OSV is asked about each distinct known pin of every dependency
-/// it knows, whichever tier names it, and about no unknown pin and no
+/// OSV is asked about each distinct known pin of every dependency it
+/// knows, whichever tier names it, and about no unknown pin and no
 /// identity it does not know; and the unplaced lodash carries its
 /// advisories.
 #[test]
@@ -395,9 +394,9 @@ fn fifty_nine_every_known_pin_is_asked_of_osv() {
     assert_eq!(report.binding.advisory_lookups, vec!["osv"]);
 }
 
-/// 51, C.7: `[binding] advisory_lookups = []` binds no advisory lookup:
-/// OSV is asked nothing, though it knows lodash, and the report's binding
-/// names no advisory lookup.
+/// `[binding] advisory_lookups = []` binds no advisory lookup: OSV is
+/// asked nothing, though it knows lodash, and the report's binding names
+/// no advisory lookup.
 #[test]
 fn fifty_one_the_binding_names_its_advisory_lookups() {
     let config = format!("{ALIKE}\n[binding]\nadvisory_lookups = []\n");
@@ -428,9 +427,9 @@ fn under(text: &str, identity: &str) -> String {
         .to_string()
 }
 
-/// 35, 18: the text gives, under an affected dependency, each advisory
-/// with its identity, aliases, severity, the pins it names, its summary
-/// and link; and says where a dependency's advisories are unread, and why.
+/// The text gives, under an affected dependency, each advisory with its
+/// identity, aliases, severity, the pins it names, its summary and link;
+/// and says where a dependency's advisories are unread, and why.
 #[test]
 fn thirty_five_the_text_gives_each_advisory() {
     let recorded = RecordedOsv {
@@ -500,9 +499,9 @@ fn the_binary_names_its_version_and_revision() {
     assert!(said.contains(", built by rustc "), "{said}");
 }
 
-/// Section 9, millpond C.1: the binary's capture of a repository whose one
-/// input no lookup reads ends in a completion naming it, and passes the
-/// pack, reaching no network.
+/// The binary's capture of a repository whose one input no lookup reads
+/// ends in a completion naming it, and passes the pack, reaching no
+/// network.
 #[test]
 fn c1_the_binarys_capture_passes_the_pack() {
     let dir = tempfile::tempdir().unwrap();
@@ -587,8 +586,8 @@ const PACKAGE_JSON: &str = r#"{"dependencies": {"react": "^18.2.0"}}"#;
 const PACKAGE_LOCK: &str =
     r#"{"lockfileVersion": 3, "packages": {"node_modules/react": {"version": "18.3.1"}}}"#;
 
-/// 51, 65, C.3: each identity is asked of its own ecosystem's package
-/// manager where it runs, and deps.dev of none.
+/// Each identity is asked of its own ecosystem's package manager where it
+/// runs, and deps.dev of none.
 #[test]
 fn c3_a_package_manager_first() {
     let dir = tempfile::tempdir().unwrap();
@@ -648,8 +647,8 @@ fn c3_a_package_manager_first() {
     assert_eq!(ran.iter().filter(|c| *c == "go version").count(), 1);
 }
 
-/// 39, C.3: with no Go on the asker's path, deps.dev answers for a Go
-/// module, and the Go lookup is asked about nothing.
+/// With no Go on the asker's path, deps.dev answers for a Go module, and
+/// the Go lookup is asked about nothing.
 #[test]
 fn c3_deps_dev_where_no_package_manager_runs() {
     let root = tempfile::tempdir().unwrap();
@@ -704,7 +703,7 @@ fn c3_deps_dev_where_no_package_manager_runs() {
         .any(|r| r.version == "1.10.2"));
 }
 
-/// 51, 67: a binding of deps.dev alone asks deps.dev, and runs npm for no
+/// A binding of deps.dev alone asks deps.dev, and runs npm for no
 /// identity.
 #[test]
 fn fifty_one_a_binding_of_deps_dev_alone() {
@@ -738,8 +737,8 @@ fn fifty_one_a_binding_of_deps_dev_alone() {
     assert_eq!(report.binding.release_lookups, vec!["deps-dev"]);
 }
 
-/// 39, 68, C.3: a mise core tool is asked of mise and of GitHub's releases,
-/// and a release both list carries each account.
+/// A mise core tool is asked of mise and of GitHub's releases, and a
+/// release both list carries each account.
 #[test]
 fn thirty_nine_a_mise_tool_carries_both_accounts() {
     struct Node;
@@ -787,8 +786,8 @@ fn thirty_nine_a_mise_tool_carries_both_accounts() {
     assert_eq!(accounts, vec!["mise", "github-releases"]);
 }
 
-/// 51, C.3: an identity the binding names for timber, while timber is not
-/// bound, is asked of its package manager, whose probe runs for it.
+/// An identity the binding names for timber, while timber is not bound, is
+/// asked of its package manager, whose probe runs for it.
 #[test]
 fn fifty_one_timbers_identity_unbound_asks_its_package_manager() {
     struct Sluice;
@@ -853,9 +852,9 @@ fn fifty_one_timbers_identity_unbound_asks_its_package_manager() {
     );
 }
 
-/// 68, C.3: an npm and a PyPI identity whose declaration states an
-/// upstream on GitHub are asked of GitHub's releases, the stated
-/// repository named in the query and the identity in neither.
+/// An npm and a PyPI identity whose declaration states an upstream on
+/// GitHub are asked of GitHub's releases, the stated repository named in
+/// the query and the identity in neither.
 #[test]
 fn sixty_eight_a_stated_upstream_is_asked_of_github() {
     struct Upstreams;
@@ -907,7 +906,7 @@ fn sixty_eight_a_stated_upstream_is_asked_of_github() {
     assert!(recorded.asked().is_empty());
 }
 
-/// 58: a container image is known to no lookup, and none is asked.
+/// A container image is known to no lookup, and none is asked.
 #[test]
 fn fifty_eight_a_container_image_is_known_to_no_lookup() {
     let dir = tempfile::tempdir().unwrap();
