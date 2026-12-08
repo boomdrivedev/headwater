@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin, Unread};
+use headwater_core::host_steps::{HostSteps, NamedStep, UnreadNotes};
 use headwater_core::report::{AdvisoriesStatus, AdvisoryAnswered, Answered, Status};
 use headwater_core::seams::{Advisories, Advisory, Listed, Listing, NotesAnswer, Severity};
 use headwater_core::{
@@ -1064,4 +1065,309 @@ fn seventy_one_facts_name_the_advisories() {
         serde_json::json!(["GHSA-35jh-r3h4-6jhm"])
     );
     assert_eq!(fact("pkg:cargo/time"), serde_json::json!("none"));
+}
+
+/// The step that sluice's notes name under `Moving a host`, as the
+/// family prints it.
+const MOVE_QUEUE: &str = "Move queue.toml to sluice.toml on each host. ([1a2b3c4](https://github.com/boomdrivedev/sluice/commit/1a2b3c4))";
+
+/// Notes as the family prints them, naming `step` under `Moving a host`
+/// between two other sections.
+fn notes_naming(step: &str) -> NotesAnswer {
+    text(&format!(
+        "### Features\n\n- Land a bolt on green. ([0f0f0f0](https://github.com/boomdrivedev/sluice/commit/0f0f0f0))\n\n### Moving a host\n\n- {step}\n\n### Tools\n\n- sluice\n"
+    ))
+}
+
+/// Notes as the family prints them where a host takes no step by hand.
+fn naming_no_step() -> NotesAnswer {
+    text("### Moving a host\n\nA host takes no step by hand to move to this release.\n\n### Tools\n\n- sluice\n")
+}
+
+/// sluice's release as GitHub lists it, its body the notes of
+/// `github-release`.
+fn sluice_release(version: &str, notes: NotesAnswer) -> Listed {
+    Listed {
+        tag: format!("v{version}"),
+        version: version.into(),
+        date: Some("2026-11-30T10:02:00Z".into()),
+        link: format!("https://github.com/boomdrivedev/sluice/releases/tag/v{version}"),
+        prerelease: Some(false),
+        withdrawn: false,
+        notes: Some(("github-release".into(), notes)),
+        upstream_facts: BTreeMap::new(),
+    }
+}
+
+/// The report of a flake that pins sluice at 0.97.2, from GitHub's
+/// listing of `releases`.
+fn sluice_report(releases: Vec<Listed>) -> Report {
+    let r = reading(
+        vec![dependency(
+            "boomdrivedev",
+            "sluice",
+            vec![declared(
+                "flake.lock#/nodes/sluice",
+                Pin::Known("0.97.2".into()),
+                "sluice",
+                None,
+            )],
+        )],
+        "",
+    );
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        Identity::github("boomdrivedev", "sluice"),
+        vec![Answered {
+            lookup: "github".into(),
+            notes_lookup: Some("github-release".into()),
+            listing: Listing::Listed(releases),
+        }],
+    );
+    derive(&r, &answers, &BTreeMap::new(), &options(None))
+}
+
+/// Each newer release's version and `host_steps`, newest first.
+fn host_steps_of(report: &Report, identity: &str) -> Vec<(String, Option<HostSteps>)> {
+    find(report, identity)
+        .newer
+        .as_ref()
+        .unwrap()
+        .iter()
+        .map(|r| (r.version.clone(), r.host_steps.clone()))
+        .collect()
+}
+
+fn named(version: &str, lookup: &str, step: &str) -> NamedStep {
+    NamedStep {
+        version: version.into(),
+        lookup: lookup.into(),
+        step: step.into(),
+    }
+}
+
+fn span(releases: &[&str], named: Vec<NamedStep>, unread: Vec<UnreadNotes>) -> Option<HostSteps> {
+    Some(HostSteps {
+        releases: releases.iter().map(|v| v.to_string()).collect(),
+        named,
+        unread,
+    })
+}
+
+/// A step that 0.97.5's notes name is carried by 0.97.5 and by 0.98.0,
+/// whose own notes name none, with the release and the notes lookup that
+/// name it; a step the pin's own notes name is in no span, and no
+/// release's facts name a step.
+#[test]
+fn steps_since_the_pin_a_step_named_before_the_newest() {
+    let report = sluice_report(vec![
+        sluice_release("0.97.2", notes_naming("A step the pin already took.")),
+        sluice_release("0.97.5", notes_naming(MOVE_QUEUE)),
+        sluice_release("0.98.0", naming_no_step()),
+    ]);
+    let step = || vec![named("0.97.5", "github-release", MOVE_QUEUE)];
+    assert_eq!(
+        host_steps_of(&report, "pkg:github/boomdrivedev/sluice"),
+        vec![
+            ("0.98.0".into(), span(&["0.97.5", "0.98.0"], step(), vec![])),
+            ("0.97.5".into(), span(&["0.97.5"], step(), vec![])),
+        ]
+    );
+    for release in find(&report, "pkg:github/boomdrivedev/sluice")
+        .newer
+        .as_ref()
+        .unwrap()
+    {
+        let facts = serde_json::to_string(&release.facts).unwrap();
+        assert!(!facts.contains("queue.toml"), "{facts}");
+        assert!(release.upstream_facts.is_empty());
+    }
+}
+
+/// Where no release since the pin names a step, each carries its span
+/// with no step and no unread notes.
+#[test]
+fn steps_since_the_pin_none() {
+    let report = sluice_report(vec![
+        sluice_release("0.97.5", naming_no_step()),
+        sluice_release("0.98.0", text("### Tools\n\n- sluice\n")),
+    ]);
+    assert_eq!(
+        host_steps_of(&report, "pkg:github/boomdrivedev/sluice"),
+        vec![
+            ("0.98.0".into(), span(&["0.97.5", "0.98.0"], vec![], vec![])),
+            ("0.97.5".into(), span(&["0.97.5"], vec![], vec![])),
+        ]
+    );
+}
+
+/// A prerelease the report leaves out still gives its steps to each newer
+/// release it comes before.
+#[test]
+fn steps_since_the_pin_a_prerelease_left_out() {
+    let r = reading(
+        vec![dependency(
+            "acme",
+            "ui",
+            vec![declared("a", Pin::Known("1.0.0".into()), "ui", None)],
+        )],
+        "",
+    );
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        Identity::github("acme", "ui"),
+        listed(vec![
+            release(
+                "1.1.0-rc.1",
+                true,
+                notes_naming("Rename ui.toml to acme.toml."),
+            ),
+            release("1.1.0", false, naming_no_step()),
+        ]),
+    );
+    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
+    assert_eq!(find(&report, "pkg:github/acme/ui").prereleases_left_out, 1);
+    assert_eq!(
+        host_steps_of(&report, "pkg:github/acme/ui"),
+        vec![(
+            "1.1.0".into(),
+            span(
+                &["1.1.0-rc.1", "1.1.0"],
+                vec![named(
+                    "1.1.0-rc.1",
+                    "fixture-notes",
+                    "Rename ui.toml to acme.toml."
+                )],
+                vec![],
+            )
+        )]
+    );
+}
+
+/// A release undecided against the pin carries no `host_steps`, and its
+/// step is in no newer release's; nor does the newest release of an
+/// unknown pin carry any.
+#[test]
+fn steps_since_the_pin_an_undecided_release_in_none() {
+    let cal = |pin: Pin| {
+        reading(
+            vec![dependency(
+                "acme",
+                "cal",
+                vec![declared("c", pin, "cal", None)],
+            )],
+            "",
+        )
+    };
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        Identity::github("acme", "cal"),
+        listed(vec![
+            release(
+                "2026.10",
+                false,
+                notes_naming("Move cal.toml to acme.toml."),
+            ),
+            release("1.1.0", false, naming_no_step()),
+        ]),
+    );
+    let report = derive(
+        &cal(Pin::Known("1.0.0".into())),
+        &answers,
+        &BTreeMap::new(),
+        &options(None),
+    );
+    let dependency = find(&report, "pkg:github/acme/cal");
+    assert_eq!(dependency.undecided[0].version, "2026.10");
+    assert_eq!(dependency.undecided[0].host_steps, None);
+    assert_eq!(
+        host_steps_of(&report, "pkg:github/acme/cal"),
+        vec![("1.1.0".into(), span(&["1.1.0"], vec![], vec![]))]
+    );
+
+    let report = derive(
+        &cal(Pin::Unknown("no version in the lock".into())),
+        &answers,
+        &BTreeMap::new(),
+        &options(None),
+    );
+    let newest = find(&report, "pkg:github/acme/cal")
+        .newest
+        .as_ref()
+        .unwrap();
+    assert_eq!(newest.host_steps, None);
+}
+
+/// A step past the portion of notes asked for is still named: the steps
+/// are read from the notes whole.
+#[test]
+fn steps_since_the_pin_a_portion_never_hides_one() {
+    let long: String = (0..200)
+        .map(|n| format!("- A fix, the {n}th of this release.\n"))
+        .collect();
+    let notes = format!("### Bug Fixes\n\n{long}\n### Moving a host\n\n- {MOVE_QUEUE}\n");
+    let r = reading(
+        vec![dependency(
+            "boomdrivedev",
+            "sluice",
+            vec![declared("s", Pin::Known("0.97.2".into()), "sluice", None)],
+        )],
+        "",
+    );
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        Identity::github("boomdrivedev", "sluice"),
+        listed(vec![release("0.98.0", false, text(&notes))]),
+    );
+    let report = derive(&r, &answers, &BTreeMap::new(), &options(Some(1000)));
+    let release = &find(&report, "pkg:github/boomdrivedev/sluice")
+        .newer
+        .as_ref()
+        .unwrap()[0];
+    let given = release.notes[0].text.as_deref().unwrap();
+    assert_eq!(release.notes[0].whole, Some(false));
+    assert!(!given.contains("Moving a host"));
+    assert_eq!(
+        release.host_steps,
+        span(
+            &["0.98.0"],
+            vec![named("0.98.0", "fixture-notes", MOVE_QUEUE)],
+            vec![],
+        )
+    );
+}
+
+/// Notes that a lookup could not read in a release since the pin are named
+/// in each later release's span, with the lookup and the reason, never read
+/// as no step; and the later release is still reported with its own notes.
+#[test]
+fn fifty_five_unread_notes_in_the_span_are_named() {
+    let report = sluice_report(vec![
+        sluice_release("0.97.5", NotesAnswer::Unread("HTTP 502".into())),
+        sluice_release("0.98.0", naming_no_step()),
+    ]);
+    let newer = find(&report, "pkg:github/boomdrivedev/sluice")
+        .newer
+        .as_ref()
+        .unwrap();
+    let newest = &newer[0];
+    assert_eq!(newest.version, "0.98.0");
+    assert_eq!(
+        newest.host_steps,
+        span(
+            &["0.97.5", "0.98.0"],
+            vec![],
+            vec![UnreadNotes {
+                version: "0.97.5".into(),
+                lookup: "github-release".into(),
+                reason: "HTTP 502".into(),
+            }],
+        )
+    );
+    assert_eq!(
+        (newest.notes[0].lookup.as_str(), newest.notes[0].state),
+        ("github-release", "text")
+    );
+    assert_eq!(newer[1].version, "0.97.5");
+    assert_eq!(newer[1].notes[0].reason.as_deref(), Some("HTTP 502"));
 }

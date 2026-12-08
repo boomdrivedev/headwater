@@ -30,6 +30,28 @@ excerpt, under a key made from the release's Package URL,
 once, so a release headwater reports every day lands once. There the fix key hands the release to millpond as well, and
 no agent starts outside the plan.
 
+Each capture names, in its fact `host-steps`, every step that a host takes
+by hand which the notes of any release from the pin up to it name under a
+heading `Moving a host`, each once, as upstream wrote it. The fact is `none`
+where no release since the pin names one, and `unread` where some release's
+notes could not be read, never a list that might leave a step out. So a
+rule lands an update with no agent only where `host-steps` is `none`. With
+sluice pinned at 0.97.2, the capture of 0.98.0 carries the step that
+0.97.5's notes name, though 0.98.0's own name none:
+
+```json
+{
+  "identity": "pkg:github/boomdrivedev/sluice",
+  "pin": "0.97.2",
+  "version": "0.98.0",
+  "level": "minor",
+  "host-steps": ["Move queue.toml to sluice.toml on each host."]
+}
+```
+
+Its raw `release.json` gives each step with the release and the notes
+lookup that named it, and each release in the span whose notes are unread.
+
 The plugin also moves what millpond sends back. `headwater bump <params>`
 moves each release that a launch names, in any ecosystem headwater reads.
 It spells each dependency's move from the place's checkout, as its capture

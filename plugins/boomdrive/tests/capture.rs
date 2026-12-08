@@ -533,3 +533,184 @@ fn eighteen_an_unreached_advisory_lookup_fails_its_dependency_and_keeps_its_capt
     assert_eq!(failed, vec![("pkg:npm/lodash", "osv: HTTP 503")]);
     assert_eq!(done.listed, 2);
 }
+
+/// The step that sluice 0.97.5's notes name.
+const MOVE_QUEUE: &str = "Move queue.toml to sluice.toml on each host.";
+
+/// Notes as the family prints them, naming `step` under `Moving a host`.
+fn notes_naming(step: &str) -> NotesAnswer {
+    NotesAnswer::Text(format!(
+        "### Features\n\n- Land a bolt on green.\n\n### Moving a host\n\n- {step}\n\n### Tools\n\n- sluice\n"
+    ))
+}
+
+/// Notes as the family prints them where a host takes no step by hand.
+fn naming_no_step() -> NotesAnswer {
+    NotesAnswer::Text(
+        "### Moving a host\n\nA host takes no step by hand to move to this release.\n".into(),
+    )
+}
+
+/// The report of a flake that pins sluice at 0.97.2, from GitHub's listing
+/// of `releases`.
+fn sluice_report(releases: Vec<Listed>) -> headwater_core::Report {
+    let sluice = reading().deps.dependencies[0].clone();
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        sluice.identity.clone(),
+        vec![Answered {
+            lookup: "github-releases".into(),
+            notes_lookup: Some("github-release".into()),
+            listing: Listing::Listed(releases),
+        }],
+    );
+    derive(
+        &reading_of(sluice.identity, sluice.declarations),
+        &answers,
+        &BTreeMap::new(),
+        &options(),
+    )
+}
+
+/// The run's lines, its raw files written under `raw`, after the pack
+/// finds no breach of them.
+fn printed(report: &headwater_core::Report, raw: &std::path::Path) -> Vec<String> {
+    let mut out = Vec::new();
+    run(report).print(raw, &mut out).unwrap();
+    let text = String::from_utf8(out).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    let breaches = check_lines(&lines, RawPlace::Folder(raw), true);
+    assert!(breaches.is_empty(), "the pack found breaches: {breaches:?}");
+    lines.into_iter().map(str::to_string).collect()
+}
+
+/// The values of each offer's `host-steps` fact, by key, as the lines read
+/// back give them: weir spells a fact of one value as the value.
+fn host_steps(lines: &[String]) -> BTreeMap<String, Vec<serde_json::Value>> {
+    lines
+        .iter()
+        .filter_map(|l| match read_line(l).unwrap() {
+            Line::Offer(offer) => Some((
+                offer.key.as_str().to_string(),
+                offer
+                    .facts
+                    .get("host-steps")
+                    .expect("every capture states its steps by hand")
+                    .iter()
+                    .map(|v| v.to_json())
+                    .collect(),
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A step that 0.97.5's notes name travels in its offer and in 0.98.0's,
+/// whose own notes name none, and the pack finds no breach.
+#[test]
+fn host_steps_a_step_named_before_the_release_travels_in_both_offers() {
+    let report = sluice_report(vec![
+        release("0.97.5", notes_naming(MOVE_QUEUE)),
+        release("0.98.0", naming_no_step()),
+    ]);
+    let raw = tempfile::tempdir().unwrap();
+    let steps = host_steps(&printed(&report, raw.path()));
+    let step = vec![serde_json::json!(MOVE_QUEUE)];
+    assert_eq!(steps["release/github/boomdrivedev/sluice/0.97.5"], step);
+    assert_eq!(steps["release/github/boomdrivedev/sluice/0.98.0"], step);
+}
+
+/// Where no release since the pin names a step, each offer gives `none`,
+/// never a list of no values, and the pack finds no breach.
+#[test]
+fn host_steps_none_where_no_release_since_the_pin_names_one() {
+    let report = sluice_report(vec![
+        release("0.97.5", naming_no_step()),
+        release(
+            "0.98.0",
+            NotesAnswer::Text("### Tools\n\n- sluice\n".into()),
+        ),
+    ]);
+    let raw = tempfile::tempdir().unwrap();
+    let steps = host_steps(&printed(&report, raw.path()));
+    let none = vec![serde_json::json!("none")];
+    assert_eq!(steps["release/github/boomdrivedev/sluice/0.97.5"], none);
+    assert_eq!(steps["release/github/boomdrivedev/sluice/0.98.0"], none);
+}
+
+/// Notes unread in the span make the fact `unread`, though a later release
+/// names a step, and the raw `release.json` gives the step and the unread
+/// notes whole.
+#[test]
+fn host_steps_unread_beside_a_step() {
+    let report = sluice_report(vec![
+        release("0.97.5", NotesAnswer::Unread("HTTP 502".into())),
+        release("0.98.0", notes_naming(MOVE_QUEUE)),
+    ]);
+    let raw = tempfile::tempdir().unwrap();
+    let steps = host_steps(&printed(&report, raw.path()));
+    assert_eq!(
+        steps["release/github/boomdrivedev/sluice/0.98.0"],
+        vec![serde_json::json!("unread")]
+    );
+    let answered: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(
+            raw.path()
+                .join("release/github/boomdrivedev/sluice/0.98.0/release.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        answered["host_steps"],
+        serde_json::json!({
+            "releases": ["0.97.5", "0.98.0"],
+            "named": [{"version": "0.98.0", "lookup": "github-release", "step": MOVE_QUEUE}],
+            "unread": [{"version": "0.97.5", "lookup": "github-release", "reason": "HTTP 502"}]
+        })
+    );
+}
+
+/// A release no notes lookup reads names no step: its offer gives `none`.
+#[test]
+fn host_steps_none_for_a_release_no_notes_lookup_reads() {
+    let declaration = Declaration {
+        description: "npm".into(),
+        location: "package.json#/dependencies/react".into(),
+        says: "^18.2.0".into(),
+        pin: Pin::Known("18.3.1".into()),
+        label: Some("react".into()),
+        tag_scheme: None,
+        range: Some("^18.2.0".into()),
+        claims: vec![],
+        upstream: None,
+        registry: None,
+        tool: None,
+    };
+    let react = Identity::parse("pkg:npm/react").unwrap();
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        react.clone(),
+        listed(
+            "npm",
+            vec![Listed {
+                prerelease: None,
+                link: "https://www.npmjs.com/package/react/v/19.0.0".into(),
+                notes: None,
+                ..release("19.0.0", NotesAnswer::WroteNothing)
+            }],
+        ),
+    );
+    let report = derive(
+        &reading_of(react, vec![declaration]),
+        &answers,
+        &BTreeMap::new(),
+        &options(),
+    );
+    let raw = tempfile::tempdir().unwrap();
+    let steps = host_steps(&printed(&report, raw.path()));
+    assert_eq!(
+        steps["release/npm/react/19.0.0"],
+        vec![serde_json::json!("none")]
+    );
+}
