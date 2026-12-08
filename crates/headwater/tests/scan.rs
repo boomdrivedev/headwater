@@ -1676,3 +1676,34 @@ fn thirty_five_the_text_gives_each_tiers_scans() {
     );
     assert!(lodash.contains("4.17.21"), "{lodash}");
 }
+
+/// Two capture runs an hour apart, through one held state: the second
+/// asks no release lookup, and offers the same keys as the first.
+#[test]
+fn s6_a_capture_an_hour_later_asks_nothing_and_offers_the_same_keys() {
+    let store = Memory::default();
+    let reading = github_reading(FAVORITES, &["boomdrivedev/sluice", "max-sixty/worktrunk"]);
+    let keys = |report: &Report| -> Vec<String> {
+        headwater_boomdrive::run(report)
+            .captures
+            .iter()
+            .map(|c| c.offer.key.as_str().to_string())
+            .collect()
+    };
+    let github = OneRelease::default();
+    let first = report(
+        &reading,
+        github_alone(&github),
+        &store,
+        &at("2026-12-08T09:00:00Z"),
+    );
+    assert_eq!(github.asked.borrow().len(), 2);
+    let later = report(
+        &reading,
+        github_alone(NoGitHub),
+        &store,
+        &at("2026-12-08T10:00:00Z"),
+    );
+    assert_eq!(keys(&first).len(), 2);
+    assert_eq!(keys(&later), keys(&first));
+}
