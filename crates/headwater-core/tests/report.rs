@@ -1336,3 +1336,38 @@ fn steps_since_the_pin_a_portion_never_hides_one() {
         )
     );
 }
+
+/// Notes that a lookup could not read in a release since the pin are named
+/// in each later release's span, with the lookup and the reason, never read
+/// as no step; and the later release is still reported with its own notes.
+#[test]
+fn fifty_five_unread_notes_in_the_span_are_named() {
+    let report = sluice_report(vec![
+        sluice_release("0.97.5", NotesAnswer::Unread("HTTP 502".into())),
+        sluice_release("0.98.0", naming_no_step()),
+    ]);
+    let newer = find(&report, "pkg:github/boomdrivedev/sluice")
+        .newer
+        .as_ref()
+        .unwrap();
+    let newest = &newer[0];
+    assert_eq!(newest.version, "0.98.0");
+    assert_eq!(
+        newest.host_steps,
+        span(
+            &["0.97.5", "0.98.0"],
+            vec![],
+            vec![UnreadNotes {
+                version: "0.97.5".into(),
+                lookup: "github-release".into(),
+                reason: "HTTP 502".into(),
+            }],
+        )
+    );
+    assert_eq!(
+        (newest.notes[0].lookup.as_str(), newest.notes[0].state),
+        ("github-release", "text")
+    );
+    assert_eq!(newer[1].version, "0.97.5");
+    assert_eq!(newer[1].notes[0].reason.as_deref(), Some("HTTP 502"));
+}
