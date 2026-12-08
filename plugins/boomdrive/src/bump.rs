@@ -285,3 +285,121 @@ fn verdict(dependency: &Dependency, pin: &str, version: &str) -> Verdict {
     }
     Verdict::Move(moves)
 }
+
+/// How the bump ended for one dependency.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum End {
+    /// Moved from its pin to its release by these moves, and committed.
+    Moved(Vec<String>),
+    /// The checkout pins its release or newer.
+    Met,
+    /// Not moved, and why.
+    NotMoved(String),
+}
+
+/// One planned dependency and how the bump ended for it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Outcome {
+    pub planned: Planned,
+    pub end: End,
+}
+
+/// The end of a bump: refused with its words, running nothing, or each
+/// planned dependency's outcome, in the plan's order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Ended {
+    Refused(String),
+    Ran(Vec<Outcome>),
+}
+
+impl Ended {
+    fn outcomes(&self) -> &[Outcome] {
+        match self {
+            Ended::Refused(_) => &[],
+            Ended::Ran(outcomes) => outcomes,
+        }
+    }
+
+    fn moved(&self) -> impl Iterator<Item = &Outcome> {
+        self.outcomes()
+            .iter()
+            .filter(|o| matches!(o.end, End::Moved(_)))
+    }
+
+    /// The bump's report: a line for each dependency, then each step by
+    /// hand of each moved one and each whose notes are unread, then the
+    /// count.
+    pub fn lines(&self) -> Vec<String> {
+        let mut lines = Vec::new();
+        if let Ended::Refused(words) = self {
+            lines.push(format!("refused {words}"));
+        }
+        for Outcome { planned, end } in self.outcomes() {
+            let Planned {
+                identity,
+                pin,
+                version,
+                ..
+            } = planned;
+            let pin = pin.as_deref().unwrap_or("unknown");
+            lines.push(match end {
+                End::Moved(moves) => {
+                    format!(
+                        "moved {identity} from {pin} to {version}: {}",
+                        moves.join("; ")
+                    )
+                }
+                End::Met => format!("met {identity}: the checkout pins {pin}"),
+                End::NotMoved(why) => format!("not moved {identity} {version}: {why}"),
+            });
+        }
+        for Outcome { planned, .. } in self.moved() {
+            if let Steps::Named(steps) = &planned.steps {
+                for step in steps {
+                    lines.push(format!(
+                        "step by hand for {} {}: {step}",
+                        planned.identity, planned.version
+                    ));
+                }
+            }
+        }
+        for Outcome { planned, .. } in self.moved() {
+            if planned.steps == Steps::Unread {
+                lines.push(format!(
+                    "notes unread for {} {}: a release since the pin may name a step by hand",
+                    planned.identity, planned.version
+                ));
+            }
+        }
+        let count = |f: fn(&End) -> bool| self.outcomes().iter().filter(|o| f(&o.end)).count();
+        lines.push(format!(
+            "headwater bump: {} moved, {} met, {} not moved, {} with a step by hand",
+            count(|e| matches!(e, End::Moved(_))),
+            count(|e| matches!(e, End::Met)),
+            count(|e| matches!(e, End::NotMoved(_))),
+            self.moved()
+                .filter(|o| o.planned.steps != Steps::None)
+                .count(),
+        ));
+        lines
+    }
+
+    /// The bump's exit: 2 refused; else 1 where a dependency was not
+    /// moved; else 3 where a moved one's steps are not none; else 4 where
+    /// none moved, every one met; else 0.
+    pub fn exit(&self) -> u8 {
+        if matches!(self, Ended::Refused(_)) {
+            return 2;
+        }
+        let outcomes = self.outcomes();
+        if outcomes.iter().any(|o| matches!(o.end, End::NotMoved(_))) {
+            1
+        } else if self.moved().any(|o| o.planned.steps != Steps::None) {
+            3
+        } else if self.moved().next().is_none() {
+            4
+        } else {
+            0
+        }
+    }
+}

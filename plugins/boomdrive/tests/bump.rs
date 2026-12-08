@@ -3,7 +3,9 @@
 
 use std::path::PathBuf;
 
-use headwater_boomdrive::bump::{plan, Params, Planned, Release, Steps, Verdict};
+use headwater_boomdrive::bump::{
+    plan, End, Ended, Outcome, Params, Planned, Release, Steps, Verdict,
+};
 use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
 use headwater_core::{Identity, Reading, RepositoryState};
@@ -338,4 +340,137 @@ fn bump_plan_cannot_move_names_why() {
     );
     assert_eq!(plan.planned[0].name, "left-pad");
     assert_eq!(plan.planned[0].pin, None);
+}
+
+/// An outcome of `id`, planned from `pin` to `version` with `steps`.
+fn outcome(id: &str, pin: Option<&str>, version: &str, steps: Steps, end: End) -> Outcome {
+    let identity = identity(id);
+    Outcome {
+        planned: Planned {
+            name: identity.name().to_string(),
+            identity,
+            pin: pin.map(str::to_string),
+            version: version.into(),
+            steps,
+            verdict: match &end {
+                End::Moved(moves) => Verdict::Move(moves.clone()),
+                End::Met => Verdict::Met,
+                End::NotMoved(why) => Verdict::Cannot(why.clone()),
+            },
+        },
+        end,
+    }
+}
+
+fn react_moved(steps: Steps) -> Outcome {
+    outcome(
+        "pkg:npm/react",
+        Some("18.3.1"),
+        "19.0.0",
+        steps,
+        End::Moved(vec!["npm install react@19.0.0".into()]),
+    )
+}
+
+fn sluice_moved() -> Outcome {
+    outcome(
+        "pkg:github/boomdrivedev/sluice",
+        Some("0.97.2"),
+        "0.98.0",
+        Steps::Named(vec!["Move queue.toml to sluice.toml on each host.".into()]),
+        End::Moved(vec!["mise use github:boomdrivedev/sluice@0.98.0".into()]),
+    )
+}
+
+fn left_pad_not_moved() -> Outcome {
+    outcome(
+        "pkg:npm/left-pad",
+        None,
+        "1.3.0",
+        Steps::None,
+        End::NotMoved("declared nowhere in the checkout".into()),
+    )
+}
+
+fn flume_met() -> Outcome {
+    outcome(
+        "pkg:github/boomdrivedev/flume",
+        Some("0.31.0"),
+        "0.31.0",
+        Steps::None,
+        End::Met,
+    )
+}
+
+/// A line for each dependency, then each step by hand of each moved one
+/// and each whose notes are unread, then the count, as design D5 gives
+/// them.
+#[test]
+fn bump_end_lines_name_each_dependency_and_step() {
+    let ended = Ended::Ran(vec![
+        react_moved(Steps::Unread),
+        flume_met(),
+        left_pad_not_moved(),
+        sluice_moved(),
+    ]);
+    assert_eq!(
+        ended.lines(),
+        vec![
+            "moved pkg:npm/react from 18.3.1 to 19.0.0: npm install react@19.0.0",
+            "met pkg:github/boomdrivedev/flume: the checkout pins 0.31.0",
+            "not moved pkg:npm/left-pad 1.3.0: declared nowhere in the checkout",
+            "moved pkg:github/boomdrivedev/sluice from 0.97.2 to 0.98.0: mise use github:boomdrivedev/sluice@0.98.0",
+            "step by hand for pkg:github/boomdrivedev/sluice 0.98.0: Move queue.toml to sluice.toml on each host.",
+            "notes unread for pkg:npm/react 19.0.0: a release since the pin may name a step by hand",
+            "headwater bump: 2 moved, 1 met, 1 not moved, 2 with a step by hand",
+        ]
+    );
+}
+
+/// Each exit as the spec's scenarios give them, and the last line's
+/// count.
+#[test]
+fn bump_end_exit_follows_each_end() {
+    let zod_moved = outcome(
+        "pkg:npm/zod",
+        Some("3.22.0"),
+        "3.23.8",
+        Steps::None,
+        End::Moved(vec!["npm install zod@3.23.8".into()]),
+    );
+    let cases: Vec<(Ended, u8, &str)> = vec![
+        (
+            Ended::Ran(vec![react_moved(Steps::None), zod_moved]),
+            0,
+            "headwater bump: 2 moved, 0 met, 0 not moved, 0 with a step by hand",
+        ),
+        (
+            Ended::Ran(vec![react_moved(Steps::None), left_pad_not_moved()]),
+            1,
+            "headwater bump: 1 moved, 0 met, 1 not moved, 0 with a step by hand",
+        ),
+        (
+            Ended::Refused("params: a list of no releases".into()),
+            2,
+            "headwater bump: 0 moved, 0 met, 0 not moved, 0 with a step by hand",
+        ),
+        (
+            Ended::Ran(vec![sluice_moved(), flume_met()]),
+            3,
+            "headwater bump: 1 moved, 1 met, 0 not moved, 1 with a step by hand",
+        ),
+        (
+            Ended::Ran(vec![flume_met()]),
+            4,
+            "headwater bump: 0 moved, 1 met, 0 not moved, 0 with a step by hand",
+        ),
+    ];
+    for (ended, exit, count) in cases {
+        assert_eq!(ended.exit(), exit, "{ended:?}");
+        assert_eq!(ended.lines().last().unwrap(), count, "{ended:?}");
+    }
+    assert_eq!(
+        Ended::Refused("params: a list of no releases".into()).lines()[0],
+        "refused params: a list of no releases"
+    );
 }
