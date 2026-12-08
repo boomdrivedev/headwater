@@ -18,6 +18,7 @@ pub mod declaration;
 pub mod files;
 pub mod flake;
 pub mod golang;
+pub mod host_steps;
 pub mod identity;
 pub mod mise;
 pub mod moves;
