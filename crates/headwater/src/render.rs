@@ -1,13 +1,19 @@
 //! The report for a person: a projection of the JSON form, holding
-//! nothing it does not. Each release's notes are given in the leading
-//! portion asked for, cut at a line's end, with their whole size; and
-//! under each dependency, after its releases, each advisory not withdrawn
-//! naming its pins, or that its advisories are unread and why, never that
-//! the dependency is not affected.
+//! nothing it does not. Its head says where the held state was not read
+//! or not written, and why; each tier's line says whether this run asked
+//! it, when its newest scan began, and that it is due or when it falls
+//! due. Under each dependency, a lookup that failed beside a listing held
+//! says whose releases are given; each release's notes are given in the
+//! leading portion asked for, cut at a line's end, with their whole size;
+//! and after its releases, each advisory not withdrawn naming its pins, or
+//! that its advisories are unread and why, never that the dependency is
+//! not affected.
 
 use std::fmt::Write;
 
-use headwater_core::report::{AdvisoriesStatus, DependencyReport, ReleaseReport, Status};
+use headwater_core::report::{
+    AdvisoriesStatus, DependencyReport, ReleaseReport, Status, TierReport,
+};
 use headwater_core::Report;
 
 /// The report as text.
@@ -26,6 +32,13 @@ pub fn text(report: &Report) -> String {
         short(commit),
         report.asked_at
     );
+    let held = &report.held;
+    let reason = held.reason.as_deref().unwrap_or("no reason given");
+    if !held.read {
+        let _ = writeln!(out, "held state not read: {reason}");
+    } else if !held.written {
+        let _ = writeln!(out, "held state not written: {reason}");
+    }
     for unread in &report.unread_declarations {
         let _ = writeln!(out, "unread  {}: {}", unread.location, unread.reason);
     }
@@ -33,12 +46,30 @@ pub fn text(report: &Report) -> String {
         dependency_text(&mut out, dependency);
     }
     for tier in &report.tiers {
-        let _ = writeln!(out, "\ntier {} (cadence {})", tier.name, tier.cadence);
+        let _ = writeln!(out, "\n{}", tier_line(tier));
         for dependency in &tier.dependencies {
             dependency_text(&mut out, dependency);
         }
     }
     out
+}
+
+/// A tier's line: its name and cadence, whether this run asked it, when its
+/// newest scan began, and that it is due or when it falls due.
+fn tier_line(tier: &TierReport) -> String {
+    let asked = if tier.asked { "asked" } else { "not asked" };
+    let newest = tier.newest_scan.as_deref().map_or_else(
+        || "never scanned".to_string(),
+        |at| format!("newest scan {at}"),
+    );
+    let due = match (&tier.due_at, tier.due) {
+        (Some(at), false) => format!("due at {at}"),
+        _ => "due".to_string(),
+    };
+    format!(
+        "tier {} (cadence {}): {asked}, {newest}, {due}",
+        tier.name, tier.cadence
+    )
 }
 
 fn short(commit: &str) -> &str {
@@ -60,6 +91,15 @@ fn dependency_text(out: &mut String, dependency: &DependencyReport) {
         (Status::Read, None) => "no newer releases can be told".to_string(),
     };
     let _ = writeln!(out, "\n  {label}  {}  {pin}  {state}", dependency.identity);
+    for lookup in &dependency.lookups {
+        if let (Some(reason), Some(held)) = (&lookup.reason, &lookup.held) {
+            let _ = writeln!(
+                out,
+                "    {} unreached: {reason}; its releases are {}'s answer of {}",
+                lookup.lookup, lookup.lookup, held.asked_at
+            );
+        }
+    }
     for release in dependency.newer.iter().flatten() {
         release_text(out, release);
     }
