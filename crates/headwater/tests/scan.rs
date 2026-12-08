@@ -12,7 +12,7 @@ use headwater::scan::{report, scan, Lookups};
 use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
 use headwater_core::report::{AdvisoriesStatus, DependencyReport, Status};
-use headwater_core::store::Memory;
+use headwater_core::store::{GitDirectory, Memory};
 use headwater_core::{Identity, Options, Reading, Report, RepositoryState, TagScheme};
 use headwater_lookups::github::GraphQl;
 use headwater_lookups::osv::OsvApi;
@@ -1295,4 +1295,99 @@ fn fifty_seven_two_tiers_alike_are_asked_every_run() {
             Status::Unread { reason } if reason.contains("named alike")
         ));
     }
+}
+
+/// A run of a directory in no git repository asks every tier, writes
+/// nothing, and reports its held state unread because the checkout has no
+/// git directory.
+#[test]
+fn b6_a_run_in_no_git_repository_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let github = OneRelease::default();
+    let run = report(
+        &github_reading(FAVORITES, &["boomdrivedev/sluice", "max-sixty/worktrunk"]),
+        github_alone(&github),
+        &GitDirectory::of(dir.path()),
+        &at("2026-12-08T09:00:00Z"),
+    );
+    assert_eq!(github.asked.borrow().len(), 2);
+    assert!(run.tiers.iter().all(|t| t.asked));
+    assert_eq!(
+        serde_json::to_value(&run.held).unwrap(),
+        json!({"place": null, "read": false, "written": false, "reason": "the checkout has no git directory"})
+    );
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+/// A checkout made a git repository, with nothing tracked.
+fn git_checkout() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let status = Command::new("git")
+        .arg("-C")
+        .arg(dir.path())
+        .args(["init", "-q"])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    dir
+}
+
+/// A held state that is not the held state's form is left byte for byte
+/// as it was: the run asks every tier, and its report says the held state
+/// is unread, naming why.
+#[test]
+fn b6_a_run_never_writes_over_a_held_state_it_cannot_read() {
+    let dir = git_checkout();
+    let folder = dir.path().join(".git/headwater");
+    std::fs::create_dir_all(&folder).unwrap();
+    let text = "{\"not\": \"the held state\"}";
+    std::fs::write(folder.join("held.json"), text).unwrap();
+    let github = OneRelease::default();
+    let run = report(
+        &github_reading(FAVORITES, &["boomdrivedev/sluice", "max-sixty/worktrunk"]),
+        github_alone(&github),
+        &GitDirectory::of(dir.path()),
+        &at("2026-12-08T09:00:00Z"),
+    );
+    assert_eq!(github.asked.borrow().len(), 2);
+    assert!(run.tiers.iter().all(|t| t.asked));
+    assert!(!run.held.read && !run.held.written);
+    let reason = run.held.reason.as_deref().unwrap();
+    assert!(reason.contains("not the held state's form"), "{reason}");
+    assert_eq!(
+        std::fs::read_to_string(folder.join("held.json")).unwrap(),
+        text
+    );
+}
+
+/// A held state whose directory cannot be written never keeps the report
+/// from being given: the report is whole, and says the held state was not
+/// written, naming why.
+#[test]
+fn b6_a_run_gives_its_report_when_the_held_state_cannot_be_written() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = git_checkout();
+    let folder = dir.path().join(".git/headwater");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let github = OneRelease::default();
+    let run = report(
+        &github_reading(FAVORITES, &["boomdrivedev/sluice", "max-sixty/worktrunk"]),
+        github_alone(&github),
+        &GitDirectory::of(dir.path()),
+        &at("2026-12-08T09:00:00Z"),
+    );
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+    for identity in [
+        "pkg:github/boomdrivedev/sluice",
+        "pkg:github/max-sixty/worktrunk",
+    ] {
+        let found = dependency(&run, identity);
+        assert_eq!(found.status, Status::Read);
+        assert_eq!(found.newer.as_ref().unwrap()[0].version, "1.0.0");
+    }
+    assert!(run.held.read && !run.held.written);
+    let reason = run.held.reason.as_deref().unwrap();
+    assert!(reason.contains("Permission denied"), "{reason}");
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0);
 }
