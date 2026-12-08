@@ -11,8 +11,13 @@
 //! (`headwaters-plugin-carries-the-whole-update-path-as-one-package`).
 
 use std::fmt;
+use std::io::Write;
+use std::path::Path;
+use std::process::{Command, Stdio};
 
-use headwater_core::{describe_move, Dependency, Identity, Order, Pin, Reading, Rules, TagScheme};
+use headwater_core::{
+    describe_move, read_repository, Dependency, Identity, Order, Pin, Reading, Rules, TagScheme,
+};
 use serde_json::Value;
 
 /// What the notes of the releases since a dependency's pin say a host
@@ -401,5 +406,145 @@ impl Ended {
         } else {
             0
         }
+    }
+}
+
+/// Runs `plan` in the checkout at `checkout`, each move's output passed to
+/// `out`. A checkout whose tracked files hold changes is refused, so each
+/// commit holds its own dependency's move alone. Each dependency that
+/// reaches its release is one commit of the tracked files its moves
+/// changed; one that does not has those files restored to the last
+/// commit.
+pub fn run(plan: &Plan, checkout: &Path, out: &mut dyn Write) -> Ended {
+    match changed(checkout) {
+        Err(why) => return Ended::Refused(format!("the checkout: {why}")),
+        Ok(paths) if !paths.is_empty() => {
+            return Ended::Refused(format!(
+                "the checkout: its tracked files hold changes its commit does not: {}",
+                paths.join(", ")
+            ))
+        }
+        Ok(_) => {}
+    }
+    // Where a restore fails, the tracked files hold a change no later
+    // commit may take in, so no later dependency is moved.
+    let mut unrestored: Option<String> = None;
+    let outcomes = plan
+        .planned
+        .iter()
+        .map(|planned| {
+            let end = match (&planned.verdict, &unrestored) {
+                (Verdict::Met, _) => End::Met,
+                (Verdict::Cannot(why), _) => End::NotMoved(why.clone()),
+                (Verdict::Move(_), Some(why)) => End::NotMoved(format!(
+                    "the tracked files were not restored after an earlier move: {why}"
+                )),
+                (Verdict::Move(moves), None) => match carry(planned, moves, checkout, out) {
+                    Ok(()) => End::Moved(moves.clone()),
+                    Err(why) => match git(checkout, &["checkout", "HEAD", "--", "."]) {
+                        Ok(_) => End::NotMoved(why),
+                        Err(failed) => {
+                            unrestored = Some(failed.clone());
+                            End::NotMoved(format!("{why}; restoring its tracked files: {failed}"))
+                        }
+                    },
+                },
+            };
+            Outcome {
+                planned: planned.clone(),
+                end,
+            }
+        })
+        .collect();
+    Ended::Ran(outcomes)
+}
+
+/// Runs each move, holds the dependency's pin to be its release or newer,
+/// and commits the tracked files the moves changed; or says why not.
+fn carry(
+    planned: &Planned,
+    moves: &[String],
+    checkout: &Path,
+    out: &mut dyn Write,
+) -> Result<(), String> {
+    for spelled in moves {
+        let _ = writeln!(out, "$ {spelled}");
+        let ran = Command::new("/bin/sh")
+            .arg("-c")
+            .arg(spelled)
+            .current_dir(checkout)
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| format!("{spelled} did not start: {e}"))?;
+        let _ = out.write_all(&ran.stdout);
+        let _ = out.write_all(&ran.stderr);
+        if !ran.status.success() {
+            return Err(match ran.status.code() {
+                Some(code) => format!("{spelled} exited {code}"),
+                None => format!("{spelled} was ended by a signal"),
+            });
+        }
+    }
+    if changed(checkout)?.is_empty() {
+        return Err("its moves changed no tracked file".to_string());
+    }
+    let reading = read_repository(checkout);
+    let dependency = reading
+        .deps
+        .dependencies
+        .iter()
+        .find(|d| d.identity == planned.identity)
+        .ok_or("its moves left it declared nowhere in the checkout")?;
+    match dependency.pin() {
+        Pin::Unknown(why) => return Err(format!("its pin is unknown after its moves: {why}")),
+        Pin::Known(now) => match dependency.rules().order(&now, &planned.version) {
+            Order::Newer | Order::Same => {}
+            Order::Older | Order::Undecided => {
+                return Err(format!("its pin {now} is short of {}", planned.version))
+            }
+        },
+    }
+    git(checkout, &["add", "--update"])?;
+    let subject = format!(
+        "chore(deps): bump {} from {} to {}",
+        planned.name,
+        planned.pin.as_deref().unwrap_or("unknown"),
+        planned.version
+    );
+    git(
+        checkout,
+        &["commit", "--quiet", "-m", &subject, "-m", &moves.join("\n")],
+    )
+    .map_err(|why| format!("its commit failed: {why}"))?;
+    Ok(())
+}
+
+/// The tracked files of the checkout that hold changes its commit does
+/// not, as git names them.
+fn changed(checkout: &Path) -> Result<Vec<String>, String> {
+    let status = git(checkout, &["status", "--porcelain", "--untracked-files=no"])?;
+    Ok(status
+        .lines()
+        .filter(|line| line.len() > 3)
+        .map(|line| line[3..].to_string())
+        .collect())
+}
+
+fn git(checkout: &Path, args: &[&str]) -> Result<String, String> {
+    let ran = Command::new("git")
+        .arg("-C")
+        .arg(checkout)
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("git {} did not start: {e}", args.join(" ")))?;
+    if ran.status.success() {
+        Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
+    } else {
+        Err(format!(
+            "git {} failed: {}",
+            args[0],
+            String::from_utf8_lossy(&ran.stderr).trim()
+        ))
     }
 }
