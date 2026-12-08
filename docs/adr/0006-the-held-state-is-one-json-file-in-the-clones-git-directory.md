@@ -123,5 +123,12 @@ library in a static binary for a file read and written once a run.
   behind the seam.
 - Deleting `<git common dir>/headwater/` makes every tier due, and the
   next run rebuilds it (29).
+- The held state never drops a lookup's answer, so it can hold an answer
+  of a lookup that would no longer be asked about an identity, since the
+  binding or the package managers on the asker's path changed. A
+  dependency asked in a run is reported from the lookups asked of it in
+  that run alone, and one of a tier not asked from every bound lookup's
+  answer held. The other way, reporting every answer held for each
+  dependency, would give deps.dev's old answer beside npm's new one.
 - One held state shared by clones on several hosts waits on the
   statement's answer to it; until then each clone keeps its own.
