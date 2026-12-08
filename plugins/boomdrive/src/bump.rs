@@ -12,7 +12,7 @@
 
 use std::fmt;
 
-use headwater_core::Identity;
+use headwater_core::{describe_move, Dependency, Identity, Order, Pin, Reading, Rules, TagScheme};
 use serde_json::Value;
 
 /// What the notes of the releases since a dependency's pin say a host
@@ -163,4 +163,125 @@ fn steps(field: &str, given: Option<&Value>) -> Result<Steps, Refusal> {
             "neither none, unread, a step nor a list of steps",
         )),
     }
+}
+
+/// What the bump does for one dependency.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    /// Run each move, in order, in the checkout.
+    Move(Vec<String>),
+    /// Nothing: the checkout pins the release or newer.
+    Met,
+    /// Nothing, and why the bump cannot move it.
+    Cannot(String),
+}
+
+/// One dependency the bump takes: its identity and name, its pin in the
+/// checkout where known, the release it moves to, that release's steps by
+/// hand, and what it does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Planned {
+    pub identity: Identity,
+    pub name: String,
+    pub pin: Option<String>,
+    pub version: String,
+    pub steps: Steps,
+    pub verdict: Verdict,
+}
+
+/// Each dependency the parameters name, once, in the order of its first
+/// release.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Plan {
+    pub planned: Vec<Planned>,
+}
+
+/// The plan of `params` over the checkout `reading` gives, with no process
+/// and no file read. Each dependency moves to the newest of its releases
+/// by its version rules, the later in the list of two they cannot order,
+/// and its moves are spelled from the checkout's declarations, as its
+/// capture spelled them.
+pub fn plan(params: &Params, reading: &Reading) -> Plan {
+    let mut identities: Vec<&Identity> = Vec::new();
+    for release in &params.releases {
+        if !identities.contains(&&release.identity) {
+            identities.push(&release.identity);
+        }
+    }
+    let planned = identities
+        .into_iter()
+        .map(|identity| {
+            let dependency = reading
+                .deps
+                .dependencies
+                .iter()
+                .find(|d| &d.identity == identity);
+            let rules = dependency.map_or_else(
+                || Rules::of(identity, &TagScheme::default()),
+                Dependency::rules,
+            );
+            let release = params
+                .releases
+                .iter()
+                .filter(|r| &r.identity == identity)
+                .reduce(
+                    |held, next| match rules.order(&next.version, &held.version) {
+                        Order::Older => held,
+                        Order::Newer | Order::Same | Order::Undecided => next,
+                    },
+                )
+                .expect("each identity is listed from a release of it");
+            planned(identity, dependency, release)
+        })
+        .collect();
+    Plan { planned }
+}
+
+fn planned(identity: &Identity, dependency: Option<&Dependency>, release: &Release) -> Planned {
+    let name = dependency
+        .and_then(|d| d.labels().into_iter().next())
+        .unwrap_or_else(|| identity.name().to_string());
+    let pin = dependency.map(Dependency::pin);
+    let verdict = match (dependency, &pin) {
+        (None, _) | (_, None) => Verdict::Cannot("declared nowhere in the checkout".to_string()),
+        (_, Some(Pin::Unknown(why))) => Verdict::Cannot(format!("its pin is unknown: {why}")),
+        (Some(dependency), Some(Pin::Known(pin))) => verdict(dependency, pin, &release.version),
+    };
+    Planned {
+        identity: identity.clone(),
+        name,
+        pin: pin.and_then(|p| p.version().map(str::to_string)),
+        version: release.version.clone(),
+        steps: release.steps.clone(),
+        verdict,
+    }
+}
+
+fn verdict(dependency: &Dependency, pin: &str, version: &str) -> Verdict {
+    let rules = dependency.rules();
+    match rules.order(version, pin) {
+        Order::Older | Order::Same => return Verdict::Met,
+        Order::Undecided => {
+            return Verdict::Cannot(format!("not ordered against its pin {pin}"));
+        }
+        Order::Newer => {}
+    }
+    let mut moves: Vec<String> = Vec::new();
+    for declaration in &dependency.declarations {
+        let inside = declaration
+            .range
+            .as_ref()
+            .and_then(|range| rules.inside(&declaration.description, range, version));
+        match describe_move(&dependency.identity, declaration, version, inside) {
+            None => {
+                return Verdict::Cannot(format!(
+                    "its declaration {} spells no move",
+                    declaration.location
+                ))
+            }
+            Some(spelled) if !moves.contains(&spelled) => moves.push(spelled),
+            Some(_) => {}
+        }
+    }
+    Verdict::Move(moves)
 }
