@@ -552,8 +552,14 @@ mod tests {
         let deps = read_files(&[("mise.toml", "[tools]\nnode = \"22.11.0\"\n")]);
         let node = find(&deps, "pkg:github/nodejs/node");
         assert_eq!(
-            crate::moves::describe_move(&node.identity, &node.declarations[0], "22.12.0", None)
-                .as_deref(),
+            crate::moves::describe_move(
+                &node.identity,
+                &node.declarations[0],
+                "22.12.0",
+                &[],
+                None
+            )
+            .as_deref(),
             Some("mise use node@22.12.0")
         );
     }

@@ -339,16 +339,19 @@ fn sixty_six_the_move_travels_in_the_offer() {
     );
 }
 
-/// A flake input's ecosystem spells no move, and its capture carries
-/// none.
+/// A flake input pinned at a tag moves by an edit of its claims to the
+/// release's tag and `nix flake lock`, and its capture carries that move.
 #[test]
-fn sixty_six_a_flake_input_carries_no_move() {
+fn sixty_six_a_flake_input_carries_its_move() {
     let offers = offers(&report());
     let fix = offers
         .iter()
         .find(|o| o.key.as_str() == "release/github/boomdrivedev/sluice/0.97.5")
         .unwrap();
-    assert!(fix.facts.to_json().get("move").is_none());
+    assert_eq!(
+        fix.facts.to_json()["move"],
+        r"sed -i.orig -E -e '42s#([/=])v0\.97\.2([^A-Za-z0-9._@+-]|$)#\1v0.97.5\2#' flake.nix && rm flake.nix.orig && nix flake lock"
+    );
 }
 
 /// A reading of lodash pinned at 4.17.20 and time at 0.3.47, as npm's and
