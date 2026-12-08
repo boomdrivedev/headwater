@@ -1,0 +1,4 @@
+{"format": "weir-delivery/1", "key": "3:landed", "readers": ["change/a-headwater-run-asks-only-the-tiers-that-are-due"], "message": "[sluice] #3 landed on bolt/headwater-asks-only-about-due-dependencies as 1054a2b.", "recorded_at": "2026-12-08T06:48:23Z", "expires_at": "2026-12-15T06:48:23Z"}
+{"format": "weir-handover/1", "key": "3:landed", "reader": "change/a-headwater-run-asks-only-the-tiers-that-are-due", "by": "inbox", "at": "2026-12-08T06:48:31Z"}
+{"format": "weir-confirmation/1", "key": "3:landed", "reader": "change/a-headwater-run-asks-only-the-tiers-that-are-due", "at": "2026-12-08T06:48:35Z"}
+{"format": "weir-known/1", "reader": "change/a-headwater-run-asks-only-the-tiers-that-are-due", "known_at": "2026-12-08T06:48:35Z"}

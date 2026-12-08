@@ -1,0 +1,23 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/headwater-asks-only-about-due-dependencies",
+  "log": "sluice/log@1",
+  "base": "1054a2b459d0dcf2f908941b2b73d624a9535d09",
+  "verified": true,
+  "covered_by": {
+    "at": "1054a2b459d0dcf2f908941b2b73d624a9535d09",
+    "result": "passed",
+    "ran": 16,
+    "replayed": 2
+  },
+  "window": 4,
+  "next_place": 2,
+  "next_candidate": 2,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "1054a2b459d0dcf2f908941b2b73d624a9535d09",
+  "kept": "2026-12-08T06:48:35Z"
+}
