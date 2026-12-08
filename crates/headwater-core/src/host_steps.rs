@@ -6,6 +6,7 @@
 //! headwater reads the items as upstream wrote them and rewords none.
 
 use serde::Serialize;
+use serde_json::{json, Value};
 
 /// Each step that `notes` name: each list item with no indent, opened by
 /// `- `, `* ` or `+ `, under a heading `Moving a host` of any level and
@@ -56,6 +57,29 @@ pub struct HostSteps {
     pub named: Vec<NamedStep>,
     /// Each release in the span whose notes a lookup could not read.
     pub unread: Vec<UnreadNotes>,
+}
+
+impl HostSteps {
+    /// The fact `host-steps`, for a program to match: `unread` where the
+    /// notes of any release in the span could not be read, since a list
+    /// would then read as every step; else each step once, in its order;
+    /// else `none`, never a list of no values, which weir refuses.
+    pub fn fact(&self) -> Value {
+        if !self.unread.is_empty() {
+            return json!("unread");
+        }
+        let mut steps: Vec<&str> = Vec::new();
+        for named in &self.named {
+            if !steps.contains(&named.step.as_str()) {
+                steps.push(&named.step);
+            }
+        }
+        if steps.is_empty() {
+            json!("none")
+        } else {
+            json!(steps)
+        }
+    }
 }
 
 /// One step, with the release whose notes name it and the notes lookup

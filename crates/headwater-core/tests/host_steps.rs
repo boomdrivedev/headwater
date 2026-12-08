@@ -2,8 +2,9 @@
 //! one property test (`a-rule-over-every-input-is-one-property-test`).
 //! Each test gives its notes as a Rust string (`no-task-reads-markdown`).
 
-use headwater_core::host_steps::steps_named;
+use headwater_core::host_steps::{steps_named, HostSteps, NamedStep, UnreadNotes};
 use proptest::prelude::*;
+use serde_json::json;
 
 /// A line of the notes: a list item with no indent, or any other line.
 #[derive(Clone, Debug)]
@@ -165,4 +166,51 @@ proptest! {
         }
         prop_assert_eq!(steps_named(&notes), expected);
     }
+}
+
+fn named(version: &str, step: &str) -> NamedStep {
+    NamedStep {
+        version: version.into(),
+        lookup: "github-release".into(),
+        step: step.into(),
+    }
+}
+
+/// The fact is `unread` where any notes in the span are unread, even
+/// beside a step; else each step once, in its order, though two releases
+/// name it; else `none`, never a list of no values.
+#[test]
+fn the_host_steps_fact_is_unread_first_then_the_steps_then_none() {
+    let move_queue = "Move queue.toml to sluice.toml on each host.";
+    let unread_beside_a_step = HostSteps {
+        releases: vec!["0.97.5".into(), "0.98.0".into()],
+        named: vec![named("0.98.0", move_queue)],
+        unread: vec![UnreadNotes {
+            version: "0.97.5".into(),
+            lookup: "github-release".into(),
+            reason: "HTTP 502".into(),
+        }],
+    };
+    assert_eq!(unread_beside_a_step.fact(), json!("unread"));
+
+    let one_step_twice = HostSteps {
+        releases: vec!["0.97.5".into(), "0.97.6".into(), "0.98.0".into()],
+        named: vec![
+            named("0.97.5", move_queue),
+            named("0.97.6", "Link each drive on each host."),
+            named("0.98.0", move_queue),
+        ],
+        unread: vec![],
+    };
+    assert_eq!(
+        one_step_twice.fact(),
+        json!([move_queue, "Link each drive on each host."])
+    );
+
+    let neither = HostSteps {
+        releases: vec!["0.98.0".into()],
+        named: vec![],
+        unread: vec![],
+    };
+    assert_eq!(neither.fact(), json!("none"));
 }
