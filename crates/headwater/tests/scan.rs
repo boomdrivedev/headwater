@@ -1520,3 +1520,55 @@ fn sixty_three_worktrees_at_two_commits_share_one_held_state() {
     assert!(other.tiers.iter().all(|t| !t.asked));
     assert_eq!([status(&first), status(&second)], before);
 }
+
+/// `form` with every time a report gives taken out.
+fn but_for_times(form: &mut Value) {
+    match form {
+        Value::Object(fields) => {
+            for (key, value) in fields.iter_mut() {
+                if ["asked_at", "newest_scan", "last_complete_scan", "due_at"]
+                    .contains(&key.as_str())
+                {
+                    *value = Value::Null;
+                } else {
+                    but_for_times(value);
+                }
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(but_for_times),
+        _ => {}
+    }
+}
+
+/// A run asks every tier; its held state is then discarded; the next run,
+/// whose lookups answer as they did, asks every tier again and reports
+/// what the first did but for its times.
+#[test]
+fn twenty_nine_a_discarded_held_state_rebuilds_the_report() {
+    let dir = git_checkout();
+    let store = GitDirectory::of(dir.path());
+    let reading = github_reading(FAVORITES, &["boomdrivedev/sluice", "max-sixty/worktrunk"]);
+    let first = OneRelease::default();
+    let one = report(
+        &reading,
+        github_alone(&first),
+        &store,
+        &at("2026-12-08T09:00:00Z"),
+    );
+    assert!(one.held.written);
+
+    std::fs::remove_dir_all(dir.path().join(".git/headwater")).unwrap();
+    let second = OneRelease::default();
+    let other = report(
+        &reading,
+        github_alone(&second),
+        &store,
+        &at("2026-12-08T10:00:00Z"),
+    );
+    assert_eq!(*second.asked.borrow(), *first.asked.borrow());
+    assert!(other.tiers.iter().all(|t| t.asked));
+    let [mut one, mut other] = [one, other].map(|r| serde_json::to_value(r).unwrap());
+    but_for_times(&mut one);
+    but_for_times(&mut other);
+    assert_eq!(other, one);
+}
