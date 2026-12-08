@@ -4,7 +4,7 @@
 //! and through whichever surface.
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 
 use crate::config::Placed;
 use crate::declaration::{Declaration, Dependency, Pin, Unread};
-use crate::held::HeldAnswer;
+use crate::held::{HeldAnswer, TierScans};
 use crate::identity::Identity;
 use crate::reading::{Reading, RepositoryState};
 use crate::seams::{Advisories, Listed, Listing, NotesAnswer, Severity};
@@ -53,6 +53,27 @@ pub struct AdvisoryAnswered {
     pub answer: Advisories,
 }
 
+/// What a run did by its held state: each tier's scans as they stand once
+/// its answers are recorded, the tiers whose release lookups it asked,
+/// and the held state's account.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RunAccount {
+    pub tiers: BTreeMap<String, TierScans>,
+    pub asked: BTreeSet<String>,
+    pub held: HeldReport,
+}
+
+/// Where the held state is kept, whether it was read and whether this run
+/// wrote it, with why where it was not read or not written.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct HeldReport {
+    pub place: Option<String>,
+    pub read: bool,
+    pub written: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
 /// The lookups asked and the descriptions read, as a report names them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct BindingReport {
@@ -70,6 +91,7 @@ pub struct Report {
     pub headwater: String,
     pub repository: RepositoryState,
     pub asked_at: String,
+    pub held: HeldReport,
     pub binding: BindingReport,
     /// Declarations that could not be read, whatever tiers were asked.
     pub unread_declarations: Vec<Unread>,
@@ -83,6 +105,16 @@ pub struct TierReport {
     pub name: String,
     pub cadence: String,
     pub prereleases: bool,
+    /// Whether this run asked the tier's release lookups.
+    pub asked: bool,
+    /// When the newest scan of one of its dependencies began.
+    pub newest_scan: Option<String>,
+    /// When its last complete scan began.
+    pub last_complete_scan: Option<String>,
+    /// Whether it is due at the time the report was asked.
+    pub due: bool,
+    /// When it falls due, where it is not.
+    pub due_at: Option<String>,
     pub dependencies: Vec<DependencyReport>,
 }
 
@@ -255,12 +287,14 @@ pub struct ReleaseReport {
 
 /// The report of `reading` from `answers`, each identity's release
 /// lookups' answers, and `advisories`, each identity's advisory lookups'
-/// answers by version; an identity with no answer of a kind is known to no
+/// answers by version, with `run`'s account of each tier's scans and of
+/// its held state; an identity with no answer of a kind is known to no
 /// lookup of that kind.
 pub fn derive(
     reading: &Reading,
     answers: &BTreeMap<Identity, Vec<Answered>>,
     advisories: &BTreeMap<Identity, Vec<AdvisoryAnswered>>,
+    run: &RunAccount,
     options: &Options,
 ) -> Report {
     let mut tiers: BTreeMap<String, TierReport> = BTreeMap::new();
@@ -283,11 +317,19 @@ pub fn derive(
                 );
                 tiers
                     .entry(name.clone())
-                    .or_insert_with(|| TierReport {
-                        cadence: reading.config.cadence(&name).to_string(),
-                        name,
-                        prereleases,
-                        dependencies: vec![],
+                    .or_insert_with(|| {
+                        let scans = run.tiers.get(&name);
+                        TierReport {
+                            cadence: reading.config.cadence(&name).to_string(),
+                            prereleases,
+                            asked: run.asked.contains(&name),
+                            newest_scan: scans.and_then(|s| s.newest.clone()),
+                            last_complete_scan: scans.and_then(|s| s.last_complete.clone()),
+                            due: scans.is_none_or(|s| s.due),
+                            due_at: scans.and_then(|s| s.due_at.clone()),
+                            name,
+                            dependencies: vec![],
+                        }
                     })
                     .dependencies
                     .push(report);
@@ -324,6 +366,7 @@ pub fn derive(
         headwater: options.headwater.clone(),
         repository: reading.state.clone(),
         asked_at: options.asked_at.clone(),
+        held: run.held.clone(),
         binding: BindingReport {
             dependency_descriptions: reading.descriptions.clone(),
             release_lookups,

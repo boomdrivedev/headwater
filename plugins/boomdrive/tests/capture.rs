@@ -11,7 +11,7 @@ use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin, Unread};
 use headwater_core::report::{AdvisoryAnswered, Answered};
 use headwater_core::seams::{Advisories, Advisory, Listed, Listing, NotesAnswer};
-use headwater_core::{derive, Identity, Options, Reading, RepositoryState, TagScheme};
+use headwater_core::{derive, Identity, Options, Reading, RepositoryState, RunAccount, TagScheme};
 use weir_capture::{read_declarations, read_line, Line};
 use weir_pack::{check_lines, RawPlace};
 
@@ -107,6 +107,7 @@ fn report() -> headwater_core::Report {
         &reading(),
         &answers,
         &BTreeMap::new(),
+        &RunAccount::default(),
         &Options {
             notes_bytes: None,
             asked_at: "2026-11-19T12:00:00Z".into(),
@@ -290,6 +291,7 @@ fn s11_a_watch_list_entry_keeps_its_labels_key() {
         &reading_of(mise, vec![declaration]),
         &answers,
         &BTreeMap::new(),
+        &RunAccount::default(),
         &options(),
     );
     let offered = offers(&report);
@@ -335,6 +337,7 @@ fn sixty_six_the_move_travels_in_the_offer() {
         &reading_of(react, vec![declaration]),
         &answers,
         &BTreeMap::new(),
+        &RunAccount::default(),
         &options(),
     );
     let offers = offers(&report);
@@ -454,7 +457,13 @@ fn seventy_one_a_captures_facts_name_its_advisories() {
             answer: Advisories::Read(vec![]),
         }],
     );
-    let report = derive(&packages_reading(), &answers, &advisories, &options());
+    let report = derive(
+        &packages_reading(),
+        &answers,
+        &advisories,
+        &RunAccount::default(),
+        &options(),
+    );
     let raw = tempfile::tempdir().unwrap();
     let mut out = Vec::new();
     run(&report).print(raw.path(), &mut out).unwrap();
@@ -515,7 +524,13 @@ fn eighteen_an_unreached_advisory_lookup_fails_its_dependency_and_keeps_its_capt
         },
         ..packages_reading()
     };
-    let report = derive(&reading, &answers, &advisories, &options());
+    let report = derive(
+        &reading,
+        &answers,
+        &advisories,
+        &RunAccount::default(),
+        &options(),
+    );
     let raw = tempfile::tempdir().unwrap();
     let mut out = Vec::new();
     run(&report).print(raw.path(), &mut out).unwrap();

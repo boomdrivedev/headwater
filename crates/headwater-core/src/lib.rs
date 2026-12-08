@@ -37,7 +37,7 @@ pub use files::Files;
 pub use identity::Identity;
 pub use moves::describe_move;
 pub use reading::{read_repository, Reading, RepositoryState};
-pub use report::{derive, Options, Report};
+pub use report::{derive, Options, Report, RunAccount};
 pub use seams::{
     Advisories, Advisory, AdvisoryLookup, AdvisoryQuery, Listed, Listing, NotesAnswer, Query,
     ReleaseLookup, Severity,

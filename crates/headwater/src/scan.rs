@@ -8,12 +8,12 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use headwater_core::config::Config;
+use headwater_core::config::{Config, Placed};
 use headwater_core::declaration::Pin;
 use headwater_core::report::{AdvisoryAnswered, Answered};
 use headwater_core::seams::{AdvisoryLookup, AdvisoryQuery, Query, ReleaseLookup};
 use headwater_core::{
-    derive, mise, read_repository, Dependency, Identity, Options, Reading, Report,
+    derive, mise, read_repository, Dependency, Identity, Options, Reading, Report, RunAccount,
 };
 use headwater_lookups::cargo_index::{self, CargoIndex};
 use headwater_lookups::deps_dev::{self, DepsDev};
@@ -159,7 +159,21 @@ pub fn report<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http, O: o
         python_index,
         &options.asked_at,
     );
-    derive(reading, &answers, &advisories, options)
+    // Every tier is asked on each run until the held state is read.
+    let asked = reading
+        .deps
+        .dependencies
+        .iter()
+        .filter_map(|d| match reading.config.place(&d.identity) {
+            Placed::Tier { name, .. } => Some(name),
+            Placed::NamedAlike(_) => None,
+        })
+        .collect();
+    let run = RunAccount {
+        asked,
+        ..RunAccount::default()
+    };
+    derive(reading, &answers, &advisories, &run, options)
 }
 
 /// Each advisory lookup of `lookups` the binding binds asked, for every
