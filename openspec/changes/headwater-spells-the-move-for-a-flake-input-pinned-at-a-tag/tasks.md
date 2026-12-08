@@ -18,7 +18,7 @@ test cites the clause it exercises in its name, as the crates' tests do.
 
 ## 2. The capture carries the flake's move
 
-- [ ] 2.1 Replace `sixty_six_a_flake_input_carries_no_move` in `plugins/boomdrive/tests/capture.rs` with `sixty_six_a_flake_input_carries_its_move`: on the test's own report, the capture `release/github/boomdrivedev/sluice/0.97.5` carries the move `sed -i.orig -E -e '42s#([/=])v0\.97\.2([^A-Za-z0-9._@+-]|$)#\1v0.97.5\2#' flake.nix && rm flake.nix.orig && nix flake lock` (release-captures spec: the move travels in the offer, its scenario "A flake input"). Verify with `devenv shell -- moon run plugin-boomdrive:test-files -- sixty_six_a_flake_input_carries_its_move`.
+- [x] 2.1 Replace `sixty_six_a_flake_input_carries_no_move` in `plugins/boomdrive/tests/capture.rs` with `sixty_six_a_flake_input_carries_its_move`: on the test's own report, the capture `release/github/boomdrivedev/sluice/0.97.5` carries the move `sed -i.orig -E -e '42s#([/=])v0\.97\.2([^A-Za-z0-9._@+-]|$)#\1v0.97.5\2#' flake.nix && rm flake.nix.orig && nix flake lock` (release-captures spec: the move travels in the offer, its scenario "A flake input"). Verify with `devenv shell -- moon run plugin-boomdrive:test-files -- sixty_six_a_flake_input_carries_its_move`.
 
 ## Workflow follow-up
 
