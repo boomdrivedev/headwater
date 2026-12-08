@@ -218,7 +218,13 @@ mod tests {
         let deps = read_files(&[("Dockerfile", "FROM node:22.11.0\n")]);
         let node = find(&deps, "pkg:docker/library/node");
         assert_eq!(
-            crate::moves::describe_move(&node.identity, &node.declarations[0], "22.12.0", None),
+            crate::moves::describe_move(
+                &node.identity,
+                &node.declarations[0],
+                "22.12.0",
+                &[],
+                None
+            ),
             None
         );
     }
