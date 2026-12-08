@@ -1,5 +1,6 @@
 //! `headwater`: what a repository depends on, and every newer release of
-//! each, with upstream's notes and its level.
+//! each, with upstream's notes and its level; and the Boomdrive plugin's
+//! adapter and bump.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -7,8 +8,9 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use headwater::{render, scan};
+use headwater_boomdrive::bump::{self, Ended, Params};
 use headwater_core::store::GitDirectory;
-use headwater_core::Options;
+use headwater_core::{read_repository, Options};
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
@@ -59,6 +61,18 @@ enum Command {
         /// current directory
         #[arg(long)]
         repo: Option<PathBuf>,
+    },
+    /// The kind headwater/bump's one script: move each dependency the
+    /// parameters name to its release, as the checkout spells its move,
+    /// and commit each; the exit says whether the place may land with no
+    /// agent
+    Bump {
+        /// The checkout to move; the current directory by default
+        #[arg(long, default_value = ".")]
+        repo: PathBuf,
+        /// The parameters file a launch gives: a JSON list of each
+        /// release's facts
+        params: PathBuf,
     },
 }
 
@@ -151,6 +165,27 @@ fn main() -> ExitCode {
                     ExitCode::FAILURE
                 }
             }
+        }
+        Command::Bump { repo, params } => {
+            let ended = match std::fs::read_to_string(&params) {
+                Err(error) => Ended::Refused(format!(
+                    "params: {} cannot be read: {error}",
+                    params.display()
+                )),
+                Ok(text) => match Params::read(&text) {
+                    Err(refusal) => Ended::Refused(refusal.to_string()),
+                    Ok(params) => {
+                        let plan = bump::plan(&params, &read_repository(&repo));
+                        bump::run(&plan, &repo, &mut out)
+                    }
+                },
+            };
+            for line in ended.lines() {
+                if writeln!(out, "{line}").is_err() {
+                    return ExitCode::FAILURE;
+                }
+            }
+            ExitCode::from(ended.exit())
         }
     }
 }

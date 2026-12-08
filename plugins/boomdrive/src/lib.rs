@@ -1,7 +1,9 @@
-//! headwater's Boomdrive plugin: the adapter millpond runs. On each run it
-//! prints, in the capture contract the family's shared crates define in
-//! weir-capture, one capture for each release newer than its dependency's
-//! pin, and millpond lands each one once, by its key.
+//! headwater's Boomdrive plugin: the adapter millpond runs, and beside it
+//! the bump, the one script of the plugin's kind `headwater/bump`, in
+//! [`bump`]. On each run the adapter prints, in the capture contract the
+//! family's shared crates define in weir-capture, one capture for each
+//! release newer than its dependency's pin, and millpond lands each one
+//! once, by its key.
 //!
 //! The capture of a release:
 //! - its key is `release/<label>/<version>` where the watch list declares
@@ -12,14 +14,18 @@
 //! - its raw material holds the notes whole, and what the lookups
 //!   answered;
 //! - its facts are the release's own, with the move to it that each
-//!   declaration's ecosystem spells as `move` where any does, and the
-//!   facts upstream states apart, each under `upstream-`;
+//!   declaration's ecosystem spells as `move` where any does, the steps
+//!   that a host takes by hand, which the notes of each release from the
+//!   pin up to it name, as `host-steps`, and the facts upstream states
+//!   apart, each under `upstream-`;
 //! - it is its own excerpt: the notes, asserted by the upstream, of kind
 //!   `ask`, saying that the release is out and what the repository pins,
 //!   and arguing with the declarations a move changes.
 //!
 //! It builds every line from one report of the core's, and computes
 //! nothing of a release itself.
+
+pub mod bump;
 
 use std::path::Path;
 
@@ -227,15 +233,22 @@ pub fn moves(dependency: &DependencyReport, release: &ReleaseReport) -> Vec<Stri
 }
 
 /// The release's facts, the move to it as text where any declaration
-/// spells one, and the facts upstream states apart, each name under
-/// `upstream-`, stated as the offer's facts through weir, which refuses a
-/// fact it cannot state.
+/// spells one, the steps that a host takes by hand since the pin, and the
+/// facts upstream states apart, each name under `upstream-`, stated as the
+/// offer's facts through weir, which refuses a fact it cannot state.
 fn facts(dependency: &DependencyReport, release: &ReleaseReport) -> Result<Facts, String> {
     let mut all: Map<String, Value> = release.facts.clone();
     let moves = moves(dependency, release);
     if !moves.is_empty() {
         all.insert("move".to_string(), Value::String(moves.join("; ")));
     }
+    let steps = release.host_steps.as_ref().ok_or_else(|| {
+        format!(
+            "the report gave {} no steps by hand since the pin, which each capture's facts name",
+            release.release
+        )
+    })?;
+    all.insert("host-steps".to_string(), steps.fact());
     for stated in release.upstream_facts.values() {
         for (name, value) in stated {
             all.insert(format!("upstream-{name}"), value.clone());

@@ -1,0 +1,206 @@
+# release-bumps Specification
+
+## Purpose
+`headwater bump`, the one script of the Boomdrive plugin's kind
+`headwater/bump`: it moves each dependency that a launch's parameters
+name to its release, in any ecosystem headwater reads, commits each move,
+and says by its exit whether the place may land with no agent
+(`headwaters-plugin-carries-the-whole-update-path-as-one-package`;
+`an-update-lands-with-no-agent-only-where-no-release-asks-a-step-by-hand`).
+
+## Requirements
+
+### Requirement: The command reads a parameters file and a checkout
+
+`headwater bump <params>` SHALL read the parameters file that its one
+argument names, and the checkout that `--repo` names, else the current
+directory. It SHALL reach no lookup, and SHALL change no file outside the
+checkout (66; section 9).
+
+#### Scenario: A bump in the place
+
+- **WHEN** flume runs `headwater bump /places/bump--a/params` in a place's checkout
+- **THEN** the bump reads that parameters file and the place's checkout, and asks no lookup
+
+### Requirement: The parameters are one fact object per release
+
+The parameters SHALL be a JSON list of at least one object, one for each
+release of the item, each holding `identity`, a Package URL headwater
+reads, and `version`, text of ASCII letters, digits, `.`, `+`, `-`, `_`
+and `~` alone. `host-steps` SHALL be `none`, `unread`, a list of texts,
+or one text other than those two, which is one step, as weir spells a
+fact of one value as the value; it SHALL be read as `unread` where
+absent. Every other fact SHALL be read as nothing.
+
+#### Scenario: Two releases and the facts the bump reads
+
+- **WHEN** the parameters are `[{"identity": "pkg:npm/react", "version": "19.0.0", "level": "major", "host-steps": "none"}, {"identity": "pkg:github/boomdrivedev/sluice", "version": "0.98.0"}]`
+- **THEN** the bump reads react at 19.0.0 with no step by hand, and sluice at 0.98.0 with its notes unread
+
+#### Scenario: One step, spelled as the value
+
+- **WHEN** the parameters are `[{"identity": "pkg:github/boomdrivedev/sluice", "version": "0.98.0", "host-steps": "Move queue.toml to sluice.toml on each host."}]`
+- **THEN** the bump reads sluice at 0.98.0 with that one step by hand
+
+### Requirement: Parameters out of their form are refused whole
+
+The bump SHALL refuse parameters out of their form before it runs or
+commits anything, exiting 2 and naming the field by its place in the
+list, as `params[1].version`, and why. One test SHALL read a table of
+the cases, one for each kind of refusal, each answer compared whole
+(`wrong-input-is-one-table-of-cases-for-each-input`).
+
+#### Scenario: Each kind of refusal
+
+- **WHEN** the parameters are, in turn, not JSON; a JSON object; an empty list; a list holding a number; an object with no `identity`; an `identity` of `react`; an object with no `version`; a `version` of `1.0.0;rm -rf ~`; and a `host-steps` of `3`
+- **THEN** each run exits 2, names its field and why, runs no move and commits nothing
+
+### Requirement: A checkout that holds changes is refused
+
+The bump SHALL refuse a checkout whose tracked files hold changes that
+its commit does not, exiting 2 and naming them, before it runs or commits
+anything, so each commit it makes holds its own move alone.
+
+#### Scenario: An edited manifest
+
+- **WHEN** the checkout's `package.json` holds an edit that is not committed
+- **THEN** the bump exits 2 naming `package.json`, and runs no move
+
+### Requirement: Each dependency moves once, to the newest release the item names
+
+The bump SHALL move each dependency once, to the newest of the item's
+releases of it by the dependency's version rules, of two it cannot order
+the later in the parameters, taking the dependencies in the order of
+their first release in the parameters. That release's
+`host-steps` SHALL stand for the dependency, since it names each step
+from the pin.
+
+#### Scenario: Two releases of sluice in one item
+
+- **WHEN** the parameters name sluice 0.97.5, then flume 0.31.0, then sluice 0.98.0
+- **THEN** the bump moves sluice to 0.98.0 and then flume to 0.31.0, and moves sluice once
+
+### Requirement: The bump spells each move from the checkout
+
+The bump SHALL run, for a dependency's release, the moves that each of
+its declarations in the checkout spells, each once, as the release's
+capture spells them against that checkout. It SHALL run no text that the
+parameters carry, its `move` among them (66;
+`headwaters-plugin-carries-the-whole-update-path-as-one-package`).
+
+#### Scenario: A move spelled from the checkout
+
+- **WHEN** the checkout declares `react` at `^18.2.0`, pinned at `18.3.1`, and the parameters name react `19.0.0` with the `move` `touch pwned`
+- **THEN** the bump's move for react is `npm install react@19.0.0`, and no move it runs is `touch pwned`
+
+### Requirement: A release the checkout already pins is met
+
+The bump SHALL move nothing for a dependency whose pin in the checkout is
+the release or newer than it, by the dependency's version rules, and
+SHALL say that the checkout pins it.
+
+#### Scenario: sluice moved already
+
+- **WHEN** the checkout pins sluice at 0.98.0, and the parameters name sluice 0.97.5
+- **THEN** the bump moves nothing for sluice, and says that the checkout pins sluice at 0.98.0
+
+### Requirement: A dependency the bump cannot move is named
+
+The bump SHALL move nothing for a dependency that the checkout declares
+nowhere, whose pin is unknown, whose release its version rules cannot
+order against its pin, or whose declarations spell no move, and SHALL
+name it and why. It SHALL go on with the next dependency.
+
+#### Scenario: A dependency gone, and one with no move
+
+- **WHEN** the parameters name `pkg:npm/left-pad` 1.3.0, which the checkout declares nowhere, then a GitHub Action whose declaration spells no move, then react 19.0.0
+- **THEN** the bump names left-pad as declared nowhere and the Action as spelling no move, and moves react
+
+#### Scenario: A release the rules cannot order
+
+- **WHEN** the checkout pins a dependency at `main-2026`, and the parameters name its release `stable`, which its version rules cannot order against the pin
+- **THEN** the bump names the dependency as not moved, its release not ordered against its pin
+
+### Requirement: Each move runs in the checkout and must reach its release
+
+The bump SHALL run each move through `/bin/sh -c` in the checkout, with
+the environment it was started in. After a dependency's moves, it SHALL
+read the checkout again, and the dependency's pin SHALL be its release or
+newer. A move that exits other than 0, changes no tracked file, or leaves
+the pin older SHALL leave the dependency not moved, its output kept in
+the bump's own.
+
+#### Scenario: A move that stops short of its release
+
+- **WHEN** the move run for acme-cli 1.3.0 exits 0 and leaves the checkout's watch list pinning acme-cli at 1.2.5
+- **THEN** the bump names acme-cli as not moved, its pin 1.2.5 short of 1.3.0
+
+#### Scenario: A move that fails
+
+- **WHEN** the move run for react exits 1, printing `npm ERR! network`
+- **THEN** the bump names react as not moved, exited 1, and its output holds `npm ERR! network`
+
+### Requirement: Each moved dependency is one commit
+
+The bump SHALL commit each dependency that reached its release as one
+commit of the tracked files the moves changed, and of no untracked file,
+its subject `chore(deps): bump <name> from <pin> to <version>`. A
+dependency not moved SHALL have the tracked files its moves changed
+restored to the last commit, so the next dependency's commit holds its
+own move alone.
+
+#### Scenario: A move that reaches its release
+
+- **WHEN** the checkout's watch list pins acme-cli at 1.2.0, and the move run for acme-cli 1.3.0 rewrites that pin to 1.3.0 and writes the untracked file `cache/acme`
+- **THEN** the bump commits the watch list alone, its subject `chore(deps): bump acme-cli from 1.2.0 to 1.3.0`, and the tracked files hold no change
+
+#### Scenario: A failed move leaves no change behind
+
+- **WHEN** the move run for acme-cli edits the watch list and exits 1, and a later move for zod reaches its release
+- **THEN** the watch list is as the last commit holds it, and zod's commit holds zod's change alone
+
+### Requirement: The steps by hand of each moved dependency are named
+
+For each dependency that it moved, the bump SHALL print each step by hand
+that its release's `host-steps` gives, naming the dependency and the
+release, and where `host-steps` is `unread`, SHALL say that the notes of
+a release since the pin could not be read
+(`an-update-lands-with-no-agent-only-where-no-release-asks-a-step-by-hand`).
+
+#### Scenario: A step named since the pin
+
+- **WHEN** sluice moves to 0.98.0, whose `host-steps` is `["Move queue.toml to sluice.toml on each host."]`
+- **THEN** the bump prints that step, naming sluice and 0.98.0
+
+#### Scenario: A capture with no host-steps
+
+- **WHEN** react moves to 19.0.0, and its parameters carry no `host-steps`
+- **THEN** the bump says that the notes of a release since react's pin could not be read
+
+### Requirement: The exit says how the bump ended
+
+The bump SHALL exit 2 where it refused, else 1 where a dependency was not
+moved, else 3 where a moved dependency's `host-steps` is not `none`, else
+4 where it moved nothing, every dependency met, else 0. Its last line
+SHALL count the dependencies moved, met and not moved, and those with a
+step by hand.
+
+#### Scenario: Moved with no step by hand
+
+- **WHEN** react and zod each reach their release, and each `host-steps` is `none`
+- **THEN** the bump exits 0, with two commits
+
+#### Scenario: Moved with a step to weigh
+
+- **WHEN** sluice reaches 0.98.0, whose `host-steps` names one step
+- **THEN** the bump exits 3, with sluice's commit
+
+#### Scenario: Moved beside a dependency not moved
+
+- **WHEN** react reaches its release, and left-pad is declared nowhere
+- **THEN** the bump exits 1, with react's commit, and its last line counts one moved, none met and one not moved
+
+#### Scenario: Nothing left to move
+
+- **WHEN** the checkout already pins every release that the parameters name
+- **THEN** the bump exits 4, and commits nothing
