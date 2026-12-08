@@ -38,6 +38,8 @@ use serde::{Deserialize, Serialize};
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
+use crate::config::Placed;
+use crate::reading::Reading;
 use crate::seams::{Listed, Listing};
 
 /// The number of the held state's form. A held state of another form is
@@ -222,6 +224,101 @@ impl HeldLookup {
             }
         }
     }
+}
+
+/// How a tier stands by its dependencies' scans, at the time asked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TierScans {
+    /// When the newest of its dependencies' newest scans began.
+    pub newest: Option<String>,
+    /// When its last complete scan began: the earliest of its
+    /// dependencies' last complete scans, none where one has none.
+    pub last_complete: Option<String>,
+    pub due: bool,
+    /// When it falls due, where it is not: its last complete scan plus its
+    /// cadence, in UTC.
+    pub due_at: Option<String>,
+}
+
+/// Each tier of `reading` as it stands at `at` by the scans `held` keeps
+/// of its dependencies. A tier is due where one of its dependencies has no
+/// scan held, where one's newest scan was incomplete, where `at` is at or
+/// past its last complete scan plus its cadence, or where it names a
+/// dependency another tier names alike, which stays due while they do.
+/// Due is read from the identities' scans each time it is asked, never
+/// kept by a tier's name, so two checkouts whose tiers differ each find
+/// their own tiers due from one held state.
+pub fn tiers(reading: &Reading, held: &Held, at: &str) -> BTreeMap<String, TierScans> {
+    #[derive(Default)]
+    struct Members<'a> {
+        scans: Vec<Option<&'a Scans>>,
+        alike: bool,
+    }
+    let mut members: BTreeMap<String, Members> = BTreeMap::new();
+    for dependency in &reading.deps.dependencies {
+        let scans = held
+            .identities
+            .get(&dependency.identity.to_string())
+            .map(|h| &h.scans);
+        match reading.config.place(&dependency.identity) {
+            Placed::Tier { name, .. } => members.entry(name).or_default().scans.push(scans),
+            Placed::NamedAlike(names) => {
+                for name in names {
+                    members.entry(name).or_default().alike = true;
+                }
+            }
+        }
+    }
+    members
+        .into_iter()
+        .map(|(name, members)| {
+            let newest: Vec<Option<&NewestScan>> = members
+                .scans
+                .iter()
+                .map(|s| s.and_then(|s| s.newest.as_ref()))
+                .collect();
+            let latest = newest
+                .iter()
+                .flatten()
+                .map(|n| n.began.as_str())
+                .max_by(|a, b| compare(a, b).then_with(|| a.cmp(b)))
+                .map(str::to_string);
+            let lasts: Option<Vec<&str>> = members
+                .scans
+                .iter()
+                .map(|s| s.and_then(|s| s.last_complete.as_deref()))
+                .collect();
+            let last_complete = lasts
+                .and_then(|lasts| {
+                    lasts
+                        .into_iter()
+                        .min_by(|a, b| compare(a, b).then_with(|| a.cmp(b)))
+                })
+                .map(str::to_string);
+            let never = newest.iter().any(Option::is_none);
+            let incomplete = newest.iter().flatten().any(|n| !n.complete);
+            let falls_due = last_complete
+                .as_deref()
+                .and_then(time_of)
+                .zip(reading.config.cadence_length(&name))
+                .and_then(|(last, cadence)| last.checked_add(cadence))
+                .map(|due| due.to_offset(time::UtcOffset::UTC));
+            let passed = match (falls_due, time_of(at)) {
+                (Some(due), Some(at)) => at >= due,
+                _ => true,
+            };
+            let due = members.alike || never || incomplete || passed;
+            let scans = TierScans {
+                newest: latest,
+                last_complete,
+                due,
+                due_at: falls_due
+                    .filter(|_| !due)
+                    .and_then(|t| t.format(&Rfc3339).ok()),
+            };
+            (name, scans)
+        })
+        .collect()
 }
 
 /// The time `text` spells in RFC 3339; none where it spells none.
