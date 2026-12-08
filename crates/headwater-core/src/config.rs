@@ -30,6 +30,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
+use time::Duration;
 
 use crate::identity::Identity;
 
@@ -215,6 +216,19 @@ impl Config {
                 "a tier may not be named {DEFAULT_TIER}: [default] sets its cadence"
             )));
         }
+        let cadences = std::iter::once((DEFAULT_TIER, &config.default.cadence)).chain(
+            config
+                .tiers
+                .iter()
+                .map(|(name, tier)| (name.as_str(), &tier.cadence)),
+        );
+        for (tier, cadence) in cadences {
+            if length(cadence).is_none() {
+                return Err(ConfigError(format!(
+                    "the cadence of the tier {tier}, {cadence}, is not a whole number of hours, days or weeks, as 12h, 1d or 2w"
+                )));
+            }
+        }
         let named = config
             .tiers
             .values()
@@ -269,6 +283,13 @@ impl Config {
             .map_or(self.default.cadence.as_str(), |t| t.cadence.as_str())
     }
 
+    /// How long a tier's cadence is, the default tier's included; none
+    /// where its spelling is not a cadence, which no file `parse` accepted
+    /// gives.
+    pub fn cadence_length(&self, tier: &str) -> Option<Duration> {
+        length(self.cadence(tier))
+    }
+
     /// The timber binding that answers for `identity`, the closest naming
     /// first.
     pub fn timber_for(&self, identity: &Identity) -> Option<&TimberBinding> {
@@ -299,6 +320,24 @@ impl Config {
             .as_ref()
             .is_none_or(|named| named.iter().any(|n| n == lookup))
     }
+}
+
+/// The length a cadence spells: a whole number greater than nought
+/// followed by `h` for hours, `d` for days or `w` for weeks; none for any
+/// other spelling, or for one too long to count in seconds.
+fn length(cadence: &str) -> Option<Duration> {
+    let unit = match cadence.chars().last()? {
+        'h' => 3_600,
+        'd' => 86_400,
+        'w' => 604_800,
+        _ => return None,
+    };
+    let count = &cadence[..cadence.len() - 1];
+    if count.starts_with('0') || count.is_empty() || !count.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let seconds = count.parse::<i64>().ok()?.checked_mul(unit)?;
+    Some(Duration::seconds(seconds))
 }
 
 #[cfg(test)]
@@ -363,6 +402,19 @@ channel = "stable"
             config.place(&Identity::github("max-sixty", "worktrunk")),
             Placed::NamedAlike(vec!["other-twin".into(), "twin".into()])
         );
+    }
+
+    #[test]
+    fn c7_a_cadence_is_hours_days_or_weeks() {
+        let config = Config::parse(
+            "[tiers.hourly]\ncadence = \"12h\"\n\n[tiers.favorites]\ncadence = \"1d\"\n\n[tiers.slow]\ncadence = \"2w\"\n",
+        )
+        .unwrap();
+        assert_eq!(config.cadence("hourly"), "12h");
+        assert_eq!(config.cadence_length("hourly"), Some(Duration::hours(12)));
+        assert_eq!(config.cadence_length("favorites"), Some(Duration::days(1)));
+        assert_eq!(config.cadence_length("slow"), Some(Duration::days(14)));
+        assert_eq!(config.cadence_length("default"), Some(Duration::days(7)));
     }
 
     #[test]
