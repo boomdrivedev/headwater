@@ -85,6 +85,26 @@ final = true
 transitions = [{ when = { ev = "place.submission", is = "failed" }, to = "fix" }]
 ```
 
+The plugin also holds the default rules that a drive's policy takes, each
+with the drive's own repository in place of `<repository>`. A release that
+an advisory names comes first, at a high priority: a patch or a minor
+launches `headwater/bump` at once, and any other level goes to a person.
+Then a patch or a minor launches `headwater/bump`, its items gathered once
+a day, and any other release goes to a person:
+
+```toml
+[[rules]]
+name = "release-bump"
+when = { all = [
+  { fact = "source", is = "release" },
+  { fact = "level", in = ["patch", "minor"] },
+] }
+kind = "headwater/bump"
+repository = "<repository>"
+priority = "low"
+window = "0 6 * * *"
+```
+
 headwater never learns which inbox records its releases, and millpond
 never asks a source itself. The pin closes the loop either way: when the
 bump lands, the release leaves every report.
