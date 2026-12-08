@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::declaration::{Declaration, Dependency};
 use crate::identity::Identity;
@@ -72,7 +72,7 @@ impl Query {
 /// What upstream wrote of a release, whole and unchanged; that it wrote
 /// nothing; or that the notes lookup could not be read, which never keeps
 /// the release out of a report.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NotesAnswer {
     Text(String),
@@ -81,7 +81,7 @@ pub enum NotesAnswer {
 }
 
 /// One release as a lookup lists it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Listed {
     /// The tag the release is at: its link's name.
     pub tag: String,

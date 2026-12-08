@@ -1,0 +1,20 @@
+[default]
+cadence = "2w"
+
+[tiers.hourly]
+cadence = "12h"
+identities = ["pkg:npm/lodash"]
+
+[tiers.family]
+cadence = "1d"
+prefixes = ["pkg:github/boomdrivedev/"]
+prereleases = true
+
+[binding]
+dependency_descriptions = ["nix-flake", "npm", "python", "cargo", "go", "mise", "github-actions", "container-images", "watch-list"]
+release_lookups = ["timber", "github-releases", "npm", "go", "mise", "python-index", "cargo-index", "deps-dev"]
+advisory_lookups = ["osv"]
+
+[[timber]]
+prefixes = ["pkg:github/boomdrivedev/"]
+channel = "stable"

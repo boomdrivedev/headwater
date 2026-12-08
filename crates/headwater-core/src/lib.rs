@@ -18,6 +18,7 @@ pub mod declaration;
 pub mod files;
 pub mod flake;
 pub mod golang;
+pub mod held;
 pub mod host_steps;
 pub mod identity;
 pub mod mise;
@@ -27,6 +28,7 @@ pub mod python;
 pub mod reading;
 pub mod report;
 pub mod seams;
+pub mod store;
 pub mod version;
 pub mod watch;
 
@@ -36,7 +38,7 @@ pub use files::Files;
 pub use identity::Identity;
 pub use moves::describe_move;
 pub use reading::{read_repository, Reading, RepositoryState};
-pub use report::{derive, Options, Report};
+pub use report::{derive, Options, Report, RunAccount};
 pub use seams::{
     Advisories, Advisory, AdvisoryLookup, AdvisoryQuery, Listed, Listing, NotesAnswer, Query,
     ReleaseLookup, Severity,

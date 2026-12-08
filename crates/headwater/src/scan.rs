@@ -1,19 +1,24 @@
-//! A scan: one reading of the repository state, each dependency asked of
-//! the release lookups the binding gives it, each known pin asked of every
-//! advisory lookup the binding binds that knows its identity, and the
-//! report derived from their answers. Every tier is scanned whether due or
-//! not: this version keeps no held state, so every scan reaches its
-//! lookups.
+//! A scan: one reading of the repository state; the held state read and
+//! the tiers due found by it; each dependency of a due tier, and each one
+//! two tiers name alike, asked of the release lookups the binding gives
+//! it; each known pin asked of every advisory lookup the binding binds
+//! that knows its identity; what the run learned recorded and written to
+//! the held state; and the report derived from the answers held, so a
+//! tier not due is reported from its lookups' last answers.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use headwater_core::config::Config;
-use headwater_core::declaration::Pin;
-use headwater_core::report::{AdvisoryAnswered, Answered};
-use headwater_core::seams::{AdvisoryLookup, AdvisoryQuery, Query, ReleaseLookup};
+use headwater_core::config::{Config, Placed};
+use headwater_core::declaration::{Deps, Pin};
+use headwater_core::held::{self, Asked, Held, Scan, Scanned};
+use headwater_core::report::{AdvisoryAnswered, Answered, HeldReport};
+use headwater_core::seams::{
+    Advisories, AdvisoryLookup, AdvisoryQuery, Listing, Query, ReleaseLookup,
+};
+use headwater_core::store::{Store, Version, WriteError};
 use headwater_core::{
-    derive, mise, read_repository, Dependency, Identity, Options, Reading, Report,
+    derive, mise, read_repository, Dependency, Identity, Options, Reading, Report, RunAccount,
 };
 use headwater_lookups::cargo_index::{self, CargoIndex};
 use headwater_lookups::deps_dev::{self, DepsDev};
@@ -81,6 +86,24 @@ fn mise_names(dependency: &Dependency) -> bool {
         .any(|d| d.description == mise::PROFILE)
 }
 
+/// The release lookups in the order a run asks them, the order a
+/// dependency's answers are reported in, whether asked in this run or held.
+const ORDER: [&str; 8] = [
+    npm::LOOKUP,
+    golang::LOOKUP,
+    mise_lookup::LOOKUP,
+    python_index::LOOKUP,
+    cargo_index::LOOKUP,
+    deps_dev::LOOKUP,
+    github::LOOKUP,
+    timber::LOOKUP,
+];
+
+/// A dependency's answers put in the order a run asks their lookups.
+fn in_order(answers: &mut [Answered]) {
+    answers.sort_by_key(|a| ORDER.iter().position(|l| *l == a.lookup));
+}
+
 /// The lookups that answer for `dependency` under the binding: timber
 /// alone where the binding names it for timber and binds timber; else the
 /// package-manager lookup of its type, and `mise` where a mise declaration
@@ -125,20 +148,31 @@ pub fn lookups_for(
     lookups
 }
 
-/// The report of the checkout at `repo`.
+/// The report of the checkout at `repo`, its held state kept in `store`.
 pub fn scan<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http, O: osv::OsvApi>(
     repo: &Path,
     lookups: Lookups<G, S, R, H, O>,
+    store: &dyn Store,
     options: &Options,
 ) -> Report {
-    report(&read_repository(repo), lookups, options)
+    report(&read_repository(repo), lookups, store, options)
 }
 
-/// The report of `reading`: its release lookups' answers and its advisory
-/// lookups', derived together.
+/// How many times a run reads, records and writes the held state before
+/// it gives up on a held state that keeps moving.
+const TRIES: usize = 8;
+
+/// The report of `reading`, its held state kept in `store`: the held state
+/// read, the tiers due at the time asked found by it, the release lookups
+/// of their dependencies and of those two tiers name alike asked, every
+/// known pin asked of the advisory lookups, what the run learned recorded
+/// and written, and the report derived from the answers held. A held
+/// state that cannot be read leaves every tier due, and nothing is
+/// written over it.
 pub fn report<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http, O: osv::OsvApi>(
     reading: &Reading,
     lookups: Lookups<G, S, R, H, O>,
+    store: &dyn Store,
     options: &Options,
 ) -> Report {
     let Lookups {
@@ -149,9 +183,164 @@ pub fn report<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http, O: o
         python_index,
         osv,
     } = lookups;
+    let read = store.read();
+    let before = match &read {
+        Ok((held, _)) => held::tiers(reading, held, &options.asked_at),
+        Err(_) => held::tiers(reading, &Held::default(), &options.asked_at),
+    };
+    let asked: BTreeSet<String> = before
+        .iter()
+        .filter(|(_, scans)| scans.due)
+        .map(|(name, _)| name.clone())
+        .collect();
+    let due = Reading {
+        deps: Deps {
+            dependencies: reading
+                .deps
+                .dependencies
+                .iter()
+                .filter(|d| match reading.config.place(&d.identity) {
+                    Placed::Tier { name, .. } => asked.contains(&name),
+                    Placed::NamedAlike(_) => true,
+                })
+                .cloned()
+                .collect(),
+            unread: vec![],
+        },
+        ..reading.clone()
+    };
     let advisories = ask_advisories(reading, &[&Osv::new(osv)]);
-    let answers = ask(reading, github, timber, &run, &http, python_index);
-    derive(reading, &answers, &advisories, options)
+    let answers = ask(
+        &due,
+        github,
+        timber,
+        &run,
+        &http,
+        python_index,
+        &options.asked_at,
+    );
+    let scan = scanned(&due, &answers, &advisories, &options.asked_at);
+    let (held, account) = match read {
+        Ok((held, version)) => write(store, held, version, &scan),
+        Err(why) => {
+            let mut held = Held::default();
+            held.record(&scan);
+            let account = HeldReport {
+                place: store.place(),
+                read: false,
+                written: false,
+                reason: Some(why),
+            };
+            (held, account)
+        }
+    };
+    // A dependency asked in this run gives the answers of the lookups it
+    // was asked of; one of a tier not asked, those held. The held state
+    // keeps them by lookup name, so each is put back in the order asked.
+    let mut given = held.answers(reading);
+    for answered in given.values_mut() {
+        in_order(answered);
+    }
+    for dependency in &due.deps.dependencies {
+        let identity = &dependency.identity;
+        let now: BTreeSet<&str> = answers
+            .get(identity)
+            .into_iter()
+            .flatten()
+            .map(|a| a.lookup.as_str())
+            .collect();
+        if let Some(held) = given.get_mut(identity) {
+            held.retain(|a| now.contains(a.lookup.as_str()));
+            if held.is_empty() {
+                given.remove(identity);
+            }
+        }
+    }
+    let run = RunAccount {
+        tiers: held::tiers(reading, &held, &options.asked_at),
+        asked,
+        held: account,
+    };
+    derive(reading, &given, &advisories, &run, options)
+}
+
+/// What a run learned of each dependency of `due`: each release lookup's
+/// answer, and whether every release and advisory lookup asked about it
+/// answered. A dependency asked of no lookup is scanned, and complete.
+fn scanned(
+    due: &Reading,
+    answers: &BTreeMap<Identity, Vec<Answered>>,
+    advisories: &BTreeMap<Identity, Vec<AdvisoryAnswered>>,
+    began: &str,
+) -> Scan {
+    let identities = due
+        .deps
+        .dependencies
+        .iter()
+        .map(|dependency| {
+            let identity = &dependency.identity;
+            let answered = answers.get(identity).map_or(&[][..], Vec::as_slice);
+            let advised = advisories.get(identity).map_or(&[][..], Vec::as_slice);
+            let complete = answered
+                .iter()
+                .all(|a| matches!(a.listing, Listing::Listed(_)))
+                && advised
+                    .iter()
+                    .all(|a| matches!(a.answer, Advisories::Read(_)));
+            let lookups = answered
+                .iter()
+                .map(|a| {
+                    (
+                        a.lookup.clone(),
+                        Asked {
+                            notes_lookup: a.notes_lookup.clone(),
+                            listing: a.listing.clone(),
+                        },
+                    )
+                })
+                .collect();
+            (identity.to_string(), Scanned { lookups, complete })
+        })
+        .collect();
+    Scan {
+        began: began.to_string(),
+        identities,
+    }
+}
+
+/// `scan` recorded into `held`, read at `version`, and written at it; where
+/// the held state moved meanwhile, read and recorded again, to [`TRIES`]
+/// tries. The held state recorded is given whether or not it was written,
+/// with the store's account of it.
+fn write(
+    store: &dyn Store,
+    mut held: Held,
+    mut version: Version,
+    scan: &Scan,
+) -> (Held, HeldReport) {
+    held.record(scan);
+    let account = |written: bool, reason: Option<String>| HeldReport {
+        place: store.place(),
+        read: true,
+        written,
+        reason,
+    };
+    for _ in 0..TRIES {
+        match store.write(version, &held) {
+            Ok(()) => return (held, account(true, None)),
+            Err(WriteError::Failed(why)) => return (held, account(false, Some(why))),
+            Err(WriteError::Moved) => match store.read() {
+                Ok((now, at)) => {
+                    held = now;
+                    held.record(scan);
+                    version = at;
+                }
+                Err(why) => return (held, account(false, Some(why))),
+            },
+        }
+    }
+    let why = format!("the held state kept moving: {TRIES} writes found it changed");
+    (held, account(false, Some(why)))
 }
 
 /// Each advisory lookup of `lookups` the binding binds asked, for every
@@ -219,7 +408,7 @@ fn wanted(reading: &Reading, lookup: &str) -> bool {
 }
 
 /// Every dependency of the reading asked of its release lookups, batched
-/// by lookup.
+/// by lookup, each answer marked as asked at `asked_at`.
 pub fn ask<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http>(
     reading: &Reading,
     graphql: G,
@@ -227,6 +416,7 @@ pub fn ask<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http>(
     run: &R,
     http: &H,
     python_index: Option<String>,
+    asked_at: &str,
 ) -> BTreeMap<Identity, Vec<Answered>> {
     let checkout = reading.state.path.clone();
     let npm = Npm::new(run, checkout.clone());
@@ -257,6 +447,8 @@ pub fn ask<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http>(
                 lookup: lookup.name().to_string(),
                 notes_lookup: notes.map(str::to_string),
                 listing,
+                asked_at: asked_at.to_string(),
+                held: None,
             });
         }
     };
@@ -292,5 +484,8 @@ pub fn ask<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http>(
         },
         Some(timber::NOTES),
     );
+    for answered in answers.values_mut() {
+        in_order(answered);
+    }
     answers
 }

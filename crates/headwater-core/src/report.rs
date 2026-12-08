@@ -4,7 +4,7 @@
 //! and through whichever surface.
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -12,6 +12,7 @@ use sha2::{Digest, Sha256};
 
 use crate::config::Placed;
 use crate::declaration::{Declaration, Dependency, Pin, Unread};
+use crate::held::{HeldAnswer, TierScans};
 use crate::host_steps::{steps_named, HostSteps, NamedStep, UnreadNotes};
 use crate::identity::Identity;
 use crate::reading::{Reading, RepositoryState};
@@ -30,12 +31,18 @@ pub struct Options {
     pub headwater: String,
 }
 
-/// One lookup's answer for one identity, by the lookup's name.
+/// One lookup's answer for one identity, by the lookup's name, with when
+/// it was asked, and the last listing held beside it where it failed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Answered {
     pub lookup: String,
     pub notes_lookup: Option<String>,
     pub listing: Listing,
+    /// When the answer was asked, in RFC 3339.
+    pub asked_at: String,
+    /// The lookup's last listing and its time, where `listing` is a
+    /// failure and an earlier listing is held.
+    pub held: Option<HeldAnswer>,
 }
 
 /// One advisory lookup's answer for one identity at one version, by the
@@ -45,6 +52,27 @@ pub struct AdvisoryAnswered {
     pub lookup: String,
     pub version: String,
     pub answer: Advisories,
+}
+
+/// What a run did by its held state: each tier's scans as they stand once
+/// its answers are recorded, the tiers whose release lookups it asked,
+/// and the held state's account.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RunAccount {
+    pub tiers: BTreeMap<String, TierScans>,
+    pub asked: BTreeSet<String>,
+    pub held: HeldReport,
+}
+
+/// Where the held state is kept, whether it was read and whether this run
+/// wrote it, with why where it was not read or not written.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct HeldReport {
+    pub place: Option<String>,
+    pub read: bool,
+    pub written: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 /// The lookups asked and the descriptions read, as a report names them.
@@ -64,6 +92,7 @@ pub struct Report {
     pub headwater: String,
     pub repository: RepositoryState,
     pub asked_at: String,
+    pub held: HeldReport,
     pub binding: BindingReport,
     /// Declarations that could not be read, whatever tiers were asked.
     pub unread_declarations: Vec<Unread>,
@@ -77,6 +106,16 @@ pub struct TierReport {
     pub name: String,
     pub cadence: String,
     pub prereleases: bool,
+    /// Whether this run asked the tier's release lookups.
+    pub asked: bool,
+    /// When the newest scan of one of its dependencies began.
+    pub newest_scan: Option<String>,
+    /// When its last complete scan began.
+    pub last_complete_scan: Option<String>,
+    /// Whether it is due at the time the report was asked.
+    pub due: bool,
+    /// When it falls due, where it is not.
+    pub due_at: Option<String>,
     pub dependencies: Vec<DependencyReport>,
 }
 
@@ -104,6 +143,20 @@ pub struct LookupReport {
     pub releases: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// When the answer given was asked.
+    pub asked_at: String,
+    /// The last listing held beside a failure, whose releases the report
+    /// gives.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub held: Option<HeldListing>,
+}
+
+/// A listing held from an earlier run: when it was asked, and how many
+/// releases it listed.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct HeldListing {
+    pub asked_at: String,
+    pub releases: usize,
 }
 
 /// How a dependency's advisories were read: whether it is affected only
@@ -239,12 +292,14 @@ pub struct ReleaseReport {
 
 /// The report of `reading` from `answers`, each identity's release
 /// lookups' answers, and `advisories`, each identity's advisory lookups'
-/// answers by version; an identity with no answer of a kind is known to no
+/// answers by version, with `run`'s account of each tier's scans and of
+/// its held state; an identity with no answer of a kind is known to no
 /// lookup of that kind.
 pub fn derive(
     reading: &Reading,
     answers: &BTreeMap<Identity, Vec<Answered>>,
     advisories: &BTreeMap<Identity, Vec<AdvisoryAnswered>>,
+    run: &RunAccount,
     options: &Options,
 ) -> Report {
     let mut tiers: BTreeMap<String, TierReport> = BTreeMap::new();
@@ -267,11 +322,19 @@ pub fn derive(
                 );
                 tiers
                     .entry(name.clone())
-                    .or_insert_with(|| TierReport {
-                        cadence: reading.config.cadence(&name).to_string(),
-                        name,
-                        prereleases,
-                        dependencies: vec![],
+                    .or_insert_with(|| {
+                        let scans = run.tiers.get(&name);
+                        TierReport {
+                            cadence: reading.config.cadence(&name).to_string(),
+                            prereleases,
+                            asked: run.asked.contains(&name),
+                            newest_scan: scans.and_then(|s| s.newest.clone()),
+                            last_complete_scan: scans.and_then(|s| s.last_complete.clone()),
+                            due: scans.is_none_or(|s| s.due),
+                            due_at: scans.and_then(|s| s.due_at.clone()),
+                            name,
+                            dependencies: vec![],
+                        }
                     })
                     .dependencies
                     .push(report);
@@ -308,6 +371,7 @@ pub fn derive(
         headwater: options.headwater.clone(),
         repository: reading.state.clone(),
         asked_at: options.asked_at.clone(),
+        held: run.held.clone(),
         binding: BindingReport {
             dependency_descriptions: reading.descriptions.clone(),
             release_lookups,
@@ -339,19 +403,22 @@ fn dependency_report(
     let labels = dependency.labels();
     let lookups: Vec<LookupReport> = answered
         .iter()
-        .map(|a| match &a.listing {
-            Listing::Listed(releases) => LookupReport {
+        .map(|a| {
+            let (answer, releases, reason) = match &a.listing {
+                Listing::Listed(releases) => ("listed", Some(releases.len()), None),
+                Listing::Unreached(reason) => ("unreached", None, Some(reason.clone())),
+            };
+            LookupReport {
                 lookup: a.lookup.clone(),
-                answer: "listed",
-                releases: Some(releases.len()),
-                reason: None,
-            },
-            Listing::Unreached(reason) => LookupReport {
-                lookup: a.lookup.clone(),
-                answer: "unreached",
-                releases: None,
-                reason: Some(reason.clone()),
-            },
+                answer,
+                releases,
+                reason,
+                asked_at: a.asked_at.clone(),
+                held: a.held.as_ref().map(|h| HeldListing {
+                    asked_at: h.asked_at.clone(),
+                    releases: h.releases.len(),
+                }),
+            }
         })
         .collect();
     // Unread where any lookup asked, release or advisory, was not reached,
@@ -375,21 +442,27 @@ fn dependency_report(
     } else {
         Status::Read
     };
-    let any_listed = answered
+    // Each lookup's releases: those it listed in this answer, else those of
+    // its last listing held beside a failure, so a failure never hides
+    // what the lookup listed before.
+    let listings: Vec<(&Answered, &Vec<Listed>)> = answered
         .iter()
-        .any(|a| matches!(a.listing, Listing::Listed(_)));
+        .filter_map(|a| match &a.listing {
+            Listing::Listed(releases) => Some((a, releases)),
+            Listing::Unreached(_) => a.held.as_ref().map(|h| (a, &h.releases)),
+        })
+        .collect();
+    let any_listed = !listings.is_empty();
 
     let mut merged: Vec<Merged> = Vec::new();
-    for a in answered {
-        if let Listing::Listed(releases) = &a.listing {
-            for listed in releases {
-                match merged.iter_mut().find(|m| m.version == listed.version) {
-                    Some(m) => m.accounts.push((a, listed)),
-                    None => merged.push(Merged {
-                        version: listed.version.clone(),
-                        accounts: vec![(a, listed)],
-                    }),
-                }
+    for (a, releases) in listings {
+        for listed in releases {
+            match merged.iter_mut().find(|m| m.version == listed.version) {
+                Some(m) => m.accounts.push((a, listed)),
+                None => merged.push(Merged {
+                    version: listed.version.clone(),
+                    accounts: vec![(a, listed)],
+                }),
             }
         }
     }
