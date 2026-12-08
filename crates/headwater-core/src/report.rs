@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 
 use crate::config::Placed;
 use crate::declaration::{Declaration, Dependency, Pin, Unread};
-use crate::host_steps::HostSteps;
+use crate::host_steps::{steps_named, HostSteps, NamedStep, UnreadNotes};
 use crate::identity::Identity;
 use crate::reading::{Reading, RepositoryState};
 use crate::seams::{Advisories, Listed, Listing, NotesAnswer, Severity};
@@ -410,13 +410,24 @@ fn dependency_report(
     let mut prereleases_left_out = 0;
     if let Pin::Known(pin_version) = &pin {
         let pin_is_prerelease = rules.marks_prerelease(pin_version);
+        // Each listed release newer than the pin, held or not, oldest first,
+        // with the steps its notes name, read once from the notes whole.
+        let mut since_pin: Vec<ReleaseSteps> = merged
+            .iter()
+            .filter(|m| matches!(rules.order(&m.version, pin_version), Order::Newer))
+            .map(release_steps)
+            .collect();
+        since_pin.sort_by(|a, b| oldest_first(rules, a.version, b.version));
         for m in &merged {
             let release = context.release(m);
             match rules.order(&m.version, pin_version) {
                 Order::Newer if release.prerelease && !(pin_is_prerelease || tier_prereleases) => {
                     prereleases_left_out += 1
                 }
-                Order::Newer => newer.push(release),
+                Order::Newer => newer.push(ReleaseReport {
+                    host_steps: Some(host_steps(rules, &since_pin, &m.version)),
+                    ..release
+                }),
                 Order::Undecided => undecided.push(release),
                 Order::Same | Order::Older => {}
             }
@@ -454,6 +465,65 @@ fn dependency_report(
         undecided,
         newest,
         prereleases_left_out,
+    }
+}
+
+/// One release's own steps by hand and unread notes, from each account's
+/// notes whole, before any portion is cut.
+struct ReleaseSteps<'a> {
+    version: &'a str,
+    named: Vec<NamedStep>,
+    unread: Vec<UnreadNotes>,
+}
+
+/// The steps that `merged`'s notes name, each step once, by the first
+/// lookup in the accounts' order that names it, and each notes lookup that
+/// could not read them. Notes upstream wrote nothing in, and an account
+/// with no notes, name none.
+fn release_steps<'a>(merged: &'a Merged) -> ReleaseSteps<'a> {
+    let version = merged.version.as_str();
+    let mut named: Vec<NamedStep> = Vec::new();
+    let mut unread = Vec::new();
+    for (lookup, answer) in merged.accounts.iter().filter_map(|(_, l)| l.notes.as_ref()) {
+        match answer {
+            NotesAnswer::Text(text) => {
+                for step in steps_named(text) {
+                    if !named.iter().any(|n| n.step == step) {
+                        named.push(NamedStep {
+                            version: version.to_string(),
+                            lookup: lookup.clone(),
+                            step,
+                        });
+                    }
+                }
+            }
+            NotesAnswer::WroteNothing => {}
+            NotesAnswer::Unread(reason) => unread.push(UnreadNotes {
+                version: version.to_string(),
+                lookup: lookup.clone(),
+                reason: reason.clone(),
+            }),
+        }
+    }
+    ReleaseSteps {
+        version,
+        named,
+        unread,
+    }
+}
+
+/// The steps by hand from the pin up to `version`: those of each release in
+/// `since_pin`, oldest first, that is older than `version` or the same. A
+/// release whose order against `version` is undecided is not in the span.
+fn host_steps(rules: Rules, since_pin: &[ReleaseSteps], version: &str) -> HostSteps {
+    let span: Vec<&ReleaseSteps> = since_pin
+        .iter()
+        .filter(|r| matches!(rules.order(r.version, version), Order::Older | Order::Same))
+        .collect();
+    HostSteps {
+        releases: span.iter().map(|r| r.version.to_string()).collect(),
+        named: span.iter().flat_map(|r| r.named.iter().cloned()).collect(),
+        unread: span.iter().flat_map(|r| r.unread.iter().cloned()).collect(),
     }
 }
 
