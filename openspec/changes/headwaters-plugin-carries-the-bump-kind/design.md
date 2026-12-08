@@ -113,8 +113,14 @@ run(&Plan, &Path, &mut dyn Write) -> Ended         // sh and git in the checkout
 
 - `Params` holds each release's `identity`, `version` and `Steps`,
   which is `None`, `Unread` or `Named(Vec<String>)`, `Unread` where
-  `host-steps` is absent. A refusal names `params`, `params[<n>]` or
+  `host-steps` is absent. weir spells a fact of one value as the value,
+  and millpond's parameters are each capture's facts as weir spells them,
+  so one step comes as its text: a text other than `none` and `unread`
+  is `Named` of that one step. A refusal names `params`, `params[<n>]` or
   `params[<n>].<field>`, and why.
+- Not taken: refuse a `host-steps` that is a text other than `none` and
+  `unread`. Every item whose release names one step would be refused
+  whole.
 - `plan` groups the releases by identity, in the order of each identity's
   first release, keeps the newest by the dependency's `rules().order`,
   the later in the list where two are not ordered, and gives each one a

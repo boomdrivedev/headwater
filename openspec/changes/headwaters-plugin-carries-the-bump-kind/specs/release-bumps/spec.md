@@ -26,14 +26,20 @@ checkout (66; section 9).
 The parameters SHALL be a JSON list of at least one object, one for each
 release of the item, each holding `identity`, a Package URL headwater
 reads, and `version`, text of ASCII letters, digits, `.`, `+`, `-`, `_`
-and `~` alone. `host-steps` SHALL be `none`, `unread` or a list of texts,
-and SHALL be read as `unread` where absent. Every other fact SHALL be
-read as nothing.
+and `~` alone. `host-steps` SHALL be `none`, `unread`, a list of texts,
+or one text other than those two, which is one step, as weir spells a
+fact of one value as the value; it SHALL be read as `unread` where
+absent. Every other fact SHALL be read as nothing.
 
 #### Scenario: Two releases and the facts the bump reads
 
 - **WHEN** the parameters are `[{"identity": "pkg:npm/react", "version": "19.0.0", "level": "major", "host-steps": "none"}, {"identity": "pkg:github/boomdrivedev/sluice", "version": "0.98.0"}]`
 - **THEN** the bump reads react at 19.0.0 with no step by hand, and sluice at 0.98.0 with its notes unread
+
+#### Scenario: One step, spelled as the value
+
+- **WHEN** the parameters are `[{"identity": "pkg:github/boomdrivedev/sluice", "version": "0.98.0", "host-steps": "Move queue.toml to sluice.toml on each host."}]`
+- **THEN** the bump reads sluice at 0.98.0 with that one step by hand
 
 ### Requirement: Parameters out of their form are refused whole
 
