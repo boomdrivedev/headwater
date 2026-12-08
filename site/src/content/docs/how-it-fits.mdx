@@ -49,6 +49,42 @@ notes unread for pkg:npm/react 19.0.0: a release since the pin may name a step b
 headwater bump: 2 moved, 1 met, 1 not moved, 2 with a step by hand
 ```
 
+The bump is the first stage of the plugin's kind `headwater/bump`, which
+Flume reads from the source `headwater` once a repository's lock records
+it. The kind's move runs the bump in the place, and where the bump passes,
+the place lands with no agent. Any other end reaches the agent stage
+`carry`, which finds each step met by what the place already takes in,
+carries it in the change, or asks the drive's ops. A submission that the
+merge queue fails reaches the agent stage `fix`, which mends the change.
+The kind's statechart says so:
+
+```toml
+[kinds.bump.regions.main]
+initial = "move"
+
+[kinds.bump.regions.main.states.move]
+machine = "command"
+params = { command = ["headwater", "bump", "{{params}}"], max_send_backs = 1 }
+transitions = [
+  { when = { final = "passed" }, to = "landing" },
+  { when = { final = "failed" }, to = "carry" },
+]
+
+[kinds.bump.regions.main.states.carry]
+machine = "stage"
+params = { agents = [{}], deliverables = ["report:{{state}}/carry.md"], prompt = "prompts/carry.md" }
+transitions = [{ when = { final = "passed" }, to = "landing" }]
+
+[kinds.bump.regions.main.states.fix]
+machine = "stage"
+params = { agents = [{}], deliverables = ["commits"], prompt = "prompts/fix.md" }
+transitions = [{ when = { final = "passed" }, to = "landing" }]
+
+[kinds.bump.regions.main.states.landing]
+final = true
+transitions = [{ when = { ev = "place.submission", is = "failed" }, to = "fix" }]
+```
+
 headwater never learns which inbox records its releases, and millpond
 never asks a source itself. The pin closes the loop either way: when the
 bump lands, the release leaves every report.
