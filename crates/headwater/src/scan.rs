@@ -86,6 +86,24 @@ fn mise_names(dependency: &Dependency) -> bool {
         .any(|d| d.description == mise::PROFILE)
 }
 
+/// The release lookups in the order a run asks them, the order a
+/// dependency's answers are reported in, whether asked in this run or held.
+const ORDER: [&str; 8] = [
+    npm::LOOKUP,
+    golang::LOOKUP,
+    mise_lookup::LOOKUP,
+    python_index::LOOKUP,
+    cargo_index::LOOKUP,
+    deps_dev::LOOKUP,
+    github::LOOKUP,
+    timber::LOOKUP,
+];
+
+/// A dependency's answers put in the order a run asks their lookups.
+fn in_order(answers: &mut [Answered]) {
+    answers.sort_by_key(|a| ORDER.iter().position(|l| *l == a.lookup));
+}
+
 /// The lookups that answer for `dependency` under the binding: timber
 /// alone where the binding names it for timber and binds timber; else the
 /// package-manager lookup of its type, and `mise` where a mise declaration
@@ -217,8 +235,12 @@ pub fn report<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http, O: o
         }
     };
     // A dependency asked in this run gives the answers of the lookups it
-    // was asked of; one of a tier not asked, those held.
+    // was asked of; one of a tier not asked, those held. The held state
+    // keeps them by lookup name, so each is put back in the order asked.
     let mut given = held.answers(reading);
+    for answered in given.values_mut() {
+        in_order(answered);
+    }
     for dependency in &due.deps.dependencies {
         let identity = &dependency.identity;
         let now: BTreeSet<&str> = answers
@@ -462,5 +484,8 @@ pub fn ask<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http>(
         },
         Some(timber::NOTES),
     );
+    for answered in answers.values_mut() {
+        in_order(answered);
+    }
     answers
 }
