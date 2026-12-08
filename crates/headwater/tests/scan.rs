@@ -1391,3 +1391,132 @@ fn b6_a_run_gives_its_report_when_the_held_state_cannot_be_written() {
     assert!(reason.contains("Permission denied"), "{reason}");
     assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0);
 }
+
+/// `git` run in `dir`, with no hook, signature or settings of the host's.
+fn git_in(dir: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args([
+            "-c",
+            "user.name=headwater",
+            "-c",
+            "user.email=headwater@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+        ])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?}");
+    String::from_utf8(out.stdout).unwrap()
+}
+
+/// A host whose package managers are never run.
+struct NoRun;
+
+impl Run for NoRun {
+    fn run(&self, program: &str, args: &[&str], _: &Path, _: &[(&str, &str)]) -> Ran {
+        panic!("{program} was run with {args:?}")
+    }
+}
+
+/// A run in one worktree with uncommitted changes asks npm about lodash,
+/// and a run within the cadence in a second worktree of the clone, at
+/// another commit, asks no release lookup and reports npm's answer with
+/// its time; neither changes a file of either worktree's content.
+#[test]
+fn sixty_three_worktrees_at_two_commits_share_one_held_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = dir.path().join("first");
+    let second = dir.path().join("second");
+    tracked(
+        &first,
+        &[
+            (
+                "package.json",
+                r#"{"dependencies": {"lodash": "^4.17.20"}}"#,
+            ),
+            (
+                "package-lock.json",
+                r#"{"lockfileVersion": 3, "packages": {"node_modules/lodash": {"version": "4.17.20"}}}"#,
+            ),
+        ],
+    );
+    git_in(&first, &["commit", "-q", "-m", "one"]);
+    std::fs::write(first.join("notes.txt"), "two\n").unwrap();
+    git_in(&first, &["add", "notes.txt"]);
+    git_in(&first, &["commit", "-q", "-m", "two"]);
+    git_in(
+        &first,
+        &["worktree", "add", "-q", second.to_str().unwrap(), "HEAD~1"],
+    );
+    std::fs::write(
+        first.join("package.json"),
+        r#"{"name": "app", "dependencies": {"lodash": "^4.17.20"}}"#,
+    )
+    .unwrap();
+    let status = |worktree: &Path| {
+        git_in(
+            worktree,
+            &[
+                "status",
+                "--porcelain",
+                "--ignored",
+                "--untracked-files=all",
+            ],
+        )
+    };
+    let before = [status(&first), status(&second)];
+
+    let npm = NpmHost::failing(None);
+    let one = scan(
+        &first,
+        Lookups {
+            github: NoGitHub,
+            timber: NoTimber,
+            run: &npm,
+            http: Offline,
+            python_index: None,
+            osv: QuietOsv,
+        },
+        &GitDirectory::of(&first),
+        &at("2026-12-08T09:00:00Z"),
+    );
+    assert!(one.repository.changes);
+    assert_eq!(npm.asked(), vec!["lodash"]);
+
+    let other = scan(
+        &second,
+        Lookups {
+            github: NoGitHub,
+            timber: NoTimber,
+            run: NoRun,
+            http: Offline,
+            python_index: None,
+            osv: QuietOsv,
+        },
+        &GitDirectory::of(&second),
+        &at("2026-12-08T10:00:00Z"),
+    );
+    assert_ne!(other.repository.commit, one.repository.commit);
+    let lodash = dependency(&other, "pkg:npm/lodash");
+    assert_eq!(lodash.status, Status::Read);
+    assert!(lodash
+        .newer
+        .as_ref()
+        .unwrap()
+        .iter()
+        .any(|r| r.version == "4.17.21"));
+    assert_eq!(
+        (
+            lodash.lookups[0].lookup.as_str(),
+            lodash.lookups[0].asked_at.as_str()
+        ),
+        ("npm", "2026-12-08T09:00:00Z")
+    );
+    assert!(other.tiers.iter().all(|t| !t.asked));
+    assert_eq!([status(&first), status(&second)], before);
+}
