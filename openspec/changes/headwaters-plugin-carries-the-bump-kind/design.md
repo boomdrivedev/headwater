@@ -180,6 +180,7 @@ dependency's end, one line each, then each step, then a count:
 moved pkg:npm/react from 18.3.1 to 19.0.0: npm install react@19.0.0
 met pkg:github/boomdrivedev/flume: the checkout pins 0.31.0
 not moved pkg:npm/left-pad 1.3.0: declared nowhere in the checkout
+moved pkg:github/boomdrivedev/sluice from 0.97.2 to 0.98.0: mise use github:boomdrivedev/sluice@0.98.0
 step by hand for pkg:github/boomdrivedev/sluice 0.98.0: Move queue.toml to sluice.toml on each host.
 notes unread for pkg:npm/react 19.0.0: a release since the pin may name a step by hand
 headwater bump: 2 moved, 1 met, 1 not moved, 2 with a step by hand
