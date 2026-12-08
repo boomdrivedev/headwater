@@ -4,6 +4,11 @@
 //! the ref the lock records for the input spells as a tag; unknown where
 //! that ref spells no version, as a branch does, or the input names a
 //! revision or no ref. It reads the lock alone and evaluates no Nix.
+//!
+//! The move of an input pinned at a tag to a release is one shell command:
+//! a `sed` edit of each line of `flake.nix` that claims the input, from the
+//! ref the lock records to the release's tag, then `nix flake lock`, which
+//! locks the changed input alone.
 
 use serde_json::Value;
 
@@ -147,6 +152,55 @@ fn declaration(
     ))
 }
 
+/// The move of `declaration`'s input to `version`, a release attested at
+/// `tags`: an edit of each claim's line from the ref the lock records to
+/// the release's tag, then `nix flake lock`. None where the pin is unknown
+/// or the input has no claim.
+pub fn describe_move(declaration: &Declaration, version: &str, tags: &[String]) -> Option<String> {
+    if !matches!(declaration.pin, Pin::Known(_)) {
+        return None;
+    }
+    let scheme = declaration.tag_scheme.as_ref()?;
+    let tag = tag(scheme, version, tags)?;
+    // A known pin's ref holds no `/`, so it is the text after the last one.
+    let reference = declaration.says.rsplit('/').next()?;
+    let pattern = escape(reference);
+    let edits: Vec<String> = declaration
+        .claims
+        .iter()
+        .filter_map(|claim| claim.strip_prefix(&format!("{NIX}:")))
+        .map(|line| format!("-e '{line}s#([/=]){pattern}([^A-Za-z0-9._@+-]|$)#\\1{tag}\\2#'"))
+        .collect();
+    if edits.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "sed -i.orig -E {} {NIX} && rm {NIX}.orig && nix flake lock",
+        edits.join(" ")
+    ))
+}
+
+/// The tag of the release at `version` that the input moves to: the one
+/// `scheme` spells, where a lookup attests it.
+fn tag(scheme: &TagScheme, version: &str, tags: &[String]) -> Option<String> {
+    let spelled = scheme.tag_of(version);
+    tags.contains(&spelled).then_some(spelled)
+}
+
+/// The ref as an extended regular expression that matches it alone: a
+/// ref's `.` and `+` escaped, its other characters none that the
+/// expression reads.
+fn escape(reference: &str) -> String {
+    let mut escaped = String::with_capacity(reference.len());
+    for c in reference.chars() {
+        if matches!(c, '.' | '+') {
+            escaped.push('\\');
+        }
+        escaped.push(c);
+    }
+    escaped
+}
+
 /// The lines of `flake.nix` that give the input's URL: each a place a move
 /// of the input changes, the declaration's claims.
 fn claims(nix: Option<&str>, owner: &str, repo: &str) -> Vec<String> {
@@ -193,6 +247,70 @@ mod tests {
 
     fn read_fixture() -> Deps {
         read(&Files::inline([(LOCK, LOCK_TEXT), (NIX, NIX_TEXT)])).unwrap()
+    }
+
+    /// The declaration of the input `name`, which the lock records at
+    /// `reference` on `boomdrivedev/<name>`, where `flake.nix` gives its URL
+    /// on each of `lines` and holds blank lines between.
+    fn input(name: &str, reference: &str, lines: &[usize]) -> Declaration {
+        let last = lines.iter().copied().max().unwrap_or(0);
+        let nix: String = (1..=last)
+            .map(|n| {
+                if lines.contains(&n) {
+                    format!("    {name}.url = \"github:boomdrivedev/{name}/{reference}\";\n")
+                } else {
+                    "\n".to_string()
+                }
+            })
+            .collect();
+        recorded(name, reference, &nix)
+    }
+
+    /// The declaration of the input `name`, which the lock records at
+    /// `reference` on `boomdrivedev/<name>`, read beside `nix` as `flake.nix`.
+    fn recorded(name: &str, reference: &str, nix: &str) -> Declaration {
+        let node = serde_json::json!({"original": {
+            "type": "github", "owner": "boomdrivedev", "repo": name, "ref": reference
+        }});
+        let location = format!("{LOCK}#/nodes/{name}");
+        declaration(name, &node, &location, Some(nix)).unwrap().1
+    }
+
+    fn tags(tags: &[&str]) -> Vec<String> {
+        tags.iter().map(|t| (*t).to_string()).collect()
+    }
+
+    #[test]
+    fn sixty_six_a_flake_input_moves_a_tag_ref_on_one_line() {
+        let sluice = input("sluice", "v0.97.2", &[3]);
+        assert_eq!(
+            describe_move(&sluice, "0.97.5", &tags(&["v0.97.5"])).as_deref(),
+            Some(
+                r"sed -i.orig -E -e '3s#([/=])v0\.97\.2([^A-Za-z0-9._@+-]|$)#\1v0.97.5\2#' flake.nix && rm flake.nix.orig && nix flake lock"
+            )
+        );
+    }
+
+    #[test]
+    fn sixty_six_a_flake_input_moves_a_prefixed_tag_on_two_lines() {
+        let cli = input("cli", "cli-v1.2.3", &[4, 9]);
+        assert_eq!(
+            describe_move(&cli, "1.3.0", &tags(&["cli-v1.3.0"])).as_deref(),
+            Some(
+                r"sed -i.orig -E -e '4s#([/=])cli-v1\.2\.3([^A-Za-z0-9._@+-]|$)#\1cli-v1.3.0\2#' -e '9s#([/=])cli-v1\.2\.3([^A-Za-z0-9._@+-]|$)#\1cli-v1.3.0\2#' flake.nix && rm flake.nix.orig && nix flake lock"
+            )
+        );
+    }
+
+    #[test]
+    fn sixty_six_a_flake_input_moves_a_ref_with_build_metadata() {
+        let tool = input("tool", "v2.0.0+nix.1", &[7]);
+        assert_eq!(
+            describe_move(&tool, "2.1.0", &tags(&["v2.1.0"])).as_deref(),
+            Some(
+                r"sed -i.orig -E -e '7s#([/=])v2\.0\.0\+nix\.1([^A-Za-z0-9._@+-]|$)#\1v2.1.0\2#' flake.nix && rm flake.nix.orig && nix flake lock"
+            )
+        );
     }
 
     #[test]
