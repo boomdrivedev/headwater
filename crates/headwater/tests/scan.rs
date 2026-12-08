@@ -1108,3 +1108,172 @@ fn fifteen_a_run_within_every_cadence_asks_no_release_lookup() {
     assert_eq!(newer(&after), newer(&before));
     assert!(after.tiers.iter().all(|t| !t.asked && !t.due));
 }
+
+/// npm on the asker's path, listing 4.17.21 and 19.0.0 beside each
+/// package's pin, unreached with `HTTP 502` for the package `failing`
+/// names, and keeping each package asked.
+struct NpmHost {
+    failing: Option<&'static str>,
+    asked: std::sync::Mutex<Vec<String>>,
+}
+
+impl NpmHost {
+    fn failing(failing: Option<&'static str>) -> NpmHost {
+        NpmHost {
+            failing,
+            asked: std::sync::Mutex::new(vec![]),
+        }
+    }
+
+    /// Each package asked, in name order, since npm is asked of them at
+    /// once.
+    fn asked(&self) -> Vec<String> {
+        let mut asked = self.asked.lock().unwrap().clone();
+        asked.sort();
+        asked
+    }
+}
+
+impl Run for NpmHost {
+    fn run(&self, program: &str, args: &[&str], _: &Path, _: &[(&str, &str)]) -> Ran {
+        assert_eq!(program, "npm");
+        let ended = |success: bool, stdout: Value, stderr: &str| Ran::Ended {
+            success,
+            stdout: stdout.to_string().into_bytes(),
+            stderr: stderr.as_bytes().to_vec(),
+        };
+        match args {
+            ["--version"] => ended(true, json!("10.9.0"), ""),
+            ["view", name, "time", "versions", "--json"] => {
+                self.asked.lock().unwrap().push(name.to_string());
+                if self.failing == Some(*name) {
+                    return ended(false, json!({}), "HTTP 502");
+                }
+                ended(
+                    true,
+                    json!({"time": {"4.17.21": "2021-02-20T15:42:16.891Z", "19.0.0": "2024-12-05T18:10:24.505Z"},
+                           "versions": ["4.17.20", "4.17.21", "18.3.1", "19.0.0"]}),
+                    "",
+                )
+            }
+            _ => panic!("npm was run with {args:?}"),
+        }
+    }
+}
+
+/// OSV naming GHSA-35jh-r3h4-6jhm of lodash and nothing of any other
+/// package, and unreached for the advisory itself: lodash's advisories
+/// are unread, and every other package's read.
+struct OsvFailsForLodash;
+
+impl OsvApi for OsvFailsForLodash {
+    fn post(&self, _: &str, body: &Value) -> Result<Value, String> {
+        let results: Vec<Value> = body["queries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|q| {
+                if q["package"]["purl"] == "pkg:npm/lodash" {
+                    json!({"vulns": [{"id": "GHSA-35jh-r3h4-6jhm", "modified": "2026-10-17T02:55:38Z"}]})
+                } else {
+                    json!({})
+                }
+            })
+            .collect();
+        Ok(json!({ "results": results }))
+    }
+    fn get(&self, _: &str) -> Result<Value, String> {
+        Err("HTTP 503".into())
+    }
+}
+
+/// lodash at 4.17.20 and react at 18.3.1, both favorites of cadence `1d`.
+fn npm_favorites() -> Reading {
+    let npm = |name: &str, pin: &str| Dependency {
+        identity: Identity::parse(&format!("pkg:npm/{name}")).unwrap(),
+        declarations: vec![declared(
+            &format!("package-lock.json#/packages/{name}"),
+            Pin::Known(pin.into()),
+        )],
+    };
+    Reading {
+        deps: Deps {
+            dependencies: vec![npm("lodash", "4.17.20"), npm("react", "18.3.1")],
+            unread: vec![],
+        },
+        config: Config::parse("[tiers.favorites]\ncadence = \"1d\"\nprefixes = [\"pkg:npm/\"]\n")
+            .unwrap(),
+        ..github_reading("", &[])
+    }
+}
+
+/// The lookups of a scan of `npm_favorites`: npm on the path, and `osv`.
+fn npm_alone<O: OsvApi>(
+    npm: &NpmHost,
+    osv: O,
+) -> Lookups<NoGitHub, NoTimber, &NpmHost, Offline, O> {
+    Lookups {
+        github: NoGitHub,
+        timber: NoTimber,
+        run: npm,
+        http: Offline,
+        python_index: None,
+        osv,
+    }
+}
+
+/// A run in which npm is unreached with `HTTP 502` for one favorite, and
+/// another in which OSV is unreached for one, each leave `favorites`
+/// incomplete and due: a run an hour later asks its release lookups again.
+#[test]
+fn sixteen_an_unreached_lookup_leaves_its_tier_due() {
+    let reading = npm_favorites();
+
+    let store = Memory::default();
+    let npm = NpmHost::failing(Some("lodash"));
+    let first = report(
+        &reading,
+        npm_alone(&npm, QuietOsv),
+        &store,
+        &at("2026-12-08T09:00:00Z"),
+    );
+    assert!(matches!(
+        &dependency(&first, "pkg:npm/lodash").status,
+        Status::Unread { reason } if reason.contains("HTTP 502")
+    ));
+    assert_eq!(dependency(&first, "pkg:npm/react").status, Status::Read);
+    assert!(tier(&first, "favorites").due);
+    let npm = NpmHost::failing(None);
+    let later = report(
+        &reading,
+        npm_alone(&npm, QuietOsv),
+        &store,
+        &at("2026-12-08T10:00:00Z"),
+    );
+    assert_eq!(npm.asked(), vec!["lodash", "react"]);
+    assert!(tier(&later, "favorites").asked);
+    assert!(!tier(&later, "favorites").due);
+
+    let store = Memory::default();
+    let npm = NpmHost::failing(None);
+    let first = report(
+        &reading,
+        npm_alone(&npm, OsvFailsForLodash),
+        &store,
+        &at("2026-12-08T09:00:00Z"),
+    );
+    assert!(matches!(
+        &dependency(&first, "pkg:npm/lodash").advisories.status,
+        AdvisoriesStatus::Unread { reason } if reason.contains("HTTP 503")
+    ));
+    assert!(tier(&first, "favorites").due);
+    let npm = NpmHost::failing(None);
+    let later = report(
+        &reading,
+        npm_alone(&npm, QuietOsv),
+        &store,
+        &at("2026-12-08T10:00:00Z"),
+    );
+    assert_eq!(npm.asked(), vec!["lodash", "react"]);
+    assert!(tier(&later, "favorites").asked);
+}
