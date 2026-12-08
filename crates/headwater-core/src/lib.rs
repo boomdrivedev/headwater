@@ -27,6 +27,7 @@ pub mod python;
 pub mod reading;
 pub mod report;
 pub mod seams;
+pub mod store;
 pub mod version;
 pub mod watch;
 
