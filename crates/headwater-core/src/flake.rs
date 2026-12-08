@@ -181,10 +181,17 @@ pub fn describe_move(declaration: &Declaration, version: &str, tags: &[String]) 
 }
 
 /// The tag of the release at `version` that the input moves to: the one
-/// `scheme` spells, where a lookup attests it.
+/// `scheme` spells, where a lookup attests it, and otherwise the first
+/// attested tag that spells a version as a pin's ref does, since a lookup
+/// may read a tag without the scheme's `v`.
 fn tag(scheme: &TagScheme, version: &str, tags: &[String]) -> Option<String> {
     let spelled = scheme.tag_of(version);
-    tags.contains(&spelled).then_some(spelled)
+    if tags.contains(&spelled) {
+        return Some(spelled);
+    }
+    tags.iter()
+        .find(|tag| TagScheme::of_ref(tag).is_some())
+        .cloned()
 }
 
 /// The ref as an extended regular expression that matches it alone: a
@@ -311,6 +318,24 @@ mod tests {
                 r"sed -i.orig -E -e '7s#([/=])v2\.0\.0\+nix\.1([^A-Za-z0-9._@+-]|$)#\1v2.1.0\2#' flake.nix && rm flake.nix.orig && nix flake lock"
             )
         );
+    }
+
+    #[test]
+    fn sixty_six_a_flake_input_moves_to_a_tag_of_another_spelling() {
+        let sluice = input("sluice", "v0.97.2", &[3]);
+        assert_eq!(
+            describe_move(&sluice, "0.98.0", &tags(&["0.98.0"])).as_deref(),
+            Some(
+                r"sed -i.orig -E -e '3s#([/=])v0\.97\.2([^A-Za-z0-9._@+-]|$)#\10.98.0\2#' flake.nix && rm flake.nix.orig && nix flake lock"
+            )
+        );
+    }
+
+    #[test]
+    fn sixty_six_a_flake_input_moves_to_the_schemes_tag_among_others() {
+        let sluice = input("sluice", "v0.97.2", &[3]);
+        let spelled = describe_move(&sluice, "0.97.5", &tags(&["0.97.5", "v0.97.5"])).unwrap();
+        assert!(spelled.contains(r"#\1v0.97.5\2#"), "{spelled}");
     }
 
     #[test]
