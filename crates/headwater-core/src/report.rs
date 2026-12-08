@@ -12,6 +12,7 @@ use sha2::{Digest, Sha256};
 
 use crate::config::Placed;
 use crate::declaration::{Declaration, Dependency, Pin, Unread};
+use crate::host_steps::HostSteps;
 use crate::identity::Identity;
 use crate::reading::{Reading, RepositoryState};
 use crate::seams::{Advisories, Listed, Listing, NotesAnswer, Severity};
@@ -230,6 +231,10 @@ pub struct ReleaseReport {
     pub facts: Map<String, Value>,
     /// What upstream states of it, apart, by lookup.
     pub upstream_facts: BTreeMap<String, BTreeMap<String, Value>>,
+    /// The steps that a host takes by hand, named by the notes of each
+    /// release from the pin up to this one; none for a release that is not
+    /// newer than a known pin.
+    pub host_steps: Option<HostSteps>,
 }
 
 /// The report of `reading` from `answers`, each identity's release
@@ -708,6 +713,7 @@ impl Context<'_> {
             notes,
             facts,
             upstream_facts,
+            host_steps: None,
         }
     }
 }

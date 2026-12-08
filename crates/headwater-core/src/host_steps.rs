@@ -5,6 +5,8 @@
 //! (`an-update-lands-with-no-agent-only-where-no-release-asks-a-step-by-hand`).
 //! headwater reads the items as upstream wrote them and rewords none.
 
+use serde::Serialize;
+
 /// Each step that `notes` name: each list item with no indent, opened by
 /// `- `, `* ` or `+ `, under a heading `Moving a host` of any level and
 /// ASCII case, up to the next heading. A step is the rest of its line,
@@ -40,4 +42,35 @@ fn heading(line: &str) -> Option<&str> {
         return None;
     }
     line[hashes..].strip_prefix(' ')
+}
+
+/// The steps that a host takes by hand to move from a pin to one release:
+/// those that the notes of each release from the pin up to it name, and
+/// each release in that span whose notes could not be read, so unread
+/// notes never read as no step.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct HostSteps {
+    /// The version of each release in the span, oldest first.
+    pub releases: Vec<String>,
+    /// Each step, oldest release first, then in its notes' order.
+    pub named: Vec<NamedStep>,
+    /// Each release in the span whose notes a lookup could not read.
+    pub unread: Vec<UnreadNotes>,
+}
+
+/// One step, with the release whose notes name it and the notes lookup
+/// that gave them.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct NamedStep {
+    pub version: String,
+    pub lookup: String,
+    pub step: String,
+}
+
+/// One release's notes that a notes lookup could not read, and why.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct UnreadNotes {
+    pub version: String,
+    pub lookup: String,
+    pub reason: String,
 }
