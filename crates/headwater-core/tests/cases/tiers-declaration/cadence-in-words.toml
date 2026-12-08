@@ -1,0 +1,3 @@
+[tiers.favorites]
+cadence = "weekly"
+identities = ["pkg:github/boomdrivedev/sluice"]

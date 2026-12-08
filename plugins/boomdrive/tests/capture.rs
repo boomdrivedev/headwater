@@ -11,7 +11,7 @@ use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin, Unread};
 use headwater_core::report::{AdvisoryAnswered, Answered};
 use headwater_core::seams::{Advisories, Advisory, Listed, Listing, NotesAnswer};
-use headwater_core::{derive, Identity, Options, Reading, RepositoryState, TagScheme};
+use headwater_core::{derive, Identity, Options, Reading, RepositoryState, RunAccount, TagScheme};
 use weir_capture::{read_declarations, read_line, Line};
 use weir_pack::{check_lines, RawPlace};
 
@@ -81,6 +81,8 @@ fn report() -> headwater_core::Report {
         vec![Answered {
             lookup: "github-releases".into(),
             notes_lookup: Some("github-release".into()),
+            asked_at: "2026-11-19T12:00:00Z".into(),
+            held: None,
             listing: Listing::Listed(vec![
                 release("0.97.2", NotesAnswer::Text("the pin's own".into())),
                 release(
@@ -96,6 +98,8 @@ fn report() -> headwater_core::Report {
         vec![Answered {
             lookup: "github-releases".into(),
             notes_lookup: Some("github-release".into()),
+            asked_at: "2026-11-19T12:00:00Z".into(),
+            held: None,
             listing: Listing::Unreached("HTTP 502".into()),
         }],
     );
@@ -103,6 +107,7 @@ fn report() -> headwater_core::Report {
         &reading(),
         &answers,
         &BTreeMap::new(),
+        &RunAccount::default(),
         &Options {
             notes_bytes: None,
             asked_at: "2026-11-19T12:00:00Z".into(),
@@ -240,6 +245,8 @@ fn listed(lookup: &str, releases: Vec<Listed>) -> Vec<Answered> {
     vec![Answered {
         lookup: lookup.into(),
         notes_lookup: None,
+        asked_at: "2026-11-19T12:00:00Z".into(),
+        held: None,
         listing: Listing::Listed(releases),
     }]
 }
@@ -284,6 +291,7 @@ fn s11_a_watch_list_entry_keeps_its_labels_key() {
         &reading_of(mise, vec![declaration]),
         &answers,
         &BTreeMap::new(),
+        &RunAccount::default(),
         &options(),
     );
     let offered = offers(&report);
@@ -329,6 +337,7 @@ fn sixty_six_the_move_travels_in_the_offer() {
         &reading_of(react, vec![declaration]),
         &answers,
         &BTreeMap::new(),
+        &RunAccount::default(),
         &options(),
     );
     let offers = offers(&report);
@@ -396,6 +405,8 @@ fn listed_at(identity: &str, version: &str) -> (Identity, Vec<Answered>) {
         vec![Answered {
             lookup: "fixture".into(),
             notes_lookup: Some("fixture".into()),
+            asked_at: "2026-11-19T12:00:00Z".into(),
+            held: None,
             listing: Listing::Listed(vec![Listed {
                 tag: format!("v{version}"),
                 version: version.into(),
@@ -446,7 +457,13 @@ fn seventy_one_a_captures_facts_name_its_advisories() {
             answer: Advisories::Read(vec![]),
         }],
     );
-    let report = derive(&packages_reading(), &answers, &advisories, &options());
+    let report = derive(
+        &packages_reading(),
+        &answers,
+        &advisories,
+        &RunAccount::default(),
+        &options(),
+    );
     let raw = tempfile::tempdir().unwrap();
     let mut out = Vec::new();
     run(&report).print(raw.path(), &mut out).unwrap();
@@ -507,7 +524,13 @@ fn eighteen_an_unreached_advisory_lookup_fails_its_dependency_and_keeps_its_capt
         },
         ..packages_reading()
     };
-    let report = derive(&reading, &answers, &advisories, &options());
+    let report = derive(
+        &reading,
+        &answers,
+        &advisories,
+        &RunAccount::default(),
+        &options(),
+    );
     let raw = tempfile::tempdir().unwrap();
     let mut out = Vec::new();
     run(&report).print(raw.path(), &mut out).unwrap();
@@ -562,12 +585,15 @@ fn sluice_report(releases: Vec<Listed>) -> headwater_core::Report {
             lookup: "github-releases".into(),
             notes_lookup: Some("github-release".into()),
             listing: Listing::Listed(releases),
+            asked_at: "2026-11-19T12:00:00Z".into(),
+            held: None,
         }],
     );
     derive(
         &reading_of(sluice.identity, sluice.declarations),
         &answers,
         &BTreeMap::new(),
+        &RunAccount::default(),
         &options(),
     )
 }
@@ -705,6 +731,7 @@ fn host_steps_none_for_a_release_no_notes_lookup_reads() {
         &reading_of(react, vec![declaration]),
         &answers,
         &BTreeMap::new(),
+        &RunAccount::default(),
         &options(),
     );
     let raw = tempfile::tempdir().unwrap();

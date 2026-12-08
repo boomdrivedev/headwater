@@ -1,0 +1,2 @@
+[tiers.ui]
+identities = ["pkg:github/acme/ui@1.0.0"]

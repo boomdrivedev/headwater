@@ -524,10 +524,14 @@ fn c3_python_index_marks_a_yanked_version_withdrawn() {
         panic!("fastapi was not listed: {:?}", listed[1].1)
     };
     assert!(!release(fastapi, "0.115.4").withdrawn);
+    // The two are asked at once, so either may be recorded first.
     let asked = recorded.requests.lock().unwrap().clone();
-    assert_eq!(asked[0].0, "https://pypi.org/simple/requests/");
+    let page = asked
+        .iter()
+        .find(|(url, _)| url == "https://pypi.org/simple/requests/")
+        .expect("requests' index page was not asked");
     assert_eq!(
-        asked[0].1,
+        page.1,
         vec![(
             "Accept".to_string(),
             "application/vnd.pypi.simple.v1+json".to_string()
