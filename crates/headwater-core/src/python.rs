@@ -629,6 +629,7 @@ reference = "private"
                 &find(&deps, "pkg:pypi/fastapi").identity,
                 fastapi,
                 "0.116.0",
+                &[],
                 Some(false)
             )
             .as_deref(),

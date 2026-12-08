@@ -263,6 +263,7 @@ jobs:
                 &checkout.identity,
                 &checkout.declarations[0],
                 "4.3.0",
+                &[],
                 None
             ),
             None

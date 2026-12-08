@@ -727,7 +727,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
         )]);
         let weir = find(&deps, "pkg:github/boomdrivedev/weir");
         assert_eq!(
-            crate::moves::describe_move(&weir.identity, &weir.declarations[0], "0.4.0", None)
+            crate::moves::describe_move(&weir.identity, &weir.declarations[0], "0.4.0", &[], None)
                 .as_deref(),
             Some("cargo update -p weir-capture")
         );
@@ -829,13 +829,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
         assert_eq!(declared.label.as_deref(), Some("wc"));
         assert_eq!(declared.tool.as_deref(), Some("weir-capture"));
         assert_eq!(
-            crate::moves::describe_move(&weir.identity, declared, "0.4.0", None).as_deref(),
+            crate::moves::describe_move(&weir.identity, declared, "0.4.0", &[], None).as_deref(),
             Some("cargo update -p weir-capture")
         );
         let sluice = find(&deps, "pkg:github/boomdrivedev/sluice");
         assert_eq!(
-            crate::moves::describe_move(&sluice.identity, &sluice.declarations[0], "0.97.5", None)
-                .as_deref(),
+            crate::moves::describe_move(
+                &sluice.identity,
+                &sluice.declarations[0],
+                "0.97.5",
+                &[],
+                None
+            )
+            .as_deref(),
             Some("cargo update -p sluice")
         );
     }
@@ -849,6 +855,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
                 &find(&deps, "pkg:cargo/serde").identity,
                 serde,
                 "1.0.215",
+                &[],
                 Some(true)
             )
             .as_deref(),

@@ -8,14 +8,16 @@ use crate::identity::Identity;
 use crate::{actions, cargo, container, flake, golang, mise, npm, python, watch};
 
 /// The move of `declaration`'s dependency, of `identity`, to `version`,
-/// keyed by the description that read it; `inside` says whether the
-/// version is inside the declaration's range, where it gives one. None
-/// where the ecosystem spells no move: a fixer moves the declaration's own
-/// lines then.
+/// keyed by the description that read it; `tags` are the tags the
+/// release's lookups attest, in the report's order, and `inside` says
+/// whether the version is inside the declaration's range, where it gives
+/// one. None where the ecosystem spells no move: a fixer moves the
+/// declaration's own lines then.
 pub fn describe_move(
     identity: &Identity,
     declaration: &Declaration,
     version: &str,
+    tags: &[String],
     inside: Option<bool>,
 ) -> Option<String> {
     match declaration.description.as_str() {
@@ -24,7 +26,10 @@ pub fn describe_move(
         cargo::PROFILE => cargo::describe_move(identity, declaration),
         golang::PROFILE => golang::describe_move(identity, version),
         mise::PROFILE => mise::describe_move(declaration, version),
-        flake::PROFILE | actions::PROFILE | container::PROFILE | watch::PROFILE => None,
+        flake::PROFILE | actions::PROFILE | container::PROFILE | watch::PROFILE => {
+            let _ = tags;
+            None
+        }
         _ => None,
     }
 }
@@ -54,6 +59,6 @@ mod tests {
     fn sixty_six_a_flake_input_has_no_move() {
         let sluice = declared(flake::PROFILE, "sluice");
         let identity = Identity::github("boomdrivedev", "sluice");
-        assert_eq!(describe_move(&identity, &sluice, "0.97.5", None), None);
+        assert_eq!(describe_move(&identity, &sluice, "0.97.5", &[], None), None);
     }
 }

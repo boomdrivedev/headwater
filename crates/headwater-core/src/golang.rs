@@ -292,8 +292,14 @@ require (
         let deps = deps();
         let cobra = find(&deps, "pkg:golang/github.com/spf13/cobra");
         assert_eq!(
-            crate::moves::describe_move(&cobra.identity, &cobra.declarations[0], "1.9.0", None)
-                .as_deref(),
+            crate::moves::describe_move(
+                &cobra.identity,
+                &cobra.declarations[0],
+                "1.9.0",
+                &[],
+                None
+            )
+            .as_deref(),
             Some("go get github.com/spf13/cobra@v1.9.0")
         );
     }

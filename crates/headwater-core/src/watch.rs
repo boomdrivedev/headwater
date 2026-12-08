@@ -356,7 +356,13 @@ mod tests {
         );
         let mise = &deps.dependencies[0];
         assert_eq!(
-            crate::moves::describe_move(&mise.identity, &mise.declarations[0], "2026.11.9", None),
+            crate::moves::describe_move(
+                &mise.identity,
+                &mise.declarations[0],
+                "2026.11.9",
+                &[],
+                None
+            ),
             None
         );
     }
