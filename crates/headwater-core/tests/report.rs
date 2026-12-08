@@ -126,6 +126,8 @@ fn listed(releases: Vec<Listed>) -> Vec<Answered> {
     vec![Answered {
         lookup: "fixture".into(),
         notes_lookup: Some("fixture-notes".into()),
+        asked_at: "2026-10-17T08:00:00Z".into(),
+        held: None,
         listing: Listing::Listed(releases),
     }]
 }
@@ -271,6 +273,8 @@ fn s3_an_unreached_lookup_is_unread_with_its_reason() {
         vec![Answered {
             lookup: "fixture".into(),
             notes_lookup: None,
+            asked_at: "2026-10-17T08:00:00Z".into(),
+            held: None,
             listing: Listing::Unreached("HTTP 502".into()),
         }],
     );
@@ -314,11 +318,15 @@ fn sixteen_a_lookup_unreached_beside_one_that_lists() {
             Answered {
                 lookup: "mise".into(),
                 notes_lookup: None,
+                asked_at: "2026-10-17T08:00:00Z".into(),
+                held: None,
                 listing: Listing::Unreached("mise.toml is not trusted".into()),
             },
             Answered {
                 lookup: "github-releases".into(),
                 notes_lookup: Some("fixture-notes".into()),
+                asked_at: "2026-10-17T08:00:00Z".into(),
+                held: None,
                 listing: Listing::Listed(vec![
                     release("2.62.0", false, text("the pin's own")),
                     release("2.63.0", false, text("fix")),

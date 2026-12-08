@@ -81,6 +81,8 @@ fn report() -> headwater_core::Report {
         vec![Answered {
             lookup: "github-releases".into(),
             notes_lookup: Some("github-release".into()),
+            asked_at: "2026-11-19T12:00:00Z".into(),
+            held: None,
             listing: Listing::Listed(vec![
                 release("0.97.2", NotesAnswer::Text("the pin's own".into())),
                 release(
@@ -96,6 +98,8 @@ fn report() -> headwater_core::Report {
         vec![Answered {
             lookup: "github-releases".into(),
             notes_lookup: Some("github-release".into()),
+            asked_at: "2026-11-19T12:00:00Z".into(),
+            held: None,
             listing: Listing::Unreached("HTTP 502".into()),
         }],
     );
@@ -240,6 +244,8 @@ fn listed(lookup: &str, releases: Vec<Listed>) -> Vec<Answered> {
     vec![Answered {
         lookup: lookup.into(),
         notes_lookup: None,
+        asked_at: "2026-11-19T12:00:00Z".into(),
+        held: None,
         listing: Listing::Listed(releases),
     }]
 }
@@ -396,6 +402,8 @@ fn listed_at(identity: &str, version: &str) -> (Identity, Vec<Answered>) {
         vec![Answered {
             lookup: "fixture".into(),
             notes_lookup: Some("fixture".into()),
+            asked_at: "2026-11-19T12:00:00Z".into(),
+            held: None,
             listing: Listing::Listed(vec![Listed {
                 tag: format!("v{version}"),
                 version: version.into(),

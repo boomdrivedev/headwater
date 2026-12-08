@@ -150,7 +150,15 @@ pub fn report<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http, O: o
         osv,
     } = lookups;
     let advisories = ask_advisories(reading, &[&Osv::new(osv)]);
-    let answers = ask(reading, github, timber, &run, &http, python_index);
+    let answers = ask(
+        reading,
+        github,
+        timber,
+        &run,
+        &http,
+        python_index,
+        &options.asked_at,
+    );
     derive(reading, &answers, &advisories, options)
 }
 
@@ -219,7 +227,7 @@ fn wanted(reading: &Reading, lookup: &str) -> bool {
 }
 
 /// Every dependency of the reading asked of its release lookups, batched
-/// by lookup.
+/// by lookup, each answer marked as asked at `asked_at`.
 pub fn ask<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http>(
     reading: &Reading,
     graphql: G,
@@ -227,6 +235,7 @@ pub fn ask<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http>(
     run: &R,
     http: &H,
     python_index: Option<String>,
+    asked_at: &str,
 ) -> BTreeMap<Identity, Vec<Answered>> {
     let checkout = reading.state.path.clone();
     let npm = Npm::new(run, checkout.clone());
@@ -257,6 +266,8 @@ pub fn ask<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http>(
                 lookup: lookup.name().to_string(),
                 notes_lookup: notes.map(str::to_string),
                 listing,
+                asked_at: asked_at.to_string(),
+                held: None,
             });
         }
     };

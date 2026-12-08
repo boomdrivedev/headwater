@@ -39,7 +39,9 @@ use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
 use crate::config::Placed;
+use crate::identity::Identity;
 use crate::reading::Reading;
+use crate::report::Answered;
 use crate::seams::{Listed, Listing};
 
 /// The number of the held state's form. A held state of another form is
@@ -161,6 +163,29 @@ impl Held {
             }
         }
     }
+
+    /// Each dependency of `reading` with the answers held for it of each
+    /// release lookup the binding binds: the last listing with its time,
+    /// or, where a failure is held after it, the failure with its time and
+    /// the last listing beside it. A dependency with none held has none.
+    pub fn answers(&self, reading: &Reading) -> BTreeMap<Identity, Vec<Answered>> {
+        let mut answers = BTreeMap::new();
+        for dependency in &reading.deps.dependencies {
+            let Some(held) = self.identities.get(&dependency.identity.to_string()) else {
+                continue;
+            };
+            let given: Vec<Answered> = held
+                .lookups
+                .iter()
+                .filter(|(lookup, _)| reading.config.binds_release_lookup(lookup))
+                .filter_map(|(lookup, held)| held.answered(lookup))
+                .collect();
+            if !given.is_empty() {
+                answers.insert(dependency.identity.clone(), given);
+            }
+        }
+        answers
+    }
 }
 
 impl Scans {
@@ -192,6 +217,28 @@ impl Scans {
 }
 
 impl HeldLookup {
+    /// What is held, as one answer of `lookup`.
+    fn answered(&self, lookup: &str) -> Option<Answered> {
+        let notes_lookup = self.answer.as_ref().and_then(|a| a.notes_lookup.clone());
+        match (&self.failed, &self.answer) {
+            (Some(failed), held) => Some(Answered {
+                lookup: lookup.to_string(),
+                notes_lookup,
+                listing: Listing::Unreached(failed.reason.clone()),
+                asked_at: failed.asked_at.clone(),
+                held: held.clone(),
+            }),
+            (None, Some(answer)) => Some(Answered {
+                lookup: lookup.to_string(),
+                notes_lookup,
+                listing: Listing::Listed(answer.releases.clone()),
+                asked_at: answer.asked_at.clone(),
+                held: None,
+            }),
+            (None, None) => None,
+        }
+    }
+
     fn record(&mut self, began: &str, asked: &Asked) {
         match &asked.listing {
             Listing::Listed(releases) => {

@@ -10,6 +10,7 @@ use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
 use headwater_core::held::{
     tiers, time_of, Asked, Failure, Held, HeldAnswer, Scan, Scanned, TierScans,
 };
+use headwater_core::report::Answered;
 use headwater_core::seams::{Listed, Listing, NotesAnswer};
 use headwater_core::{Identity, Reading, RepositoryState};
 use proptest::prelude::*;
@@ -399,4 +400,71 @@ proptest! {
         );
         prop_assert_eq!(found.last_complete.clone(), Some(spell(last)));
     }
+}
+
+/// What is held is given as each lookup's answer: lodash's failure of
+/// today with yesterday's listing beside it, react's listing with its
+/// time, and no answer of a lookup the binding does not bind.
+#[test]
+fn sixty_four_answers_give_the_last_listing_beside_a_failure() {
+    let mut held = Held::default();
+    held.record(&asked(
+        "2026-12-07T09:00:00Z",
+        "pkg:npm/lodash",
+        "npm",
+        Listing::Listed(vec![release("4.17.21")]),
+    ));
+    held.record(&asked(
+        "2026-12-08T09:00:00Z",
+        "pkg:npm/lodash",
+        "npm",
+        Listing::Unreached("HTTP 502".into()),
+    ));
+    held.record(&asked(
+        "2026-12-08T09:00:00Z",
+        "pkg:npm/react",
+        "npm",
+        Listing::Listed(vec![release("19.0.0")]),
+    ));
+    held.record(&asked(
+        "2026-12-01T09:00:00Z",
+        "pkg:npm/react",
+        "deps-dev",
+        Listing::Listed(vec![release("18.3.1")]),
+    ));
+    let r = reading(
+        "[binding]\nrelease_lookups = [\"npm\"]\n",
+        &["pkg:npm/lodash", "pkg:npm/react", "pkg:npm/vue"],
+    );
+    let answers = held.answers(&r);
+    assert_eq!(
+        answers.keys().map(ToString::to_string).collect::<Vec<_>>(),
+        vec!["pkg:npm/lodash", "pkg:npm/react"]
+    );
+    let lodash = &answers[&Identity::parse("pkg:npm/lodash").unwrap()];
+    assert_eq!(
+        lodash,
+        &vec![Answered {
+            lookup: "npm".into(),
+            notes_lookup: None,
+            listing: Listing::Unreached("HTTP 502".into()),
+            asked_at: "2026-12-08T09:00:00Z".into(),
+            held: Some(HeldAnswer {
+                asked_at: "2026-12-07T09:00:00Z".into(),
+                notes_lookup: None,
+                releases: vec![release("4.17.21")],
+            }),
+        }]
+    );
+    let react = &answers[&Identity::parse("pkg:npm/react").unwrap()];
+    assert_eq!(
+        react,
+        &vec![Answered {
+            lookup: "npm".into(),
+            notes_lookup: None,
+            listing: Listing::Listed(vec![release("19.0.0")]),
+            asked_at: "2026-12-08T09:00:00Z".into(),
+            held: None,
+        }]
+    );
 }

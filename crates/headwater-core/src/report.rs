@@ -12,6 +12,7 @@ use sha2::{Digest, Sha256};
 
 use crate::config::Placed;
 use crate::declaration::{Declaration, Dependency, Pin, Unread};
+use crate::held::HeldAnswer;
 use crate::identity::Identity;
 use crate::reading::{Reading, RepositoryState};
 use crate::seams::{Advisories, Listed, Listing, NotesAnswer, Severity};
@@ -29,12 +30,18 @@ pub struct Options {
     pub headwater: String,
 }
 
-/// One lookup's answer for one identity, by the lookup's name.
+/// One lookup's answer for one identity, by the lookup's name, with when
+/// it was asked, and the last listing held beside it where it failed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Answered {
     pub lookup: String,
     pub notes_lookup: Option<String>,
     pub listing: Listing,
+    /// When the answer was asked, in RFC 3339.
+    pub asked_at: String,
+    /// The lookup's last listing and its time, where `listing` is a
+    /// failure and an earlier listing is held.
+    pub held: Option<HeldAnswer>,
 }
 
 /// One advisory lookup's answer for one identity at one version, by the
