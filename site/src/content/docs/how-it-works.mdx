@@ -104,8 +104,10 @@ notes whole, its advisories, and every declaration of the dependency with
 the pin each gives, so a fixer can move every one (26). The brief names
 the ecosystem's own command for the move: `npm update` or
 `npm install <name>@<version>`, `uv lock --upgrade-package`,
-`cargo update -p`, `go get`, `mise use`. Whoever makes the change runs
-it, and headwater never does. Beside the notes, a brief can carry the
+`cargo update -p`, `go get`, `mise use`, and for a flake input pinned
+at a tag, an edit of the input's ref in `flake.nix`, then
+`nix flake lock`. Whoever makes the change runs it, and headwater never
+does. Beside the notes, a brief can carry the
 published package's own diff between the pin and the release
 (`npm diff`), so a README or CHANGELOG change shows as upstream shipped
 it.
