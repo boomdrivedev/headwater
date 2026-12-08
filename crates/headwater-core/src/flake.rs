@@ -154,8 +154,9 @@ fn declaration(
 
 /// The move of `declaration`'s input to `version`, a release attested at
 /// `tags`: an edit of each claim's line from the ref the lock records to
-/// the release's tag, then `nix flake lock`. None where the pin is unknown
-/// or the input has no claim.
+/// the release's tag, then `nix flake lock`. None where the pin is
+/// unknown, the input has no claim, or no attested tag spells a version as
+/// a pin's ref does.
 pub fn describe_move(declaration: &Declaration, version: &str, tags: &[String]) -> Option<String> {
     if !matches!(declaration.pin, Pin::Known(_)) {
         return None;
@@ -336,6 +337,32 @@ mod tests {
         let sluice = input("sluice", "v0.97.2", &[3]);
         let spelled = describe_move(&sluice, "0.97.5", &tags(&["0.97.5", "v0.97.5"])).unwrap();
         assert!(spelled.contains(r"#\1v0.97.5\2#"), "{spelled}");
+    }
+
+    #[test]
+    fn sixty_six_a_flake_input_has_no_move_at_a_branch() {
+        let nixpkgs = input("nixpkgs", "nixos-unstable", &[2]);
+        assert_eq!(describe_move(&nixpkgs, "1.0.0", &tags(&["v1.0.0"])), None);
+    }
+
+    #[test]
+    fn sixty_six_a_flake_input_has_no_move_named_on_no_line() {
+        let nix = "{\n  inputs.sluice = {\n    type = \"github\";\n    owner = \"boomdrivedev\";\n    repo = \"sluice\";\n    ref = \"v0.97.2\";\n  };\n}\n";
+        let sluice = recorded("sluice", "v0.97.2", nix);
+        assert!(sluice.claims.is_empty());
+        assert_eq!(describe_move(&sluice, "0.97.5", &tags(&["v0.97.5"])), None);
+    }
+
+    #[test]
+    fn sixty_six_a_flake_input_has_no_move_with_no_tag_attested() {
+        let sluice = input("sluice", "v0.97.2", &[3]);
+        assert_eq!(describe_move(&sluice, "0.97.5", &[]), None);
+    }
+
+    #[test]
+    fn sixty_six_a_flake_input_has_no_move_to_a_tag_a_ref_cannot_spell() {
+        let cli = input("cli", "cli-v1.2.3", &[4]);
+        assert_eq!(describe_move(&cli, "1.3.0", &tags(&["cli/v1.3.0"])), None);
     }
 
     #[test]
