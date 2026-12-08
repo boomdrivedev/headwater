@@ -1,0 +1,253 @@
+//! The held state: what headwater keeps of its own for one repository so a
+//! run need not ask a lookup it asked within a tier's cadence. It is kept
+//! by identity and lookup, never by repository state, so a run of any
+//! checkout of the clone reads and writes it as any other does.
+//!
+//! For each identity it keeps each release lookup's last answer with the
+//! time it was asked, the last failure beside it while that failure is
+//! later, and the identity's newest scan and last complete scan. A run's
+//! record is merged in so that each field keeps the later of two, which
+//! makes recording two runs in either order give one held state.
+//!
+//! ```json
+//! {
+//!   "format": 1,
+//!   "identities": {
+//!     "pkg:npm/lodash": {
+//!       "scans": {
+//!         "newest": { "began": "2026-12-08T09:00:00Z", "complete": false },
+//!         "last_complete": "2026-12-07T09:00:00Z"
+//!       },
+//!       "lookups": {
+//!         "npm": {
+//!           "answer": { "asked_at": "2026-12-07T09:00:00Z", "notes_lookup": null, "releases": [] },
+//!           "failed": { "asked_at": "2026-12-08T09:00:00Z", "reason": "HTTP 502" }
+//!         }
+//!       }
+//!     }
+//!   }
+//! }
+//! ```
+//!
+//! Every time is RFC 3339, compared as a time and never as text.
+
+use std::cmp::Ordering;
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use time::format_description::well_known::Rfc3339;
+use time::OffsetDateTime;
+
+use crate::seams::{Listed, Listing};
+
+/// The number of the held state's form. A held state of another form is
+/// read as unread, and nothing is written over it.
+pub const FORMAT: u64 = 1;
+
+/// The held state of one clone.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Held {
+    pub format: u64,
+    /// What is held of each identity, by its Package URL.
+    #[serde(default)]
+    pub identities: BTreeMap<String, HeldIdentity>,
+}
+
+impl Default for Held {
+    fn default() -> Held {
+        Held {
+            format: FORMAT,
+            identities: BTreeMap::new(),
+        }
+    }
+}
+
+/// What is held of one identity: its scans, and each release lookup's
+/// answer by the lookup's name.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeldIdentity {
+    #[serde(default)]
+    pub scans: Scans,
+    #[serde(default)]
+    pub lookups: BTreeMap<String, HeldLookup>,
+}
+
+/// An identity's newest scan, and when its last complete scan began.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Scans {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub newest: Option<NewestScan>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_complete: Option<String>,
+}
+
+/// When a scan began, and whether every lookup asked about the identity
+/// in it answered.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewestScan {
+    pub began: String,
+    pub complete: bool,
+}
+
+/// One release lookup's last answer for an identity, and its last failure
+/// while that failure is later than the answer.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeldLookup {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<HeldAnswer>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed: Option<Failure>,
+}
+
+/// A lookup's listing as it gave it, notes whole, with when it was asked.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeldAnswer {
+    pub asked_at: String,
+    pub notes_lookup: Option<String>,
+    pub releases: Vec<Listed>,
+}
+
+/// A lookup that was not reached, with why and when it was asked.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Failure {
+    pub asked_at: String,
+    pub reason: String,
+}
+
+/// What one run learned: when it began, and for each identity it scanned,
+/// each release lookup's answer and whether its scan was complete. An
+/// identity asked of no release lookup is scanned too, and complete.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Scan {
+    pub began: String,
+    pub identities: BTreeMap<String, Scanned>,
+}
+
+/// One identity's part of a run.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Scanned {
+    /// Each release lookup's answer, by the lookup's name.
+    pub lookups: BTreeMap<String, Asked>,
+    /// Whether every release lookup and every advisory lookup asked about
+    /// the identity answered.
+    pub complete: bool,
+}
+
+/// One release lookup's answer in a run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Asked {
+    pub notes_lookup: Option<String>,
+    pub listing: Listing,
+}
+
+impl Held {
+    /// `scan` merged in: for each identity and lookup, a listing kept as
+    /// the answer where it is later than the one held, a failure kept
+    /// where it is later than both the failure and the answer held, the
+    /// newest scan where it began later, and the last complete scan where
+    /// it is complete and began later. Each field keeps the later of two,
+    /// so two runs recorded in either order give one held state.
+    pub fn record(&mut self, scan: &Scan) {
+        for (identity, scanned) in &scan.identities {
+            let held = self.identities.entry(identity.clone()).or_default();
+            held.scans.record(&scan.began, scanned.complete);
+            for (lookup, asked) in &scanned.lookups {
+                held.lookups
+                    .entry(lookup.clone())
+                    .or_default()
+                    .record(&scan.began, asked);
+            }
+        }
+    }
+}
+
+impl Scans {
+    fn record(&mut self, began: &str, complete: bool) {
+        let given = NewestScan {
+            began: began.to_string(),
+            complete,
+        };
+        self.newest = Some(match self.newest.take() {
+            None => given,
+            Some(held) => match compare(&given.began, &held.began) {
+                Ordering::Greater => given,
+                Ordering::Less => held,
+                // Two scans that began at one time: the later spelling, and
+                // complete only where both were.
+                Ordering::Equal => NewestScan {
+                    began: given.began.max(held.began),
+                    complete: given.complete && held.complete,
+                },
+            },
+        });
+        if complete {
+            self.last_complete = Some(match self.last_complete.take() {
+                None => began.to_string(),
+                Some(held) => later(held, began.to_string(), |t| t),
+            });
+        }
+    }
+}
+
+impl HeldLookup {
+    fn record(&mut self, began: &str, asked: &Asked) {
+        match &asked.listing {
+            Listing::Listed(releases) => {
+                let given = HeldAnswer {
+                    asked_at: began.to_string(),
+                    notes_lookup: asked.notes_lookup.clone(),
+                    releases: releases.clone(),
+                };
+                self.answer = Some(match self.answer.take() {
+                    None => given,
+                    Some(held) => later(held, given, |a| &a.asked_at),
+                });
+            }
+            Listing::Unreached(reason) => {
+                let given = Failure {
+                    asked_at: began.to_string(),
+                    reason: reason.clone(),
+                };
+                self.failed = Some(match self.failed.take() {
+                    None => given,
+                    Some(held) => later(held, given, |f| &f.asked_at),
+                });
+            }
+        }
+        // A failure never erases the answer, and is kept only while it is
+        // later than it.
+        if let (Some(failed), Some(answer)) = (&self.failed, &self.answer) {
+            if compare(&failed.asked_at, &answer.asked_at) != Ordering::Greater {
+                self.failed = None;
+            }
+        }
+    }
+}
+
+/// The time `text` spells in RFC 3339; none where it spells none.
+pub fn time_of(text: &str) -> Option<OffsetDateTime> {
+    OffsetDateTime::parse(text, &Rfc3339).ok()
+}
+
+/// Two RFC 3339 times compared as times; one that does not read is
+/// earlier than any that does.
+fn compare(a: &str, b: &str) -> Ordering {
+    time_of(a).cmp(&time_of(b))
+}
+
+/// The later of two values by the time each was asked; of two asked at
+/// one time, the one whose JSON is greater, so the choice never depends on
+/// which was recorded first.
+fn later<T: Serialize>(held: T, given: T, at: impl Fn(&T) -> &str) -> T {
+    let key = |value: &T| {
+        (
+            time_of(at(value)),
+            serde_json::to_string(value).unwrap_or_default(),
+        )
+    };
+    if key(&given) > key(&held) {
+        given
+    } else {
+        held
+    }
+}
