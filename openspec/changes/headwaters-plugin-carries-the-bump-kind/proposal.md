@@ -106,7 +106,8 @@ None.
 - `Cargo.toml`, `plugins/boomdrive/Cargo.toml` and `Cargo.lock`:
   `weir-kinds` and `weir-policy` at the revision the workspace pins for
   weir's crates, as dev-dependencies, so a test reads the package and the
-  rules as Flume and millpond read them.
+  rules as Flume and millpond read them; that revision moves to weir's
+  `c499c74a`, the first that reads a statechart kind's package.
 - `docs/adr/`: one proposed record.
 - The site's how-it-fits page and the README.
 - No lookup is asked anything new. The bump reads the checkout alone.

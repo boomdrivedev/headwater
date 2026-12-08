@@ -326,7 +326,12 @@ priority = "normal"
 ### D8. The package and the rules are read as Flume and millpond read them
 
 `weir-kinds` and `weir-policy`, at the revision `Cargo.toml` pins for
-weir's crates, are dev-dependencies of the plugin. A test reads the
+weir's crates, are dev-dependencies of the plugin. That revision is
+weir's `c499c74a`, the first whose `read_package_dir` reads a package
+whose one kind is a statechart kind, as `headwater/bump@1` is, and which
+Flume's own revision of weir holds. From `4b7bdae`, the revision before
+it, it changes weir-kinds and weir-signals alone, so the adapter's
+crates read as they did. A test reads the
 package with `weir_kinds::read_package_dir` as `headwater/bump@1`, and
 the statechart's states, their machines and params and their
 transitions. A test reads `rules.toml` with `weir_policy::Policy::read`,
@@ -334,6 +339,10 @@ and finds the first rule whose `when.holds` for each capture's facts. The
 rules' test runs over every level and every advisories form, five by
 three, as one test (`a-rule-over-every-input-is-one-property-test`). No
 test reads a prompt for its words (`no-task-reads-markdown`).
+
+- Not taken: `weir-kinds` at a revision of its own, beside the others at
+  `4b7bdae`. The family's crates stand at one revision of weir's main, and
+  two would build two of each crate they share.
 
 ## Risks / Trade-offs
 
