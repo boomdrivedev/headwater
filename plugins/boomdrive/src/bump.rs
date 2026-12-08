@@ -277,7 +277,9 @@ fn verdict(dependency: &Dependency, pin: &str, version: &str) -> Verdict {
             .range
             .as_ref()
             .and_then(|range| rules.inside(&declaration.description, range, version));
-        match describe_move(&dependency.identity, declaration, version, inside) {
+        // The parameters carry no tag a lookup attests, and the bump asks
+        // no lookup, so a flake input pinned at a tag spells no move here.
+        match describe_move(&dependency.identity, declaration, version, &[], inside) {
             None => {
                 return Verdict::Cannot(format!(
                     "its declaration {} spells no move",

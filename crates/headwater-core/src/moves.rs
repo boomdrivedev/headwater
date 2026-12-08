@@ -8,14 +8,16 @@ use crate::identity::Identity;
 use crate::{actions, cargo, container, flake, golang, mise, npm, python, watch};
 
 /// The move of `declaration`'s dependency, of `identity`, to `version`,
-/// keyed by the description that read it; `inside` says whether the
-/// version is inside the declaration's range, where it gives one. None
-/// where the ecosystem spells no move: a fixer moves the declaration's own
-/// lines then.
+/// keyed by the description that read it; `tags` are the tags the
+/// release's lookups attest, in the report's order, and `inside` says
+/// whether the version is inside the declaration's range, where it gives
+/// one. None where the ecosystem spells no move: a fixer moves the
+/// declaration's own lines then.
 pub fn describe_move(
     identity: &Identity,
     declaration: &Declaration,
     version: &str,
+    tags: &[String],
     inside: Option<bool>,
 ) -> Option<String> {
     match declaration.description.as_str() {
@@ -24,7 +26,8 @@ pub fn describe_move(
         cargo::PROFILE => cargo::describe_move(identity, declaration),
         golang::PROFILE => golang::describe_move(identity, version),
         mise::PROFILE => mise::describe_move(declaration, version),
-        flake::PROFILE | actions::PROFILE | container::PROFILE | watch::PROFILE => None,
+        flake::PROFILE => flake::describe_move(declaration, version, tags),
+        actions::PROFILE | container::PROFILE | watch::PROFILE => None,
         _ => None,
     }
 }
@@ -33,6 +36,7 @@ pub fn describe_move(
 mod tests {
     use super::*;
     use crate::declaration::Pin;
+    use crate::version::TagScheme;
 
     fn declared(description: &str, label: &str) -> Declaration {
         Declaration {
@@ -51,9 +55,20 @@ mod tests {
     }
 
     #[test]
-    fn sixty_six_a_flake_input_has_no_move() {
-        let sluice = declared(flake::PROFILE, "sluice");
+    fn sixty_six_a_flake_input_moves_by_its_claims_and_its_lock() {
+        let sluice = Declaration {
+            says: "github:boomdrivedev/sluice/v0.97.2".into(),
+            pin: Pin::Known("0.97.2".into()),
+            tag_scheme: Some(TagScheme::default()),
+            claims: vec!["flake.nix:42".into()],
+            ..declared(flake::PROFILE, "sluice")
+        };
         let identity = Identity::github("boomdrivedev", "sluice");
-        assert_eq!(describe_move(&identity, &sluice, "0.97.5", None), None);
+        assert_eq!(
+            describe_move(&identity, &sluice, "0.97.5", &["v0.97.5".into()], None).as_deref(),
+            Some(
+                r"sed -i.orig -E -e '42s#([/=])v0\.97\.2([^A-Za-z0-9._@+-]|$)#\1v0.97.5\2#' flake.nix && rm flake.nix.orig && nix flake lock"
+            )
+        );
     }
 }

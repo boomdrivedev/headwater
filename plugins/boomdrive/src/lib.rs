@@ -210,6 +210,7 @@ fn capture(dependency: &DependencyReport, release: &ReleaseReport) -> Result<Cap
 /// The moves to `release` that its dependency's declarations' ecosystems
 /// spell, each once, in the declarations' order.
 pub fn moves(dependency: &DependencyReport, release: &ReleaseReport) -> Vec<String> {
+    let tags: Vec<String> = release.attested.iter().map(|a| a.tag.clone()).collect();
     let mut moves: Vec<String> = Vec::new();
     for declaration in &dependency.declarations {
         let inside = release
@@ -217,7 +218,13 @@ pub fn moves(dependency: &DependencyReport, release: &ReleaseReport) -> Vec<Stri
             .iter()
             .find(|mark| mark.declaration == declaration.location)
             .map(|mark| mark.inside);
-        let spelled = describe_move(&dependency.identity, declaration, &release.version, inside);
+        let spelled = describe_move(
+            &dependency.identity,
+            declaration,
+            &release.version,
+            &tags,
+            inside,
+        );
         if let Some(spelled) = spelled.filter(|m| !moves.contains(m)) {
             moves.push(spelled);
         }
