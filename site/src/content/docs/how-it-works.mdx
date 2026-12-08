@@ -67,12 +67,50 @@ reports both, so a major release is never hidden.
 
 A repository names tiers of its dependencies in `.config/headwater.toml`,
 each with a cadence: the longest the tier may go without a complete scan.
-A repository with no such file has one tier, scanned every seven days.
-When a session starts, headwater scans the tiers that are due and reaches
-only their sources (15). Asked again before a tier falls due, it answers
-from what it holds and reaches no source (17). A scan that cannot reach a
+A cadence is a whole number of hours, days or weeks, `12h`, `1d` or `2w`;
+a file that spells one otherwise is refused, naming the tier, and read as
+no file. A repository with no such file has one tier, scanned every seven
+days.
+
+```toml
+[default]
+cadence = "7d"
+
+[tiers.favorites]
+cadence = "1d"
+identities = ["pkg:npm/lodash"]
+```
+
+Each run scans the tiers that are due and reaches only their sources (15).
+A tier is due where one of its dependencies was never scanned, where the
+newest scan of one was incomplete, or where its cadence has passed since
+its last complete scan began. Asked again before a tier falls due,
+headwater reaches none of its sources (17). A scan that cannot reach a
 source reports what it could read, names the rest unread, and leaves the
 tier due (16).
+
+Every tier is still reported. A tier that is not due is reported from the
+answers headwater holds, each lookup's answer with the time it was asked,
+and a lookup that fails today gives yesterday's answer beside the failure
+(64). Each tier says whether this run asked it, when its newest scan
+began, and that it is due or when it falls due:
+
+```text
+tier favorites (cadence 1d): not asked, newest scan 2026-12-08T09:00:00Z, due at 2026-12-09T09:00:00Z
+
+  lodash  pkg:npm/lodash  pins 4.17.20  1 newer
+    4.17.21        patch      2021-02-20  https://www.npmjs.com/package/lodash/v/4.17.21
+```
+
+What it holds stands in the clone's git directory, as
+`<git common dir>/headwater/held.json`, so every worktree of the clone
+shares it, whatever commit each has checked out (28, 63). Deleting it
+makes every tier due, and the next run asks every source again and
+rebuilds it (29):
+
+```sh
+rm -r "$(git rev-parse --git-common-dir)/headwater"
+```
 
 <Figure wide={tiersSvg('wide')} tall={tiersSvg('tall')} />
 

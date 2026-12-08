@@ -20,7 +20,9 @@ change is theirs.
 > identity, and reports each dependency an advisory names as affected. Every
 > other identity, each flake input among them, is known to no advisory
 > lookup, and advisories OSV could not give are unread, never not affected.
-> The other lookups, tiers' cadence and the held state are still to build.
+> A run asks only the tiers that are due by their cadence, and reports every
+> other tier from the answers it holds, with their times; it keeps its held
+> state in the clone's git directory. The other lookups are still to build.
 > The [roadmap](https://agentplot.github.io/headwater/roadmap/) orders the
 > work.
 

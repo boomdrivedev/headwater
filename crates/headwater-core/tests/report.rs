@@ -1,15 +1,16 @@
 //! The derivation against fixed readings and fixed lookup answers. Each
 //! case says, in its doc comment, what of a report it holds the core to.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin, Unread};
-use headwater_core::report::{AdvisoriesStatus, AdvisoryAnswered, Answered, Status};
+use headwater_core::held::{tiers, Held, HeldAnswer, Scan, Scanned};
+use headwater_core::report::{AdvisoriesStatus, AdvisoryAnswered, Answered, HeldReport, Status};
 use headwater_core::seams::{Advisories, Advisory, Listed, Listing, NotesAnswer, Severity};
 use headwater_core::{
-    derive, Identity, Level, Options, Reading, Report, RepositoryState, TagScheme,
+    derive, Identity, Level, Options, Reading, Report, RepositoryState, RunAccount, TagScheme,
 };
 
 fn declared(location: &str, pin: Pin, label: &str, range: Option<&str>) -> Declaration {
@@ -126,6 +127,8 @@ fn listed(releases: Vec<Listed>) -> Vec<Answered> {
     vec![Answered {
         lookup: "fixture".into(),
         notes_lookup: Some("fixture-notes".into()),
+        asked_at: "2026-10-17T08:00:00Z".into(),
+        held: None,
         listing: Listing::Listed(releases),
     }]
 }
@@ -175,7 +178,13 @@ fn s16_levels_and_prereleases() {
             release("1.4.3", false, text("fix")),
         ]),
     );
-    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
+    let report = derive(
+        &r,
+        &answers,
+        &BTreeMap::new(),
+        &RunAccount::default(),
+        &options(None),
+    );
     let ui = find(&report, "pkg:github/acme/ui");
     let newer: Vec<(&str, Level)> = ui
         .newer
@@ -196,7 +205,13 @@ fn s16_levels_and_prereleases() {
         r.deps.dependencies.clone(),
         "[tiers.favorites]\nidentities = [\"pkg:github/acme/ui\"]\nprereleases = true\n",
     );
-    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
+    let report = derive(
+        &r,
+        &answers,
+        &BTreeMap::new(),
+        &RunAccount::default(),
+        &options(None),
+    );
     let ui = find(&report, "pkg:github/acme/ui");
     let first = &ui.newer.as_ref().unwrap()[0];
     assert_eq!(
@@ -235,7 +250,13 @@ fn three_unknown_pins_and_fifty_eight_unknown_identities() {
         Identity::github("nixos", "nixpkgs"),
         listed(vec![release("25.5.0", false, NotesAnswer::WroteNothing)]),
     );
-    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
+    let report = derive(
+        &r,
+        &answers,
+        &BTreeMap::new(),
+        &RunAccount::default(),
+        &options(None),
+    );
     let nixpkgs = find(&report, "pkg:github/nixos/nixpkgs");
     assert_eq!(nixpkgs.newer, None);
     assert_eq!(nixpkgs.newest.as_ref().unwrap().version, "25.5.0");
@@ -271,6 +292,8 @@ fn s3_an_unreached_lookup_is_unread_with_its_reason() {
         vec![Answered {
             lookup: "fixture".into(),
             notes_lookup: None,
+            asked_at: "2026-10-17T08:00:00Z".into(),
+            held: None,
             listing: Listing::Unreached("HTTP 502".into()),
         }],
     );
@@ -282,7 +305,13 @@ fn s3_an_unreached_lookup_is_unread_with_its_reason() {
             NotesAnswer::Unread("timed out".into()),
         )]),
     );
-    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
+    let report = derive(
+        &r,
+        &answers,
+        &BTreeMap::new(),
+        &RunAccount::default(),
+        &options(None),
+    );
     let down = find(&report, "pkg:github/acme/down");
     assert!(matches!(&down.status, Status::Unread { reason } if reason.contains("HTTP 502")));
     assert_eq!(down.newer, None);
@@ -314,11 +343,15 @@ fn sixteen_a_lookup_unreached_beside_one_that_lists() {
             Answered {
                 lookup: "mise".into(),
                 notes_lookup: None,
+                asked_at: "2026-10-17T08:00:00Z".into(),
+                held: None,
                 listing: Listing::Unreached("mise.toml is not trusted".into()),
             },
             Answered {
                 lookup: "github-releases".into(),
                 notes_lookup: Some("fixture-notes".into()),
+                asked_at: "2026-10-17T08:00:00Z".into(),
+                held: None,
                 listing: Listing::Listed(vec![
                     release("2.62.0", false, text("the pin's own")),
                     release("2.63.0", false, text("fix")),
@@ -326,7 +359,13 @@ fn sixteen_a_lookup_unreached_beside_one_that_lists() {
             },
         ],
     );
-    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
+    let report = derive(
+        &r,
+        &answers,
+        &BTreeMap::new(),
+        &RunAccount::default(),
+        &options(None),
+    );
     let cli = find(&report, "pkg:github/cli/cli");
     assert_eq!(
         cli.status,
@@ -361,7 +400,13 @@ fn seven_undecided_releases_are_given_apart() {
         Identity::github("acme", "cal"),
         listed(vec![release("2026.10", false, text("calendar"))]),
     );
-    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
+    let report = derive(
+        &r,
+        &answers,
+        &BTreeMap::new(),
+        &RunAccount::default(),
+        &options(None),
+    );
     let cal = find(&report, "pkg:github/acme/cal");
     assert_eq!(cal.newer.as_ref().unwrap().len(), 0);
     assert_eq!(cal.undecided[0].version, "2026.10");
@@ -396,7 +441,13 @@ fn s13_ranges_mark_releases_and_the_oldest_pin_decides() {
             release("4.0.0", false, text("major")),
         ]),
     );
-    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
+    let report = derive(
+        &r,
+        &answers,
+        &BTreeMap::new(),
+        &RunAccount::default(),
+        &options(None),
+    );
     let client = find(&report, "pkg:github/acme/client");
     assert_eq!(client.pin.version.as_deref(), Some("3.1.0"));
     let marks: Vec<(&str, bool)> = client
@@ -429,13 +480,25 @@ fn s7_notes_whole_or_a_portion() {
         Identity::github("acme", "big"),
         listed(vec![release("1.1.0", false, text(&long))]),
     );
-    let whole = derive(&r, &answers, &BTreeMap::new(), &options(None));
+    let whole = derive(
+        &r,
+        &answers,
+        &BTreeMap::new(),
+        &RunAccount::default(),
+        &options(None),
+    );
     let notes = &find(&whole, "pkg:github/acme/big").newer.as_ref().unwrap()[0].notes[0];
     assert_eq!(notes.text.as_deref(), Some(long.as_str()));
     assert_eq!(notes.whole, Some(true));
     assert!(long.len() > 40 * 1024);
 
-    let part = derive(&r, &answers, &BTreeMap::new(), &options(Some(1000)));
+    let part = derive(
+        &r,
+        &answers,
+        &BTreeMap::new(),
+        &RunAccount::default(),
+        &options(Some(1000)),
+    );
     let notes = &find(&part, "pkg:github/acme/big").newer.as_ref().unwrap()[0].notes[0];
     let given = notes.text.as_deref().unwrap();
     assert!(given.len() <= 1000 && given.ends_with('\n') && long.starts_with(given));
@@ -459,7 +522,13 @@ fn seventy_one_facts_and_ten_identity() {
         Identity::github("acme", "ui"),
         listed(vec![release("1.0.1", false, text("x"))]),
     );
-    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
+    let report = derive(
+        &r,
+        &answers,
+        &BTreeMap::new(),
+        &RunAccount::default(),
+        &options(None),
+    );
     let release = &find(&report, "pkg:github/acme/ui").newer.as_ref().unwrap()[0];
     assert_eq!(release.release, "pkg:github/acme/ui@1.0.1");
     let facts = serde_json::Value::Object(release.facts.clone());
@@ -484,7 +553,13 @@ fn s14_two_tiers_alike() {
         ],
         "[tiers.a]\nidentities = [\"pkg:github/acme/twin\"]\n[tiers.b]\nidentities = [\"pkg:github/acme/twin\"]\n",
     );
-    let report = derive(&r, &BTreeMap::new(), &BTreeMap::new(), &options(None));
+    let report = derive(
+        &r,
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+        &RunAccount::default(),
+        &options(None),
+    );
     let twin = find(&report, "pkg:github/acme/twin");
     assert!(matches!(&twin.status, Status::Unread { reason } if reason.contains("a and b")));
     assert_eq!(report.unplaced.len(), 1);
@@ -513,10 +588,22 @@ fn thirty_two_the_derivation_is_deterministic() {
             release("1.0.1", false, text("a")),
         ]),
     );
-    let one =
-        serde_json::to_string(&derive(&r, &answers, &BTreeMap::new(), &options(None))).unwrap();
-    let two =
-        serde_json::to_string(&derive(&r, &answers, &BTreeMap::new(), &options(None))).unwrap();
+    let one = serde_json::to_string(&derive(
+        &r,
+        &answers,
+        &BTreeMap::new(),
+        &RunAccount::default(),
+        &options(None),
+    ))
+    .unwrap();
+    let two = serde_json::to_string(&derive(
+        &r,
+        &answers,
+        &BTreeMap::new(),
+        &RunAccount::default(),
+        &options(None),
+    ))
+    .unwrap();
     assert_eq!(one, two);
 }
 
@@ -573,7 +660,13 @@ fn six_a_pypi_dependency_is_newer_by_pep_440() {
             unmarked("0.114.2"),
         ]),
     );
-    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
+    let report = derive(
+        &r,
+        &answers,
+        &BTreeMap::new(),
+        &RunAccount::default(),
+        &options(None),
+    );
     assert_eq!(
         newer(&report, "pkg:pypi/fastapi"),
         vec![
@@ -609,7 +702,13 @@ fn seventy_a_calendar_tag_scheme_levels_undecided() {
         Identity::github("jdx", "mise"),
         listed(vec![unmarked("2026.11.9"), unmarked("2026.9.30")]),
     );
-    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
+    let report = derive(
+        &r,
+        &answers,
+        &BTreeMap::new(),
+        &RunAccount::default(),
+        &options(None),
+    );
     assert_eq!(
         newer(&report, "pkg:github/jdx/mise"),
         vec![("2026.11.9".to_string(), Level::Undecided)]
@@ -628,7 +727,13 @@ fn seventy_a_calendar_tag_scheme_levels_undecided() {
         Identity::github("acme", "cal"),
         listed(vec![unmarked("2026.10")]),
     );
-    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
+    let report = derive(
+        &r,
+        &answers,
+        &BTreeMap::new(),
+        &RunAccount::default(),
+        &options(None),
+    );
     let cal = find(&report, "pkg:github/acme/cal");
     assert!(cal.newer.as_ref().unwrap().is_empty());
     assert_eq!(cal.undecided[0].version, "2026.10");
@@ -657,7 +762,13 @@ fn fifty_six_a_pep_440_range_marks() {
         Identity::parse("pkg:pypi/fastapi").unwrap(),
         listed(vec![unmarked("0.115.4"), unmarked("0.116.0")]),
     );
-    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
+    let report = derive(
+        &r,
+        &answers,
+        &BTreeMap::new(),
+        &RunAccount::default(),
+        &options(None),
+    );
     let marks: Vec<(&str, bool)> = find(&report, "pkg:pypi/fastapi")
         .newer
         .as_ref()
@@ -703,6 +814,7 @@ fn eight_an_unmarked_prerelease_by_its_rules() {
         &reading(dependencies.clone(), ""),
         &answers,
         &BTreeMap::new(),
+        &RunAccount::default(),
         &options(None),
     );
     assert_eq!(
@@ -721,6 +833,7 @@ fn eight_an_unmarked_prerelease_by_its_rules() {
         &reading(dependencies, asking),
         &answers,
         &BTreeMap::new(),
+        &RunAccount::default(),
         &options(None),
     );
     let fastapi = newer(&report, "pkg:pypi/fastapi");
@@ -745,7 +858,13 @@ fn eighteen_affected_by_an_advisory_naming_one_of_two_pins() {
             osv("4.17.21", Advisories::Read(vec![])),
         ],
     );
-    let report = derive(&r, &BTreeMap::new(), &advisories, &options(None));
+    let report = derive(
+        &r,
+        &BTreeMap::new(),
+        &advisories,
+        &RunAccount::default(),
+        &options(None),
+    );
     let lodash = find(&report, "pkg:npm/lodash");
     assert_eq!(
         lodash.advisories.status,
@@ -806,7 +925,13 @@ fn eighteen_affected_by_none_where_no_advisory_names_a_pin() {
         Identity::parse("pkg:cargo/time").unwrap(),
         vec![osv("0.3.36", Advisories::Read(vec![]))],
     );
-    let report = derive(&r, &BTreeMap::new(), &advisories, &options(None));
+    let report = derive(
+        &r,
+        &BTreeMap::new(),
+        &advisories,
+        &RunAccount::default(),
+        &options(None),
+    );
     let time = find(&report, "pkg:cargo/time");
     assert_eq!(
         time.advisories.status,
@@ -827,7 +952,13 @@ fn eighteen_affected_by_none_where_no_advisory_names_a_pin() {
         )],
         "",
     );
-    let report = derive(&r, &BTreeMap::new(), &BTreeMap::new(), &options(None));
+    let report = derive(
+        &r,
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+        &RunAccount::default(),
+        &options(None),
+    );
     assert!(report.binding.advisory_lookups.is_empty());
     assert_eq!(
         find(&report, "pkg:github/boomdrivedev/sluice")
@@ -862,7 +993,13 @@ fn eighteen_withdrawn_advisory_affects_nothing() {
             Advisories::Read(vec![ghsa_35jh(Some("2026-09-01T00:00:00Z"))]),
         )],
     );
-    let report = derive(&r, &BTreeMap::new(), &advisories, &options(None));
+    let report = derive(
+        &r,
+        &BTreeMap::new(),
+        &advisories,
+        &RunAccount::default(),
+        &options(None),
+    );
     let lodash = find(&report, "pkg:npm/lodash");
     assert_eq!(
         lodash.advisories.status,
@@ -901,7 +1038,13 @@ fn eighteen_never_none_when_osv_is_unreached() {
         Identity::parse("pkg:npm/lodash").unwrap(),
         vec![osv("4.17.20", Advisories::Unreached("HTTP 503".into()))],
     );
-    let report = derive(&r, &answers, &advisories, &options(None));
+    let report = derive(
+        &r,
+        &answers,
+        &advisories,
+        &RunAccount::default(),
+        &options(None),
+    );
     let lodash = find(&report, "pkg:npm/lodash");
     assert_eq!(
         lodash.advisories.status,
@@ -942,7 +1085,13 @@ fn eighteen_never_none_for_an_identity_no_advisory_lookup_knows() {
         Identity::github("boomdrivedev", "sluice"),
         listed(vec![release("0.97.5", false, text("a fix"))]),
     );
-    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
+    let report = derive(
+        &r,
+        &answers,
+        &BTreeMap::new(),
+        &RunAccount::default(),
+        &options(None),
+    );
     let sluice = find(&report, "pkg:github/boomdrivedev/sluice");
     assert_eq!(sluice.advisories.status, AdvisoriesStatus::KnownToNoLookup);
     let json = serde_json::to_value(&sluice.advisories).unwrap();
@@ -967,7 +1116,13 @@ fn eighteen_never_none_for_an_unknown_pin() {
         )],
         "",
     );
-    let report = derive(&r, &BTreeMap::new(), &BTreeMap::new(), &options(None));
+    let report = derive(
+        &r,
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+        &RunAccount::default(),
+        &options(None),
+    );
     let left_pad = find(&report, "pkg:npm/left-pad");
     assert_eq!(left_pad.advisories.status, AdvisoriesStatus::PinUnknown);
     let json = serde_json::to_value(&left_pad.advisories).unwrap();
@@ -1002,7 +1157,13 @@ fn nineteen_advisories_stand_apart_from_notes() {
         Identity::parse("pkg:npm/lodash").unwrap(),
         vec![osv("4.17.20", Advisories::Read(vec![]))],
     );
-    let report = derive(&r, &answers, &advisories, &options(None));
+    let report = derive(
+        &r,
+        &answers,
+        &advisories,
+        &RunAccount::default(),
+        &options(None),
+    );
     let lodash = find(&report, "pkg:npm/lodash");
     assert_eq!(
         lodash.advisories.status,
@@ -1055,7 +1216,13 @@ fn seventy_one_facts_name_the_advisories() {
         Identity::parse("pkg:cargo/time").unwrap(),
         vec![osv("0.3.36", Advisories::Read(vec![]))],
     );
-    let report = derive(&r, &answers, &advisories, &options(None));
+    let report = derive(
+        &r,
+        &answers,
+        &advisories,
+        &RunAccount::default(),
+        &options(None),
+    );
     let fact = |identity: &str| {
         find(&report, identity).newer.as_ref().unwrap()[0].facts["advisories"].clone()
     };
@@ -1064,4 +1231,168 @@ fn seventy_one_facts_name_the_advisories() {
         serde_json::json!(["GHSA-35jh-r3h4-6jhm"])
     );
     assert_eq!(fact("pkg:cargo/time"), serde_json::json!("none"));
+}
+
+/// lodash, pinned at 4.17.20.
+fn lodash() -> Dependency {
+    dependency_of(
+        "pkg:npm/lodash",
+        vec![declared(
+            "package-lock.json#/packages/a",
+            Pin::Known("4.17.20".into()),
+            "lodash",
+            None,
+        )],
+    )
+}
+
+/// npm's three releases of lodash.
+fn lodash_releases() -> Vec<Listed> {
+    ["4.17.19", "4.17.20", "4.17.21"]
+        .into_iter()
+        .map(|v| release(v, false, text("a fix\n")))
+        .collect()
+}
+
+/// npm listed three releases of lodash yesterday and is unreached for it
+/// today: lodash is unread naming the failure, its newer releases those of
+/// yesterday's listing, and its npm lookup gives today's failure with
+/// yesterday's listing beside it.
+#[test]
+fn sixty_four_the_report_gives_yesterdays_answer_beside_todays_failure() {
+    let r = reading(vec![lodash()], "");
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        Identity::parse("pkg:npm/lodash").unwrap(),
+        vec![Answered {
+            lookup: "npm".into(),
+            notes_lookup: None,
+            listing: Listing::Unreached("HTTP 502".into()),
+            asked_at: "2026-12-08T09:00:00Z".into(),
+            held: Some(HeldAnswer {
+                asked_at: "2026-12-07T09:00:00Z".into(),
+                notes_lookup: None,
+                releases: lodash_releases(),
+            }),
+        }],
+    );
+    let report = derive(
+        &r,
+        &answers,
+        &BTreeMap::new(),
+        &RunAccount::default(),
+        &options(None),
+    );
+    let lodash = find(&report, "pkg:npm/lodash");
+    assert_eq!(
+        lodash.status,
+        Status::Unread {
+            reason: "npm: HTTP 502".into()
+        }
+    );
+    let newer: Vec<&str> = lodash
+        .newer
+        .as_ref()
+        .unwrap()
+        .iter()
+        .map(|r| r.version.as_str())
+        .collect();
+    assert_eq!(newer, vec!["4.17.21"]);
+    assert_eq!(
+        serde_json::to_value(&lodash.lookups).unwrap(),
+        serde_json::json!([{
+            "lookup": "npm", "answer": "unreached", "reason": "HTTP 502",
+            "asked_at": "2026-12-08T09:00:00Z",
+            "held": {"asked_at": "2026-12-07T09:00:00Z", "releases": 3}
+        }])
+    );
+}
+
+/// A dependency of a tier not asked is reported from npm's answer held for
+/// it: read, its newer releases those of the answer, and its npm lookup
+/// giving the answer's time.
+#[test]
+fn sixty_four_the_report_gives_a_held_answer_of_a_tier_not_asked() {
+    let r = reading(vec![lodash()], "");
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        Identity::parse("pkg:npm/lodash").unwrap(),
+        vec![Answered {
+            lookup: "npm".into(),
+            notes_lookup: None,
+            listing: Listing::Listed(lodash_releases()),
+            asked_at: "2026-12-07T09:00:00Z".into(),
+            held: None,
+        }],
+    );
+    let report = derive(
+        &r,
+        &answers,
+        &BTreeMap::new(),
+        &RunAccount::default(),
+        &options(None),
+    );
+    let lodash = find(&report, "pkg:npm/lodash");
+    assert_eq!(lodash.status, Status::Read);
+    assert_eq!(lodash.newer.as_ref().unwrap()[0].version, "4.17.21");
+    assert_eq!(lodash.lookups[0].asked_at, "2026-12-07T09:00:00Z");
+    assert_eq!(lodash.lookups[0].held, None);
+}
+
+/// Each tier says whether this run asked it, when its newest and last
+/// complete scans began, whether it is due and when it falls due; and the
+/// report names its held state.
+#[test]
+fn seventeen_each_tier_says_how_it_was_scanned() {
+    let r = reading(
+        vec![lodash()],
+        "[tiers.favorites]\ncadence = \"1d\"\nidentities = [\"pkg:npm/lodash\"]\n",
+    );
+    let mut held = Held::default();
+    held.record(&Scan {
+        began: "2026-12-08T09:00:00Z".into(),
+        identities: [(
+            "pkg:npm/lodash".to_string(),
+            Scanned {
+                lookups: BTreeMap::new(),
+                complete: true,
+            },
+        )]
+        .into(),
+    });
+    let account = HeldReport {
+        place: Some("/work/fixture/.git/headwater".into()),
+        read: true,
+        written: false,
+        reason: Some("Permission denied (os error 13)".into()),
+    };
+    let run = RunAccount {
+        tiers: tiers(&r, &held, "2026-12-08T10:00:00Z"),
+        asked: BTreeSet::new(),
+        held: account.clone(),
+    };
+    let options = Options {
+        asked_at: "2026-12-08T10:00:00Z".into(),
+        ..options(None)
+    };
+    let report = derive(&r, &BTreeMap::new(), &BTreeMap::new(), &run, &options);
+    assert_eq!(report.held, account);
+    let favorites = &report.tiers[0];
+    assert_eq!(favorites.name, "favorites");
+    assert!(!favorites.asked);
+    assert_eq!(
+        favorites.newest_scan.as_deref(),
+        Some("2026-12-08T09:00:00Z")
+    );
+    assert_eq!(
+        favorites.last_complete_scan.as_deref(),
+        Some("2026-12-08T09:00:00Z")
+    );
+    assert!(!favorites.due);
+    assert_eq!(favorites.due_at.as_deref(), Some("2026-12-09T09:00:00Z"));
+    let form = serde_json::to_value(&report).unwrap();
+    assert_eq!(
+        form["held"],
+        serde_json::json!({"place": "/work/fixture/.git/headwater", "read": true, "written": false, "reason": "Permission denied (os error 13)"})
+    );
 }
