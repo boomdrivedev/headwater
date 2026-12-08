@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 4,
+  "branch": "bolt/headwaters-plugin-carries-the-update-path",
+  "head": "0038671bacb59b05b5cfc73ca93e8d3f4884dd8d",
+  "from": {
+    "agent": "change/headwaters-plugin-carries-the-bump-kind",
+    "worktree": "change/headwaters-plugin-carries-the-bump-kind",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/change--headwaters-plugin-carries-the-bump-kind",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-08T07:45:16Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "08c2f0953c11d7ae6d5e510e2a6270c199788bbe",
+    "on": "0dc7dedf6000a1965104e8309a09146857987bd9",
+    "submissions": [
+      4
+    ]
+  },
+  "result": "passed",
+  "landed_as": "86006e0128785018db0e95ebd473aa458bd4a414",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 36000
+}

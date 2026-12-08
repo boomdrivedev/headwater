@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 6,
+  "branch": "bolt/headwaters-plugin-carries-the-update-path",
+  "head": "a834e4196ddc47e63d40a7c90bf314113838e635",
+  "from": {
+    "agent": "boomdrive-planner",
+    "worktree": "change/headwater-names-each-step-by-hand-since-the-pin",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/change--headwater-names-each-step-by-hand-since-the-pin",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-08T08:39:11Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 2,
+  "state": "landed",
+  "tested": {
+    "combination": "2b1b30928f4e185ce1669aaa7891938efa95196d",
+    "on": "86006e0128785018db0e95ebd473aa458bd4a414",
+    "submissions": [
+      6
+    ]
+  },
+  "result": "passed",
+  "landed_as": "4f41cacda9109684d43bdbec304c20e1ba52933f",
+  "trace": "00-af98c915766498284e4a3ae9a4e497a7-d127eafc9efdac09-01",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 43000
+}

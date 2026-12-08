@@ -1,0 +1,23 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/headwaters-plugin-carries-the-update-path",
+  "log": "sluice/log@1",
+  "base": "baf8e66557feb04721f010577a14077ed841f57f",
+  "verified": true,
+  "covered_by": {
+    "at": "baf8e66557feb04721f010577a14077ed841f57f",
+    "result": "passed",
+    "ran": 0,
+    "replayed": 16
+  },
+  "window": 4,
+  "next_place": 5,
+  "next_candidate": 5,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "baf8e66557feb04721f010577a14077ed841f57f",
+  "kept": "2026-12-08T18:31:59Z"
+}

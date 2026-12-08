@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 10,
+  "branch": "bolt/headwaters-plugin-carries-the-update-path",
+  "head": "14a6eb51a79f5b12e50bdd2be0e3ffa1e13bfc1f",
+  "from": {
+    "agent": "fix/headwaters-plugin-carries-the-update-path-1",
+    "worktree": "fix/headwaters-plugin-carries-the-update-path-1",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/fix--headwaters-plugin-carries-the-update-path-1",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-08T16:00:56Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "36c77a0a270c63e780a4fab48c7d22e7ebd6e765",
+    "on": "4f41cacda9109684d43bdbec304c20e1ba52933f",
+    "submissions": [
+      10
+    ]
+  },
+  "result": "passed",
+  "landed_as": "a6422acafce8fb9d0fcdb787d8b9b6c402fb06bc",
+  "drive": "local",
+  "under_test_ms": 48000
+}
