@@ -43,11 +43,14 @@ ureq = { version = "3", default-features = false, features = [
 ] }
 # The family's shared crates, at one revision of weir's main: the family's
 # limit for a try of a call to a remote and a command run to it, the
-# capture contract an adapter prints for millpond, and the conformance pack
-# its lines are held to.
+# capture contract an adapter prints for millpond, the conformance pack
+# its lines are held to, and the readers of a kind's package and of a
+# policy's rules, as Flume and millpond read them.
 weir-bounded = { git = "https://github.com/boomdrivedev/weir", rev = "4b7bdae2809e0f48e87d3cbad8c59ef8e2b73faf" }
 weir-capture = { git = "https://github.com/boomdrivedev/weir", rev = "4b7bdae2809e0f48e87d3cbad8c59ef8e2b73faf" }
 weir-pack = { git = "https://github.com/boomdrivedev/weir", rev = "4b7bdae2809e0f48e87d3cbad8c59ef8e2b73faf" }
+weir-kinds = { git = "https://github.com/boomdrivedev/weir", rev = "4b7bdae2809e0f48e87d3cbad8c59ef8e2b73faf" }
+weir-policy = { git = "https://github.com/boomdrivedev/weir", rev = "4b7bdae2809e0f48e87d3cbad8c59ef8e2b73faf" }
 
 [workspace.lints.clippy]
 too_many_arguments = "allow"

@@ -11,7 +11,7 @@ words, and names a rule only by its claim's name in Boom
 
 ## 1. The workspace reads a kind and a policy as Flume and millpond do
 
-- [ ] 1.1 Add `weir-kinds` and `weir-policy` to `[workspace.dependencies]` in `Cargo.toml`, each `{ git = "https://github.com/boomdrivedev/weir", rev = "4b7bdae2809e0f48e87d3cbad8c59ef8e2b73faf" }`, the revision of weir's other crates there; add `weir-kinds.workspace = true`, `weir-policy.workspace = true` and `toml.workspace = true` to `[dev-dependencies]` of `plugins/boomdrive/Cargo.toml`, and let Cargo write them into `Cargo.lock` (design D8). Verify with `devenv shell -- moon run plugin-boomdrive:typecheck`.
+- [x] 1.1 Add `weir-kinds` and `weir-policy` to `[workspace.dependencies]` in `Cargo.toml`, each `{ git = "https://github.com/boomdrivedev/weir", rev = "4b7bdae2809e0f48e87d3cbad8c59ef8e2b73faf" }`, the revision of weir's other crates there; add `weir-kinds.workspace = true`, `weir-policy.workspace = true` and `toml.workspace = true` to `[dev-dependencies]` of `plugins/boomdrive/Cargo.toml`, and let Cargo write them into `Cargo.lock` (design D8). Verify with `devenv shell -- moon run plugin-boomdrive:typecheck`.
 
 ## 2. The bump's parameters
 

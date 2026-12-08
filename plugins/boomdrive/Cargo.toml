@@ -12,7 +12,10 @@ weir-capture.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+toml.workspace = true
+weir-kinds.workspace = true
 weir-pack.workspace = true
+weir-policy.workspace = true
 
 [lib]
 doctest = false
