@@ -2,11 +2,14 @@
 //! profile and the fake alike.
 
 use std::collections::BTreeMap;
+use std::path::Path;
+use std::process::Command;
 use std::sync::Barrier;
 
 use headwater_core::held::{Asked, Held, Scan, Scanned};
 use headwater_core::seams::{Listed, Listing};
-use headwater_core::store::{Memory, Store, Version, WriteError};
+use headwater_core::store::{GitDirectory, Memory, Store, Version, WriteError};
+use tempfile::TempDir;
 
 fn release(version: &str) -> Listed {
     Listed {
@@ -140,4 +143,148 @@ fn suite<S: Store + Sync>(fresh: impl Fn() -> S) {
 #[test]
 fn b6_the_store_suite_holds_memory() {
     suite(Memory::default);
+}
+
+/// `git` run in `dir`, with no hook, signature or settings of the host's.
+fn git(dir: &Path, args: &[&str]) {
+    let status = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args([
+            "-c",
+            "user.name=headwater",
+            "-c",
+            "user.email=headwater@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+        ])
+        .args(args)
+        .status()
+        .unwrap();
+    assert!(status.success(), "git {args:?}");
+}
+
+/// A clone made for one case, and its store, which the clone outlives.
+struct FreshClone {
+    _dir: TempDir,
+    store: GitDirectory,
+}
+
+impl FreshClone {
+    fn new() -> FreshClone {
+        let dir = tempfile::tempdir().unwrap();
+        git(dir.path(), &["init", "-q"]);
+        FreshClone {
+            store: GitDirectory::of(dir.path()),
+            _dir: dir,
+        }
+    }
+}
+
+impl Store for FreshClone {
+    fn place(&self) -> Option<String> {
+        self.store.place()
+    }
+    fn read(&self) -> Result<(Held, Version), String> {
+        self.store.read()
+    }
+    fn write(&self, read: Version, next: &Held) -> Result<(), WriteError> {
+        self.store.write(read, next)
+    }
+}
+
+#[test]
+fn b6_the_store_suite_holds_the_git_directory() {
+    suite(FreshClone::new);
+}
+
+/// A held state written in one worktree is read in a second of the same
+/// clone, from the clone's common git directory, and neither worktree's
+/// content holds it.
+#[test]
+fn c6_every_worktree_of_a_clone_reaches_one_held_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = dir.path().join("first");
+    let second = dir.path().join("second");
+    std::fs::create_dir(&first).unwrap();
+    git(&first, &["init", "-q"]);
+    git(&first, &["commit", "-q", "--allow-empty", "-m", "one"]);
+    git(&first, &["worktree", "add", "-q", second.to_str().unwrap()]);
+
+    let one = GitDirectory::of(&first);
+    let (mut held, version) = one.read().unwrap();
+    held.record(&run(
+        "2026-12-08T10:00:00Z",
+        &[("pkg:npm/lodash", "npm", "4.17.21")],
+    ));
+    one.write(version, &held).unwrap();
+
+    let other = GitDirectory::of(&second);
+    assert_eq!(other.place(), one.place());
+    assert_eq!(other.read().unwrap().0, held);
+    let place = std::fs::canonicalize(other.place().unwrap()).unwrap();
+    assert_eq!(
+        place,
+        std::fs::canonicalize(first.join(".git/headwater")).unwrap()
+    );
+    for worktree in [&first, &second] {
+        let status = Command::new("git")
+            .arg("-C")
+            .arg(worktree)
+            .args(["status", "--porcelain", "--ignored"])
+            .output()
+            .unwrap();
+        assert!(status.stdout.is_empty(), "{worktree:?}");
+    }
+}
+
+/// A held state that is not the held state's form, or is of another form's
+/// number, reads as `Err` naming why, and no write is made over it.
+#[test]
+fn c6_a_held_state_that_does_not_read_says_why() {
+    let clone = FreshClone::new();
+    let folder = Path::new(&clone.place().unwrap()).to_path_buf();
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("held.json");
+    for (text, said) in [
+        ("not json", "not the held state's form"),
+        (
+            r#"{"format": 2, "version": 3, "identities": {}}"#,
+            "of format 2, and this headwater reads format 1",
+        ),
+    ] {
+        std::fs::write(&file, text).unwrap();
+        let why = clone.read().unwrap_err();
+        assert!(why.contains(said) && why.contains("held.json"), "{why}");
+        for version in [Version(0), Version(3)] {
+            assert!(matches!(
+                clone.write(version, &Held::default()),
+                Err(WriteError::Failed(_))
+            ));
+        }
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+    }
+}
+
+/// A checkout in no git repository has no held state: it reads as `Err`
+/// saying the checkout has no git directory, has no place, and takes no
+/// write.
+#[test]
+fn c6_a_checkout_in_no_git_repository_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = GitDirectory::of(dir.path());
+    assert_eq!(store.place(), None);
+    assert_eq!(
+        store.read(),
+        Err("the checkout has no git directory".to_string())
+    );
+    assert_eq!(
+        store.write(Version(0), &Held::default()),
+        Err(WriteError::Failed(
+            "the checkout has no git directory".to_string()
+        ))
+    );
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
 }
