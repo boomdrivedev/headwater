@@ -12,6 +12,7 @@ use headwater::scan::{report, scan, Lookups};
 use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
 use headwater_core::report::{AdvisoriesStatus, DependencyReport, Status};
+use headwater_core::store::Memory;
 use headwater_core::{Identity, Options, Reading, Report, RepositoryState, TagScheme};
 use headwater_lookups::github::GraphQl;
 use headwater_lookups::osv::OsvApi;
@@ -291,6 +292,7 @@ fn s17_the_binding_gives_each_identity_its_lookup() {
             python_index: None,
             osv: NoOsv,
         },
+        &Memory::default(),
         &options(),
     );
 
@@ -346,6 +348,7 @@ fn fifty_one_the_binding_names_its_lookups() {
             python_index: None,
             osv: NoOsv,
         },
+        &Memory::default(),
         &options(),
     );
     assert_eq!(report.binding.release_lookups, vec!["github-releases"]);
@@ -374,6 +377,7 @@ fn fifty_nine_every_known_pin_is_asked_of_osv() {
             python_index: None,
             osv: &recorded,
         },
+        &Memory::default(),
         &options(),
     );
     assert_eq!(
@@ -410,6 +414,7 @@ fn fifty_one_the_binding_names_its_advisory_lookups() {
             python_index: None,
             osv: NoOsv,
         },
+        &Memory::default(),
         &options(),
     );
     assert!(report.binding.advisory_lookups.is_empty());
@@ -449,6 +454,7 @@ fn thirty_five_the_text_gives_each_advisory() {
             python_index: None,
             osv: &recorded,
         },
+        &Memory::default(),
         &options(),
     );
     let lodash = under(&render::text(&affected), "pkg:npm/lodash");
@@ -477,6 +483,7 @@ fn thirty_five_the_text_gives_each_advisory() {
             python_index: None,
             osv: Unavailable,
         },
+        &Memory::default(),
         &options(),
     );
     let lodash = under(&render::text(&unread), "pkg:npm/lodash");
@@ -620,6 +627,7 @@ fn c3_a_package_manager_first() {
             python_index: None,
             osv: QuietOsv,
         },
+        &Memory::default(),
         &options(),
     );
     assert_eq!(asked_of(&report, "pkg:npm/react"), vec!["npm"]);
@@ -690,6 +698,7 @@ fn c3_deps_dev_where_no_package_manager_runs() {
             python_index: None,
             osv: QuietOsv,
         },
+        &Memory::default(),
         &options(),
     );
     let cobra = "pkg:golang/github.com/spf13/cobra";
@@ -730,6 +739,7 @@ fn fifty_one_a_binding_of_deps_dev_alone() {
             python_index: None,
             osv: QuietOsv,
         },
+        &Memory::default(),
         &options(),
     );
     assert_eq!(asked_of(&report, "pkg:npm/react"), vec!["deps-dev"]);
@@ -770,6 +780,7 @@ fn thirty_nine_a_mise_tool_carries_both_accounts() {
             python_index: None,
             osv: NoOsv,
         },
+        &Memory::default(),
         &options(),
     );
     let node = "pkg:github/nodejs/node";
@@ -839,6 +850,7 @@ fn fifty_one_timbers_identity_unbound_asks_its_package_manager() {
             python_index: None,
             osv: NoOsv,
         },
+        &Memory::default(),
         &options(),
     );
     let sluice = "pkg:github/boomdrivedev/sluice";
@@ -892,6 +904,7 @@ fn sixty_eight_a_stated_upstream_is_asked_of_github() {
             python_index: None,
             osv: QuietOsv,
         },
+        &Memory::default(),
         &options(),
     );
     assert_eq!(
@@ -922,6 +935,7 @@ fn fifty_eight_a_container_image_is_known_to_no_lookup() {
             python_index: None,
             osv: NoOsv,
         },
+        &Memory::default(),
         &options(),
     );
     assert_eq!(
@@ -929,4 +943,168 @@ fn fifty_eight_a_container_image_is_known_to_no_lookup() {
         Status::KnownToNoLookup
     );
     assert!(recorded.ran().is_empty() && recorded.asked().is_empty());
+}
+
+/// GitHub listing one release, 1.0.0, of each repository asked, and
+/// keeping each repository asked.
+#[derive(Default)]
+struct OneRelease {
+    asked: RefCell<Vec<String>>,
+}
+
+impl GraphQl for &OneRelease {
+    fn query(&self, query: &str) -> Result<Value, String> {
+        let release = json!({"releases": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [
+            {"tagName": "v1.0.0", "url": "https://example.invalid/v1.0.0",
+             "publishedAt": "2026-11-14T00:00:00Z", "createdAt": "2026-11-14T00:00:00Z",
+             "isPrerelease": false, "isDraft": false, "description": "## 1.0.0\n"}
+        ]}});
+        let mut data = serde_json::Map::new();
+        for (i, part) in query.split("repository(").skip(1).enumerate() {
+            let named = part.split(')').next().unwrap_or_default();
+            self.asked.borrow_mut().push(named.to_string());
+            data.insert(format!("r{i}"), release.clone());
+        }
+        Ok(json!({ "data": data }))
+    }
+}
+
+/// A reading of each GitHub repository, pinned at 0.1.0, under the tiers
+/// declaration `config`.
+fn github_reading(config: &str, repositories: &[&str]) -> Reading {
+    Reading {
+        state: RepositoryState {
+            path: PathBuf::from("/work/fixture"),
+            commit: Some("4f2e9c1".into()),
+            changes: false,
+        },
+        deps: Deps {
+            dependencies: repositories
+                .iter()
+                .map(|repository| {
+                    let (owner, repo) = repository.split_once('/').unwrap();
+                    Dependency {
+                        identity: Identity::github(owner, repo),
+                        declarations: vec![declared(
+                            &format!("flake.lock#/nodes/{repo}"),
+                            Pin::Known("0.1.0".into()),
+                        )],
+                    }
+                })
+                .collect(),
+            unread: vec![],
+        },
+        config: Config::parse(config).unwrap(),
+        descriptions: vec!["fixture".into()],
+    }
+}
+
+/// The lookups of a scan of GitHub repositories alone: `github`, and no
+/// other lookup reached.
+fn github_alone<G: GraphQl>(github: G) -> Lookups<G, NoTimber, Offline, Offline, NoOsv> {
+    Lookups {
+        github,
+        timber: NoTimber,
+        run: Offline,
+        http: Offline,
+        python_index: None,
+        osv: NoOsv,
+    }
+}
+
+/// Options asked at `at`.
+fn at(at: &str) -> Options {
+    Options {
+        asked_at: at.into(),
+        ..options()
+    }
+}
+
+fn tier<'a>(report: &'a Report, name: &str) -> &'a headwater_core::report::TierReport {
+    report
+        .tiers
+        .iter()
+        .find(|t| t.name == name)
+        .unwrap_or_else(|| panic!("the tier {name} is not in the report"))
+}
+
+/// The tiers declaration naming sluice a favorite of cadence `1d`.
+const FAVORITES: &str =
+    "[tiers.favorites]\ncadence = \"1d\"\nidentities = [\"pkg:github/boomdrivedev/sluice\"]\n";
+
+/// `favorites`, of cadence `1d`, was scanned an hour before and `default`
+/// never: the run asks the release lookups of `default`'s dependencies
+/// alone, and reports sluice from GitHub's answer of an hour before.
+#[test]
+fn fifteen_a_run_asks_only_the_due_tiers() {
+    let store = Memory::default();
+    let first = OneRelease::default();
+    report(
+        &github_reading(FAVORITES, &["boomdrivedev/sluice"]),
+        github_alone(&first),
+        &store,
+        &at("2026-12-08T09:00:00Z"),
+    );
+    assert_eq!(first.asked.borrow().len(), 1);
+
+    let second = OneRelease::default();
+    let later = report(
+        &github_reading(FAVORITES, &["boomdrivedev/sluice", "max-sixty/worktrunk"]),
+        github_alone(&second),
+        &store,
+        &at("2026-12-08T10:00:00Z"),
+    );
+    assert_eq!(
+        *second.asked.borrow(),
+        vec!["owner: \"max-sixty\", name: \"worktrunk\""]
+    );
+    let favorites = tier(&later, "favorites");
+    assert!(!favorites.asked && !favorites.due);
+    assert!(tier(&later, "default").asked);
+    let sluice = dependency(&later, "pkg:github/boomdrivedev/sluice");
+    assert_eq!(sluice.status, Status::Read);
+    assert_eq!(sluice.newer.as_ref().unwrap()[0].version, "1.0.0");
+    assert_eq!(sluice.lookups[0].asked_at, "2026-12-08T09:00:00Z");
+}
+
+/// A run an hour after one that answered for every tier, every cadence a
+/// day or longer, reaches no release lookup and reports the same newer
+/// releases.
+#[test]
+fn fifteen_a_run_within_every_cadence_asks_no_release_lookup() {
+    let store = Memory::default();
+    let reading = github_reading(FAVORITES, &["boomdrivedev/sluice", "max-sixty/worktrunk"]);
+    let first = OneRelease::default();
+    let before = report(
+        &reading,
+        github_alone(&first),
+        &store,
+        &at("2026-12-08T09:00:00Z"),
+    );
+    assert_eq!(first.asked.borrow().len(), 2);
+    let after = report(
+        &reading,
+        github_alone(NoGitHub),
+        &store,
+        &at("2026-12-08T10:00:00Z"),
+    );
+    let newer = |report: &Report| -> Vec<(String, Vec<String>)> {
+        report
+            .tiers
+            .iter()
+            .flat_map(|t| t.dependencies.iter())
+            .map(|d| {
+                (
+                    d.identity.to_string(),
+                    d.newer
+                        .iter()
+                        .flatten()
+                        .map(|r| r.release.clone())
+                        .collect(),
+                )
+            })
+            .collect()
+    };
+    assert_eq!(newer(&after), newer(&before));
+    assert!(after.tiers.iter().all(|t| !t.asked && !t.due));
 }
