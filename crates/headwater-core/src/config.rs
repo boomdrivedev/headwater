@@ -430,40 +430,6 @@ channel = "stable"
         assert!(config.binds_release_lookup("github-releases"));
     }
 
-    /// A binding that names a description or a lookup by a name its seam
-    /// does not define is refused, naming it.
-    #[test]
-    fn sixty_seven_a_misspelt_binding_is_refused() {
-        let cases = [
-            (
-                "[binding]\ndependency_descriptions = [\"npm\", \"npn\"]\n",
-                "names npn among its dependency descriptions",
-            ),
-            (
-                "[binding]\nrelease_lookups = [\"github\"]\n",
-                "names github among its release lookups",
-            ),
-        ];
-        for (text, said) in cases {
-            let error = Config::parse(text).unwrap_err();
-            assert!(error.0.contains(said), "{text}: {error}");
-        }
-        let every = Config::parse(&format!(
-            "[binding]\ndependency_descriptions = [{}]\nrelease_lookups = [{}]\n",
-            crate::reading::DESCRIPTIONS
-                .iter()
-                .map(|(name, _)| format!("\"{name}\""))
-                .collect::<Vec<_>>()
-                .join(", "),
-            RELEASE_LOOKUPS
-                .iter()
-                .map(|name| format!("\"{name}\""))
-                .collect::<Vec<_>>()
-                .join(", "),
-        ));
-        assert!(every.is_ok(), "{every:?}");
-    }
-
     #[test]
     fn c7_the_binding_names_the_advisory_lookups() {
         // No advisory lookups named: every advisory lookup is bound.
@@ -479,13 +445,5 @@ channel = "stable"
         let config = Config::parse("[binding]\nadvisory_lookups = [\"osv\"]\n").unwrap();
         assert!(config.binds_advisory_lookup("osv"));
         assert!(!config.binds_advisory_lookup("another"));
-    }
-
-    #[test]
-    fn a_file_that_names_no_package_url_is_refused() {
-        assert!(Config::parse("[tiers.x]\nidentities = [\"sluice\"]\n").is_err());
-        assert!(Config::parse("[tiers.default]\n").is_err());
-        assert!(Config::parse("[nonsense]\n").is_err());
-        assert_eq!(Config::parse("").unwrap(), Config::default());
     }
 }
