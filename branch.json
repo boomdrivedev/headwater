@@ -1,0 +1,23 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/headwater-moves-a-flake-input-to-a-new-tag",
+  "log": "sluice/log@1",
+  "base": "e03d91b616486d410dcdd47dd961ad33aa0b0617",
+  "verified": true,
+  "covered_by": {
+    "at": "e03d91b616486d410dcdd47dd961ad33aa0b0617",
+    "result": "passed",
+    "ran": 16,
+    "replayed": 0
+  },
+  "window": 4,
+  "next_place": 3,
+  "next_candidate": 3,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "e03d91b616486d410dcdd47dd961ad33aa0b0617",
+  "kept": "2026-12-08T16:01:41Z"
+}

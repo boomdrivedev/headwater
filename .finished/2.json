@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 2,
+  "branch": "bolt/headwater-moves-a-flake-input-to-a-new-tag",
+  "head": "1a4484f1dbe610eb8726515c8ebff100d43bab70",
+  "from": {
+    "agent": "change/headwater-spells-the-move-for-a-flake-input-pinned-at-a-tag",
+    "worktree": "change/headwater-spells-the-move-for-a-flake-input-pinned-at-a-tag",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/change--headwater-spells-the-move-for-a-flake-input-pinned-at-a-tag",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-08T05:24:56Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "32b98c1fc58054bbe12b41ea720a69696f72217c",
+    "on": "0dc7dedf6000a1965104e8309a09146857987bd9",
+    "submissions": [
+      2
+    ]
+  },
+  "result": "passed",
+  "landed_as": "9ceb3bb9b27ca025ed0e78a9f0282995445aeb62",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 38000
+}

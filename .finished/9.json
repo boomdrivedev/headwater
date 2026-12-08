@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 9,
+  "branch": "bolt/headwater-moves-a-flake-input-to-a-new-tag",
+  "head": "0267a2a939824ae62f5ca908e8c5422e9f43a739",
+  "from": {
+    "agent": "fix/headwater-moves-a-flake-input-to-a-new-tag-1",
+    "worktree": "fix/headwater-moves-a-flake-input-to-a-new-tag-1",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/fix--headwater-moves-a-flake-input-to-a-new-tag-1",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-08T15:59:27Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "0b552c611060716d8103da33b311c17de05f1080",
+    "on": "9ceb3bb9b27ca025ed0e78a9f0282995445aeb62",
+    "submissions": [
+      9
+    ]
+  },
+  "result": "passed",
+  "landed_as": "e03d91b616486d410dcdd47dd961ad33aa0b0617",
+  "drive": "local",
+  "under_test_ms": 48000
+}
