@@ -3,7 +3,7 @@ name = "headwater-boomdrive"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "headwater's Boomdrive plugin: the adapter millpond runs, printing one capture in the family's capture contract for each release newer than a repository's pin (statement section 9; millpond C.1, C.12)."
+description = "headwater's Boomdrive plugin: the adapter millpond runs, printing one capture in the family's capture contract for each release newer than a repository's pin, and beside it the bump, which moves each release a launch of the kind headwater/bump names and commits it (statement section 9; millpond C.1, C.12)."
 
 [dependencies]
 headwater-core = { path = "../../crates/headwater-core" }
