@@ -1277,3 +1277,22 @@ fn sixteen_an_unreached_lookup_leaves_its_tier_due() {
     assert_eq!(npm.asked(), vec!["lodash", "react"]);
     assert!(tier(&later, "favorites").asked);
 }
+
+/// `twin` and `other-twin` both name worktrunk outright: a run an hour
+/// after one that asked them asks worktrunk's release lookups again.
+#[test]
+fn fifty_seven_two_tiers_alike_are_asked_every_run() {
+    let twins = "[tiers.twin]\ncadence = \"7d\"\nidentities = [\"pkg:github/max-sixty/worktrunk\"]\n\n[tiers.other-twin]\ncadence = \"7d\"\nidentities = [\"pkg:github/max-sixty/worktrunk\"]\n";
+    let reading = github_reading(twins, &["max-sixty/worktrunk"]);
+    let store = Memory::default();
+    let worktrunk = vec!["owner: \"max-sixty\", name: \"worktrunk\"".to_string()];
+    for at_time in ["2026-12-08T09:00:00Z", "2026-12-08T10:00:00Z"] {
+        let github = OneRelease::default();
+        let run = report(&reading, github_alone(&github), &store, &at(at_time));
+        assert_eq!(*github.asked.borrow(), worktrunk, "at {at_time}");
+        assert!(matches!(
+            &run.unplaced[0].status,
+            Status::Unread { reason } if reason.contains("named alike")
+        ));
+    }
+}
