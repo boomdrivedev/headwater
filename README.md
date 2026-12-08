@@ -51,8 +51,9 @@ headwater capture --raw-dir "$(mktemp -d)"     # millpond's adapter: capture lin
   no model reads them inside headwater. Advisories stand apart from notes.
 - **Gives a brief for each release**, naming the ecosystem's own command for
   the move (`npm update`, `uv lock --upgrade-package`, `cargo update -p`,
-  `go get`, `mise use`), which whoever makes the change runs; headwater
-  never does.
+  `go get`, `mise use`, and for a flake input pinned at a tag, an edit of the
+  input's ref in `flake.nix`, then `nix flake lock`), which whoever makes the
+  change runs; headwater never does.
 - **Scans what matters most more often.** A repository names tiers of its
   dependencies, each with a cadence; a scan reaches the sources of the tiers
   that are due.

@@ -605,6 +605,7 @@ mod tests {
                 &react.identity,
                 &react.declarations[0],
                 "19.0.0",
+                &[],
                 Some(false)
             )
             .as_deref(),
@@ -620,6 +621,7 @@ mod tests {
                 &preact.identity,
                 &preact.declarations[0],
                 "10.25.0",
+                &[],
                 Some(true)
             )
             .as_deref(),
@@ -698,7 +700,7 @@ mod tests {
                 .range
                 .as_deref()
                 .and_then(|range| Rules::Semver.inside(PROFILE, range, version));
-            crate::moves::describe_move(&dependency.identity, declaration, version, inside)
+            crate::moves::describe_move(&dependency.identity, declaration, version, &[], inside)
         };
         assert_eq!(
             move_of("pkg:npm/preact", "11.0.0").as_deref(),
@@ -723,6 +725,7 @@ mod tests {
                 &find(&deps, "pkg:npm/react").identity,
                 react,
                 "18.3.1",
+                &[],
                 Some(true)
             )
             .as_deref(),
@@ -733,6 +736,7 @@ mod tests {
                 &find(&deps, "pkg:npm/react").identity,
                 react,
                 "19.0.0",
+                &[],
                 Some(false)
             )
             .as_deref(),
