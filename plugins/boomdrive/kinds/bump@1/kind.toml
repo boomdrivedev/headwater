@@ -1,0 +1,49 @@
+# The kind headwater/bump: a place that moves each release a launch names.
+# Its first stage runs `headwater bump` in the place, which moves and
+# commits each dependency. Where the bump moved every one and no release
+# since its pin names a step that a host takes by hand, the place lands
+# with no agent. Any other end reaches `carry`, an agent that finds each
+# step met, carries it, or asks the drive's ops, and moves by hand each
+# dependency the bump could not. A submission the merge queue fails
+# reaches `fix`, an agent that mends the change.
+# (an-update-lands-with-no-agent-only-where-no-release-asks-a-step-by-hand)
+
+[kinds.bump]
+title = "A dependency's bump"
+version = 1
+lands = true
+
+[kinds.bump.regions.main]
+initial = "move"
+
+[kinds.bump.regions.main.states.move]
+machine = "command"
+params = { command = ["headwater", "bump", "{{params}}"], max_send_backs = 1 }
+transitions = [
+  { when = { final = "passed" }, to = "landing" },
+  { when = { final = "failed" }, to = "carry" },
+]
+
+[kinds.bump.regions.main.states.carry]
+machine = "stage"
+params = { agents = [
+  {},
+], deliverables = [
+  "report:{{state}}/carry.md",
+], prompt = "prompts/carry.md" }
+transitions = [{ when = { final = "passed" }, to = "landing" }]
+
+[kinds.bump.regions.main.states.fix]
+machine = "stage"
+params = { agents = [
+  {},
+], deliverables = [
+  "commits",
+], prompt = "prompts/fix.md" }
+transitions = [{ when = { final = "passed" }, to = "landing" }]
+
+[kinds.bump.regions.main.states.landing]
+final = true
+transitions = [
+  { when = { ev = "place.submission", is = "failed" }, to = "fix" },
+]

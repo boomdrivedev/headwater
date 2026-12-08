@@ -1,7 +1,9 @@
-//! headwater's Boomdrive plugin: the adapter millpond runs. On each run it
-//! prints, in the capture contract the family's shared crates define in
-//! weir-capture, one capture for each release newer than its dependency's
-//! pin, and millpond lands each one once, by its key.
+//! headwater's Boomdrive plugin: the adapter millpond runs, and beside it
+//! the bump, the one script of the plugin's kind `headwater/bump`, in
+//! [`bump`]. On each run the adapter prints, in the capture contract the
+//! family's shared crates define in weir-capture, one capture for each
+//! release newer than its dependency's pin, and millpond lands each one
+//! once, by its key.
 //!
 //! The capture of a release:
 //! - its key is `release/<label>/<version>` where the watch list declares
@@ -22,6 +24,8 @@
 //!
 //! It builds every line from one report of the core's, and computes
 //! nothing of a release itself.
+
+pub mod bump;
 
 use std::path::Path;
 
