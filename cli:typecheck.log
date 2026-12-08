@@ -1,0 +1,30 @@
+--- stderr ---
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+   Compiling headwater v0.0.0 (/Users/chuck/.local/share/boomdrive/repositories/boomdrivedev/headwater/headwater.git/sluice/.places/sluice+2Ftry+2Fmain+2F6/crates/headwater)
+    Checking weir-pack v0.0.0 (https://github.com/boomdrivedev/weir?rev=c499c74a8872789112da6b334ca6120864bb72e2#c499c74a)
+    Checking headwater-core v0.0.0 (/Users/chuck/.local/share/boomdrive/repositories/boomdrivedev/headwater/headwater.git/sluice/.places/sluice+2Ftry+2Fmain+2F6/crates/headwater-core)
+    Checking headwater-boomdrive v0.0.0 (/Users/chuck/.local/share/boomdrive/repositories/boomdrivedev/headwater/headwater.git/sluice/.places/sluice+2Ftry+2Fmain+2F6/plugins/boomdrive)
+    Checking headwater-lookups v0.0.0 (/Users/chuck/.local/share/boomdrive/repositories/boomdrivedev/headwater/headwater.git/sluice/.places/sluice+2Ftry+2Fmain+2F6/crates/headwater-lookups)
+error[E0061]: this function takes 5 arguments but 4 arguments were supplied
+   --> plugins/boomdrive/src/bump.rs:280:15
+    |
+280 |         match describe_move(&dependency.identity, declaration, version, inside) {
+    |               ^^^^^^^^^^^^^                                             ------ argument #4 of type `&[std::string::String]` is missing
+    |
+note: function defined here
+   --> crates/headwater-core/src/moves.rs:16:8
+    |
+ 16 | pub fn describe_move(
+    |        ^^^^^^^^^^^^^
+help: provide the argument
+    |
+280 |         match describe_move(&dependency.identity, declaration, version, /* &[std::string::String] */, inside) {
+    |                                                                         +++++++++++++++++++++++++++++
+
+For more information about this error, try `rustc --explain E0061`.
+error: could not compile `headwater-boomdrive` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
