@@ -513,7 +513,7 @@ fn the_binary_names_its_version_and_revision() {
 
 /// The binary's capture of a repository whose one input no lookup reads
 /// ends in a completion naming it, and passes the pack, reaching no
-/// network.
+/// network; and it writes the held state of the checkout it read.
 #[test]
 fn c1_the_binarys_capture_passes_the_pack() {
     let dir = tempfile::tempdir().unwrap();
@@ -540,6 +540,8 @@ fn c1_the_binarys_capture_passes_the_pack() {
     );
     assert_eq!(lines.len(), 1);
     assert!(lines[0].contains("type tarball"));
+    // The run wrote the held state of the checkout CAPTURE_CONFIG names.
+    assert!(dir.path().join(".git/headwater/held.json").is_file());
 }
 
 /// The lookups' answers recorded under headwater-lookups' `tests/answers`.
