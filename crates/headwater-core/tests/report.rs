@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin, Unread};
+use headwater_core::held::HeldAnswer;
 use headwater_core::report::{AdvisoriesStatus, AdvisoryAnswered, Answered, Status};
 use headwater_core::seams::{Advisories, Advisory, Listed, Listing, NotesAnswer, Severity};
 use headwater_core::{
@@ -1072,4 +1073,98 @@ fn seventy_one_facts_name_the_advisories() {
         serde_json::json!(["GHSA-35jh-r3h4-6jhm"])
     );
     assert_eq!(fact("pkg:cargo/time"), serde_json::json!("none"));
+}
+
+/// lodash, pinned at 4.17.20.
+fn lodash() -> Dependency {
+    dependency_of(
+        "pkg:npm/lodash",
+        vec![declared(
+            "package-lock.json#/packages/a",
+            Pin::Known("4.17.20".into()),
+            "lodash",
+            None,
+        )],
+    )
+}
+
+/// npm's three releases of lodash.
+fn lodash_releases() -> Vec<Listed> {
+    ["4.17.19", "4.17.20", "4.17.21"]
+        .into_iter()
+        .map(|v| release(v, false, text("a fix\n")))
+        .collect()
+}
+
+/// npm listed three releases of lodash yesterday and is unreached for it
+/// today: lodash is unread naming the failure, its newer releases those of
+/// yesterday's listing, and its npm lookup gives today's failure with
+/// yesterday's listing beside it.
+#[test]
+fn sixty_four_the_report_gives_yesterdays_answer_beside_todays_failure() {
+    let r = reading(vec![lodash()], "");
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        Identity::parse("pkg:npm/lodash").unwrap(),
+        vec![Answered {
+            lookup: "npm".into(),
+            notes_lookup: None,
+            listing: Listing::Unreached("HTTP 502".into()),
+            asked_at: "2026-12-08T09:00:00Z".into(),
+            held: Some(HeldAnswer {
+                asked_at: "2026-12-07T09:00:00Z".into(),
+                notes_lookup: None,
+                releases: lodash_releases(),
+            }),
+        }],
+    );
+    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
+    let lodash = find(&report, "pkg:npm/lodash");
+    assert_eq!(
+        lodash.status,
+        Status::Unread {
+            reason: "npm: HTTP 502".into()
+        }
+    );
+    let newer: Vec<&str> = lodash
+        .newer
+        .as_ref()
+        .unwrap()
+        .iter()
+        .map(|r| r.version.as_str())
+        .collect();
+    assert_eq!(newer, vec!["4.17.21"]);
+    assert_eq!(
+        serde_json::to_value(&lodash.lookups).unwrap(),
+        serde_json::json!([{
+            "lookup": "npm", "answer": "unreached", "reason": "HTTP 502",
+            "asked_at": "2026-12-08T09:00:00Z",
+            "held": {"asked_at": "2026-12-07T09:00:00Z", "releases": 3}
+        }])
+    );
+}
+
+/// A dependency of a tier not asked is reported from npm's answer held for
+/// it: read, its newer releases those of the answer, and its npm lookup
+/// giving the answer's time.
+#[test]
+fn sixty_four_the_report_gives_a_held_answer_of_a_tier_not_asked() {
+    let r = reading(vec![lodash()], "");
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        Identity::parse("pkg:npm/lodash").unwrap(),
+        vec![Answered {
+            lookup: "npm".into(),
+            notes_lookup: None,
+            listing: Listing::Listed(lodash_releases()),
+            asked_at: "2026-12-07T09:00:00Z".into(),
+            held: None,
+        }],
+    );
+    let report = derive(&r, &answers, &BTreeMap::new(), &options(None));
+    let lodash = find(&report, "pkg:npm/lodash");
+    assert_eq!(lodash.status, Status::Read);
+    assert_eq!(lodash.newer.as_ref().unwrap()[0].version, "4.17.21");
+    assert_eq!(lodash.lookups[0].asked_at, "2026-12-07T09:00:00Z");
+    assert_eq!(lodash.lookups[0].held, None);
 }

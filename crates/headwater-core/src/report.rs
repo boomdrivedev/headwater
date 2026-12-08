@@ -110,6 +110,20 @@ pub struct LookupReport {
     pub releases: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// When the answer given was asked.
+    pub asked_at: String,
+    /// The last listing held beside a failure, whose releases the report
+    /// gives.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub held: Option<HeldListing>,
+}
+
+/// A listing held from an earlier run: when it was asked, and how many
+/// releases it listed.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct HeldListing {
+    pub asked_at: String,
+    pub releases: usize,
 }
 
 /// How a dependency's advisories were read: whether it is affected only
@@ -341,19 +355,22 @@ fn dependency_report(
     let labels = dependency.labels();
     let lookups: Vec<LookupReport> = answered
         .iter()
-        .map(|a| match &a.listing {
-            Listing::Listed(releases) => LookupReport {
+        .map(|a| {
+            let (answer, releases, reason) = match &a.listing {
+                Listing::Listed(releases) => ("listed", Some(releases.len()), None),
+                Listing::Unreached(reason) => ("unreached", None, Some(reason.clone())),
+            };
+            LookupReport {
                 lookup: a.lookup.clone(),
-                answer: "listed",
-                releases: Some(releases.len()),
-                reason: None,
-            },
-            Listing::Unreached(reason) => LookupReport {
-                lookup: a.lookup.clone(),
-                answer: "unreached",
-                releases: None,
-                reason: Some(reason.clone()),
-            },
+                answer,
+                releases,
+                reason,
+                asked_at: a.asked_at.clone(),
+                held: a.held.as_ref().map(|h| HeldListing {
+                    asked_at: h.asked_at.clone(),
+                    releases: h.releases.len(),
+                }),
+            }
         })
         .collect();
     // Unread where any lookup asked, release or advisory, was not reached,
@@ -377,21 +394,27 @@ fn dependency_report(
     } else {
         Status::Read
     };
-    let any_listed = answered
+    // Each lookup's releases: those it listed in this answer, else those of
+    // its last listing held beside a failure, so a failure never hides
+    // what the lookup listed before.
+    let listings: Vec<(&Answered, &Vec<Listed>)> = answered
         .iter()
-        .any(|a| matches!(a.listing, Listing::Listed(_)));
+        .filter_map(|a| match &a.listing {
+            Listing::Listed(releases) => Some((a, releases)),
+            Listing::Unreached(_) => a.held.as_ref().map(|h| (a, &h.releases)),
+        })
+        .collect();
+    let any_listed = !listings.is_empty();
 
     let mut merged: Vec<Merged> = Vec::new();
-    for a in answered {
-        if let Listing::Listed(releases) = &a.listing {
-            for listed in releases {
-                match merged.iter_mut().find(|m| m.version == listed.version) {
-                    Some(m) => m.accounts.push((a, listed)),
-                    None => merged.push(Merged {
-                        version: listed.version.clone(),
-                        accounts: vec![(a, listed)],
-                    }),
-                }
+    for (a, releases) in listings {
+        for listed in releases {
+            match merged.iter_mut().find(|m| m.version == listed.version) {
+                Some(m) => m.accounts.push((a, listed)),
+                None => merged.push(Merged {
+                    version: listed.version.clone(),
+                    accounts: vec![(a, listed)],
+                }),
             }
         }
     }
