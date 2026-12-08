@@ -21,6 +21,8 @@
 //! It builds every line from one report of the core's, and computes
 //! nothing of a release itself.
 
+pub mod bump;
+
 use std::path::Path;
 
 use headwater_core::report::{DependencyReport, ReleaseReport, Status};
