@@ -4,6 +4,7 @@
 //! capture of a repository no lookup is asked about.
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -11,9 +12,13 @@ use headwater::render;
 use headwater::scan::{report, scan, Lookups};
 use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
-use headwater_core::report::{AdvisoriesStatus, DependencyReport, Status};
+use headwater_core::held::{HeldAnswer, TierScans};
+use headwater_core::report::{AdvisoriesStatus, Answered, DependencyReport, HeldReport, Status};
+use headwater_core::seams::{Listed, Listing};
 use headwater_core::store::{GitDirectory, Memory};
-use headwater_core::{Identity, Options, Reading, Report, RepositoryState, TagScheme};
+use headwater_core::{
+    derive, Identity, Options, Reading, Report, RepositoryState, RunAccount, TagScheme,
+};
 use headwater_lookups::github::GraphQl;
 use headwater_lookups::osv::OsvApi;
 use headwater_lookups::seams::{key, Answer, Http, Ran, Recorded, Run};
@@ -1571,4 +1576,103 @@ fn twenty_nine_a_discarded_held_state_rebuilds_the_report() {
     but_for_times(&mut one);
     but_for_times(&mut other);
     assert_eq!(other, one);
+}
+
+/// The text gives each tier's scans: `favorites` not asked, with its
+/// newest scan and when it falls due; `default` asked and due; under
+/// lodash, npm unreached with `HTTP 502` beside the answer held, whose
+/// releases are given; and at its head, that the held state was not
+/// written, and why.
+#[test]
+fn thirty_five_the_text_gives_each_tiers_scans() {
+    let mut reading = github_reading(FAVORITES, &["boomdrivedev/sluice"]);
+    reading.deps.dependencies.push(Dependency {
+        identity: Identity::parse("pkg:npm/lodash").unwrap(),
+        declarations: vec![declared(
+            "package-lock.json#/packages/lodash",
+            Pin::Known("4.17.20".into()),
+        )],
+    });
+    let listed = |version: &str| Listed {
+        tag: format!("v{version}"),
+        version: version.into(),
+        date: Some("2026-11-14T00:00:00Z".into()),
+        link: format!("https://example.invalid/v{version}"),
+        prerelease: Some(false),
+        withdrawn: false,
+        notes: None,
+        upstream_facts: Default::default(),
+    };
+    let answers: BTreeMap<Identity, Vec<Answered>> = [
+        (
+            Identity::github("boomdrivedev", "sluice"),
+            vec![Answered {
+                lookup: "github-releases".into(),
+                notes_lookup: None,
+                listing: Listing::Listed(vec![listed("1.0.0")]),
+                asked_at: "2026-12-08T09:00:00Z".into(),
+                held: None,
+            }],
+        ),
+        (
+            Identity::parse("pkg:npm/lodash").unwrap(),
+            vec![Answered {
+                lookup: "npm".into(),
+                notes_lookup: None,
+                listing: Listing::Unreached("HTTP 502".into()),
+                asked_at: "2026-12-08T10:00:00Z".into(),
+                held: Some(HeldAnswer {
+                    asked_at: "2026-12-07T09:00:00Z".into(),
+                    notes_lookup: None,
+                    releases: vec![listed("4.17.21")],
+                }),
+            }],
+        ),
+    ]
+    .into();
+    let scans = |newest: &str, due_at: Option<&str>| TierScans {
+        newest: Some(newest.into()),
+        last_complete: due_at.map(|_| newest.into()),
+        due: due_at.is_none(),
+        due_at: due_at.map(str::to_string),
+    };
+    let run = RunAccount {
+        tiers: [
+            (
+                "favorites".to_string(),
+                scans("2026-12-08T09:00:00Z", Some("2026-12-09T09:00:00Z")),
+            ),
+            ("default".to_string(), scans("2026-12-08T10:00:00Z", None)),
+        ]
+        .into(),
+        asked: ["default".to_string()].into(),
+        held: HeldReport {
+            place: Some("/work/fixture/.git/headwater".into()),
+            read: true,
+            written: false,
+            reason: Some("Permission denied (os error 13)".into()),
+        },
+    };
+    let text = render::text(&derive(
+        &reading,
+        &answers,
+        &BTreeMap::new(),
+        &run,
+        &at("2026-12-08T10:00:00Z"),
+    ));
+    for said in [
+        "held state not written: Permission denied (os error 13)",
+        "tier favorites (cadence 1d): not asked, newest scan 2026-12-08T09:00:00Z, due at 2026-12-09T09:00:00Z",
+        "tier default (cadence 7d): asked, newest scan 2026-12-08T10:00:00Z, due",
+    ] {
+        assert!(text.lines().any(|l| l == said), "{said} is not a line of:\n{text}");
+    }
+    let lodash = under(&text, "pkg:npm/lodash");
+    assert!(
+        lodash.contains(
+            "npm unreached: HTTP 502; its releases are npm's answer of 2026-12-07T09:00:00Z"
+        ),
+        "{lodash}"
+    );
+    assert!(lodash.contains("4.17.21"), "{lodash}");
 }
