@@ -636,7 +636,7 @@ dependencies = [
 
 [[package]]
 name = "headwater"
-version = "0.0.0"
+version = "0.3.0"
 dependencies = [
  "clap",
  "headwater-boomdrive",
@@ -650,7 +650,7 @@ dependencies = [
 
 [[package]]
 name = "headwater-boomdrive"
-version = "0.0.0"
+version = "0.3.0"
 dependencies = [
  "headwater-core",
  "serde_json",
@@ -661,7 +661,7 @@ dependencies = [
 
 [[package]]
 name = "headwater-core"
-version = "0.0.0"
+version = "0.3.0"
 dependencies = [
  "node-semver",
  "pep440_rs",
@@ -679,7 +679,7 @@ dependencies = [
 
 [[package]]
 name = "headwater-lookups"
-version = "0.0.0"
+version = "0.3.0"
 dependencies = [
  "headwater-core",
  "serde_json",
