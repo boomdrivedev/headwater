@@ -43,11 +43,16 @@ ureq = { version = "3", default-features = false, features = [
 ] }
 # The family's shared crates, at one revision of weir's main: the family's
 # limit for a try of a call to a remote and a command run to it, the
-# capture contract an adapter prints for millpond, and the conformance pack
-# its lines are held to.
-weir-bounded = { git = "https://github.com/boomdrivedev/weir", rev = "4b7bdae2809e0f48e87d3cbad8c59ef8e2b73faf" }
-weir-capture = { git = "https://github.com/boomdrivedev/weir", rev = "4b7bdae2809e0f48e87d3cbad8c59ef8e2b73faf" }
-weir-pack = { git = "https://github.com/boomdrivedev/weir", rev = "4b7bdae2809e0f48e87d3cbad8c59ef8e2b73faf" }
+# capture contract an adapter prints for millpond, the conformance pack
+# its lines are held to, and the readers of a kind's package and of a
+# policy's rules, as Flume and millpond read them. It is the first that
+# reads a package whose one kind is a statechart kind, as the plugin's
+# kind `headwater/bump` is.
+weir-bounded = { git = "https://github.com/boomdrivedev/weir", rev = "c499c74a8872789112da6b334ca6120864bb72e2" }
+weir-capture = { git = "https://github.com/boomdrivedev/weir", rev = "c499c74a8872789112da6b334ca6120864bb72e2" }
+weir-pack = { git = "https://github.com/boomdrivedev/weir", rev = "c499c74a8872789112da6b334ca6120864bb72e2" }
+weir-kinds = { git = "https://github.com/boomdrivedev/weir", rev = "c499c74a8872789112da6b334ca6120864bb72e2" }
+weir-policy = { git = "https://github.com/boomdrivedev/weir", rev = "c499c74a8872789112da6b334ca6120864bb72e2" }
 
 [workspace.lints.clippy]
 too_many_arguments = "allow"

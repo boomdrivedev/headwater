@@ -1,0 +1,60 @@
+# headwater's default rules, in weir's policy format: where each release
+# headwater captures goes. A drive's policy takes each rule with its own
+# repository in place of `<repository>`. To send a major to an agent's kind
+# in place of a person, it changes `release-to-a-person`'s `person` to a
+# `kind` and a `repository`.
+
+# A patch or a minor that an advisory names launches the bump at once.
+[[rules]]
+name = "release-advisory-bump"
+when = { all = [
+  { fact = "source", is = "release" },
+  { fact = "advisories", exists = true },
+  { not = { fact = "advisories", in = [
+    "none",
+    "unread",
+  ] } },
+  { fact = "level", in = [
+    "patch",
+    "minor",
+  ] },
+] }
+kind = "headwater/bump"
+repository = "<repository>"
+priority = "high"
+
+# Any other release that an advisory names goes to a person at once.
+[[rules]]
+name = "release-advisory"
+when = { all = [
+  { fact = "source", is = "release" },
+  { fact = "advisories", exists = true },
+  { not = { fact = "advisories", in = [
+    "none",
+    "unread",
+  ] } },
+] }
+person = "a release that an advisory names, past a minor"
+priority = "high"
+
+# A patch or a minor launches the bump, its items gathered once a day.
+[[rules]]
+name = "release-bump"
+when = { all = [
+  { fact = "source", is = "release" },
+  { fact = "level", in = [
+    "patch",
+    "minor",
+  ] },
+] }
+kind = "headwater/bump"
+repository = "<repository>"
+priority = "low"
+window = "0 6 * * *"
+
+# A major, a prerelease or an undecided release goes to a person.
+[[rules]]
+name = "release-to-a-person"
+when = { fact = "source", is = "release" }
+person = "a major, a prerelease or an undecided release"
+priority = "normal"

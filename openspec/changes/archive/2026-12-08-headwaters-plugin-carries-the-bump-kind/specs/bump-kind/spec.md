@@ -1,0 +1,79 @@
+## Purpose
+
+The kind `headwater/bump`, which headwater's Boomdrive plugin holds as a
+package that Flume reads from the source `headwater`: a place that runs
+the bump, lands with no agent only where the bump moved everything and no
+release asks a host for a step by hand, and otherwise reaches an agent
+(`headwaters-plugin-carries-the-whole-update-path-as-one-package`;
+`an-update-lands-with-no-agent-only-where-no-release-asks-a-step-by-hand`).
+
+## ADDED Requirements
+
+### Requirement: The plugin holds one package of the kind
+
+The plugin SHALL hold the package `kinds/bump@1/`, whose `kind.toml`
+declares one statechart kind, `bump`, at version 1, that lands, and
+whose every part lies inside the package, so Flume reads it from the
+plugin's kinds folder as `headwater/bump@1`
+(`the-set-gives-headwaters-plugin-to-millpond-and-flume-and-locks-no-kind`).
+
+#### Scenario: The package read as Flume reads it
+
+- **WHEN** the package `plugins/boomdrive/kinds/bump@1/` is read through weir's kinds crate as the identity `headwater/bump@1`
+- **THEN** it reads as one statechart kind `bump` at version 1 that lands, and names no part outside the package
+
+### Requirement: The kind's first stage runs the bump
+
+The kind's region `main` SHALL start at the command stage `move`, whose
+command is `headwater bump {{params}}`, and which takes one failure on.
+A launch of the kind SHALL carry parameters, the item's facts that
+millpond gives.
+
+#### Scenario: The move stage's command
+
+- **WHEN** the package's statechart is read
+- **THEN** `main.move` is a state of the machine `command`, its command the words `headwater`, `bump` and `{{params}}`, and its `max_send_backs` 1
+
+### Requirement: The place lands with no agent only where the bump passes
+
+A pass of `move` SHALL take the place to its final state `landing`, so
+Flume submits it with no agent. Every other end of the bump SHALL take
+the place to the agent stage `carry`
+(`an-update-lands-with-no-agent-only-where-no-release-asks-a-step-by-hand`).
+
+#### Scenario: A bump that exits 0 and commits
+
+- **WHEN** `main.move` ends `passed`
+- **THEN** the region moves to `landing`, a final state, and no agent stage is entered
+
+#### Scenario: A bump that exits 3
+
+- **WHEN** `main.move` ends `failed`, the bump having moved sluice and named a step by hand
+- **THEN** the region moves to `carry`, whose session starts with the failure's words
+
+### Requirement: The carry stage settles each step and each dependency not moved
+
+`carry` SHALL be a stage of one agent whose prompt, in the package, asks
+it to read the bump's output; for each step by hand, to find it met by
+what the place takes, carry it in the change, or stop short with `flume
+needs --to ops`; and for each dependency not moved, to move it or stop
+short. Its deliverable SHALL be a report of how each stands, and its
+pass SHALL take the place to `landing`.
+
+#### Scenario: The carry stage's form
+
+- **WHEN** the package's statechart is read
+- **THEN** `main.carry` is a state of the machine `stage` with one agent, its prompt `prompts/carry.md` inside the package, its deliverable `report:{{state}}/carry.md`, and its `passed` end going to `landing`
+
+### Requirement: A failed submission goes to the fix stage
+
+The final state `landing` SHALL take a failed submission to `fix`, a
+stage of one agent whose prompt, in the package, asks it to mend the
+change so the repository's checks pass with the new releases, or stop
+short with `flume needs --to ops`. Its deliverable SHALL be a commit,
+and its pass SHALL take the place back to `landing`.
+
+#### Scenario: The merge queue fails the bump
+
+- **WHEN** the place's submission reads `failed`
+- **THEN** the region moves from `landing` to `fix`, whose deliverable is `commits` and whose prompt is `prompts/fix.md`, and its `passed` end goes to `landing`

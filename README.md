@@ -15,7 +15,10 @@ change is theirs.
 > dependency's releases, or deps.dev where none runs, beside GitHub's
 > releases and a timber channel, and reports every newer release with its
 > level and notes; its Boomdrive plugin prints one capture per release, with
-> the move its ecosystem spells. OSV is its advisory lookup: it is asked
+> the move its ecosystem spells. Beside that adapter, the plugin carries the
+> kind `headwater/bump`, whose `headwater bump` moves each release a launch
+> names, as the checkout spells its move, and commits it, and the default
+> rules a drive's policy takes. OSV is its advisory lookup: it is asked
 > about every pin of each npm, PyPI, Cargo, Go, Maven, NuGet and RubyGems
 > identity, and reports each dependency an advisory names as affected. Every
 > other identity, each flake input among them, is known to no advisory
@@ -28,6 +31,7 @@ change is theirs.
 headwater scan --repo ~/Code/boomdrive        # for a person
 headwater scan --json                          # the one form a program reads
 headwater capture --raw-dir "$(mktemp -d)"     # millpond's adapter: capture lines
+headwater bump params.json                     # the kind headwater/bump's move: a commit per dependency
 ```
 
 ## What it does
