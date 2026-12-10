@@ -59,7 +59,7 @@ pub trait Store {
     /// `Err` with why.
     fn read(&self, repository: &str) -> Result<(Held, Version), String>;
     /// `event` recorded for `repository`, whole, only where its held state
-    /// is still at `read`.
+    /// is still at `read`; an event naming another repository is refused.
     fn record(&self, repository: &str, read: Version, event: &Recorded) -> Result<(), WriteError>;
 }
 
@@ -115,6 +115,12 @@ impl Store for Memory {
     }
 
     fn record(&self, repository: &str, read: Version, event: &Recorded) -> Result<(), WriteError> {
+        if event.repository() != repository {
+            return Err(WriteError::Failed(format!(
+                "the event names the repository {}, not {repository}",
+                event.repository()
+            )));
+        }
         let mut events = self
             .events
             .lock()

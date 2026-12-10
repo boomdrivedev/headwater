@@ -68,6 +68,16 @@ pub enum Recorded {
     Acknowledged(Acknowledgement),
 }
 
+impl Recorded {
+    /// The repository the event names.
+    pub fn repository(&self) -> &str {
+        match self {
+            Recorded::Scanned(findings) => &findings.repository,
+            Recorded::Acknowledged(given) => &given.repository,
+        }
+    }
+}
+
 /// One run's findings of a repository: the repository state it read, each
 /// tier it scanned, and each dependency of the repository state, written
 /// as the event `Scanned` holds it.

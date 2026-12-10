@@ -10,7 +10,10 @@
 // it byte for byte, so neither rustfmt nor a person edits it.
 #[rustfmt::skip]
 pub mod events;
+pub mod drive_store;
 pub mod open;
+
+pub use drive_store::DriveStore;
 
 /// The versions of headwater's store that the cloud speaks, each one of
 /// [`events::VERSIONS`], listed apart from the versions the schema holds:

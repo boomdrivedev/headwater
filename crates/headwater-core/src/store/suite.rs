@@ -147,8 +147,20 @@ pub fn suite<S: Store + Sync>(fresh: impl Fn() -> S) {
     store.record(REPOSITORY, Version(0), &first).unwrap();
     assert_eq!(read(&store, REPOSITORY), (fold([&first]), Version(1)));
     assert_eq!(read(&store, OTHER), (Held::default(), Version(0)));
-    store.record(OTHER, Version(0), &first).unwrap();
-    assert_eq!(read(&store, REPOSITORY).1, Version(1));
+    let Recorded::Scanned(findings) = &first else {
+        unreachable!()
+    };
+    let other = Recorded::Scanned(Findings {
+        repository: OTHER.to_string(),
+        ..findings.clone()
+    });
+    assert!(matches!(
+        store.record(OTHER, Version(0), &first),
+        Err(WriteError::Failed(_))
+    ));
+    store.record(OTHER, Version(0), &other).unwrap();
+    assert_eq!(read(&store, REPOSITORY), (fold([&first]), Version(1)));
+    assert_eq!(read(&store, OTHER), (fold([&other]), Version(1)));
 
     // An event at a version no longer current is refused as moved, and
     // changes nothing (49).

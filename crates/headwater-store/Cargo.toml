@@ -19,8 +19,13 @@ livestore-schema.workspace = true
 # whose host.toml names the drives whose stores sync.
 weir-resident.workspace = true
 weir-attach.workspace = true
-# The tasks a store's opening runs on and their stop.
+# The tasks a store's opening runs on and their stop, and the runtime of
+# each read and each write.
 tokio-util.workspace = true
+tokio.workspace = true
+# The family's limit for a try, the longest an opening waits for a store
+# another process holds.
+weir-bounded.workspace = true
 
 [dev-dependencies]
 # weir's check, which holds the generated events to what weir's generator
@@ -36,6 +41,8 @@ tempfile.workspace = true
 weir-resident = { workspace = true, features = ["kit"] }
 # An event the check refuses, built from its name and arguments alone.
 livestore-schema = { workspace = true, features = ["testing"] }
+# The core's seam suites, which the drive's store and the notes folder run.
+headwater-core = { path = "../headwater-core", features = ["suite"] }
 
 [lib]
 doctest = false
