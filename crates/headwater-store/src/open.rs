@@ -21,7 +21,10 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use weir_attach::{CallLabels, HostKey, KeyError, KeyName, KeyStore};
 use weir_resident::check::Spoken;
-use weir_resident::store::{DriveId, OpenError, OpenStore, Opening, STORES};
+use weir_resident::store::{OpenError, OpenStore, Opening, STORES};
+
+/// A drive's id, as weir checks it: letters, digits, `-` and `_`.
+pub use weir_resident::store::DriveId;
 use weir_resident::sync::{Attached, AttachedTokens};
 
 use crate::events::{self, v1};

@@ -22,6 +22,9 @@ time.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+# The check of an adapter's configuration against its schema, as millpond
+# makes it.
+weir-capture.workspace = true
 # A test's hold on the drive's store, which a command finds held.
 tokio.workspace = true
 tokio-util.workspace = true

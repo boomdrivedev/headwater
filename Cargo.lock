@@ -974,6 +974,7 @@ dependencies = [
  "time",
  "tokio",
  "tokio-util",
+ "weir-capture",
  "weir-pack",
 ]
 

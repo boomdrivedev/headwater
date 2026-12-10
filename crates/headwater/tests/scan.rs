@@ -531,28 +531,45 @@ fn the_binary_names_its_version_and_revision() {
     assert!(said.contains(", built by rustc "), "{said}");
 }
 
-/// The binary's capture of a repository whose one input no lookup reads
-/// ends in a completion naming it, and passes the pack, reaching no
-/// network; and it writes the held state of the checkout it read.
+/// The binary's capture of a repository whose one flake input no lookup
+/// reads and whose one other dependency, a container image, no lookup
+/// knows ends in a completion naming the input, and passes the pack,
+/// reaching no network; and it writes the run's findings to the drive's
+/// store in its own state folder, for the repository of the checkout it
+/// read.
 #[test]
 fn c1_the_binarys_capture_passes_the_pack() {
-    let dir = tempfile::tempdir().unwrap();
+    let (dir, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let raw = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("Dockerfile"), "FROM node:22.11.0\n").unwrap();
     checkout(
         dir.path(),
         r#"{"nodes": {"rex": {"original": {"type": "tarball", "url": "https://example.invalid/rex.tar.gz"}},
            "root": {"inputs": {"rex": "rex"}}}, "root": "root", "version": 7}"#,
         None,
     );
-    let config = dir.path().join("capture.json");
+    git_in(
+        dir.path(),
+        &[
+            "remote",
+            "add",
+            "origin",
+            "https://github.com/boomdrivedev/headwater",
+        ],
+    );
+    let config = home.path().join("capture.json");
     std::fs::write(&config, json!({"repository": dir.path()}).to_string()).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_headwater"))
+    let out = headwater_in(home.path())
         .args(["capture", "--raw-dir"])
         .arg(raw.path())
         .env("CAPTURE_CONFIG", &config)
         .output()
         .unwrap();
-    assert!(out.status.success());
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let text = String::from_utf8(out.stdout).unwrap();
     let lines: Vec<&str> = text.lines().collect();
     assert!(
@@ -560,8 +577,90 @@ fn c1_the_binarys_capture_passes_the_pack() {
     );
     assert_eq!(lines.len(), 1);
     assert!(lines[0].contains("type tarball"));
-    // The run wrote the held state of the checkout CAPTURE_CONFIG names.
-    assert!(dir.path().join(".git/headwater/held.json").is_file());
+    // The run wrote its findings of the checkout CAPTURE_CONFIG names to
+    // the store of the drive local in its own state folder.
+    let store = DriveStore::new(
+        Some(home.path().join("state/headwater")),
+        open::local(),
+        None,
+    );
+    let (held, version) = store.read(REPOSITORY).unwrap();
+    assert_eq!(version, Version(1));
+    assert!(
+        held.identities.contains_key("pkg:docker/library/node"),
+        "{held:?}"
+    );
+}
+
+/// The configuration's schema admits an object naming `repository`,
+/// `drive`, both or neither, and refuses any other member, and a drive
+/// that is not text.
+#[test]
+fn c1_the_configurations_schema_admits_repository_and_drive() {
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../plugins/boomdrive/config.schema.json"
+    );
+    let schema: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    let check = |config: Value| weir_capture::declaration::check_config(&schema, &config);
+    for admitted in [
+        json!({}),
+        json!({"repository": "/work/app"}),
+        json!({"drive": "d1"}),
+        json!({"repository": "/work/app", "drive": "d1"}),
+    ] {
+        assert!(check(admitted.clone()).is_ok(), "{admitted}");
+    }
+    for refused in [json!({"store": "headwater_d1"}), json!({"drive": 1})] {
+        assert!(check(refused.clone()).is_err(), "{refused}");
+    }
+}
+
+/// A run whose configuration names the drive `d1`, and no `--drive`,
+/// reads and writes the held state in `headwater_d1`; `--drive` names
+/// the drive over it.
+#[test]
+fn c1_the_configuration_names_the_drive() {
+    let (dir, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    image_checkout(dir.path());
+    let config = home.path().join("capture.json");
+    std::fs::write(
+        &config,
+        json!({"repository": dir.path(), "drive": "d1"}).to_string(),
+    )
+    .unwrap();
+    let capture = |extra: &[&str]| {
+        let raw = tempfile::tempdir().unwrap();
+        let out = headwater_in(home.path())
+            .args(["capture", "--raw-dir"])
+            .arg(raw.path())
+            .args(extra)
+            .env("CAPTURE_CONFIG", &config)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    let state = home.path().join("state/headwater");
+    let in_drive = |drive: &str| {
+        DriveStore::new(
+            Some(state.clone()),
+            open::drive(Some(drive), None).unwrap(),
+            None,
+        )
+        .read(REPOSITORY)
+        .unwrap()
+        .1
+    };
+    capture(&[]);
+    assert_eq!(in_drive("d1"), Version(1));
+    assert!(!state.join("stores/headwater_local").exists());
+    capture(&["--drive", "d2"]);
+    assert_eq!(in_drive("d2"), Version(1));
+    assert_eq!(in_drive("d1"), Version(1));
 }
 
 /// The binary, run with every folder of the asker's home under `home`:
