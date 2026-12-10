@@ -1684,7 +1684,10 @@ fn seventeen_each_tier_says_how_it_was_scanned() {
         .scans
         .record("2026-12-08T09:00:00Z", true);
     let account = HeldReport {
-        place: Some("/work/fixture/.git/headwater".into()),
+        place: Some("headwater_local".into()),
+        drive: Some("local".into()),
+        store: Some("headwater_local".into()),
+        repository: Some("boomdrivedev/headwater".into()),
         read: true,
         written: false,
         reason: Some("Permission denied (os error 13)".into()),
@@ -1716,6 +1719,6 @@ fn seventeen_each_tier_says_how_it_was_scanned() {
     let form = serde_json::to_value(&report).unwrap();
     assert_eq!(
         form["held"],
-        serde_json::json!({"place": "/work/fixture/.git/headwater", "read": true, "written": false, "reason": "Permission denied (os error 13)"})
+        serde_json::json!({"place": "headwater_local", "drive": "local", "store": "headwater_local", "repository": "boomdrivedev/headwater", "read": true, "written": false, "reason": "Permission denied (os error 13)"})
     );
 }

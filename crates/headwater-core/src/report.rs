@@ -64,11 +64,20 @@ pub struct RunAccount {
     pub held: HeldReport,
 }
 
-/// Where the held state is kept, whether it was read and whether this run
-/// wrote it, with why where it was not read or not written.
+/// Where the held state is kept, the drive, the store and the repository
+/// it is kept for, whether it was read and whether this run wrote it, with
+/// why where it was not read or not written.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct HeldReport {
+    /// Where the held state is kept: the store's id.
     pub place: Option<String>,
+    /// The drive whose store keeps it.
+    pub drive: Option<String>,
+    /// The store, `headwater_<drive>`.
+    pub store: Option<String>,
+    /// The repository of the drive it is kept for, none where the
+    /// checkout names none.
+    pub repository: Option<String>,
     pub read: bool,
     pub written: bool,
     #[serde(skip_serializing_if = "Option::is_none")]

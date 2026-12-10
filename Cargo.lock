@@ -967,6 +967,7 @@ dependencies = [
  "headwater-boomdrive",
  "headwater-core",
  "headwater-lookups",
+ "headwater-store",
  "serde_json",
  "tempfile",
  "time",

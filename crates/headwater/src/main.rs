@@ -9,8 +9,10 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use headwater::{render, scan};
 use headwater_boomdrive::bump::{self, Ended, Params};
-use headwater_core::store::GitDirectory;
+use headwater_core::reading::repository;
 use headwater_core::{read_repository, Options};
+use headwater_store::open::command_drive;
+use headwater_store::{DriveStore, NotesFolder};
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
@@ -129,8 +131,22 @@ fn main() -> ExitCode {
             } else {
                 Some(notes_bytes.unwrap_or(600))
             };
-            let store = GitDirectory::of(&repo);
-            let report = scan::scan(&repo, scan::Lookups::default(), &store, &options(part));
+            let drive = match command_drive(None) {
+                Ok(drive) => drive,
+                Err(why) => {
+                    eprintln!("headwater scan: {why}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let named = repository(&repo);
+            let report = scan::scan(
+                &repo,
+                named.as_deref().map_err(String::as_str),
+                scan::Lookups::default(),
+                &DriveStore::of_host(drive),
+                &NotesFolder::of_host(),
+                &options(part),
+            );
             let written = if json {
                 serde_json::to_writer_pretty(&mut out, &report)
                     .map_err(std::io::Error::other)
@@ -155,8 +171,22 @@ fn main() -> ExitCode {
                     return ExitCode::FAILURE;
                 }
             };
-            let store = GitDirectory::of(&repo);
-            let report = scan::scan(&repo, scan::Lookups::default(), &store, &options(None));
+            let drive = match command_drive(None) {
+                Ok(drive) => drive,
+                Err(why) => {
+                    eprintln!("headwater capture: {why}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let named = repository(&repo);
+            let report = scan::scan(
+                &repo,
+                named.as_deref().map_err(String::as_str),
+                scan::Lookups::default(),
+                &DriveStore::of_host(drive),
+                &NotesFolder::of_host(),
+                &options(None),
+            );
             let run = headwater_boomdrive::run(&report);
             match run.print(&raw_dir, &mut out) {
                 Ok(()) => ExitCode::SUCCESS,
