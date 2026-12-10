@@ -78,6 +78,9 @@
       "site/*.json"
       # The Boomdrive plugin's configuration schema.
       "plugins/*.json"
+      # headwater's store's schema, each version's events and their shared
+      # definitions.
+      "schema/**/*.json"
     ];
   };
 
