@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 5,
+  "branch": "bolt/headwater-remembers-what-it-has-seen",
+  "head": "44103a523ad448d0e60fdb24145ea3e768c4f241",
+  "from": {
+    "agent": "change/headwater-remembers-what-it-has-seen",
+    "worktree": "change/headwater-remembers-what-it-has-seen",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/change--headwater-remembers-what-it-has-seen",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-10T21:14:34Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "226390d4a3ad934742c90e0c6e55f17326c870f1",
+    "on": "32e2674f98df252875689f690f09a4d6694b289c",
+    "submissions": [
+      5
+    ]
+  },
+  "result": "passed",
+  "landed_as": "c42cc68c7c94b0cc8719e6424ea39c6477bb701d",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 77000
+}

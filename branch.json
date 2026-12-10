@@ -1,0 +1,23 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/headwater-remembers-what-it-has-seen",
+  "log": "sluice/log@1",
+  "base": "c42cc68c7c94b0cc8719e6424ea39c6477bb701d",
+  "verified": true,
+  "covered_by": {
+    "at": "c42cc68c7c94b0cc8719e6424ea39c6477bb701d",
+    "result": "passed",
+    "ran": 21,
+    "replayed": 0
+  },
+  "window": 4,
+  "next_place": 2,
+  "next_candidate": 2,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "c42cc68c7c94b0cc8719e6424ea39c6477bb701d",
+  "kept": "2026-12-10T21:16:15Z"
+}
