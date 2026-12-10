@@ -95,6 +95,7 @@ fn options(notes_bytes: Option<usize>) -> Options {
         notes_bytes: notes_bytes.filter(|n| *n > 0),
         asked_at: now(),
         headwater: env!("CARGO_PKG_VERSION").to_string(),
+        disregard_acknowledgements: false,
     }
 }
 

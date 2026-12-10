@@ -285,6 +285,7 @@ fn options() -> Options {
         notes_bytes: None,
         asked_at: "2026-11-19T12:00:00Z".into(),
         headwater: "0.0.0".into(),
+        disregard_acknowledgements: false,
     }
 }
 
@@ -2238,6 +2239,7 @@ fn thirty_five_the_text_gives_each_tiers_scans() {
             written: false,
             reason: Some("Permission denied (os error 13)".into()),
         },
+        acknowledgements: vec![],
     };
     let text = render::text(&derive(
         &reading,

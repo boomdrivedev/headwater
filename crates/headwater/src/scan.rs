@@ -302,6 +302,7 @@ pub fn report<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http, O: o
         tiers: held::tiers(reading, &held, &options.asked_at),
         asked,
         held: account,
+        acknowledgements: held.acknowledgements.clone(),
     };
     derive(reading, &given, &advisories, &run, options)
 }
