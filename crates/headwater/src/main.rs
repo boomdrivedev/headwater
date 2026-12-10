@@ -47,6 +47,10 @@ enum Command {
         /// bytes for a person, by default
         #[arg(long)]
         notes_bytes: Option<usize>,
+        /// The drive whose store keeps the held state; HEADWATER_DRIVE, else
+        /// local, by default
+        #[arg(long)]
+        drive: Option<String>,
     },
     /// The Boomdrive plugin's adapter: one capture per release newer than
     /// its pin, in the capture contract, then the completion
@@ -125,13 +129,14 @@ fn main() -> ExitCode {
             repo,
             json,
             notes_bytes,
+            drive,
         } => {
             let part = if json {
                 notes_bytes
             } else {
                 Some(notes_bytes.unwrap_or(600))
             };
-            let drive = match command_drive(None) {
+            let drive = match command_drive(drive.as_deref()) {
                 Ok(drive) => drive,
                 Err(why) => {
                     eprintln!("headwater scan: {why}");

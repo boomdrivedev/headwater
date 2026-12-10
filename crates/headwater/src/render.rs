@@ -1,6 +1,7 @@
 //! The report for a person: a projection of the JSON form, holding
-//! nothing it does not. Its head says where the held state was not read
-//! or not written, and why; each tier's line says whether this run asked
+//! nothing it does not. Its head names the drive, the store and the
+//! repository the held state is kept for, and where it was not read or not
+//! written, why; each tier's line says whether this run asked
 //! it, when its newest scan began, and that it is due or when it falls
 //! due. Under each dependency, a lookup that failed beside a listing held
 //! says whose releases are given; each release's notes are given in the
@@ -33,6 +34,16 @@ pub fn text(report: &Report) -> String {
         report.asked_at
     );
     let held = &report.held;
+    let _ = writeln!(
+        out,
+        "held state: drive {}, store {}, {}",
+        held.drive.as_deref().unwrap_or("none"),
+        held.store.as_deref().unwrap_or("none"),
+        held.repository.as_deref().map_or_else(
+            || "no repository".to_string(),
+            |repository| format!("repository {repository}")
+        )
+    );
     let reason = held.reason.as_deref().unwrap_or("no reason given");
     if !held.read {
         let _ = writeln!(out, "held state not read: {reason}");

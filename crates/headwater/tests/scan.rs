@@ -563,6 +563,89 @@ fn c1_the_binarys_capture_passes_the_pack() {
     assert!(dir.path().join(".git/headwater/held.json").is_file());
 }
 
+/// The binary, run with every folder of the asker's home under `home`:
+/// headwater's state, its data and flume's accounts, which hold no
+/// `host.toml`, and no drive named by the environment.
+fn headwater_in(home: &Path) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_headwater"));
+    command
+        .env("HOME", home)
+        .env("XDG_STATE_HOME", home.join("state"))
+        .env("XDG_DATA_HOME", home.join("data"))
+        .env("XDG_CONFIG_HOME", home.join("config"))
+        .env_remove("HEADWATER_DRIVE");
+    command
+}
+
+/// A checkout whose one dependency, a container image, no lookup knows,
+/// so a scan reaches no network, its clone's `origin` naming
+/// boomdrivedev/headwater.
+fn image_checkout(dir: &Path) {
+    tracked(dir, &[("Dockerfile", "FROM node:22.11.0\n")]);
+    git_in(
+        dir,
+        &[
+            "remote",
+            "add",
+            "origin",
+            "https://github.com/boomdrivedev/headwater",
+        ],
+    );
+}
+
+/// `headwater scan --drive 'a b'` is refused naming the drive, before any
+/// store is opened or anything printed.
+#[test]
+fn c6_a_drive_of_no_drives_form_refuses_the_scan() {
+    let (dir, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    image_checkout(dir.path());
+    let out = headwater_in(home.path())
+        .args(["scan", "--drive", "a b", "--repo"])
+        .arg(dir.path())
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(out.stdout.is_empty());
+    let said = String::from_utf8(out.stderr).unwrap();
+    assert!(said.contains("`a b`"), "{said}");
+    assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 0);
+}
+
+/// `headwater scan --drive d1` on a host with no `host.toml` reads and
+/// writes the held state in `headwater_d1`, in a folder of headwater's
+/// state, and opens no connection.
+#[test]
+fn c6_a_scan_of_a_named_drive_keeps_its_store() {
+    let (dir, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    image_checkout(dir.path());
+    let out = headwater_in(home.path())
+        .args(["scan", "--drive", "d1", "--json", "--repo"])
+        .arg(dir.path())
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let form: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        form["held"],
+        json!({"place": "headwater_d1", "drive": "d1", "store": "headwater_d1",
+               "repository": "boomdrivedev/headwater", "read": true, "written": true})
+    );
+    let store = DriveStore::new(
+        Some(home.path().join("state/headwater")),
+        open::drive(Some("d1"), None).unwrap(),
+        None,
+    );
+    assert!(home
+        .path()
+        .join("state/headwater/stores/headwater_d1")
+        .is_dir());
+    assert_eq!(store.read(REPOSITORY).unwrap().1, Version(1));
+}
+
 /// The lookups' answers recorded under headwater-lookups' `tests/answers`.
 fn answers() -> Recorded {
     Recorded::new(concat!(
@@ -2178,6 +2261,36 @@ fn thirty_five_the_text_gives_each_tiers_scans() {
         "{lodash}"
     );
     assert!(lodash.contains("4.17.21"), "{lodash}");
+}
+
+/// A scan with no drive named: the text names the drive `local`, the
+/// store `headwater_local` and the repository the held state is kept for.
+#[test]
+fn thirty_five_the_text_names_the_drive_and_its_store() {
+    let state = tempfile::tempdir().unwrap();
+    let drive = open::drive(None, None).unwrap();
+    let store = DriveStore::new(Some(state.path().to_path_buf()), drive, None);
+    let github = OneRelease::default();
+    let text = render::text(&sluice_and_worktrunk(Ok(REPOSITORY), &github, &store));
+    let said = "held state: drive local, store headwater_local, repository boomdrivedev/headwater";
+    assert!(
+        text.lines().any(|l| l == said),
+        "{said} is not a line of:\n{text}"
+    );
+    let unnamed = render::text(&sluice_and_worktrunk(
+        Err("the clone names no `origin`"),
+        &OneRelease::default(),
+        &store,
+    ));
+    for said in [
+        "held state: drive local, store headwater_local, no repository",
+        "held state not read: the clone names no `origin`",
+    ] {
+        assert!(
+            unnamed.lines().any(|l| l == said),
+            "{said} is not a line of:\n{unnamed}"
+        );
+    }
 }
 
 /// Two capture runs an hour apart, through one held state: the second
