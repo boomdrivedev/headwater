@@ -102,15 +102,30 @@ tier favorites (cadence 1d): not asked, newest scan 2026-12-08T09:00:00Z, due at
     4.17.21        patch      2021-02-20  https://www.npmjs.com/package/lodash/v/4.17.21
 ```
 
-What it holds stands in the clone's git directory, as
-`<git common dir>/headwater/held.json`, so every worktree of the clone
-shares it, whatever commit each has checked out (28, 63). Deleting it
-makes every tier due, and the next run asks every source again and
-rebuilds it (29):
+What it holds stands in headwater's store for the drive,
+`headwater_<drive>`, kept for each repository of the drive by the owner
+and the name of its clone's `origin`, so every checkout of one
+repository, on every host of the drive, shares it, whatever commit each
+has checked out (28, 61, 63). A scan takes its drive from `--drive`, else
+`HEADWATER_DRIVE`, else `local`. The store lies in
+`stores/headwater_<drive>/` of headwater's state folder,
+`~/.local/state/headwater`, and syncs through Boomdrive's cloud while an
+account's `host.toml` names the drive; the drive `local` never syncs. A
+scan opens the store once to read the held state and once to write its
+findings, and holds it while no source answers:
 
-```sh
-rm -r "$(git rev-parse --git-common-dir)/headwater"
+```text
+$ headwater scan --drive d1
+/work/app at 32e2674f98df, asked 2026-12-10T09:00:00Z
+held state: drive d1, store headwater_d1, repository boomdrivedev/headwater
 ```
+
+A release's notes stay on the host that read them, in
+`~/.local/share/headwater/notes/`, and never in the store. A second host
+reports a held release's notes unread, saying it keeps none of them,
+until the tier's next scan reads them (55). A store left with the
+repository's acknowledgements alone makes every tier due, and the next
+run asks every source again and rebuilds the rest (29).
 
 <Figure wide={tiersSvg('wide')} tall={tiersSvg('tall')} />
 
@@ -155,9 +170,12 @@ change, and the repository's own gate decides whether it lands.
 
 ## What headwater keeps
 
-headwater keeps its state in the repository's git directory, so every
-worktree of one repository shares it and nothing lands in the
-repository's content (28). Everything but acknowledgements can be thrown
-away: the next scan rebuilds it and reports the same releases at a new
-time (29). Two scans at once leave the state as one of them would have,
-whole (30).
+headwater keeps its state in its store for the drive, as events: one
+for each scan that scans a tier, holding each dependency's pin and the
+releases at or after it, and one for each acknowledgement. Nothing lands
+in the repository's content or its git directory (28). Everything but
+acknowledgements can be thrown away: the next scan rebuilds it and
+reports the same releases at a new time (29). Two scans at once leave
+the state as one of them would have, whole: each writes its one event
+only where the repository's held state is still as it read it, and
+reads again where it is not (30).
