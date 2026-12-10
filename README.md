@@ -39,6 +39,8 @@ change is theirs.
 ```sh
 headwater scan --repo ~/Code/boomdrive        # for a person
 headwater scan --json                          # the one form a program reads
+headwater ack pkg:npm/lodash@4.17.21 --dismiss # a person's word on one release: --dismiss, --skip or --withdraw
+headwater scan --disregard-acknowledgements    # the report the pins alone decide
 headwater capture --raw-dir "$(mktemp -d)"     # millpond's adapter: capture lines
 headwater bump params.json                     # the kind headwater/bump's move: a commit per dependency
 ```

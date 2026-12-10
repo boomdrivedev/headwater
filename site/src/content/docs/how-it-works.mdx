@@ -112,7 +112,7 @@ has checked out (28, 61, 63). A scan takes its drive from `--drive`, else
 `~/.local/state/headwater`, and syncs through Boomdrive's cloud while an
 account's `host.toml` names the drive; the drive `local` never syncs. A
 scan opens the store once to read the held state and once to write its
-findings, and holds it while no source answers:
+findings, and never holds it while a source answers:
 
 ```text
 $ headwater scan --drive d1
@@ -149,6 +149,44 @@ does not answer, or an advisory it names cannot be read, the dependency's
 advisories are unread, with the reason, and never not affected (18).
 
 <Figure wide={advisorySvg('wide')} tall={advisorySvg('tall')} />
+
+## A person's word on a release
+
+A person gives one release of one dependency a word with
+`headwater ack`, and the word holds for every checkout of the repository
+on every host of the drive (20, 61). `--dismiss` leaves the release out
+of every report. `--skip` leaves it out until a newer release that is not
+withdrawn is listed, and then the report holds it beside the newer one,
+marked skipped. `--withdraw` takes back the word before it, and the
+latest word of a release decides (60). The acknowledgement names who
+gives it, `--by` or git's `user.name` and `user.email` in the checkout,
+and keeping it reaches no source:
+
+```sh
+headwater ack pkg:npm/lodash@4.17.21 --dismiss
+headwater ack pkg:github/boomdrivedev/sluice@v0.98.0 --skip --by 'Ada <ada@example.com>'
+headwater ack pkg:npm/lodash@4.17.21 --withdraw
+```
+
+Each dependency's report says how many of its releases its
+acknowledgements leave out, and gives every acknowledgement of them, with
+its word, who gave it and when, whether or not its release is still in a
+report (24). An acknowledgement never hides an advisory (22).
+`--disregard-acknowledgements` gives the report the pins alone decide,
+every release held as though no word had been given (23):
+
+```text
+$ headwater scan
+  lodash  pkg:npm/lodash  pins 4.17.20  1 newer
+    4.17.22        patch      2026-12-01  https://www.npmjs.com/package/lodash/v/4.17.22
+    1 release left out by acknowledgements
+    4.17.21 dismissed by Ada <ada@example.com> at 2026-12-10T09:05:00Z
+
+$ headwater scan --disregard-acknowledgements
+  lodash  pkg:npm/lodash  pins 4.17.20  2 newer
+    4.17.22        patch      2026-12-01  https://www.npmjs.com/package/lodash/v/4.17.22
+    4.17.21        patch      2021-02-20  https://www.npmjs.com/package/lodash/v/4.17.21
+```
 
 ## A brief for the fixer
 
