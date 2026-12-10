@@ -410,24 +410,85 @@ impl Held {
     /// Each dependency of `reading` with the answers held for it of each
     /// release lookup the binding binds: the last listing with its time,
     /// or, where a failure is held after it, the failure with its time and
-    /// the last listing beside it. A dependency with none held has none.
+    /// the last listing beside it. A listing stands for the dependency only
+    /// where the pin it was asked at is the dependency's pin now, or before
+    /// it by the version order, and then gives the releases newer than the
+    /// pin now and those whose order against it is undecided; an unknown
+    /// pin takes only a listing of an unknown pin, whole. A dependency with
+    /// none held has none.
     pub fn answers(&self, reading: &Reading) -> BTreeMap<Identity, Vec<Answered>> {
         let mut answers = BTreeMap::new();
         for dependency in &reading.deps.dependencies {
             let Some(held) = self.identities.get(&dependency.identity.to_string()) else {
                 continue;
             };
+            let pin = dependency.pin();
+            let rules = dependency.rules();
             let given: Vec<Answered> = held
                 .lookups
                 .iter()
                 .filter(|(lookup, _)| reading.config.binds_release_lookup(lookup))
-                .filter_map(|(lookup, held)| held.answered(lookup))
+                .filter_map(|(lookup, held)| held.answered(lookup, rules, &pin))
                 .collect();
             if !given.is_empty() {
                 answers.insert(dependency.identity.clone(), given);
             }
         }
         answers
+    }
+}
+
+impl HeldAnswer {
+    /// Whether the answer stands for a dependency pinned at `pin` now: its
+    /// own pin is `pin` or before it, or both are unknown.
+    pub fn stands_for(&self, rules: Rules, pin: &Pin) -> bool {
+        match (&self.pin, pin) {
+            (Some(asked), Pin::Known(now)) => {
+                matches!(rules.order(asked, now), Order::Same | Order::Older)
+            }
+            (None, Pin::Unknown(_)) => true,
+            (Some(_), Pin::Unknown(_)) | (None, Pin::Known(_)) => false,
+        }
+    }
+
+    /// The answer as it stands for a dependency pinned at `pin` now: the
+    /// releases newer than a known pin and those whose order against it is
+    /// undecided, or every release of an unknown pin's answer.
+    fn for_pin(&self, rules: Rules, pin: &Pin) -> HeldAnswer {
+        let releases = match pin {
+            Pin::Known(now) => self
+                .releases
+                .iter()
+                .filter(|l| {
+                    matches!(
+                        rules.order(&l.version, now),
+                        Order::Newer | Order::Undecided
+                    )
+                })
+                .cloned()
+                .collect(),
+            Pin::Unknown(_) => self.releases.clone(),
+        };
+        HeldAnswer {
+            releases,
+            ..self.clone()
+        }
+    }
+}
+
+impl HeldIdentity {
+    /// Whether what is held of the identity stands for a dependency pinned
+    /// at `pin` now: it holds no listing of a lookup the binding binds, or
+    /// one of them stands for the pin. One whose every listing was asked at
+    /// a later pin, or at a pin of another kind, counts as never scanned.
+    pub fn stands_for(&self, reading: &Reading, rules: Rules, pin: &Pin) -> bool {
+        let mut kept = self
+            .lookups
+            .iter()
+            .filter(|(lookup, _)| reading.config.binds_release_lookup(lookup))
+            .filter_map(|(_, held)| held.answer.as_ref())
+            .peekable();
+        kept.peek().is_none() || kept.any(|answer| answer.stands_for(rules, pin))
     }
 }
 
@@ -461,10 +522,16 @@ impl Scans {
 }
 
 impl HeldLookup {
-    /// What is held, as one answer of `lookup`.
-    fn answered(&self, lookup: &str) -> Option<Answered> {
-        let notes_lookup = self.answer.as_ref().and_then(|a| a.notes_lookup.clone());
-        match (&self.failed, &self.answer) {
+    /// What is held, as one answer of `lookup` for a dependency pinned at
+    /// `pin` now: a listing only where it stands for the pin.
+    fn answered(&self, lookup: &str, rules: Rules, pin: &Pin) -> Option<Answered> {
+        let standing = self
+            .answer
+            .as_ref()
+            .filter(|answer| answer.stands_for(rules, pin))
+            .map(|answer| answer.for_pin(rules, pin));
+        let notes_lookup = standing.as_ref().and_then(|a| a.notes_lookup.clone());
+        match (&self.failed, &standing) {
             (Some(failed), held) => Some(Answered {
                 lookup: lookup.to_string(),
                 notes_lookup,
@@ -711,7 +778,8 @@ pub struct TierScans {
 
 /// Each tier of `reading` as it stands at `at` by the scans `held` keeps
 /// of its dependencies. A tier is due where one of its dependencies has no
-/// scan held, where one's newest scan was incomplete, where `at` is at or
+/// scan held, or none that stands for its pin now, where one's newest scan
+/// was incomplete, where `at` is at or
 /// past its last complete scan plus its cadence, or where it names a
 /// dependency another tier names alike, which stays due while they do.
 /// Due is read from the identities' scans each time it is asked, never
@@ -725,9 +793,11 @@ pub fn tiers(reading: &Reading, held: &Held, at: &str) -> BTreeMap<String, TierS
     }
     let mut members: BTreeMap<String, Members> = BTreeMap::new();
     for dependency in &reading.deps.dependencies {
+        let (rules, pin) = (dependency.rules(), dependency.pin());
         let scans = held
             .identities
             .get(&dependency.identity.to_string())
+            .filter(|h| h.stands_for(reading, rules, &pin))
             .map(|h| &h.scans);
         match reading.config.place(&dependency.identity) {
             Placed::Tier { name, .. } => members.entry(name).or_default().scans.push(scans),

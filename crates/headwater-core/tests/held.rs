@@ -662,3 +662,62 @@ fn c6_a_scan_keeps_no_notes() {
     assert!(!written.contains("a line of upstream's notes"), "{written}");
     assert!(written.len() < 4096, "{} bytes", written.len());
 }
+
+/// What npm answered of lodash at the pin `pin`, listing `versions`, in a
+/// complete run begun at `began`.
+fn lodash_at(began: &str, pin: &str, versions: Vec<&str>) -> Recorded {
+    findings(
+        began,
+        vec![dependency(
+            "pkg:npm/lodash",
+            true,
+            vec![FoundLookup {
+                pin: Some(pin.into()),
+                ..lookup(began, "npm", Ok(versions))
+            }],
+        )],
+    )
+}
+
+/// npm's kept answer of lodash was asked at 4.17.20 and lists 4.17.21 and
+/// 4.17.22: a checkout pinning 4.17.21 within the tier's cadence finds the
+/// tier not due, and the answer gives it 4.17.22 alone.
+#[test]
+fn sixty_three_a_kept_answer_stands_for_a_later_pin() {
+    let mut held = Held::default();
+    held.apply(&lodash_at(
+        "2026-12-08T09:00:00Z",
+        "4.17.20",
+        vec!["4.17.20", "4.17.21", "4.17.22"],
+    ));
+    let mut r = reading(FAVORITES, &["pkg:npm/lodash"]);
+    r.deps.dependencies[0].declarations[0].pin = Pin::Known("4.17.21".into());
+    assert!(!tiers(&r, &held, "2026-12-08T10:00:00Z")["favorites"].due);
+    let answers = held.answers(&r);
+    let npm = &answers[&Identity::parse("pkg:npm/lodash").unwrap()][0];
+    assert_eq!(npm.listing, Listing::Listed(vec![release("4.17.22")]));
+    assert_eq!(npm.asked_at, "2026-12-08T09:00:00Z");
+}
+
+/// npm's only kept answer of lodash was asked at 4.17.21: a checkout
+/// pinning 4.17.20 within the tier's cadence counts lodash as never
+/// scanned, so its tier is due, and the answer gives it nothing.
+#[test]
+fn sixty_three_a_kept_answer_of_a_later_pin_leaves_the_tier_due() {
+    let mut held = Held::default();
+    held.apply(&lodash_at(
+        "2026-12-08T09:00:00Z",
+        "4.17.21",
+        vec!["4.17.21", "4.17.22"],
+    ));
+    let mut r = reading(FAVORITES, &["pkg:npm/lodash"]);
+    r.deps.dependencies[0].declarations[0].pin = Pin::Known("4.17.20".into());
+    let favorites = &tiers(&r, &held, "2026-12-08T10:00:00Z")["favorites"];
+    assert!(favorites.due, "{favorites:?}");
+    assert_eq!(favorites.newest, None);
+    assert!(held.answers(&r).is_empty());
+
+    // The same answer stands for a checkout at its own pin.
+    r.deps.dependencies[0].declarations[0].pin = Pin::Known("4.17.21".into());
+    assert!(!tiers(&r, &held, "2026-12-08T10:00:00Z")["favorites"].due);
+}
