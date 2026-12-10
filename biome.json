@@ -10,6 +10,7 @@
       "biome.json",
       "site/**",
       "plugins/**/*.json",
+      "schema/**/*.json",
       "!site/node_modules",
       "!site/dist",
       "!site/.astro",

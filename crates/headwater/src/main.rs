@@ -7,10 +7,12 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use headwater::{render, scan};
+use headwater::{ack, render, scan};
 use headwater_boomdrive::bump::{self, Ended, Params};
-use headwater_core::store::GitDirectory;
+use headwater_core::reading::repository;
 use headwater_core::{read_repository, Options};
+use headwater_store::open::command_drive;
+use headwater_store::{DriveStore, NotesFolder};
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
@@ -45,6 +47,46 @@ enum Command {
         /// bytes for a person, by default
         #[arg(long)]
         notes_bytes: Option<usize>,
+        /// The drive whose store keeps the held state; HEADWATER_DRIVE, else
+        /// local, by default
+        #[arg(long)]
+        drive: Option<String>,
+        /// Give the report the pins alone decide: every release held as
+        /// though no acknowledgement had been given
+        #[arg(long)]
+        disregard_acknowledgements: bool,
+    },
+    /// Give one release of one dependency a person's word: dismissed,
+    /// skipped until a newer release is listed, or the word before it
+    /// withdrawn
+    Ack {
+        /// The release, `<identity>@<version>`, as `pkg:npm/lodash@4.17.21`
+        release: String,
+        /// Leave the release out of every report
+        #[arg(long)]
+        dismiss: bool,
+        /// Leave the release out until a newer release, not withdrawn, is
+        /// listed
+        #[arg(long)]
+        skip: bool,
+        /// Take back the word given before on the release
+        #[arg(long)]
+        withdraw: bool,
+        /// Who gives the word; git's user.name and user.email in the
+        /// checkout by default
+        #[arg(long)]
+        by: Option<String>,
+        /// The checkout that declares the dependency; the current
+        /// directory by default
+        #[arg(long, default_value = ".")]
+        repo: PathBuf,
+        /// The drive whose store keeps the held state; HEADWATER_DRIVE, else
+        /// local, by default
+        #[arg(long)]
+        drive: Option<String>,
+        /// Print what was kept as one JSON document
+        #[arg(long)]
+        json: bool,
     },
     /// The Boomdrive plugin's adapter: one capture per release newer than
     /// its pin, in the capture contract, then the completion
@@ -61,6 +103,10 @@ enum Command {
         /// current directory
         #[arg(long)]
         repo: Option<PathBuf>,
+        /// The drive whose store keeps the held state; the configuration's
+        /// `drive`, else HEADWATER_DRIVE, else local
+        #[arg(long)]
+        drive: Option<String>,
     },
     /// The kind headwater/bump's one script: move each dependency the
     /// parameters name to its release, as the checkout spells its move,
@@ -84,35 +130,59 @@ fn now() -> String {
         .unwrap_or_default()
 }
 
-fn options(notes_bytes: Option<usize>) -> Options {
+fn options(notes_bytes: Option<usize>, disregard_acknowledgements: bool) -> Options {
     Options {
         notes_bytes: notes_bytes.filter(|n| *n > 0),
         asked_at: now(),
         headwater: env!("CARGO_PKG_VERSION").to_string(),
+        disregard_acknowledgements,
     }
 }
 
-/// The repository a capture run reads: the flag, else the configuration
-/// file CAPTURE_CONFIG names, `{"repository": "<path>"}`, else here.
-fn capture_repo(flag: Option<PathBuf>) -> Result<PathBuf, String> {
-    if let Some(repo) = flag {
-        return Ok(repo);
-    }
-    let Some(file) = std::env::var_os("CAPTURE_CONFIG") else {
-        return Ok(PathBuf::from("."));
+/// `headwater ack`: the acknowledgement the request asks of the checkout
+/// `repo`, kept in the drive's store; why where it is refused or not kept.
+fn ack(
+    repo: &std::path::Path,
+    drive: Option<&str>,
+    request: &ack::Request,
+) -> Result<headwater_core::held::Acknowledgement, String> {
+    let drive = command_drive(drive)?;
+    let named = repository(repo)?;
+    let given = ack::acknowledgement(repo, &named, request, ack::asker(repo).as_deref(), &now())?;
+    ack::record(&DriveStore::of_host(drive), &given)?;
+    Ok(given)
+}
+
+/// What a capture run reads and where it keeps its held state: the
+/// checkout, the flag, else the configuration file CAPTURE_CONFIG names,
+/// `{"repository": "<path>", "drive": "<drive>"}`, else here; and the
+/// drive, the flag, else the configuration's, each empty one passed over,
+/// else `HEADWATER_DRIVE`, else `local`.
+fn capture_config(
+    repo: Option<PathBuf>,
+    drive: Option<String>,
+) -> Result<(PathBuf, headwater_store::open::DriveId), String> {
+    let config = match std::env::var_os("CAPTURE_CONFIG") {
+        None => serde_json::Value::Null,
+        Some(file) => {
+            let text = std::fs::read_to_string(&file)
+                .map_err(|e| format!("CAPTURE_CONFIG {}: {e}", PathBuf::from(&file).display()))?;
+            serde_json::from_str(&text).map_err(|e| {
+                format!(
+                    "CAPTURE_CONFIG {}: not JSON: {e}",
+                    PathBuf::from(&file).display()
+                )
+            })?
+        }
     };
-    let text = std::fs::read_to_string(&file)
-        .map_err(|e| format!("CAPTURE_CONFIG {}: {e}", PathBuf::from(&file).display()))?;
-    let config: serde_json::Value = serde_json::from_str(&text).map_err(|e| {
-        format!(
-            "CAPTURE_CONFIG {}: not JSON: {e}",
-            PathBuf::from(&file).display()
-        )
-    })?;
-    Ok(config
-        .get("repository")
-        .and_then(|r| r.as_str())
-        .map_or_else(|| PathBuf::from("."), PathBuf::from))
+    let text = |key: &str| config.get(key).and_then(|v| v.as_str()).map(str::to_string);
+    let repo = repo
+        .or_else(|| text("repository").map(PathBuf::from))
+        .unwrap_or_else(|| PathBuf::from("."));
+    let named = drive
+        .filter(|d| !d.is_empty())
+        .or_else(|| text("drive").filter(|d| !d.is_empty()));
+    Ok((repo, command_drive(named.as_deref())?))
 }
 
 fn main() -> ExitCode {
@@ -123,14 +193,30 @@ fn main() -> ExitCode {
             repo,
             json,
             notes_bytes,
+            drive,
+            disregard_acknowledgements,
         } => {
             let part = if json {
                 notes_bytes
             } else {
                 Some(notes_bytes.unwrap_or(600))
             };
-            let store = GitDirectory::of(&repo);
-            let report = scan::scan(&repo, scan::Lookups::default(), &store, &options(part));
+            let drive = match command_drive(drive.as_deref()) {
+                Ok(drive) => drive,
+                Err(why) => {
+                    eprintln!("headwater scan: {why}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let named = repository(&repo);
+            let report = scan::scan(
+                &repo,
+                named.as_deref().map_err(String::as_str),
+                scan::Lookups::default(),
+                &DriveStore::of_host(drive),
+                &NotesFolder::of_host(),
+                &options(part, disregard_acknowledgements),
+            );
             let written = if json {
                 serde_json::to_writer_pretty(&mut out, &report)
                     .map_err(std::io::Error::other)
@@ -147,21 +233,78 @@ fn main() -> ExitCode {
             raw_dir,
             cursor: _,
             repo,
+            drive,
         } => {
-            let repo = match capture_repo(repo) {
-                Ok(repo) => repo,
+            let (repo, drive) = match capture_config(repo, drive) {
+                Ok(read) => read,
                 Err(why) => {
                     eprintln!("headwater capture: {why}");
                     return ExitCode::FAILURE;
                 }
             };
-            let store = GitDirectory::of(&repo);
-            let report = scan::scan(&repo, scan::Lookups::default(), &store, &options(None));
+            let named = repository(&repo);
+            let report = scan::scan(
+                &repo,
+                named.as_deref().map_err(String::as_str),
+                scan::Lookups::default(),
+                &DriveStore::of_host(drive),
+                &NotesFolder::of_host(),
+                &options(None, false),
+            );
             let run = headwater_boomdrive::run(&report);
             match run.print(&raw_dir, &mut out) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => {
                     eprintln!("headwater capture: {error}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        Command::Ack {
+            release,
+            dismiss,
+            skip,
+            withdraw,
+            by,
+            repo,
+            drive,
+            json,
+        } => {
+            use headwater_core::held::Word;
+            let words = [
+                (dismiss, Word::Dismissed),
+                (skip, Word::Skipped),
+                (withdraw, Word::Withdrawn),
+            ]
+            .into_iter()
+            .filter_map(|(given, word)| given.then_some(word))
+            .collect();
+            let request = ack::Request { release, words, by };
+            match ack(&repo, drive.as_deref(), &request) {
+                Ok(given) => {
+                    let written = if json {
+                        serde_json::to_writer_pretty(&mut out, &given)
+                            .map_err(std::io::Error::other)
+                            .and_then(|()| writeln!(out))
+                    } else {
+                        writeln!(
+                            out,
+                            "{}: {}@{} {} by {} at {}",
+                            given.repository,
+                            given.identity,
+                            given.version,
+                            given.word.as_str(),
+                            given.by,
+                            given.at
+                        )
+                    };
+                    match written {
+                        Ok(()) => ExitCode::SUCCESS,
+                        Err(_) => ExitCode::FAILURE,
+                    }
+                }
+                Err(why) => {
+                    eprintln!("headwater ack: {why}");
                     ExitCode::FAILURE
                 }
             }

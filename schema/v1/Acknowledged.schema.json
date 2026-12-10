@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A release acknowledged",
+  "description": "A person's word on one release of one dependency of a repository, given only by an explicit request: dismissed, skipped until a newer release is listed, or withdrawn, which leaves the release as if no word had been given. The latest word of a release decides.",
+  "x-permission": "headwater.acknowledge",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["repository", "identity", "version", "word", "by", "at"],
+  "properties": {
+    "repository": { "$ref": "shared.schema.json#/$defs/repository" },
+    "identity": { "$ref": "shared.schema.json#/$defs/identity" },
+    "version": {
+      "description": "The release, in the dependency's normal spelling.",
+      "$ref": "shared.schema.json#/$defs/version"
+    },
+    "word": {
+      "description": "The word given: `dismissed` leaves the release out of every report, `skipped` leaves it out until a newer release that is not withdrawn is listed, and `withdrawn` takes back the word before it.",
+      "type": "string",
+      "enum": ["dismissed", "skipped", "withdrawn"]
+    },
+    "by": {
+      "description": "Who gave it, as the request named them or as git names the asker, recorded as given and never authenticated.",
+      "type": "string",
+      "minLength": 1
+    },
+    "at": {
+      "description": "When it was given.",
+      "$ref": "shared.schema.json#/$defs/time"
+    }
+  },
+  "examples": [
+    {
+      "repository": "boomdrivedev/headwater",
+      "identity": "pkg:npm/lodash",
+      "version": "4.17.21",
+      "word": "dismissed",
+      "by": "Ada <ada@example.com>",
+      "at": "2026-12-10T09:05:00Z"
+    },
+    {
+      "repository": "boomdrivedev/headwater",
+      "identity": "pkg:github/boomdrivedev/sluice",
+      "version": "0.98.0",
+      "word": "skipped",
+      "by": "Ada",
+      "at": "2026-12-10T09:06:00Z"
+    }
+  ]
+}

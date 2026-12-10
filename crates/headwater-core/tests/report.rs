@@ -6,13 +6,14 @@ use std::path::PathBuf;
 
 use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin, Unread};
-use headwater_core::held::{tiers, Held, HeldAnswer, Scan, Scanned};
+use headwater_core::held::{tiers, Acknowledgement, Held, HeldAnswer, Word};
 use headwater_core::host_steps::{HostSteps, NamedStep, UnreadNotes};
 use headwater_core::report::{AdvisoriesStatus, AdvisoryAnswered, Answered, HeldReport, Status};
 use headwater_core::seams::{Advisories, Advisory, Listed, Listing, NotesAnswer, Severity};
 use headwater_core::{
     derive, Identity, Level, Options, Reading, Report, RepositoryState, RunAccount, TagScheme,
 };
+use proptest::prelude::*;
 
 fn declared(location: &str, pin: Pin, label: &str, range: Option<&str>) -> Declaration {
     Declaration {
@@ -139,6 +140,7 @@ fn options(notes_bytes: Option<usize>) -> Options {
         notes_bytes,
         asked_at: "2026-10-17T08:00:00Z".into(),
         headwater: "0.0.0".into(),
+        disregard_acknowledgements: false,
     }
 }
 
@@ -1599,6 +1601,7 @@ fn sixty_four_the_report_gives_yesterdays_answer_beside_todays_failure() {
             asked_at: "2026-12-08T09:00:00Z".into(),
             held: Some(HeldAnswer {
                 asked_at: "2026-12-07T09:00:00Z".into(),
+                pin: Some("4.17.20".into()),
                 notes_lookup: None,
                 releases: lodash_releases(),
             }),
@@ -1677,19 +1680,16 @@ fn seventeen_each_tier_says_how_it_was_scanned() {
         "[tiers.favorites]\ncadence = \"1d\"\nidentities = [\"pkg:npm/lodash\"]\n",
     );
     let mut held = Held::default();
-    held.record(&Scan {
-        began: "2026-12-08T09:00:00Z".into(),
-        identities: [(
-            "pkg:npm/lodash".to_string(),
-            Scanned {
-                lookups: BTreeMap::new(),
-                complete: true,
-            },
-        )]
-        .into(),
-    });
+    held.identities
+        .entry("pkg:npm/lodash".to_string())
+        .or_default()
+        .scans
+        .record("2026-12-08T09:00:00Z", true);
     let account = HeldReport {
-        place: Some("/work/fixture/.git/headwater".into()),
+        place: Some("headwater_local".into()),
+        drive: Some("local".into()),
+        store: Some("headwater_local".into()),
+        repository: Some("boomdrivedev/headwater".into()),
         read: true,
         written: false,
         reason: Some("Permission denied (os error 13)".into()),
@@ -1698,6 +1698,7 @@ fn seventeen_each_tier_says_how_it_was_scanned() {
         tiers: tiers(&r, &held, "2026-12-08T10:00:00Z"),
         asked: BTreeSet::new(),
         held: account.clone(),
+        acknowledgements: vec![],
     };
     let options = Options {
         asked_at: "2026-12-08T10:00:00Z".into(),
@@ -1721,6 +1722,270 @@ fn seventeen_each_tier_says_how_it_was_scanned() {
     let form = serde_json::to_value(&report).unwrap();
     assert_eq!(
         form["held"],
-        serde_json::json!({"place": "/work/fixture/.git/headwater", "read": true, "written": false, "reason": "Permission denied (os error 13)"})
+        serde_json::json!({"place": "headwater_local", "drive": "local", "store": "headwater_local", "repository": "boomdrivedev/headwater", "read": true, "written": false, "reason": "Permission denied (os error 13)"})
     );
+}
+
+/// A person's word `word` on lodash's `version`, given by `by` at `at`.
+fn ack(version: &str, word: Word, by: &str, at: &str) -> Acknowledgement {
+    Acknowledgement {
+        repository: "boomdrivedev/headwater".into(),
+        identity: "pkg:npm/lodash".into(),
+        version: version.into(),
+        word,
+        by: by.into(),
+        at: at.into(),
+    }
+}
+
+/// The report of lodash, pinned at `pin`, of npm's `versions`, the last
+/// of `withdrawn` marked withdrawn, with the acknowledgements `given`.
+fn acknowledged_report(
+    pin: &str,
+    versions: &[&str],
+    withdrawn: &[&str],
+    given: Vec<Acknowledgement>,
+    advised: Vec<AdvisoryAnswered>,
+    disregard: bool,
+) -> headwater_core::report::DependencyReport {
+    let mut lodash = lodash();
+    lodash.declarations[0].pin = Pin::Known(pin.into());
+    let r = reading(vec![lodash], "");
+    let releases = versions
+        .iter()
+        .map(|v| Listed {
+            withdrawn: withdrawn.contains(v),
+            ..release(v, false, text("a fix\n"))
+        })
+        .collect();
+    let identity = Identity::parse("pkg:npm/lodash").unwrap();
+    let answers = BTreeMap::from([(identity.clone(), listed(releases))]);
+    let advisories = BTreeMap::from([(identity, advised)]);
+    let run = RunAccount {
+        acknowledgements: given,
+        ..RunAccount::default()
+    };
+    let options = Options {
+        disregard_acknowledgements: disregard,
+        ..options(None)
+    };
+    find(
+        &derive(&r, &answers, &advisories, &run, &options),
+        "pkg:npm/lodash",
+    )
+    .clone()
+}
+
+/// The versions a dependency's report holds newer than its pin, each with
+/// its skipped mark.
+fn held_newer(report: &headwater_core::report::DependencyReport) -> Vec<(String, bool)> {
+    report
+        .newer
+        .iter()
+        .flatten()
+        .map(|r| (r.version.clone(), r.skipped))
+        .collect()
+}
+
+/// lodash pinned at 4.17.20, 4.17.21 dismissed, and npm listing 4.17.22:
+/// the report holds 4.17.22 and not 4.17.21, and counts one release left
+/// out by acknowledgements.
+#[test]
+fn twenty_one_a_dismissed_release_is_left_out() {
+    let lodash = acknowledged_report(
+        "4.17.20",
+        &["4.17.20", "4.17.21", "4.17.22"],
+        &[],
+        vec![ack(
+            "4.17.21",
+            Word::Dismissed,
+            "Ada",
+            "2026-12-10T09:00:00Z",
+        )],
+        vec![],
+        false,
+    );
+    assert_eq!(held_newer(&lodash), vec![("4.17.22".to_string(), false)]);
+    assert_eq!(lodash.left_out_by_acknowledgements, 1);
+}
+
+/// 4.17.21 skipped: with no newer release, the report holds none of
+/// lodash's and counts one left out; with 4.17.22 listed, it holds both,
+/// 4.17.21 marked skipped; with 4.17.22 listed withdrawn and nothing
+/// newer, it holds 4.17.22 with its withdrawn mark and leaves out 4.17.21.
+#[test]
+fn twenty_one_a_skipped_release_waits_for_a_newer_one() {
+    let skipped = || vec![ack("4.17.21", Word::Skipped, "Ada", "2026-12-10T09:00:00Z")];
+
+    let alone = acknowledged_report("4.17.20", &["4.17.21"], &[], skipped(), vec![], false);
+    assert_eq!(held_newer(&alone), vec![]);
+    assert_eq!(alone.left_out_by_acknowledgements, 1);
+
+    let newer = acknowledged_report(
+        "4.17.20",
+        &["4.17.21", "4.17.22"],
+        &[],
+        skipped(),
+        vec![],
+        false,
+    );
+    assert_eq!(
+        held_newer(&newer),
+        vec![
+            ("4.17.22".to_string(), false),
+            ("4.17.21".to_string(), true)
+        ]
+    );
+    assert_eq!(newer.left_out_by_acknowledgements, 0);
+
+    let withdrawn = acknowledged_report(
+        "4.17.20",
+        &["4.17.21", "4.17.22"],
+        &["4.17.22"],
+        skipped(),
+        vec![],
+        false,
+    );
+    assert_eq!(held_newer(&withdrawn), vec![("4.17.22".to_string(), false)]);
+    assert!(withdrawn.newer.as_ref().unwrap()[0].withdrawn);
+    assert_eq!(withdrawn.left_out_by_acknowledgements, 1);
+}
+
+/// An advisory names lodash's pin 4.17.20, and 4.17.21, which fixes it, is
+/// dismissed: the report leaves out 4.17.21, and gives lodash as
+/// affected, naming the advisory.
+#[test]
+fn twenty_two_an_acknowledgement_never_hides_an_advisory() {
+    let lodash = acknowledged_report(
+        "4.17.20",
+        &["4.17.21"],
+        &[],
+        vec![ack(
+            "4.17.21",
+            Word::Dismissed,
+            "Ada",
+            "2026-12-10T09:00:00Z",
+        )],
+        vec![osv("4.17.20", Advisories::Read(vec![ghsa_35jh(None)]))],
+        false,
+    );
+    assert_eq!(held_newer(&lodash), vec![]);
+    assert_eq!(
+        lodash.advisories.status,
+        AdvisoriesStatus::Read { affected: true }
+    );
+    assert_eq!(lodash.advisories.named[0].advisory, "GHSA-35jh-r3h4-6jhm");
+    assert_eq!(lodash.pin.version.as_deref(), Some("4.17.20"));
+}
+
+/// 4.17.21 dismissed, and a report that disregards every acknowledgement:
+/// it holds 4.17.21, counts none left out, and still gives the dismissal.
+#[test]
+fn twenty_three_a_report_that_disregards_every_acknowledgement() {
+    let lodash = acknowledged_report(
+        "4.17.20",
+        &["4.17.21", "4.17.22"],
+        &[],
+        vec![
+            ack("4.17.21", Word::Dismissed, "Ada", "2026-12-10T09:00:00Z"),
+            ack("4.17.22", Word::Skipped, "Ada", "2026-12-10T09:01:00Z"),
+        ],
+        vec![],
+        true,
+    );
+    assert_eq!(
+        held_newer(&lodash),
+        vec![
+            ("4.17.22".to_string(), false),
+            ("4.17.21".to_string(), false)
+        ]
+    );
+    assert_eq!(lodash.left_out_by_acknowledgements, 0);
+    assert_eq!(lodash.acknowledgements.len(), 2);
+}
+
+/// 4.17.21 was dismissed, and lodash's pin moved to 4.17.22: the report
+/// gives lodash with the dismissal of 4.17.21, who gave it and when; and
+/// a dismissal withdrawn stays readable beside its withdrawal.
+#[test]
+fn twenty_four_every_acknowledgement_stays_readable() {
+    let moved = acknowledged_report(
+        "4.17.22",
+        &["4.17.22", "4.17.23"],
+        &[],
+        vec![ack(
+            "4.17.21",
+            Word::Dismissed,
+            "Ada <ada@example.com>",
+            "2026-12-10T09:00:00Z",
+        )],
+        vec![],
+        false,
+    );
+    assert_eq!(
+        serde_json::to_value(&moved.acknowledgements).unwrap(),
+        serde_json::json!([{"version": "4.17.21", "word": "dismissed",
+                            "by": "Ada <ada@example.com>", "at": "2026-12-10T09:00:00Z"}])
+    );
+    assert_eq!(moved.left_out_by_acknowledgements, 0);
+
+    let taken_back = acknowledged_report(
+        "4.17.20",
+        &["4.17.21"],
+        &[],
+        vec![
+            ack("4.17.21", Word::Withdrawn, "Ada", "2026-12-10T10:00:00Z"),
+            ack("4.17.21", Word::Dismissed, "Ada", "2026-12-10T09:00:00Z"),
+        ],
+        vec![],
+        false,
+    );
+    assert_eq!(
+        held_newer(&taken_back),
+        vec![("4.17.21".to_string(), false)]
+    );
+    let words: Vec<Word> = taken_back.acknowledgements.iter().map(|a| a.word).collect();
+    assert_eq!(words, vec![Word::Dismissed, Word::Withdrawn]);
+}
+
+/// A word on one of lodash's releases.
+fn word_given() -> impl Strategy<Value = Acknowledgement> {
+    (
+        prop::sample::select(vec!["4.17.21", "4.17.22", "4.17.23"]),
+        prop::sample::select(vec![Word::Dismissed, Word::Skipped, Word::Withdrawn]),
+        prop::sample::select(vec!["Ada", "Grace"]),
+        prop::sample::select(vec!["2026-12-10T09:00:00Z", "2026-12-10T10:00:00Z"]),
+    )
+        .prop_map(|(version, word, by, at)| ack(version, word, by, at))
+}
+
+proptest! {
+    /// Acknowledgements given in any order, a dismissal withdrawn among
+    /// them, decide the report alike: the same releases held, the same
+    /// marks, the same count left out, and every acknowledgement given
+    /// oldest first.
+    #[test]
+    fn sixty_acknowledgements_in_either_order_decide_alike(
+        given in prop::collection::vec(word_given(), 0..6)
+            .prop_flat_map(|given| (Just(given.clone()), Just(given).prop_shuffle())),
+    ) {
+        let (one, other) = given;
+        let mut one = one;
+        one.push(ack("4.17.22", Word::Dismissed, "Ada", "2026-12-10T08:00:00Z"));
+        one.push(ack("4.17.22", Word::Withdrawn, "Ada", "2026-12-10T08:30:00Z"));
+        let mut other = other;
+        other.insert(0, ack("4.17.22", Word::Withdrawn, "Ada", "2026-12-10T08:30:00Z"));
+        other.push(ack("4.17.22", Word::Dismissed, "Ada", "2026-12-10T08:00:00Z"));
+        let report = |given: Vec<Acknowledgement>| {
+            acknowledged_report(
+                "4.17.20",
+                &["4.17.21", "4.17.22", "4.17.23"],
+                &[],
+                given,
+                vec![],
+                false,
+            )
+        };
+        prop_assert_eq!(report(one), report(other));
+    }
 }

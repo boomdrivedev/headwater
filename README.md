@@ -28,13 +28,19 @@ change is theirs.
 > lookup, and advisories OSV could not give are unread, never not affected.
 > A run asks only the tiers that are due by their cadence, and reports every
 > other tier from the answers it holds, with their times; it keeps its held
-> state in the clone's git directory. The other lookups are still to build.
+> state in its store for the drive, `stores/headwater_<drive>/` of
+> `~/.local/state/headwater`, shared by every checkout of the repository on
+> every host of the drive, and each release's notes in
+> `~/.local/share/headwater/notes/` on the host that read them. The other
+> lookups are still to build.
 > The [roadmap](https://agentplot.github.io/headwater/roadmap/) orders the
 > work.
 
 ```sh
 headwater scan --repo ~/Code/boomdrive        # for a person
 headwater scan --json                          # the one form a program reads
+headwater ack pkg:npm/lodash@4.17.21 --dismiss # a person's word on one release: --dismiss, --skip or --withdraw
+headwater scan --disregard-acknowledgements    # the report the pins alone decide
 headwater capture --raw-dir "$(mktemp -d)"     # millpond's adapter: capture lines
 headwater bump params.json                     # the kind headwater/bump's move: a commit per dependency
 ```
@@ -64,8 +70,11 @@ headwater bump params.json                     # the kind headwater/bump's move:
 - **Scans what matters most more often.** A repository names tiers of its
   dependencies, each with a cadence; a scan reaches the sources of the tiers
   that are due.
-- **Keeps its state in the git directory**, outside the repository's content,
-  shared by every worktree.
+- **Keeps its state in its store for the drive**, outside the repository's
+  content and its git directory, shared by every checkout of a repository
+  on every host of the drive, and synced through Boomdrive's cloud while an
+  account's `host.toml` names the drive. A scan takes its drive from
+  `--drive`, else `HEADWATER_DRIVE`, else `local`.
 
 One core answers four surfaces the same way: a command line, a Claude Code
 plugin, a herdr plugin with a sidebar of unread releases and a key that hands

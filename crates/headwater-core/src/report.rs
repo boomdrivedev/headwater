@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 
 use crate::config::Placed;
 use crate::declaration::{Declaration, Dependency, Pin, Unread};
-use crate::held::{HeldAnswer, TierScans};
+use crate::held::{time_of, Acknowledgement, HeldAnswer, TierScans, Word};
 use crate::host_steps::{steps_named, HostSteps, NamedStep, UnreadNotes};
 use crate::identity::Identity;
 use crate::reading::{Reading, RepositoryState};
@@ -29,6 +29,10 @@ pub struct Options {
     pub asked_at: String,
     /// headwater's own version, one of the things an answer depends on.
     pub headwater: String,
+    /// Whether the report is the one the pins alone decide: every release
+    /// held as though no acknowledgement had been given, and none counted
+    /// as left out by one (23).
+    pub disregard_acknowledgements: bool,
 }
 
 /// One lookup's answer for one identity, by the lookup's name, with when
@@ -62,13 +66,25 @@ pub struct RunAccount {
     pub tiers: BTreeMap<String, TierScans>,
     pub asked: BTreeSet<String>,
     pub held: HeldReport,
+    /// Every acknowledgement the held state keeps of the repository's
+    /// releases, oldest first.
+    pub acknowledgements: Vec<Acknowledgement>,
 }
 
-/// Where the held state is kept, whether it was read and whether this run
-/// wrote it, with why where it was not read or not written.
+/// Where the held state is kept, the drive, the store and the repository
+/// it is kept for, whether it was read and whether this run wrote it, with
+/// why where it was not read or not written.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct HeldReport {
+    /// Where the held state is kept: the store's id.
     pub place: Option<String>,
+    /// The drive whose store keeps it.
+    pub drive: Option<String>,
+    /// The store, `headwater_<drive>`.
+    pub store: Option<String>,
+    /// The repository of the drive it is kept for, none where the
+    /// checkout names none.
+    pub repository: Option<String>,
     pub read: bool,
     pub written: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -232,6 +248,20 @@ pub struct DependencyReport {
     /// Newer prereleases a report does not hold, since neither the pin
     /// nor the tier asks for them.
     pub prereleases_left_out: usize,
+    /// The releases its acknowledgements leave out of the report.
+    pub left_out_by_acknowledgements: usize,
+    /// Every acknowledgement given of its releases, oldest first, whether
+    /// or not its release is still in any report (24).
+    pub acknowledgements: Vec<AcknowledgementReport>,
+}
+
+/// One acknowledgement of a release of a dependency, as given.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct AcknowledgementReport {
+    pub version: String,
+    pub word: Word,
+    pub by: String,
+    pub at: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -288,6 +318,9 @@ pub struct ReleaseReport {
     /// release from the pin up to this one; none for a release that is not
     /// newer than a known pin.
     pub host_steps: Option<HostSteps>,
+    /// Whether it was skipped, and is held beside a newer release that is
+    /// not withdrawn (21).
+    pub skipped: bool,
 }
 
 /// The report of `reading` from `answers`, each identity's release
@@ -310,9 +343,23 @@ pub fn derive(
         let none = Vec::new();
         let advised = advisories.get(&dependency.identity).unwrap_or(&none);
         let advisories = advisories_report(dependency, advised);
+        let identity = dependency.identity.to_string();
+        let given: Vec<&Acknowledgement> = run
+            .acknowledgements
+            .iter()
+            .filter(|a| a.identity == identity)
+            .collect();
+        let decided = |report: &mut DependencyReport| {
+            acknowledged(
+                report,
+                dependency.rules(),
+                &given,
+                options.disregard_acknowledgements,
+            );
+        };
         match reading.config.place(&dependency.identity) {
             Placed::Tier { name, prereleases } => {
-                let report = dependency_report(
+                let mut report = dependency_report(
                     dependency,
                     Some(&name),
                     prereleases,
@@ -320,6 +367,7 @@ pub fn derive(
                     advisories,
                     options,
                 );
+                decided(&mut report);
                 tiers
                     .entry(name.clone())
                     .or_insert_with(|| {
@@ -342,8 +390,9 @@ pub fn derive(
             Placed::NamedAlike(names) => {
                 let mut report =
                     dependency_report(dependency, None, false, answered, advisories, options);
+                decided(&mut report);
                 report.status = Status::Unread {
-                    reason: format!("named alike by the tiers {} (57)", names.join(" and ")),
+                    reason: named_alike(&names),
                 };
                 unplaced.push(report);
             }
@@ -382,6 +431,11 @@ pub fn derive(
         unplaced,
         tiers: tiers.into_values().collect(),
     }
+}
+
+/// Why a dependency two tiers name alike is unread.
+pub(crate) fn named_alike(names: &[String]) -> String {
+    format!("named alike by the tiers {} (57)", names.join(" and "))
 }
 
 /// A release as every lookup that lists it gave it, merged by version:
@@ -538,7 +592,90 @@ fn dependency_report(
         undecided,
         newest,
         prereleases_left_out,
+        left_out_by_acknowledgements: 0,
+        acknowledgements: vec![],
     }
+}
+
+/// `report` with the acknowledgements `given` of its dependency applied,
+/// each release decided by its latest acknowledgement, by when it was
+/// given and of two at one time by its content: a dismissed release left
+/// out; a skipped one left out until a release newer than it, listed and
+/// not withdrawn, is held, and then held marked skipped; and the count of
+/// those left out. A withdrawal leaves its release as though no
+/// acknowledgement had been given. Every acknowledgement is given, oldest
+/// first; with `disregard`, none leaves a release out (23). No
+/// acknowledgement touches a pin, a version's order or an advisory (22).
+fn acknowledged(
+    report: &mut DependencyReport,
+    rules: Rules,
+    given: &[&Acknowledgement],
+    disregard: bool,
+) {
+    let mut oldest_first = given.to_vec();
+    oldest_first.sort_by(|a, b| Acknowledgement::oldest_first(a, b));
+    report.acknowledgements = oldest_first
+        .iter()
+        .map(|a| AcknowledgementReport {
+            version: a.version.clone(),
+            word: a.word,
+            by: a.by.clone(),
+            at: a.at.clone(),
+        })
+        .collect();
+    if disregard {
+        return;
+    }
+    let same = |a: &str, b: &str| a == b || rules.order(a, b) == Order::Same;
+    // The deciding word of a version: its latest acknowledgement's, none
+    // where that is a withdrawal.
+    let word = |version: &str| -> Option<Word> {
+        oldest_first
+            .iter()
+            .filter(|a| same(&a.version, version))
+            .max_by(|a, b| {
+                time_of(&a.at)
+                    .cmp(&time_of(&b.at))
+                    .then_with(|| a.content().cmp(&b.content()))
+            })
+            .map(|a| a.word)
+            .filter(|word| *word != Word::Withdrawn)
+    };
+    let listed: Vec<(String, bool)> = report
+        .newer
+        .iter()
+        .flatten()
+        .chain(&report.undecided)
+        .map(|r| (r.version.clone(), r.withdrawn))
+        .collect();
+    let newer_listed = |version: &str| {
+        listed
+            .iter()
+            .any(|(other, withdrawn)| !withdrawn && rules.order(other, version) == Order::Newer)
+    };
+    let mut left_out = 0;
+    let mut decide = |releases: &mut Vec<ReleaseReport>| {
+        releases.retain_mut(|release| match word(&release.version) {
+            Some(Word::Dismissed) => {
+                left_out += 1;
+                false
+            }
+            Some(Word::Skipped) if newer_listed(&release.version) => {
+                release.skipped = true;
+                true
+            }
+            Some(Word::Skipped) => {
+                left_out += 1;
+                false
+            }
+            Some(Word::Withdrawn) | None => true,
+        });
+    };
+    if let Some(newer) = &mut report.newer {
+        decide(newer);
+    }
+    decide(&mut report.undecided);
+    report.left_out_by_acknowledgements = left_out;
 }
 
 /// One release's own steps by hand and unread notes, from each account's
@@ -606,7 +743,10 @@ fn host_steps(rules: Rules, since_pin: &[ReleaseSteps], version: &str) -> HostSt
 /// each reason, where a lookup was not reached or not asked about a known
 /// pin; and read otherwise, affected where an advisory not withdrawn names
 /// a pin.
-fn advisories_report(dependency: &Dependency, answered: &[AdvisoryAnswered]) -> AdvisoriesReport {
+pub(crate) fn advisories_report(
+    dependency: &Dependency,
+    answered: &[AdvisoryAnswered],
+) -> AdvisoriesReport {
     let rules = dependency.rules();
     let mut pins: Vec<String> = Vec::new();
     for declaration in &dependency.declarations {
@@ -857,6 +997,7 @@ impl Context<'_> {
             facts,
             upstream_facts,
             host_steps: None,
+            skipped: false,
         }
     }
 }

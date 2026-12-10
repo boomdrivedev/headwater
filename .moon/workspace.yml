@@ -33,6 +33,7 @@ $schema: 'https://moonrepo.dev/schemas/workspace.json'
 projects:
   core: 'crates/headwater-core'
   lookups: 'crates/headwater-lookups'
+  store: 'crates/headwater-store'
   cli: 'crates/headwater'
   plugin-boomdrive: 'plugins/boomdrive'
   nix: 'nix'
