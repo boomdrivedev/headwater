@@ -26,6 +26,8 @@ tokio.workspace = true
 # The family's limit for a try, the longest an opening waits for a store
 # another process holds.
 weir-bounded.workspace = true
+# The digest that names each identity's folder of the host's notes.
+sha2.workspace = true
 
 [dev-dependencies]
 # weir's check, which holds the generated events to what weir's generator
