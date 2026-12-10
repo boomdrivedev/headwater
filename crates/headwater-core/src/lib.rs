@@ -23,6 +23,7 @@ pub mod host_steps;
 pub mod identity;
 pub mod mise;
 pub mod moves;
+pub mod notes;
 pub mod npm;
 pub mod python;
 pub mod reading;
