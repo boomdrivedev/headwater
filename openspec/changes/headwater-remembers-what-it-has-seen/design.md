@@ -120,12 +120,12 @@ A `Scanned` event:
   "dependencies": [
     {
       "identity": "pkg:npm/lodash",
-      "label": null,
+      "labels": [],
       "tier": "favorites",
       "pin": { "version": "4.17.20" },
       "unread": null,
       "scanned": { "complete": true },
-      "advisories": { "lookup": "osv", "named": [] },
+      "advisories": [{ "lookup": "osv", "named": [], "unread": null }],
       "lookups": [
         {
           "lookup": "npm",
@@ -133,7 +133,7 @@ A `Scanned` event:
           "pin": "4.17.20",
           "notes_lookup": null,
           "releases": [
-            { "version": "4.17.20", "tag": "4.17.20", "date": "2020-08-13T17:00:00Z", "link": "https://www.npmjs.com/package/lodash/v/4.17.20", "prerelease": false, "withdrawn": false, "level": null, "upstream_facts": {} },
+            { "version": "4.17.20", "tag": "4.17.20", "date": "2020-08-13T17:00:00Z", "link": "https://www.npmjs.com/package/lodash/v/4.17.20", "prerelease": false, "withdrawn": false, "upstream_facts": {} },
             { "version": "4.17.21", "tag": "4.17.21", "date": "2021-02-20T15:42:00Z", "link": "https://www.npmjs.com/package/lodash/v/4.17.21", "prerelease": false, "withdrawn": false, "level": "patch", "upstream_facts": {} }
           ]
         },
@@ -146,11 +146,15 @@ A `Scanned` event:
 
 Each dependency of the repository state is in the event, with its pin
 and advisories, so a reader of the store sees every dependency and not
-only those with a newer release. `scanned` is null, and `lookups`
-empty, for a dependency whose release lookups this run did not ask. A
-pin is `{"version": …}` or `{"unknown": <why>}`; an unknown pin's
-answer gives each lookup's newest release alone. A release's `level` is
-against the answer's `pin`, null for the pin's own release.
+only those with a newer release. `labels` holds every name its
+declarations give it, and `advisories` one entry for each advisory lookup
+that answered of its pins. `scanned` is null, and `lookups` empty, for a
+dependency whose release lookups this run did not ask. A pin is
+`{"version": …}` or `{"unknown": <why>}`; an unknown pin's answer gives
+each lookup's newest release alone. A release's `level` is against the
+answer's `pin`, and absent for the pin's own release and of an unknown
+pin. A release's upstream facts are kept as each value's JSON text,
+since LiveStore's schema reads no value of any type.
 
 An `Acknowledged` event:
 
@@ -219,10 +223,11 @@ and records again, to eight tries, as today.
 
 `Held::answers` gives a dependency each kept answer whose pin is the
 dependency's pin, or before it by the version order, with the releases
-newer than the dependency's pin now. `held::tiers` counts a dependency
-whose kept answers are all of a later pin as never scanned, so its tier
-is due. A pin that is unknown now takes no kept answer of a known pin,
-and a known pin none of an unknown one.
+newer than the dependency's pin now and those whose order against it is
+undecided. `held::tiers` counts a dependency that holds a kept answer,
+and none that stands for its pin, as never scanned, so its tier is due.
+A pin that is unknown now takes no kept answer of a known pin, and a
+known pin none of an unknown one.
 
 - Not taken: give the answer of a later pin anyway. The report would
   lack the releases between the two pins (8).

@@ -8,9 +8,9 @@ A tier SHALL be due where one of its dependencies was never scanned,
 where the newest scan of one of its dependencies was incomplete, or where
 its cadence has passed since the start of its last complete scan, the
 earliest of its dependencies' last complete scans; and otherwise SHALL
-not be due. A dependency whose kept answers were all asked at a pin
-later than its pin now SHALL count as never scanned (vocabulary: due,
-cadence, complete; 63).
+not be due. A dependency that holds a kept answer, and none that stands
+for its pin now, as one asked at a later pin does not, SHALL count as
+never scanned (vocabulary: due, cadence, complete; 63).
 
 #### Scenario: Never scanned
 

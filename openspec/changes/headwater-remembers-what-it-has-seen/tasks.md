@@ -67,7 +67,7 @@ words (record 0001): a page, a README or a record is read by hand.
 
 ## 8. The specs
 
-- [ ] 8.1 Keep each delta spec true to what was built, and amend any requirement the build showed wrong. Verify with `devenv shell -- openspec validate headwater-remembers-what-it-has-seen --strict`.
+- [x] 8.1 Keep each delta spec true to what was built, and amend any requirement the build showed wrong. Verify with `devenv shell -- openspec validate headwater-remembers-what-it-has-seen --strict`.
 
 ## Workflow follow-up
 

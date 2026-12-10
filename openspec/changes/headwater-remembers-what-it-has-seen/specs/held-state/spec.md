@@ -35,7 +35,7 @@ state. A run that scans no tier SHALL write nothing (31, C.6).
 
 ### Requirement: What a scan keeps of a dependency
 
-A `Scanned` event SHALL give each dependency's identity, label, tier and
+A `Scanned` event SHALL give each dependency's identity, labels, tier and
 pin; the advisories naming its pins, or that they are unread; that it is
 unread, where it is; and, for each release lookup asked of it, the
 answer's time and either the releases at or after its pin, each with its
@@ -55,10 +55,12 @@ pin it SHALL give each lookup's newest release (3, 63, 64, 70).
 ### Requirement: A kept answer stands only for a pin at or after its own
 
 A kept answer SHALL stand for a dependency only while the pin it was
-asked at is the dependency's pin, or before it, by the version order;
-the releases the answer gives SHALL then be those newer than the
-dependency's pin now. A dependency whose kept answers are all of a
-later pin SHALL count as never scanned (8, 63).
+asked at is the dependency's pin, or before it, by the version order,
+and a pin that is unknown SHALL take only an answer asked at an unknown
+pin; the releases the answer gives SHALL then be those newer than the
+dependency's pin now, and those whose order against it is undecided. A
+dependency that holds a kept answer, and none that stands for its pin,
+SHALL count as never scanned (8, 63).
 
 #### Scenario: A checkout at a later pin
 
