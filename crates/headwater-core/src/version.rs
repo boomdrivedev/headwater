@@ -12,7 +12,7 @@
 use std::cmp::Ordering;
 use std::str::FromStr;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::identity::Identity;
 
@@ -131,7 +131,7 @@ impl From<Ordering> for Order {
 
 /// Which part of the version a release changes against the pin; it names
 /// the part that changed and nothing of what the release changes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Level {
     Major,
