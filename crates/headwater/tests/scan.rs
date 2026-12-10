@@ -14,10 +14,10 @@ use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
 use headwater_core::held::{Acknowledgement, Held, Recorded as Event, Word};
 use headwater_core::held::{HeldAnswer, TierScans};
-use headwater_core::notes::MemoryNotes;
+use headwater_core::notes::{MemoryNotes, Notes, NONE_KEPT};
 use headwater_core::reading::repository as repository_of;
 use headwater_core::report::{AdvisoriesStatus, Answered, DependencyReport, HeldReport, Status};
-use headwater_core::seams::{Listed, Listing};
+use headwater_core::seams::{Listed, Listing, NotesAnswer};
 use headwater_core::store::{Memory, Place, Store, Version, WriteError};
 use headwater_core::{
     derive, Identity, Options, Reading, Report, RepositoryState, RunAccount, TagScheme,
@@ -26,7 +26,7 @@ use headwater_lookups::github::GraphQl;
 use headwater_lookups::osv::OsvApi;
 use headwater_lookups::seams::{key, Answer, Http, Ran, Recorded, Run};
 use headwater_lookups::timber::StatusSource;
-use headwater_store::{open, DriveStore};
+use headwater_store::{open, DriveStore, NotesFolder};
 use serde_json::{json, Value};
 
 /// The repository of the drive each run of a checkout names.
@@ -1850,6 +1850,107 @@ fn sixty_three_a_checkout_at_an_earlier_pin_asks_again() {
         .unwrap()
         .iter()
         .any(|r| r.version == "4.17.20"));
+}
+
+/// GitHub listing sluice's 0.98.0, with its notes, and counting each ask.
+#[derive(Default)]
+struct SluiceWithNotes {
+    asked: RefCell<usize>,
+}
+
+/// The notes upstream wrote of sluice's 0.98.0.
+const NOTES_0_98_0: &str = "## 0.98.0\n\n- Each landing names its bolt.\n";
+
+impl GraphQl for &SluiceWithNotes {
+    fn query(&self, query: &str) -> Result<Value, String> {
+        let release = json!({"releases": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [
+            {"tagName": "v0.98.0", "url": "https://github.com/boomdrivedev/sluice/releases/tag/v0.98.0",
+             "publishedAt": "2026-12-01T00:00:00Z", "createdAt": "2026-12-01T00:00:00Z",
+             "isPrerelease": false, "isDraft": false, "description": NOTES_0_98_0}
+        ]}});
+        let mut data = serde_json::Map::new();
+        for (i, _) in query.split("repository(").skip(1).enumerate() {
+            *self.asked.borrow_mut() += 1;
+            data.insert(format!("r{i}"), release.clone());
+        }
+        Ok(json!({ "data": data }))
+    }
+}
+
+/// The notes of sluice's 0.98.0 as `run` gives them.
+fn notes_of(run: &Report) -> &headwater_core::report::NotesReport {
+    let sluice = dependency(run, "pkg:github/boomdrivedev/sluice");
+    let release = &sluice.newer.as_ref().unwrap()[0];
+    assert_eq!(release.version, "0.98.0");
+    &release.notes[0]
+}
+
+/// A scan on one host reads 0.98.0's notes of sluice; a scan on a second
+/// host of the drive, with notes of its own and one store, within the
+/// tier's cadence, gives them unread, saying this host keeps none, and
+/// reaches no release lookup; once the tier falls due, the second host's
+/// scan gives them whole and keeps them.
+#[test]
+fn fifty_five_a_second_host_keeps_no_notes_until_the_tiers_next_scan() {
+    let reading = github_reading(FAVORITES, &["boomdrivedev/sluice"]);
+    let store = Memory::default();
+    let (one, two) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let first_host = NotesFolder::new(Some(one.path().to_path_buf()));
+    let second_host = NotesFolder::new(Some(two.path().to_path_buf()));
+    let sluice = Identity::github("boomdrivedev", "sluice");
+
+    let github = SluiceWithNotes::default();
+    let first = report(
+        &reading,
+        Ok(REPOSITORY),
+        github_alone(&github),
+        &store,
+        &first_host,
+        &at("2026-12-08T09:00:00Z"),
+    );
+    assert_eq!(*github.asked.borrow(), 1);
+    assert_eq!(notes_of(&first).text.as_deref(), Some(NOTES_0_98_0));
+    assert_eq!(
+        first_host.read(&sluice, "0.98.0", "github-release"),
+        Ok(Some(NotesAnswer::Text(NOTES_0_98_0.into())))
+    );
+
+    let held = report(
+        &reading,
+        Ok(REPOSITORY),
+        github_alone(NoGitHub),
+        &store,
+        &second_host,
+        &at("2026-12-08T10:00:00Z"),
+    );
+    assert!(held.tiers.iter().all(|t| !t.asked));
+    let unread = notes_of(&held);
+    assert_eq!(unread.state, "unread");
+    assert_eq!(unread.reason.as_deref(), Some(NONE_KEPT));
+    assert_eq!(
+        second_host.read(&sluice, "0.98.0", "github-release"),
+        Ok(None)
+    );
+
+    let github = SluiceWithNotes::default();
+    let due = report(
+        &reading,
+        Ok(REPOSITORY),
+        github_alone(&github),
+        &store,
+        &second_host,
+        &at("2026-12-09T09:00:00Z"),
+    );
+    assert_eq!(*github.asked.borrow(), 1);
+    let whole = notes_of(&due);
+    assert_eq!(
+        (whole.state, whole.text.as_deref(), whole.whole),
+        ("text", Some(NOTES_0_98_0), Some(true))
+    );
+    assert_eq!(
+        second_host.read(&sluice, "0.98.0", "github-release"),
+        Ok(Some(NotesAnswer::Text(NOTES_0_98_0.into())))
+    );
 }
 
 /// `form` with every time a report gives taken out.
