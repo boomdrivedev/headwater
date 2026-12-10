@@ -6,5 +6,6 @@
 //! millpond reads, and `headwater bump`, the one script of its kind
 //! `headwater/bump`, moves each release a launch names and commits it.
 
+pub mod ack;
 pub mod render;
 pub mod scan;

@@ -968,6 +968,7 @@ dependencies = [
  "headwater-core",
  "headwater-lookups",
  "headwater-store",
+ "serde",
  "serde_json",
  "tempfile",
  "time",

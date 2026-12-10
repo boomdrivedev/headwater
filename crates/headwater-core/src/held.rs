@@ -257,6 +257,7 @@ pub enum Word {
 }
 
 impl Word {
+    /// The word as an event and a report spell it.
     pub fn as_str(self) -> &'static str {
         match self {
             Word::Dismissed => "dismissed",

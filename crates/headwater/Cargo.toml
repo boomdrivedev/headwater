@@ -16,6 +16,7 @@ headwater-lookups = { path = "../headwater-lookups" }
 headwater-store = { path = "../headwater-store" }
 headwater-boomdrive = { path = "../../plugins/boomdrive" }
 clap.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 time.workspace = true
 
