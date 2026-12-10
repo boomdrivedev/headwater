@@ -17,7 +17,14 @@ sha2.workspace = true
 time.workspace = true
 toml.workspace = true
 
+[features]
+# The seam suite of the held state's store, `store::suite`, which every
+# profile of the seam and its fake run: the core's own tests and
+# headwater-store's take it in their dev-dependencies.
+suite = []
+
 [dev-dependencies]
+headwater-core = { path = ".", features = ["suite"] }
 proptest.workspace = true
 tempfile.workspace = true
 

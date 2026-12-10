@@ -1,73 +1,129 @@
-//! The store of the held state, a seam: it reads the held state with the
-//! version it was read at, and writes a new one whole, only where the held
-//! state is still at the version read. `GitDirectory` keeps it in the
-//! clone's git directory, and `Memory` is its fake, for the core's and the
-//! command line's unit tests; one seam suite holds the profile and the fake
-//! alike (`a-fake-is-proved-by-its-seams-suite-alone`).
+//! The store of the held state, a seam: it reads a repository's held state
+//! with the version it was read at, the count of the repository's events,
+//! and records one event, a run's findings or an acknowledgement, only
+//! where the repository's held state is still at the version read.
+//! headwater's store for each drive is its profile (`headwater-store`), and
+//! `Memory` is its fake, for the core's and the command line's unit tests;
+//! one seam suite, [`suite`], holds the profile and the fake alike
+//! (`a-fake-is-proved-by-its-seams-suite-alone`).
 
+use std::collections::BTreeMap;
+use std::fmt;
 use std::sync::Mutex;
 
-use crate::held::Held;
+use serde::Serialize;
 
-/// The version a held state was read at: the number of writes made to it.
+use crate::held::{Held, Recorded};
+
+#[cfg(feature = "suite")]
+pub mod suite;
+
+/// The version a repository's held state was read at: the count of the
+/// repository's events.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Version(pub u64);
 
-/// Why a write was not made.
+/// Why an event was not recorded.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WriteError {
-    /// The held state is no longer at the version read; nothing changed.
+    /// The repository's held state is no longer at the version read;
+    /// nothing changed.
     Moved,
     /// The write failed, with why; nothing changed.
     Failed(String),
 }
 
-/// Where the held state is kept, and how it is read and written.
-pub trait Store {
-    /// Where the held state is kept, as a report names it; none where it
-    /// has no place.
-    fn place(&self) -> Option<String>;
-    /// The held state and the version it was read at: an absent one is
-    /// empty at version 0, and one that cannot be read is `Err` with why.
-    fn read(&self) -> Result<(Held, Version), String>;
-    /// `next` written whole, only where the held state is still at `read`.
-    fn write(&self, read: Version, next: &Held) -> Result<(), WriteError>;
+impl fmt::Display for WriteError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            WriteError::Moved => write!(f, "the held state moved since it was read"),
+            WriteError::Failed(why) => write!(f, "{why}"),
+        }
+    }
 }
 
-/// The fake: a held state and its version, kept in memory.
-#[derive(Debug, Default)]
+/// Where the held state is kept: the drive and the store.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Place {
+    pub drive: String,
+    pub store: String,
+}
+
+/// Where the held state is kept, and how a repository's held state is
+/// read and an event recorded.
+pub trait Store {
+    /// The drive and the store the held state is kept in.
+    fn place(&self) -> Place;
+    /// The held state of `repository` and the version it was read at: an
+    /// absent one is empty at version 0, and one that cannot be read is
+    /// `Err` with why.
+    fn read(&self, repository: &str) -> Result<(Held, Version), String>;
+    /// `event` recorded for `repository`, whole, only where its held state
+    /// is still at `read`.
+    fn record(&self, repository: &str, read: Version, event: &Recorded) -> Result<(), WriteError>;
+}
+
+/// The fake: each repository's events, kept in memory, each read folding
+/// them through [`Held::apply`].
+#[derive(Debug)]
 pub struct Memory {
-    kept: Mutex<(Held, u64)>,
+    place: Place,
+    events: Mutex<BTreeMap<String, Vec<Recorded>>>,
+}
+
+impl Default for Memory {
+    /// A store of the drive `local` named `memory`, holding no event.
+    fn default() -> Memory {
+        Memory::named("local", "memory")
+    }
 }
 
 impl Memory {
-    /// A store that holds `held`, at version 1.
-    pub fn holding(held: Held) -> Memory {
+    /// A store of the drive `drive` named `store`, holding no event.
+    pub fn named(drive: &str, store: &str) -> Memory {
         Memory {
-            kept: Mutex::new((held, 1)),
+            place: Place {
+                drive: drive.to_string(),
+                store: store.to_string(),
+            },
+            events: Mutex::new(BTreeMap::new()),
         }
+    }
+
+    /// Each event recorded for `repository`, in the order recorded.
+    pub fn events(&self, repository: &str) -> Vec<Recorded> {
+        self.events
+            .lock()
+            .map(|events| events.get(repository).cloned().unwrap_or_default())
+            .unwrap_or_default()
     }
 }
 
 impl Store for Memory {
-    fn place(&self) -> Option<String> {
-        Some("memory".to_string())
+    fn place(&self) -> Place {
+        self.place.clone()
     }
 
-    fn read(&self) -> Result<(Held, Version), String> {
-        let kept = self.kept.lock().map_err(|e| e.to_string())?;
-        Ok((kept.0.clone(), Version(kept.1)))
+    fn read(&self, repository: &str) -> Result<(Held, Version), String> {
+        let events = self.events.lock().map_err(|e| e.to_string())?;
+        let mut held = Held::default();
+        let recorded = events.get(repository).map_or(&[][..], Vec::as_slice);
+        for event in recorded {
+            held.apply(event);
+        }
+        Ok((held, Version(recorded.len() as u64)))
     }
 
-    fn write(&self, read: Version, next: &Held) -> Result<(), WriteError> {
-        let mut kept = self
-            .kept
+    fn record(&self, repository: &str, read: Version, event: &Recorded) -> Result<(), WriteError> {
+        let mut events = self
+            .events
             .lock()
             .map_err(|e| WriteError::Failed(e.to_string()))?;
-        if Version(kept.1) != read {
+        let recorded = events.entry(repository.to_string()).or_default();
+        if Version(recorded.len() as u64) != read {
             return Err(WriteError::Moved);
         }
-        *kept = (next.clone(), kept.1 + 1);
+        recorded.push(event.clone());
         Ok(())
     }
 }
