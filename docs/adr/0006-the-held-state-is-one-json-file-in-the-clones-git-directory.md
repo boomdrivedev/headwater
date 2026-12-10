@@ -1,7 +1,8 @@
 ---
 number: 6
 title: The held state is one JSON file in the clone's git directory
-status: proposed
+status: superseded
+superseded-by: 8
 date: 2026-12-08
 decision-makers:
 - the change a-headwater-run-asks-only-the-tiers-that-are-due's design
@@ -10,10 +11,9 @@ decision-makers:
 
 # The held state is one JSON file in the clone's git directory
 
-Status: proposed, until the user has seen it as a record. Where the held
-state stands is the statement's (C.6, B.6); its form, the lock and the
-merge are the change's design's own, made on the rules written and
-behind the store's seam, so cheap to change.
+Status: superseded by record 0008,
+[the held state is headwater's store for the drive](0008-the-held-state-is-headwaters-store-for-the-drive.md).
+headwater reads and writes `<git common dir>/headwater/` no more.
 
 ## Context and problem statement
 
