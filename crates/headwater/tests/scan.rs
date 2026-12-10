@@ -2597,6 +2597,62 @@ fn thirty_five_the_text_gives_acknowledgements() {
     assert!(!lodash.contains("/lodash/v/4.17.21"), "{lodash}");
 }
 
+/// lodash pinned at 4.17.20, npm listing 4.17.21 and 4.17.22, and
+/// 4.17.21 dismissed: the run handed to the adapter offers a capture of
+/// 4.17.22 and none of 4.17.21.
+#[test]
+fn twenty_one_a_capture_offers_no_dismissed_release() {
+    let reading = npm_favorites();
+    let release = |version: &str| Listed {
+        tag: version.into(),
+        version: version.into(),
+        date: Some("2026-12-01T00:00:00Z".into()),
+        link: format!("https://www.npmjs.com/package/lodash/v/{version}"),
+        prerelease: Some(false),
+        withdrawn: false,
+        notes: None,
+        upstream_facts: BTreeMap::new(),
+    };
+    let answers = BTreeMap::from([(
+        Identity::parse("pkg:npm/lodash").unwrap(),
+        vec![Answered {
+            lookup: "npm".into(),
+            notes_lookup: None,
+            listing: Listing::Listed(vec![release("4.17.21"), release("4.17.22")]),
+            asked_at: "2026-12-08T09:00:00Z".into(),
+            held: None,
+        }],
+    )]);
+    let run = RunAccount {
+        acknowledgements: vec![Acknowledgement {
+            repository: REPOSITORY.into(),
+            identity: "pkg:npm/lodash".into(),
+            version: "4.17.21".into(),
+            word: Word::Dismissed,
+            by: "Ada".into(),
+            at: "2026-12-08T08:00:00Z".into(),
+        }],
+        ..RunAccount::default()
+    };
+    let report = derive(
+        &reading,
+        &answers,
+        &BTreeMap::new(),
+        &run,
+        &at("2026-12-08T09:00:00Z"),
+    );
+    let keys: Vec<String> = headwater_boomdrive::run(&report)
+        .captures
+        .iter()
+        .map(|c| c.offer.key.as_str().to_string())
+        .collect();
+    assert!(
+        keys.iter().any(|k| k.ends_with("lodash/4.17.22")),
+        "{keys:?}"
+    );
+    assert!(!keys.iter().any(|k| k.contains("4.17.21")), "{keys:?}");
+}
+
 /// Two capture runs an hour apart, through one held state: the second
 /// asks no release lookup, and offers the same keys as the first.
 #[test]

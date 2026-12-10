@@ -63,7 +63,7 @@ words (record 0001): a page, a README or a record is read by hand.
 ## 7. The capture's drive and its acknowledgements
 
 - [x] 7.1 Give `plugins/boomdrive/config.schema.json` `drive`, a string, beside `repository`, still closed; make `headwater capture` take its drive from `--drive`, else the configuration's `drive`, else `HEADWATER_DRIVE`, else `local` (design D2; release-captures spec: the adapter's declaration; a run reads one checkout). Add `c1_the_configurations_schema_admits_repository_and_drive` and `c1_the_configuration_names_the_drive`, and make `c1_the_binarys_capture_passes_the_pack` find the run's `Scanned` event in the drive's store of its own state folder in place of `held.json`. Verify with `devenv shell -- moon run cli:test-files -- c1_`.
-- [ ] 7.2 Add `twenty_one_a_capture_offers_no_dismissed_release`: lodash pinned at 4.17.20, npm listing 4.17.21 and 4.17.22, 4.17.21 dismissed, and the run handed to `headwater_boomdrive::run` offering a capture of 4.17.22 and none of 4.17.21 (release-captures spec: a run offers no release its acknowledgements leave out). Verify with `devenv shell -- moon run cli:test-files -- twenty_one_a_capture_offers_no_dismissed_release`.
+- [x] 7.2 Add `twenty_one_a_capture_offers_no_dismissed_release`: lodash pinned at 4.17.20, npm listing 4.17.21 and 4.17.22, 4.17.21 dismissed, and the run handed to `headwater_boomdrive::run` offering a capture of 4.17.22 and none of 4.17.21 (release-captures spec: a run offers no release its acknowledgements leave out). Verify with `devenv shell -- moon run cli:test-files -- twenty_one_a_capture_offers_no_dismissed_release`.
 
 ## 8. The specs
 
