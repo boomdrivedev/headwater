@@ -1,0 +1,52 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 12,
+  "branch": "main",
+  "head": "a6422acafce8fb9d0fcdb787d8b9b6c402fb06bc",
+  "from": {
+    "agent": "bolt/headwaters-plugin-carries-the-update-path",
+    "worktree": "pull/13",
+    "head": "bolt/headwaters-plugin-carries-the-update-path"
+  },
+  "submitted": "2026-12-08T18:23:57Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "withdrawn",
+  "tested": {
+    "combination": "d8c3413a6278a0099b48804b17f1f9b2fdf3afb6",
+    "on": "827a46cca0712193659c90109ba821d9df98dacc",
+    "submissions": [
+      12
+    ]
+  },
+  "result": "failed",
+  "failed": [
+    {
+      "task": "cli:lint",
+      "hash": "a50bf1c792fccb50a1f40a5027ac339d34364e6876e2086ab7237ced45a4b75d",
+      "log": "/Users/chuck/.local/share/boomdrive/repositories/boomdrivedev/headwater/headwater.git/sluice-remote/origin/.logs/main/c5/cli:lint.log"
+    },
+    {
+      "task": "cli:typecheck",
+      "hash": "e20c8a93f52bf97d7daf39338c4812dbe4e9f346c94e57fc2aab65ec6dce44f7",
+      "log": "/Users/chuck/.local/share/boomdrive/repositories/boomdrivedev/headwater/headwater.git/sluice-remote/origin/.logs/main/c5/cli:typecheck.log"
+    },
+    {
+      "task": "plugin-boomdrive:lint",
+      "hash": "ead60889dccc5d239969d534b99c9027251adf275c85ec512297061ae5636b32",
+      "log": "/Users/chuck/.local/share/boomdrive/repositories/boomdrivedev/headwater/headwater.git/sluice-remote/origin/.logs/main/c5/plugin-boomdrive:lint.log"
+    },
+    {
+      "task": "plugin-boomdrive:typecheck",
+      "hash": "0b3eedb63254d857acdbb70c01ecd814d57083c857aaf94a10859f06862b4d60",
+      "log": "/Users/chuck/.local/share/boomdrive/repositories/boomdrivedev/headwater/headwater.git/sluice-remote/origin/.logs/main/c5/plugin-boomdrive:typecheck.log"
+    }
+  ],
+  "withdrawn": {
+    "by": "resubmission",
+    "at": "2026-12-08T18:36:11Z"
+  },
+  "subject": "bolt/headwaters-plugin-carries-the-update-path",
+  "under_test_ms": 41000
+}

@@ -1,0 +1,40 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 8,
+  "branch": "main",
+  "head": "9ceb3bb9b27ca025ed0e78a9f0282995445aeb62",
+  "from": {
+    "agent": "bolt/headwater-moves-a-flake-input-to-a-new-tag",
+    "worktree": "pull/12",
+    "head": "bolt/headwater-moves-a-flake-input-to-a-new-tag"
+  },
+  "submitted": "2026-12-08T15:53:00Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "withdrawn",
+  "conflict": {
+    "paths": [
+      "openspec/specs/release-captures/spec.md"
+    ],
+    "with": [
+      {
+        "id": 7,
+        "from": {
+          "agent": "bolt/headwater-asks-only-about-due-dependencies",
+          "worktree": "pull/11",
+          "head": "bolt/headwater-asks-only-about-due-dependencies"
+        }
+      }
+    ]
+  },
+  "withdrawn": {
+    "by": "resubmission",
+    "at": "2026-12-08T16:03:51Z"
+  },
+  "subject": "bolt/headwater-moves-a-flake-input-to-a-new-tag",
+  "beside": {
+    "behind": 7,
+    "why": "conflict"
+  }
+}

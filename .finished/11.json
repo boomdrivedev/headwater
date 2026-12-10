@@ -1,0 +1,27 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 11,
+  "branch": "main",
+  "head": "e03d91b616486d410dcdd47dd961ad33aa0b0617",
+  "from": {
+    "agent": "bolt/headwater-moves-a-flake-input-to-a-new-tag",
+    "worktree": "pull/12",
+    "head": "bolt/headwater-moves-a-flake-input-to-a-new-tag"
+  },
+  "submitted": "2026-12-08T16:03:51Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 2,
+  "state": "landed",
+  "tested": {
+    "combination": "3289a4e4aeb74cec3245ff3ae837845db23f65dc",
+    "on": "baff5e821328ab397dd2a30fcb2b403057b903db",
+    "submissions": [
+      11
+    ]
+  },
+  "result": "passed",
+  "landed_as": "827a46cca0712193659c90109ba821d9df98dacc",
+  "subject": "bolt/headwater-moves-a-flake-input-to-a-new-tag",
+  "under_test_ms": 26000
+}

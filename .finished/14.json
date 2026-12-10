@@ -1,0 +1,27 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 14,
+  "branch": "main",
+  "head": "baf8e66557feb04721f010577a14077ed841f57f",
+  "from": {
+    "agent": "bolt/headwaters-plugin-carries-the-update-path",
+    "worktree": "pull/13",
+    "head": "bolt/headwaters-plugin-carries-the-update-path"
+  },
+  "submitted": "2026-12-08T18:36:11Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 2,
+  "state": "landed",
+  "tested": {
+    "combination": "0dd3c8c7e3a195b5b33e1c9e47359a2baf43f39e",
+    "on": "827a46cca0712193659c90109ba821d9df98dacc",
+    "submissions": [
+      14
+    ]
+  },
+  "result": "passed",
+  "landed_as": "32e2674f98df252875689f690f09a4d6694b289c",
+  "subject": "bolt/headwaters-plugin-carries-the-update-path",
+  "under_test_ms": 27000
+}

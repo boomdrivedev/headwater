@@ -1,0 +1,27 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 7,
+  "branch": "main",
+  "head": "1054a2b459d0dcf2f908941b2b73d624a9535d09",
+  "from": {
+    "agent": "bolt/headwater-asks-only-about-due-dependencies",
+    "worktree": "pull/11",
+    "head": "bolt/headwater-asks-only-about-due-dependencies"
+  },
+  "submitted": "2026-12-08T15:52:46Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "ec24fa8dade8da4d821988567a872c1a833f665b",
+    "on": "0dc7dedf6000a1965104e8309a09146857987bd9",
+    "submissions": [
+      7
+    ]
+  },
+  "result": "passed",
+  "landed_as": "baff5e821328ab397dd2a30fcb2b403057b903db",
+  "subject": "bolt/headwater-asks-only-about-due-dependencies",
+  "under_test_ms": 33000
+}
