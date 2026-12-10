@@ -25,9 +25,14 @@
     "site/**/*.astro"
     # A lookup's recorded answers, kept byte for byte as it gave them.
     "crates/headwater-lookups/tests/answers/**"
-    # A refusal table's inputs, kept as written: one is on purpose not
-    # TOML, which taplo would refuse.
-    "crates/headwater-core/tests/cases/**"
+    # A refusal table's inputs and answers, kept as written: one is on
+    # purpose not TOML, which taplo would refuse.
+    "crates/*/tests/cases/**"
+    # headwater's events as `weir schema gen` writes them from schema/, laid
+    # out by weir's own printer: rustfmt would lay them out again, and
+    # store:schema-generated compares them byte for byte with what weir
+    # writes (each-stores-events-have-one-schema-and-one-generator).
+    "crates/headwater-store/src/events/**"
     # Build outputs and caches.
     "target/**"
     ".devenv/**"
@@ -78,6 +83,9 @@
       "site/*.json"
       # The Boomdrive plugin's configuration schema.
       "plugins/*.json"
+      # headwater's store's schema, each version's events and their shared
+      # definitions.
+      "schema/**/*.json"
     ];
   };
 

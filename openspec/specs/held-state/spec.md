@@ -8,28 +8,18 @@ runs share it (A.7).
 
 ## Requirements
 
-### Requirement: The held state stands in the clone's git directory
-
-The held state SHALL be kept under `headwater/` in the clone's common git
-directory, never in the repository's content, and every worktree of one
-clone SHALL read and write the same held state (28, 50, C.6).
-
-#### Scenario: Two worktrees of one clone
-
-- **WHEN** a run in one worktree of a clone scans every tier, and a run in a second worktree of the same clone follows it within every tier's cadence
-- **THEN** the second run reaches no release lookup, and neither run changes a file of either worktree's content
-
 ### Requirement: Kept by identity and lookup
 
-The held state SHALL keep each release lookup's last answer for each
-identity, with the time it was asked, and each identity's newest scan
-and last complete scan, by identity and lookup and never by repository
-state, so a run of any checkout, with uncommitted changes or without,
-writes it as any other does (63).
+The held state SHALL keep, for the repository, each release lookup's
+last answer for each identity, with the time it was asked and the pin
+it was asked at, and each identity's newest scan and last complete
+scan, by identity and lookup and never by repository state, so a run of
+any checkout, with uncommitted changes or without, writes it as any
+other does (63).
 
 #### Scenario: A checkout at another commit
 
-- **WHEN** a run of a checkout with uncommitted changes asks npm about `pkg:npm/lodash`, and a run of a checkout of the same clone at another commit, whose tier of lodash is not due, follows it
+- **WHEN** a run of a checkout with uncommitted changes asks npm about `pkg:npm/lodash`, and a run of a checkout of the same repository at another commit, pinning lodash alike and whose tier of lodash is not due, follows it
 - **THEN** the second run reports lodash from npm's answer to the first, with that answer's time
 
 ### Requirement: A failure never erases the last answer
@@ -46,51 +36,169 @@ later answer (64).
 
 ### Requirement: A write is all or nothing at the version read
 
-Reading the held state SHALL give it with the version it was read at.
-Writing SHALL replace it whole, or leave it as it was, and SHALL succeed
-only where the held state is still at the version read (30, 48, 49).
+Reading the held state SHALL give it with the version it was read at,
+the count of the repository's events. Writing SHALL commit a scan's
+findings, or an acknowledgement, as one event, or leave the held state
+as it was, and SHALL succeed only where the repository's held state is
+still at the version read; a scan refused so SHALL read again and write
+again (30, 48, 49).
 
 #### Scenario: Two writes from one version
 
 - **WHEN** two writes are made from the held state read at one version
-- **THEN** the first succeeds, the second is refused as no longer at the version read, and the held state is the first write's
+- **THEN** the first succeeds, the second is refused as no longer at the version read, and the held state holds the first write's event alone
 
 ### Requirement: Two runs at once are as if one ran after the other
 
-Two runs of one repository at once SHALL leave the held state as if one
-had run after the other: each lookup's answer kept for what it answers
-for, the later answer winning, and nothing half written (30, S8).
+Two runs of one repository at once, on one host or on two hosts of the
+drive, SHALL leave the held state as if one had run after the other:
+each lookup's answer kept for what it answers for, the later answer
+winning, every acknowledgement standing untouched, and nothing half
+written (30, S8).
 
 #### Scenario: Two runs that finish out of order
 
 - **WHEN** a run started at 10:00 and a run started at 10:01 both ask npm about `pkg:npm/lodash`, the first also asks GitHub's releases about `pkg:github/boomdrivedev/sluice`, and the 10:01 run writes first
 - **THEN** the held state keeps npm's 10:01 answer for lodash and GitHub's 10:00 answer for sluice
 
+#### Scenario: A run beside an acknowledgement
+
+- **WHEN** a run reads the held state, a release of lodash is then dismissed, and the run writes its findings
+- **THEN** the run reads again and writes, and the dismissal stands
+
 ### Requirement: The held state can be discarded
 
-Everything in the held state SHALL be discardable: where it is deleted,
-the next run SHALL find every tier due, and while every lookup answers as
-it did, SHALL report what the last run did with no field changed but
-the times it gives (29, S9).
+Everything in the held state but the acknowledgements SHALL be
+discardable: where a repository's scans are absent from the store, the
+next run SHALL find every tier due, and while every lookup answers as it
+did, SHALL report what the last run did with no field changed but the
+times it gives (29, S9).
 
 #### Scenario: The held state deleted
 
-- **WHEN** a run scans every tier, the held state is then deleted, and the next run's lookups answer as they did
-- **THEN** the next run reaches the release lookups of every tier, and its report equals the first run's but for its times
+- **WHEN** a run scans every tier, the store is then left with the repository's acknowledgements alone, and the next run's lookups answer as they did
+- **THEN** the next run reaches the release lookups of every tier, and its report equals the first run's but for its times, every acknowledgement still applied
 
 ### Requirement: A held state that cannot be read is never written over
 
 Where the held state cannot be read, a run SHALL find every tier due,
 SHALL write nothing, and its report SHALL say the held state is unread,
-with why. A checkout in no git repository SHALL be read so, its reason
-saying it has no git directory (28, 29).
+with why: the store does not open, another process holds it past the
+wait, the checkout is in no git repository, or its clone names no
+`origin` (28, 29).
 
 #### Scenario: A held state that does not parse
 
-- **WHEN** the held state's file holds text that is not the held state's form
-- **THEN** the run reaches the release lookups of every tier, leaves the file as it was, and its report says the held state is unread, naming why
+- **WHEN** the store's folder holds an event log that is not one LiveStore reads
+- **THEN** the run reaches the release lookups of every tier, leaves the folder as it was, and its report says the held state is unread, naming why
+
+#### Scenario: A store that does not open
+
+- **WHEN** the store's folder cannot be made
+- **THEN** the run reaches the release lookups of every tier, writes nothing, and its report says the held state is unread, naming the folder and why
 
 #### Scenario: No git directory
 
 - **WHEN** a run reads a directory that is in no git repository
 - **THEN** it reaches the release lookups of every tier, writes nothing, and its report says the held state is unread because the checkout has no git directory
+
+### Requirement: The held state stands in headwater's store for the drive
+
+The held state SHALL be kept for a repository of the drive in
+headwater's store for the drive, never in the repository's content and
+never in the clone's git directory, so every checkout of the repository
+on every host of the drive reads and writes one held state (28, 50, 61,
+C.6).
+
+#### Scenario: Two clones of one repository
+
+- **WHEN** a run in one clone scans every tier, and a run in a second clone whose `origin` names the same repository follows it, with the same drive and within every tier's cadence
+- **THEN** the second run reaches no release lookup, and neither run changes a file of either checkout's content or either clone's git directory
+
+### Requirement: One event for each scan
+
+Each run that scans at least one tier SHALL write its findings as one
+`Scanned` event: the repository, when the scan began, the commit read
+and whether it held uncommitted changes, each tier it scanned with
+whether that scan is complete, and each dependency of the repository
+state. A run that scans no tier SHALL write nothing (31, C.6).
+
+#### Scenario: A run that finds one tier due
+
+- **WHEN** a repository has the tiers `favorites` and `default`, only `favorites` is due, and a scan runs
+- **THEN** the store gains one `Scanned` event naming `favorites` and not `default`
+
+#### Scenario: A run that finds no tier due
+
+- **WHEN** a scan runs within every tier's cadence
+- **THEN** the store gains no event
+
+### Requirement: What a scan keeps of a dependency
+
+A `Scanned` event SHALL give each dependency's identity, labels, tier and
+pin; the advisories naming its pins, or that they are unread; that it is
+unread, where it is; and, for each release lookup asked of it, the
+answer's time and either the releases at or after its pin, each with its
+level against that pin, or the failure with its reason. Of an unknown
+pin it SHALL give each lookup's newest release (3, 63, 64, 70).
+
+#### Scenario: Releases at and after the pin
+
+- **WHEN** npm lists 4.17.19, 4.17.20 and 4.17.21 of lodash, pinned at 4.17.20
+- **THEN** the event gives npm's answer for lodash as 4.17.20 and 4.17.21, 4.17.21 at level patch, and not 4.17.19
+
+#### Scenario: A pin unknown
+
+- **WHEN** a dependency's pin is unknown and npm lists 1.0.0 and 2.0.0
+- **THEN** the event gives npm's answer for it as 2.0.0 alone
+
+### Requirement: A kept answer stands only for a pin at or after its own
+
+A kept answer SHALL stand for a dependency only while the pin it was
+asked at is the dependency's pin, or before it, by the version order,
+and a pin that is unknown SHALL take only an answer asked at an unknown
+pin; the releases the answer gives SHALL then be those newer than the
+dependency's pin now, and those whose order against it is undecided. A
+dependency that holds a kept answer, and none that stands for its pin,
+SHALL count as never scanned (8, 63).
+
+#### Scenario: A checkout at a later pin
+
+- **WHEN** npm's kept answer for lodash was asked at pin 4.17.20 and lists 4.17.21 and 4.17.22, and a checkout pinning 4.17.21 runs within the tier's cadence
+- **THEN** that checkout's report gives 4.17.22 alone from the kept answer, and no lookup is reached
+
+#### Scenario: A checkout at an earlier pin
+
+- **WHEN** npm's only kept answer for lodash was asked at pin 4.17.21, and a checkout pinning 4.17.20 runs within the tier's cadence
+- **THEN** lodash counts as never scanned, and its tier is due
+
+### Requirement: Notes are kept on the host
+
+The notes a scan reads SHALL be kept whole on the host, under
+headwater's data folder, `$XDG_DATA_HOME/headwater`, else
+`~/.local/share/headwater`, by identity, release and notes lookup, and
+never in the store. A release a report holds whose notes this host
+keeps none of SHALL have its notes unread, saying this host keeps none,
+until its tier's next scan reads them (12, 54, 55, C.6).
+
+#### Scenario: A held tier on a second host
+
+- **WHEN** a scan on one host reads 0.98.0's notes of sluice from GitHub's releases, and a scan on a second host of the drive, with no notes kept, follows it within the tier's cadence
+- **THEN** the second host's report holds 0.98.0 with its notes unread, saying this host keeps none, and reaches no release lookup
+
+#### Scenario: The notes read again
+
+- **WHEN** the tier then falls due on the second host and its scan runs
+- **THEN** the report gives 0.98.0's notes whole, and the second host keeps them
+
+### Requirement: An event past the sync's cap is never half written
+
+A scan whose `Scanned` event is larger than the sync's cap on one
+message SHALL write nothing, and its report SHALL say the held state
+was not written, naming the event's size and the cap; the report itself
+SHALL be given whole (30).
+
+#### Scenario: A scan too large for one event
+
+- **WHEN** a scan's lookups list so many releases that its `Scanned` event would pass the cap
+- **THEN** the store gains no event, and the report gives every release and says the held state was not written, naming the size and the cap

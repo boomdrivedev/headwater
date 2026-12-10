@@ -84,6 +84,18 @@ in
     pkgs.bun
     pkgs.biome
     pkgs.playwright-test
+    # bindgen's libclang and C headers from nixpkgs, on each system: the
+    # hook sets LIBCLANG_PATH and BINDGEN_EXTRA_CLANG_ARGS. LiveStore's
+    # crates, which the drive's store takes at the revision weir's
+    # workspace names, turn on rusqlite's `session` feature, which turns on
+    # libsqlite3-sys's `buildtime_bindgen`, so bindgen builds SQLite's
+    # bindings at each build and no bundled bindings stand in for them.
+    # Without the hook, bindgen finds the host's libclang: on Linux one that
+    # needs the host's libstdc++, which the shell's loader does not find,
+    # and on macOS Xcode's, which the tree does not pin
+    # (tools-at-their-pinned-versions). timber's shell takes it so too; the
+    # package takes it on Linux alone (flake.nix).
+    pkgs.rustPlatform.bindgenHook
   ];
 
   env.PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers-chromium}";

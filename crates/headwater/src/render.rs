@@ -1,18 +1,22 @@
 //! The report for a person: a projection of the JSON form, holding
-//! nothing it does not. Its head says where the held state was not read
-//! or not written, and why; each tier's line says whether this run asked
+//! nothing it does not. Its head names the drive, the store and the
+//! repository the held state is kept for, and where it was not read or not
+//! written, why; each tier's line says whether this run asked
 //! it, when its newest scan began, and that it is due or when it falls
 //! due. Under each dependency, a lookup that failed beside a listing held
 //! says whose releases are given; each release's notes are given in the
-//! leading portion asked for, cut at a line's end, with their whole size;
+//! leading portion asked for, cut at a line's end, with their whole size,
+//! a skipped release marked so, and how many releases its
+//! acknowledgements leave out, with each one that leaves one out;
 //! and after its releases, each advisory not withdrawn naming its pins, or
 //! that its advisories are unread and why, never that the dependency is
 //! not affected.
 
 use std::fmt::Write;
 
+use headwater_core::held::Word;
 use headwater_core::report::{
-    AdvisoriesStatus, DependencyReport, ReleaseReport, Status, TierReport,
+    AcknowledgementReport, AdvisoriesStatus, DependencyReport, ReleaseReport, Status, TierReport,
 };
 use headwater_core::Report;
 
@@ -33,6 +37,16 @@ pub fn text(report: &Report) -> String {
         report.asked_at
     );
     let held = &report.held;
+    let _ = writeln!(
+        out,
+        "held state: drive {}, store {}, {}",
+        held.drive.as_deref().unwrap_or("none"),
+        held.store.as_deref().unwrap_or("none"),
+        held.repository.as_deref().map_or_else(
+            || "no repository".to_string(),
+            |repository| format!("repository {repository}")
+        )
+    );
     let reason = held.reason.as_deref().unwrap_or("no reason given");
     if !held.read {
         let _ = writeln!(out, "held state not read: {reason}");
@@ -110,6 +124,7 @@ fn dependency_text(out: &mut String, dependency: &DependencyReport) {
     if let Some(newest) = &dependency.newest {
         let _ = writeln!(out, "    newest listed: {} {}", newest.version, newest.link);
     }
+    acknowledgements_text(out, dependency);
     if dependency.prereleases_left_out > 0 {
         let _ = writeln!(
             out,
@@ -118,6 +133,47 @@ fn dependency_text(out: &mut String, dependency: &DependencyReport) {
         );
     }
     advisories_text(out, dependency);
+}
+
+/// How many releases the dependency's acknowledgements leave out, and
+/// each acknowledgement that leaves one out, with its word, who gave it
+/// and when: the latest of its release, a dismissal, or a skip whose
+/// release the report does not hold.
+fn acknowledgements_text(out: &mut String, dependency: &DependencyReport) {
+    if dependency.left_out_by_acknowledgements == 0 {
+        return;
+    }
+    let count = dependency.left_out_by_acknowledgements;
+    let releases = if count == 1 { "release" } else { "releases" };
+    let _ = writeln!(out, "    {count} {releases} left out by acknowledgements");
+    let held: Vec<&str> = dependency
+        .newer
+        .iter()
+        .flatten()
+        .chain(&dependency.undecided)
+        .map(|r| r.version.as_str())
+        .collect();
+    // The acknowledgements are oldest first, so the last of each release
+    // is its latest, which decides it.
+    let mut latest: Vec<&AcknowledgementReport> = Vec::new();
+    for given in &dependency.acknowledgements {
+        latest.retain(|a| a.version != given.version);
+        latest.push(given);
+    }
+    for given in latest {
+        let leaves_out = matches!(given.word, Word::Dismissed | Word::Skipped)
+            && !held.contains(&given.version.as_str());
+        if leaves_out {
+            let _ = writeln!(
+                out,
+                "    {} {} by {} at {}",
+                given.version,
+                given.word.as_str(),
+                given.by,
+                given.at
+            );
+        }
+    }
 }
 
 /// Each advisory not withdrawn naming the dependency's pins, with its
@@ -159,9 +215,10 @@ fn release_text(out: &mut String, release: &ReleaseReport) {
         .as_deref()
         .and_then(|d| d.get(..10))
         .unwrap_or("undated");
+    let skipped = if release.skipped { "  (skipped)" } else { "" };
     let _ = writeln!(
         out,
-        "    {:<14} {:<10} {date}  {}",
+        "    {:<14} {:<10} {date}  {}{skipped}",
         release.version,
         release.level.as_str(),
         release.link

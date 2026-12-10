@@ -8,13 +8,19 @@ design book is at https://boomdrivedev.github.io/blueprints/headwater/.
 
 A first version is built: the core (`crates/headwater-core`), the release
 lookups and the OSV advisory lookup (`crates/headwater-lookups`), the
-command line (`crates/headwater`) and the Boomdrive plugin's adapter
+store for each drive (`crates/headwater-store`), the command line
+(`crates/headwater`) and the Boomdrive plugin's adapter
 (`plugins/boomdrive`). It reads every dependency description of C.2, asks
 each ecosystem's package manager, or deps.dev where none runs, beside
 GitHub's releases and timber, asks only the tiers that are due by their
-cadence, and keeps its held state in the clone's git directory
-(`<git common dir>/headwater/held.json`). OSV (C.5) is the advisory
-lookup bound: it answers for the Package URL types `npm`, `pypi`, `cargo`,
+cadence, and keeps its held state in its store for the drive
+(`stores/headwater_<drive>/` of `$XDG_STATE_HOME/headwater`, else
+`~/.local/state/headwater`), each release's notes in its data folder
+(`notes/` of `$XDG_DATA_HOME/headwater`, else `~/.local/share/headwater`),
+and nothing in the clone's git directory. The store's events are
+`schema/v1/`, whose Rust weir writes into
+`crates/headwater-store/src/events/`. OSV (C.5) is the advisory lookup
+bound: it answers for the Package URL types `npm`, `pypi`, `cargo`,
 `golang`, `maven`, `nuget` and `gem`, so every other type's advisories,
 each flake input's among them, are known to no lookup (record 0002 says
 how headwater reaches it). The order of the rest is steps H4 to H7 of
@@ -58,9 +64,10 @@ build, runs in a gate (the user, 2026-12-03; record 0004). The layer
 `devenv shell -- moon run ':#check-static'` runs what the gate requires,
 `devenv shell -- moon run ':#check-fast'` the fast layer, and
 `moon run <project>:<task>` one check: the projects are `core`
-(`crates/headwater-core`), `lookups` (`crates/headwater-lookups`), `cli`
-(`crates/headwater`), `plugin-boomdrive` (`plugins/boomdrive`), `nix`,
-`site` (`site/`) and `root`. A project's `test` always runs its whole
+(`crates/headwater-core`), `lookups` (`crates/headwater-lookups`), `store`
+(`crates/headwater-store`), `cli` (`crates/headwater`),
+`plugin-boomdrive` (`plugins/boomdrive`), `nix`, `site` (`site/`) and
+`root`. A project's `test` always runs its whole
 suite and takes no argument after `--`; some of its tests run by its
 `test-files`, which is never cached, as
 `moon run core:test-files -- --test <file>` or a test name. Run the

@@ -12,10 +12,13 @@ use headwater::render;
 use headwater::scan::{report, scan, Lookups};
 use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
+use headwater_core::held::{Acknowledgement, Held, Recorded as Event, Word};
 use headwater_core::held::{HeldAnswer, TierScans};
+use headwater_core::notes::{MemoryNotes, Notes, NONE_KEPT};
+use headwater_core::reading::repository as repository_of;
 use headwater_core::report::{AdvisoriesStatus, Answered, DependencyReport, HeldReport, Status};
-use headwater_core::seams::{Listed, Listing};
-use headwater_core::store::{GitDirectory, Memory};
+use headwater_core::seams::{Listed, Listing, NotesAnswer};
+use headwater_core::store::{Memory, Place, Store, Version, WriteError};
 use headwater_core::{
     derive, Identity, Options, Reading, Report, RepositoryState, RunAccount, TagScheme,
 };
@@ -23,7 +26,11 @@ use headwater_lookups::github::GraphQl;
 use headwater_lookups::osv::OsvApi;
 use headwater_lookups::seams::{key, Answer, Http, Ran, Recorded, Run};
 use headwater_lookups::timber::StatusSource;
+use headwater_store::{open, DriveStore, NotesFolder};
 use serde_json::{json, Value};
+
+/// The repository of the drive each run of a checkout names.
+const REPOSITORY: &str = "boomdrivedev/headwater";
 
 const LOCK: &str = r#"{"nodes": {
   "sluice": {"original": {"type": "github", "owner": "boomdrivedev", "repo": "sluice", "ref": "v0.21.2"}},
@@ -278,6 +285,7 @@ fn options() -> Options {
         notes_bytes: None,
         asked_at: "2026-11-19T12:00:00Z".into(),
         headwater: "0.0.0".into(),
+        disregard_acknowledgements: false,
     }
 }
 
@@ -289,6 +297,7 @@ fn s17_the_binding_gives_each_identity_its_lookup() {
     checkout(dir.path(), LOCK, Some(CONFIG));
     let report = scan(
         dir.path(),
+        Ok(REPOSITORY),
         Lookups {
             github: GitHub,
             timber: TimberHost,
@@ -298,6 +307,7 @@ fn s17_the_binding_gives_each_identity_its_lookup() {
             osv: NoOsv,
         },
         &Memory::default(),
+        &MemoryNotes::default(),
         &options(),
     );
 
@@ -345,6 +355,7 @@ fn fifty_one_the_binding_names_its_lookups() {
     checkout(dir.path(), LOCK, Some(&config));
     let report = scan(
         dir.path(),
+        Ok(REPOSITORY),
         Lookups {
             github: Both,
             timber: Nobody,
@@ -354,6 +365,7 @@ fn fifty_one_the_binding_names_its_lookups() {
             osv: NoOsv,
         },
         &Memory::default(),
+        &MemoryNotes::default(),
         &options(),
     );
     assert_eq!(report.binding.release_lookups, vec!["github-releases"]);
@@ -374,6 +386,7 @@ fn fifty_nine_every_known_pin_is_asked_of_osv() {
     };
     let report = report(
         &npm_reading(ALIKE),
+        Ok(REPOSITORY),
         Lookups {
             github: NoReleases,
             timber: NoTimber,
@@ -383,6 +396,7 @@ fn fifty_nine_every_known_pin_is_asked_of_osv() {
             osv: &recorded,
         },
         &Memory::default(),
+        &MemoryNotes::default(),
         &options(),
     );
     assert_eq!(
@@ -411,6 +425,7 @@ fn fifty_one_the_binding_names_its_advisory_lookups() {
     let config = format!("{ALIKE}\n[binding]\nadvisory_lookups = []\n");
     let report = report(
         &npm_reading(&config),
+        Ok(REPOSITORY),
         Lookups {
             github: NoReleases,
             timber: NoTimber,
@@ -420,6 +435,7 @@ fn fifty_one_the_binding_names_its_advisory_lookups() {
             osv: NoOsv,
         },
         &Memory::default(),
+        &MemoryNotes::default(),
         &options(),
     );
     assert!(report.binding.advisory_lookups.is_empty());
@@ -451,6 +467,7 @@ fn thirty_five_the_text_gives_each_advisory() {
     };
     let affected = report(
         &npm_reading(""),
+        Ok(REPOSITORY),
         Lookups {
             github: NoReleases,
             timber: NoTimber,
@@ -460,6 +477,7 @@ fn thirty_five_the_text_gives_each_advisory() {
             osv: &recorded,
         },
         &Memory::default(),
+        &MemoryNotes::default(),
         &options(),
     );
     let lodash = under(&render::text(&affected), "pkg:npm/lodash");
@@ -480,6 +498,7 @@ fn thirty_five_the_text_gives_each_advisory() {
 
     let unread = report(
         &npm_reading(""),
+        Ok(REPOSITORY),
         Lookups {
             github: NoReleases,
             timber: NoTimber,
@@ -489,6 +508,7 @@ fn thirty_five_the_text_gives_each_advisory() {
             osv: Unavailable,
         },
         &Memory::default(),
+        &MemoryNotes::default(),
         &options(),
     );
     let lodash = under(&render::text(&unread), "pkg:npm/lodash");
@@ -511,28 +531,45 @@ fn the_binary_names_its_version_and_revision() {
     assert!(said.contains(", built by rustc "), "{said}");
 }
 
-/// The binary's capture of a repository whose one input no lookup reads
-/// ends in a completion naming it, and passes the pack, reaching no
-/// network; and it writes the held state of the checkout it read.
+/// The binary's capture of a repository whose one flake input no lookup
+/// reads and whose one other dependency, a container image, no lookup
+/// knows ends in a completion naming the input, and passes the pack,
+/// reaching no network; and it writes the run's findings to the drive's
+/// store in its own state folder, for the repository of the checkout it
+/// read.
 #[test]
 fn c1_the_binarys_capture_passes_the_pack() {
-    let dir = tempfile::tempdir().unwrap();
+    let (dir, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let raw = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("Dockerfile"), "FROM node:22.11.0\n").unwrap();
     checkout(
         dir.path(),
         r#"{"nodes": {"rex": {"original": {"type": "tarball", "url": "https://example.invalid/rex.tar.gz"}},
            "root": {"inputs": {"rex": "rex"}}}, "root": "root", "version": 7}"#,
         None,
     );
-    let config = dir.path().join("capture.json");
+    git_in(
+        dir.path(),
+        &[
+            "remote",
+            "add",
+            "origin",
+            "https://github.com/boomdrivedev/headwater",
+        ],
+    );
+    let config = home.path().join("capture.json");
     std::fs::write(&config, json!({"repository": dir.path()}).to_string()).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_headwater"))
+    let out = headwater_in(home.path())
         .args(["capture", "--raw-dir"])
         .arg(raw.path())
         .env("CAPTURE_CONFIG", &config)
         .output()
         .unwrap();
-    assert!(out.status.success());
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let text = String::from_utf8(out.stdout).unwrap();
     let lines: Vec<&str> = text.lines().collect();
     assert!(
@@ -540,8 +577,278 @@ fn c1_the_binarys_capture_passes_the_pack() {
     );
     assert_eq!(lines.len(), 1);
     assert!(lines[0].contains("type tarball"));
-    // The run wrote the held state of the checkout CAPTURE_CONFIG names.
-    assert!(dir.path().join(".git/headwater/held.json").is_file());
+    // The run wrote its findings of the checkout CAPTURE_CONFIG names to
+    // the store of the drive local in its own state folder.
+    let store = DriveStore::new(
+        Some(home.path().join("state/headwater")),
+        open::local(),
+        None,
+    );
+    let (held, version) = store.read(REPOSITORY).unwrap();
+    assert_eq!(version, Version(1));
+    assert!(
+        held.identities.contains_key("pkg:docker/library/node"),
+        "{held:?}"
+    );
+}
+
+/// The configuration's schema admits an object naming `repository`,
+/// `drive`, both or neither, and refuses any other member, and a drive
+/// that is not text.
+#[test]
+fn c1_the_configurations_schema_admits_repository_and_drive() {
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../plugins/boomdrive/config.schema.json"
+    );
+    let schema: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    let check = |config: Value| weir_capture::declaration::check_config(&schema, &config);
+    for admitted in [
+        json!({}),
+        json!({"repository": "/work/app"}),
+        json!({"drive": "d1"}),
+        json!({"repository": "/work/app", "drive": "d1"}),
+    ] {
+        assert!(check(admitted.clone()).is_ok(), "{admitted}");
+    }
+    for refused in [json!({"store": "headwater_d1"}), json!({"drive": 1})] {
+        assert!(check(refused.clone()).is_err(), "{refused}");
+    }
+}
+
+/// A run whose configuration names the drive `d1`, and no `--drive`,
+/// reads and writes the held state in `headwater_d1`; `--drive` names
+/// the drive over it.
+#[test]
+fn c1_the_configuration_names_the_drive() {
+    let (dir, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    image_checkout(dir.path());
+    let config = home.path().join("capture.json");
+    std::fs::write(
+        &config,
+        json!({"repository": dir.path(), "drive": "d1"}).to_string(),
+    )
+    .unwrap();
+    let capture = |extra: &[&str]| {
+        let raw = tempfile::tempdir().unwrap();
+        let out = headwater_in(home.path())
+            .args(["capture", "--raw-dir"])
+            .arg(raw.path())
+            .args(extra)
+            .env("CAPTURE_CONFIG", &config)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    let state = home.path().join("state/headwater");
+    let in_drive = |drive: &str| {
+        DriveStore::new(
+            Some(state.clone()),
+            open::drive(Some(drive), None).unwrap(),
+            None,
+        )
+        .read(REPOSITORY)
+        .unwrap()
+        .1
+    };
+    capture(&[]);
+    assert_eq!(in_drive("d1"), Version(1));
+    assert!(!state.join("stores/headwater_local").exists());
+    capture(&["--drive", "d2"]);
+    assert_eq!(in_drive("d2"), Version(1));
+    assert_eq!(in_drive("d1"), Version(1));
+}
+
+/// The binary, run with every folder of the asker's home under `home`:
+/// headwater's state, its data and flume's accounts, which hold no
+/// `host.toml`, and no drive named by the environment.
+fn headwater_in(home: &Path) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_headwater"));
+    command
+        .env("HOME", home)
+        .env("XDG_STATE_HOME", home.join("state"))
+        .env("XDG_DATA_HOME", home.join("data"))
+        .env("XDG_CONFIG_HOME", home.join("config"))
+        .env_remove("HEADWATER_DRIVE");
+    command
+}
+
+/// A checkout whose one dependency, a container image, no lookup knows,
+/// so a scan reaches no network, its clone's `origin` naming
+/// boomdrivedev/headwater.
+fn image_checkout(dir: &Path) {
+    tracked(dir, &[("Dockerfile", "FROM node:22.11.0\n")]);
+    git_in(
+        dir,
+        &[
+            "remote",
+            "add",
+            "origin",
+            "https://github.com/boomdrivedev/headwater",
+        ],
+    );
+}
+
+/// `headwater scan --drive 'a b'` is refused naming the drive, before any
+/// store is opened or anything printed.
+#[test]
+fn c6_a_drive_of_no_drives_form_refuses_the_scan() {
+    let (dir, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    image_checkout(dir.path());
+    let out = headwater_in(home.path())
+        .args(["scan", "--drive", "a b", "--repo"])
+        .arg(dir.path())
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(out.stdout.is_empty());
+    let said = String::from_utf8(out.stderr).unwrap();
+    assert!(said.contains("`a b`"), "{said}");
+    assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 0);
+}
+
+/// `headwater scan --drive d1` on a host with no `host.toml` reads and
+/// writes the held state in `headwater_d1`, in a folder of headwater's
+/// state, and opens no connection.
+#[test]
+fn c6_a_scan_of_a_named_drive_keeps_its_store() {
+    let (dir, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    image_checkout(dir.path());
+    let out = headwater_in(home.path())
+        .args(["scan", "--drive", "d1", "--json", "--repo"])
+        .arg(dir.path())
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let form: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        form["held"],
+        json!({"place": "headwater_d1", "drive": "d1", "store": "headwater_d1",
+               "repository": "boomdrivedev/headwater", "read": true, "written": true})
+    );
+    let store = DriveStore::new(
+        Some(home.path().join("state/headwater")),
+        open::drive(Some("d1"), None).unwrap(),
+        None,
+    );
+    assert!(home
+        .path()
+        .join("state/headwater/stores/headwater_d1")
+        .is_dir());
+    assert_eq!(store.read(REPOSITORY).unwrap().1, Version(1));
+}
+
+/// `headwater ack pkg:npm/lodash@4.17.21 --skip --by Ada --json` prints
+/// one JSON document naming the repository, the release, `skipped`, Ada
+/// and the time, exits with success, and keeps it in the drive's store.
+#[test]
+fn thirty_five_the_ack_prints_what_it_kept() {
+    let (dir, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    lodash_clone(
+        dir.path(),
+        "4.17.20",
+        "https://github.com/boomdrivedev/headwater",
+    );
+    let out = headwater_in(home.path())
+        .args([
+            "ack",
+            "pkg:npm/lodash@4.17.21",
+            "--skip",
+            "--by",
+            "Ada",
+            "--json",
+            "--repo",
+        ])
+        .arg(dir.path())
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let mut kept: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let at = kept["at"].as_str().unwrap().to_string();
+    assert!(headwater_core::held::time_of(&at).is_some(), "{at}");
+    kept["at"] = Value::Null;
+    assert_eq!(
+        kept,
+        json!({"repository": REPOSITORY, "identity": "pkg:npm/lodash", "version": "4.17.21",
+               "word": "skipped", "by": "Ada", "at": null})
+    );
+    let store = DriveStore::new(
+        Some(home.path().join("state/headwater")),
+        open::local(),
+        None,
+    );
+    let (held, version) = store.read(REPOSITORY).unwrap();
+    assert_eq!(version, Version(1));
+    assert_eq!(held.acknowledgements[0].word, Word::Skipped);
+}
+
+/// Another process holds `headwater_local` for longer than the wait:
+/// `headwater ack` exits with a failure, saying another process holds
+/// `headwater_local`, and no acknowledgement is kept.
+#[test]
+fn twenty_an_ack_not_written_fails_saying_why() {
+    let (dir, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    lodash_clone(
+        dir.path(),
+        "4.17.20",
+        "https://github.com/boomdrivedev/headwater",
+    );
+    let state = home.path().join("state/headwater");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let (tasks, stop) = (
+        tokio_util::task::TaskTracker::new(),
+        tokio_util::sync::CancellationToken::new(),
+    );
+    let holder = runtime
+        .block_on(open::open(
+            &state,
+            &open::local(),
+            None,
+            &tasks,
+            stop.child_token(),
+        ))
+        .unwrap();
+    let out = headwater_in(home.path())
+        .args([
+            "ack",
+            "pkg:npm/lodash@4.17.21",
+            "--dismiss",
+            "--by",
+            "Ada",
+            "--repo",
+        ])
+        .arg(dir.path())
+        .output()
+        .unwrap();
+    runtime.block_on(holder.shut()).unwrap();
+    drop(holder);
+    assert!(!out.status.success());
+    assert!(out.stdout.is_empty());
+    let said = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        said.contains("another process holds headwater_local"),
+        "{said}"
+    );
+    let store = DriveStore::new(Some(state), open::local(), None);
+    assert_eq!(
+        store.read(REPOSITORY).unwrap(),
+        (Held::default(), Version(0))
+    );
 }
 
 /// The lookups' answers recorded under headwater-lookups' `tests/answers`.
@@ -626,6 +933,7 @@ fn c3_a_package_manager_first() {
     let recorded = answers();
     let report = scan(
         dir.path(),
+        Ok(REPOSITORY),
         Lookups {
             github: NoGitHub,
             timber: NoTimber,
@@ -635,6 +943,7 @@ fn c3_a_package_manager_first() {
             osv: QuietOsv,
         },
         &Memory::default(),
+        &MemoryNotes::default(),
         &options(),
     );
     assert_eq!(asked_of(&report, "pkg:npm/react"), vec!["npm"]);
@@ -697,6 +1006,7 @@ fn c3_deps_dev_where_no_package_manager_runs() {
     let recorded = Recorded::new(root.path());
     let report = scan(
         dir.path(),
+        Ok(REPOSITORY),
         Lookups {
             github: NoGitHub,
             timber: NoTimber,
@@ -706,6 +1016,7 @@ fn c3_deps_dev_where_no_package_manager_runs() {
             osv: QuietOsv,
         },
         &Memory::default(),
+        &MemoryNotes::default(),
         &options(),
     );
     let cobra = "pkg:golang/github.com/spf13/cobra";
@@ -738,6 +1049,7 @@ fn fifty_one_a_binding_of_deps_dev_alone() {
     let recorded = answers();
     let report = scan(
         dir.path(),
+        Ok(REPOSITORY),
         Lookups {
             github: NoGitHub,
             timber: NoTimber,
@@ -747,6 +1059,7 @@ fn fifty_one_a_binding_of_deps_dev_alone() {
             osv: QuietOsv,
         },
         &Memory::default(),
+        &MemoryNotes::default(),
         &options(),
     );
     assert_eq!(asked_of(&report, "pkg:npm/react"), vec!["deps-dev"]);
@@ -779,6 +1092,7 @@ fn thirty_nine_a_mise_tool_carries_both_accounts() {
     let recorded = answers();
     let report = scan(
         dir.path(),
+        Ok(REPOSITORY),
         Lookups {
             github: Node,
             timber: NoTimber,
@@ -788,6 +1102,7 @@ fn thirty_nine_a_mise_tool_carries_both_accounts() {
             osv: NoOsv,
         },
         &Memory::default(),
+        &MemoryNotes::default(),
         &options(),
     );
     let node = "pkg:github/nodejs/node";
@@ -849,6 +1164,7 @@ fn fifty_one_timbers_identity_unbound_asks_its_package_manager() {
     let recorded = Recorded::new(answers.path());
     let report = scan(
         dir.path(),
+        Ok(REPOSITORY),
         Lookups {
             github: Sluice,
             timber: NoTimber,
@@ -858,6 +1174,7 @@ fn fifty_one_timbers_identity_unbound_asks_its_package_manager() {
             osv: NoOsv,
         },
         &Memory::default(),
+        &MemoryNotes::default(),
         &options(),
     );
     let sluice = "pkg:github/boomdrivedev/sluice";
@@ -903,6 +1220,7 @@ fn sixty_eight_a_stated_upstream_is_asked_of_github() {
     let recorded = answers();
     let report = scan(
         dir.path(),
+        Ok(REPOSITORY),
         Lookups {
             github: Upstreams,
             timber: NoTimber,
@@ -912,6 +1230,7 @@ fn sixty_eight_a_stated_upstream_is_asked_of_github() {
             osv: QuietOsv,
         },
         &Memory::default(),
+        &MemoryNotes::default(),
         &options(),
     );
     assert_eq!(
@@ -934,6 +1253,7 @@ fn fifty_eight_a_container_image_is_known_to_no_lookup() {
     let recorded = answers();
     let report = scan(
         dir.path(),
+        Ok(REPOSITORY),
         Lookups {
             github: NoGitHub,
             timber: NoTimber,
@@ -943,6 +1263,7 @@ fn fifty_eight_a_container_image_is_known_to_no_lookup() {
             osv: NoOsv,
         },
         &Memory::default(),
+        &MemoryNotes::default(),
         &options(),
     );
     assert_eq!(
@@ -1045,11 +1366,14 @@ const FAVORITES: &str =
 #[test]
 fn fifteen_a_run_asks_only_the_due_tiers() {
     let store = Memory::default();
+    let notes = MemoryNotes::default();
     let first = OneRelease::default();
     report(
         &github_reading(FAVORITES, &["boomdrivedev/sluice"]),
+        Ok(REPOSITORY),
         github_alone(&first),
         &store,
+        &notes,
         &at("2026-12-08T09:00:00Z"),
     );
     assert_eq!(first.asked.borrow().len(), 1);
@@ -1057,8 +1381,10 @@ fn fifteen_a_run_asks_only_the_due_tiers() {
     let second = OneRelease::default();
     let later = report(
         &github_reading(FAVORITES, &["boomdrivedev/sluice", "max-sixty/worktrunk"]),
+        Ok(REPOSITORY),
         github_alone(&second),
         &store,
+        &notes,
         &at("2026-12-08T10:00:00Z"),
     );
     assert_eq!(
@@ -1080,19 +1406,24 @@ fn fifteen_a_run_asks_only_the_due_tiers() {
 #[test]
 fn fifteen_a_run_within_every_cadence_asks_no_release_lookup() {
     let store = Memory::default();
+    let notes = MemoryNotes::default();
     let reading = github_reading(FAVORITES, &["boomdrivedev/sluice", "max-sixty/worktrunk"]);
     let first = OneRelease::default();
     let before = report(
         &reading,
+        Ok(REPOSITORY),
         github_alone(&first),
         &store,
+        &notes,
         &at("2026-12-08T09:00:00Z"),
     );
     assert_eq!(first.asked.borrow().len(), 2);
     let after = report(
         &reading,
+        Ok(REPOSITORY),
         github_alone(NoGitHub),
         &store,
+        &notes,
         &at("2026-12-08T10:00:00Z"),
     );
     let newer = |report: &Report| -> Vec<(String, Vec<String>)> {
@@ -1114,6 +1445,123 @@ fn fifteen_a_run_within_every_cadence_asks_no_release_lookup() {
     };
     assert_eq!(newer(&after), newer(&before));
     assert!(after.tiers.iter().all(|t| !t.asked && !t.due));
+}
+
+/// The findings each event of `store` records for the repository.
+fn findings_of(store: &Memory) -> Vec<headwater_core::held::Findings> {
+    store
+        .events(REPOSITORY)
+        .into_iter()
+        .filter_map(|event| match event {
+            Event::Scanned(findings) => Some(findings),
+            Event::Acknowledged(_) => None,
+        })
+        .collect()
+}
+
+/// `favorites`, of cadence `1h`, names sluice, and `default` names
+/// worktrunk: a run an hour and a half after one that scanned both finds
+/// `favorites` alone due, and the store gains one event naming
+/// `favorites` and not `default`.
+#[test]
+fn c6_a_run_that_scans_a_tier_writes_one_event() {
+    let hourly =
+        "[tiers.favorites]\ncadence = \"1h\"\nidentities = [\"pkg:github/boomdrivedev/sluice\"]\n";
+    let reading = github_reading(hourly, &["boomdrivedev/sluice", "max-sixty/worktrunk"]);
+    let (store, notes) = (Memory::default(), MemoryNotes::default());
+    for at_time in ["2026-12-08T09:00:00Z", "2026-12-08T10:30:00Z"] {
+        let github = OneRelease::default();
+        let run = report(
+            &reading,
+            Ok(REPOSITORY),
+            github_alone(&github),
+            &store,
+            &notes,
+            &at(at_time),
+        );
+        assert!(run.held.read && run.held.written, "{:?}", run.held);
+    }
+    let found = findings_of(&store);
+    assert_eq!(found.len(), 2);
+    let names =
+        |n: usize| -> Vec<&str> { found[n].tiers.iter().map(|t| t.name.as_str()).collect() };
+    assert_eq!(names(0), vec!["default", "favorites"]);
+    assert_eq!(names(1), vec!["favorites"]);
+    let later = &found[1];
+    assert_eq!(later.began, "2026-12-08T10:30:00Z");
+    assert_eq!(later.repository, REPOSITORY);
+    let scanned: Vec<(&str, bool)> = later
+        .dependencies
+        .iter()
+        .map(|d| (d.identity.as_str(), d.scanned.is_some()))
+        .collect();
+    assert_eq!(
+        scanned,
+        vec![
+            ("pkg:github/boomdrivedev/sluice", true),
+            ("pkg:github/max-sixty/worktrunk", false)
+        ]
+    );
+    assert!(later.dependencies[1].lookups.is_empty());
+}
+
+/// A run within every tier's cadence scans no tier: the store gains no
+/// event, and the report says this run recorded nothing.
+#[test]
+fn c6_a_run_that_scans_no_tier_writes_nothing() {
+    let reading = github_reading(FAVORITES, &["boomdrivedev/sluice"]);
+    let (store, notes) = (Memory::default(), MemoryNotes::default());
+    let first = OneRelease::default();
+    report(
+        &reading,
+        Ok(REPOSITORY),
+        github_alone(&first),
+        &store,
+        &notes,
+        &at("2026-12-08T09:00:00Z"),
+    );
+    assert_eq!(store.events(REPOSITORY).len(), 1);
+    let later = report(
+        &reading,
+        Ok(REPOSITORY),
+        github_alone(NoGitHub),
+        &store,
+        &notes,
+        &at("2026-12-08T10:00:00Z"),
+    );
+    assert_eq!(store.events(REPOSITORY).len(), 1);
+    assert!(later.held.read && !later.held.written);
+    assert!(later.tiers.iter().all(|t| !t.asked));
+    let reason = later.held.reason.as_deref().unwrap();
+    assert!(reason.contains("no tier was due"), "{reason}");
+}
+
+/// A scan of a checkout whose clone's `origin` is
+/// `https://github.com/boomdrivedev/headwater`, with the drive `local`:
+/// the report names the drive `local`, the store `headwater_local` and the
+/// repository `boomdrivedev/headwater`, read and written.
+#[test]
+fn c6_the_report_names_its_drive_store_and_repository() {
+    let dir = tempfile::tempdir().unwrap();
+    lodash_clone(
+        dir.path(),
+        "4.17.20",
+        "https://github.com/boomdrivedev/headwater",
+    );
+    let state = tempfile::tempdir().unwrap();
+    let npm = NpmHost::failing(None);
+    let run = npm_scan(
+        dir.path(),
+        &npm,
+        &drive_store(state.path()),
+        "2026-12-08T09:00:00Z",
+    );
+    assert_eq!(
+        serde_json::to_value(&run.held).unwrap(),
+        json!({"place": "headwater_local", "drive": "local", "store": "headwater_local",
+               "repository": "boomdrivedev/headwater", "read": true, "written": true})
+    );
+    assert!(state.path().join("stores/headwater_local").is_dir());
 }
 
 /// npm on the asker's path, listing 4.17.21 and 19.0.0 beside each
@@ -1237,11 +1685,14 @@ fn sixteen_an_unreached_lookup_leaves_its_tier_due() {
     let reading = npm_favorites();
 
     let store = Memory::default();
+    let notes = MemoryNotes::default();
     let npm = NpmHost::failing(Some("lodash"));
     let first = report(
         &reading,
+        Ok(REPOSITORY),
         npm_alone(&npm, QuietOsv),
         &store,
+        &notes,
         &at("2026-12-08T09:00:00Z"),
     );
     assert!(matches!(
@@ -1253,8 +1704,10 @@ fn sixteen_an_unreached_lookup_leaves_its_tier_due() {
     let npm = NpmHost::failing(None);
     let later = report(
         &reading,
+        Ok(REPOSITORY),
         npm_alone(&npm, QuietOsv),
         &store,
+        &notes,
         &at("2026-12-08T10:00:00Z"),
     );
     assert_eq!(npm.asked(), vec!["lodash", "react"]);
@@ -1262,11 +1715,14 @@ fn sixteen_an_unreached_lookup_leaves_its_tier_due() {
     assert!(!tier(&later, "favorites").due);
 
     let store = Memory::default();
+    let notes = MemoryNotes::default();
     let npm = NpmHost::failing(None);
     let first = report(
         &reading,
+        Ok(REPOSITORY),
         npm_alone(&npm, OsvFailsForLodash),
         &store,
+        &notes,
         &at("2026-12-08T09:00:00Z"),
     );
     assert!(matches!(
@@ -1277,8 +1733,10 @@ fn sixteen_an_unreached_lookup_leaves_its_tier_due() {
     let npm = NpmHost::failing(None);
     let later = report(
         &reading,
+        Ok(REPOSITORY),
         npm_alone(&npm, QuietOsv),
         &store,
+        &notes,
         &at("2026-12-08T10:00:00Z"),
     );
     assert_eq!(npm.asked(), vec!["lodash", "react"]);
@@ -1292,16 +1750,41 @@ fn fifty_seven_two_tiers_alike_are_asked_every_run() {
     let twins = "[tiers.twin]\ncadence = \"7d\"\nidentities = [\"pkg:github/max-sixty/worktrunk\"]\n\n[tiers.other-twin]\ncadence = \"7d\"\nidentities = [\"pkg:github/max-sixty/worktrunk\"]\n";
     let reading = github_reading(twins, &["max-sixty/worktrunk"]);
     let store = Memory::default();
+    let notes = MemoryNotes::default();
     let worktrunk = vec!["owner: \"max-sixty\", name: \"worktrunk\"".to_string()];
     for at_time in ["2026-12-08T09:00:00Z", "2026-12-08T10:00:00Z"] {
         let github = OneRelease::default();
-        let run = report(&reading, github_alone(&github), &store, &at(at_time));
+        let run = report(
+            &reading,
+            Ok(REPOSITORY),
+            github_alone(&github),
+            &store,
+            &notes,
+            &at(at_time),
+        );
         assert_eq!(*github.asked.borrow(), worktrunk, "at {at_time}");
         assert!(matches!(
             &run.unplaced[0].status,
             Status::Unread { reason } if reason.contains("named alike")
         ));
     }
+}
+
+/// The scan of `github_reading`'s sluice and worktrunk, favorites of
+/// cadence `1d`, for `repository`, its held state kept in `store`.
+fn sluice_and_worktrunk(
+    repository: Result<&str, &str>,
+    github: &OneRelease,
+    store: &dyn Store,
+) -> Report {
+    report(
+        &github_reading(FAVORITES, &["boomdrivedev/sluice", "max-sixty/worktrunk"]),
+        repository,
+        github_alone(github),
+        store,
+        &MemoryNotes::default(),
+        &at("2026-12-08T09:00:00Z"),
+    )
 }
 
 /// A run of a directory in no git repository asks every tier, writes
@@ -1311,22 +1794,23 @@ fn fifty_seven_two_tiers_alike_are_asked_every_run() {
 fn b6_a_run_in_no_git_repository_writes_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let github = OneRelease::default();
-    let run = report(
-        &github_reading(FAVORITES, &["boomdrivedev/sluice", "max-sixty/worktrunk"]),
-        github_alone(&github),
-        &GitDirectory::of(dir.path()),
-        &at("2026-12-08T09:00:00Z"),
+    let named = repository_of(dir.path());
+    let run = sluice_and_worktrunk(
+        named.as_deref().map_err(String::as_str),
+        &github,
+        &Memory::default(),
     );
     assert_eq!(github.asked.borrow().len(), 2);
     assert!(run.tiers.iter().all(|t| t.asked));
     assert_eq!(
         serde_json::to_value(&run.held).unwrap(),
-        json!({"place": null, "read": false, "written": false, "reason": "the checkout has no git directory"})
+        json!({"place": "memory", "drive": "local", "store": "memory", "repository": null,
+               "read": false, "written": false, "reason": "the checkout has no git directory"})
     );
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
 }
 
-/// A checkout made a git repository, with nothing tracked.
+/// A checkout made a git repository, with nothing tracked and no remote.
 fn git_checkout() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let status = Command::new("git")
@@ -1339,52 +1823,126 @@ fn git_checkout() -> tempfile::TempDir {
     dir
 }
 
-/// A held state that is not the held state's form is left byte for byte
-/// as it was: the run asks every tier, and its report says the held state
-/// is unread, naming why.
+/// A run of a clone that names no `origin` asks every tier, writes
+/// nothing, and reports its held state unread because the clone names no
+/// `origin`.
+#[test]
+fn c6_a_clone_with_no_origin_writes_nothing() {
+    let dir = git_checkout();
+    let github = OneRelease::default();
+    let store = Memory::default();
+    let named = repository_of(dir.path());
+    let run = sluice_and_worktrunk(named.as_deref().map_err(String::as_str), &github, &store);
+    assert_eq!(github.asked.borrow().len(), 2);
+    assert!(run.tiers.iter().all(|t| t.asked));
+    assert!(!run.held.read && !run.held.written);
+    assert_eq!(run.held.repository, None);
+    assert_eq!(
+        run.held.reason.as_deref(),
+        Some("the clone names no `origin`")
+    );
+    assert!(store.events(REPOSITORY).is_empty());
+}
+
+/// headwater's store for the drive `local` in the state folder `state`.
+fn drive_store(state: &Path) -> DriveStore {
+    DriveStore::new(Some(state.to_path_buf()), open::local(), None)
+}
+
+/// The store's folder holds an event log that LiveStore does not read:
+/// the run asks every tier, leaves the folder byte for byte as it was, and
+/// its report says the held state is unread, naming why.
 #[test]
 fn b6_a_run_never_writes_over_a_held_state_it_cannot_read() {
-    let dir = git_checkout();
-    let folder = dir.path().join(".git/headwater");
+    let state = tempfile::tempdir().unwrap();
+    let folder = state.path().join("stores/headwater_local");
     std::fs::create_dir_all(&folder).unwrap();
-    let text = "{\"not\": \"the held state\"}";
-    std::fs::write(folder.join("held.json"), text).unwrap();
+    let text = "not an event log that LiveStore reads\n".repeat(64);
+    std::fs::write(folder.join("eventlog.db"), &text).unwrap();
+    let before = files_of(&folder);
     let github = OneRelease::default();
-    let run = report(
-        &github_reading(FAVORITES, &["boomdrivedev/sluice", "max-sixty/worktrunk"]),
-        github_alone(&github),
-        &GitDirectory::of(dir.path()),
-        &at("2026-12-08T09:00:00Z"),
-    );
+    let run = sluice_and_worktrunk(Ok(REPOSITORY), &github, &drive_store(state.path()));
     assert_eq!(github.asked.borrow().len(), 2);
     assert!(run.tiers.iter().all(|t| t.asked));
     assert!(!run.held.read && !run.held.written);
     let reason = run.held.reason.as_deref().unwrap();
-    assert!(reason.contains("not the held state's form"), "{reason}");
+    assert!(reason.contains("headwater_local"), "{reason}");
     assert_eq!(
-        std::fs::read_to_string(folder.join("held.json")).unwrap(),
+        std::fs::read_to_string(folder.join("eventlog.db")).unwrap(),
         text
+    );
+    assert_eq!(
+        files_of(&folder).get("eventlog.db"),
+        before.get("eventlog.db")
     );
 }
 
-/// A held state whose directory cannot be written never keeps the report
-/// from being given: the report is whole, and says the held state was not
-/// written, naming why.
+/// Each file under `folder`, by its path from it, with its bytes.
+fn files_of(folder: &Path) -> BTreeMap<String, Vec<u8>> {
+    let mut files = BTreeMap::new();
+    let mut folders = vec![folder.to_path_buf()];
+    while let Some(at) = folders.pop() {
+        for entry in std::fs::read_dir(&at).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                let name = path.strip_prefix(folder).unwrap().display().to_string();
+                files.insert(name, std::fs::read(&path).unwrap());
+            }
+        }
+    }
+    files
+}
+
+/// headwater's state folder cannot be made, as a file stands where it
+/// would be: the run asks every tier, writes nothing, and its report says
+/// the held state is unread, naming the folder and why.
+#[test]
+fn c6_a_store_that_does_not_open_says_why() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("state");
+    std::fs::write(&file, "a file, not a folder").unwrap();
+    let github = OneRelease::default();
+    let run = sluice_and_worktrunk(Ok(REPOSITORY), &github, &drive_store(&file));
+    assert_eq!(github.asked.borrow().len(), 2);
+    assert!(run.tiers.iter().all(|t| t.asked));
+    assert!(!run.held.read && !run.held.written);
+    let reason = run.held.reason.as_deref().unwrap();
+    let folder = file.join("stores/headwater_local");
+    assert!(reason.contains(&folder.display().to_string()), "{reason}");
+    assert!(reason.contains("could not be made"), "{reason}");
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "a file, not a folder"
+    );
+}
+
+/// A store that reads, and refuses every write.
+struct Unwritable(Memory);
+
+impl Store for Unwritable {
+    fn place(&self) -> Place {
+        self.0.place()
+    }
+    fn read(&self, repository: &str) -> Result<(Held, Version), String> {
+        self.0.read(repository)
+    }
+    fn record(&self, _: &str, _: Version, _: &Event) -> Result<(), WriteError> {
+        Err(WriteError::Failed(
+            "the store at /state/stores/headwater_local: Permission denied (os error 13)".into(),
+        ))
+    }
+}
+
+/// A held state that cannot be written never keeps the report from being
+/// given: the report is whole, and says the held state was not written,
+/// naming why.
 #[test]
 fn b6_a_run_gives_its_report_when_the_held_state_cannot_be_written() {
-    use std::os::unix::fs::PermissionsExt;
-    let dir = git_checkout();
-    let folder = dir.path().join(".git/headwater");
-    std::fs::create_dir_all(&folder).unwrap();
-    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o555)).unwrap();
     let github = OneRelease::default();
-    let run = report(
-        &github_reading(FAVORITES, &["boomdrivedev/sluice", "max-sixty/worktrunk"]),
-        github_alone(&github),
-        &GitDirectory::of(dir.path()),
-        &at("2026-12-08T09:00:00Z"),
-    );
-    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let store = Unwritable(Memory::default());
+    let run = sluice_and_worktrunk(Ok(REPOSITORY), &github, &store);
     for identity in [
         "pkg:github/boomdrivedev/sluice",
         "pkg:github/max-sixty/worktrunk",
@@ -1396,7 +1954,7 @@ fn b6_a_run_gives_its_report_when_the_held_state_cannot_be_written() {
     assert!(run.held.read && !run.held.written);
     let reason = run.held.reason.as_deref().unwrap();
     assert!(reason.contains("Permission denied"), "{reason}");
-    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0);
+    assert!(store.0.events(REPOSITORY).is_empty());
 }
 
 /// `git` run in `dir`, with no hook, signature or settings of the host's.
@@ -1430,17 +1988,33 @@ impl Run for NoRun {
     }
 }
 
-/// A run in one worktree with uncommitted changes asks npm about lodash,
-/// and a run within the cadence in a second worktree of the clone, at
-/// another commit, asks no release lookup and reports npm's answer with
-/// its time; neither changes a file of either worktree's content.
-#[test]
-fn sixty_three_worktrees_at_two_commits_share_one_held_state() {
-    let dir = tempfile::tempdir().unwrap();
-    let first = dir.path().join("first");
-    let second = dir.path().join("second");
+/// The scan of the checkout `checkout` with npm `run` on the path, for
+/// the repository its clone's `origin` names, its held state kept in
+/// `store`.
+fn npm_scan<R: Run>(checkout: &Path, run: R, store: &dyn Store, at_time: &str) -> Report {
+    let named = repository_of(checkout);
+    scan(
+        checkout,
+        named.as_deref().map_err(String::as_str),
+        Lookups {
+            github: NoGitHub,
+            timber: NoTimber,
+            run,
+            http: Offline,
+            python_index: None,
+            osv: QuietOsv,
+        },
+        store,
+        &MemoryNotes::default(),
+        &at(at_time),
+    )
+}
+
+/// A clone whose git tracks a lockfile pinning lodash at `pin`, its
+/// `origin` the address `origin`, at its first commit.
+fn lodash_clone(dir: &Path, pin: &str, origin: &str) {
     tracked(
-        &first,
+        dir,
         &[
             (
                 "package.json",
@@ -1448,67 +2022,69 @@ fn sixty_three_worktrees_at_two_commits_share_one_held_state() {
             ),
             (
                 "package-lock.json",
-                r#"{"lockfileVersion": 3, "packages": {"node_modules/lodash": {"version": "4.17.20"}}}"#,
+                &format!(
+                    r#"{{"lockfileVersion": 3, "packages": {{"node_modules/lodash": {{"version": "{pin}"}}}}}}"#
+                ),
             ),
         ],
     );
-    git_in(&first, &["commit", "-q", "-m", "one"]);
-    std::fs::write(first.join("notes.txt"), "two\n").unwrap();
-    git_in(&first, &["add", "notes.txt"]);
-    git_in(&first, &["commit", "-q", "-m", "two"]);
-    git_in(
+    git_in(dir, &["commit", "-q", "-m", "one"]);
+    git_in(dir, &["remote", "add", "origin", origin]);
+}
+
+/// Each worktree file and each file of the git directory of `clone`, with
+/// its bytes, as git's status sees the worktree with no lock taken.
+fn clone_state(clone: &Path) -> (String, BTreeMap<String, Vec<u8>>) {
+    let status = git_in(
+        clone,
+        &[
+            "--no-optional-locks",
+            "status",
+            "--porcelain",
+            "--ignored",
+            "--untracked-files=all",
+        ],
+    );
+    (status, files_of(clone))
+}
+
+/// A run in one clone, with uncommitted changes, asks npm about lodash; a
+/// run within the cadence in a second clone, whose `origin` names the same
+/// repository in another spelling, with one store of the drive, asks no
+/// release lookup and reports npm's answer with its time; neither changes
+/// a file of either checkout's content or either clone's git directory.
+#[test]
+fn sixty_one_two_clones_of_one_repository_share_one_held_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let (first, second) = (dir.path().join("first"), dir.path().join("second"));
+    lodash_clone(
         &first,
-        &["worktree", "add", "-q", second.to_str().unwrap(), "HEAD~1"],
+        "4.17.20",
+        "https://github.com/boomdrivedev/headwater.git",
+    );
+    lodash_clone(
+        &second,
+        "4.17.20",
+        "git@github.com:BoomdriveDev/Headwater.git",
     );
     std::fs::write(
         first.join("package.json"),
         r#"{"name": "app", "dependencies": {"lodash": "^4.17.20"}}"#,
     )
     .unwrap();
-    let status = |worktree: &Path| {
-        git_in(
-            worktree,
-            &[
-                "status",
-                "--porcelain",
-                "--ignored",
-                "--untracked-files=all",
-            ],
-        )
-    };
-    let before = [status(&first), status(&second)];
+    let before = [clone_state(&first), clone_state(&second)];
+    let state = tempfile::tempdir().unwrap();
+    let store = drive_store(state.path());
 
     let npm = NpmHost::failing(None);
-    let one = scan(
-        &first,
-        Lookups {
-            github: NoGitHub,
-            timber: NoTimber,
-            run: &npm,
-            http: Offline,
-            python_index: None,
-            osv: QuietOsv,
-        },
-        &GitDirectory::of(&first),
-        &at("2026-12-08T09:00:00Z"),
-    );
+    let one = npm_scan(&first, &npm, &store, "2026-12-08T09:00:00Z");
     assert!(one.repository.changes);
     assert_eq!(npm.asked(), vec!["lodash"]);
+    assert_eq!(one.held.repository.as_deref(), Some(REPOSITORY));
+    assert!(one.held.written, "{:?}", one.held);
 
-    let other = scan(
-        &second,
-        Lookups {
-            github: NoGitHub,
-            timber: NoTimber,
-            run: NoRun,
-            http: Offline,
-            python_index: None,
-            osv: QuietOsv,
-        },
-        &GitDirectory::of(&second),
-        &at("2026-12-08T10:00:00Z"),
-    );
-    assert_ne!(other.repository.commit, one.repository.commit);
+    let other = npm_scan(&second, NoRun, &store, "2026-12-08T10:00:00Z");
+    assert_eq!(other.held.repository.as_deref(), Some(REPOSITORY));
     let lodash = dependency(&other, "pkg:npm/lodash");
     assert_eq!(lodash.status, Status::Read);
     assert!(lodash
@@ -1525,7 +2101,191 @@ fn sixty_three_worktrees_at_two_commits_share_one_held_state() {
         ("npm", "2026-12-08T09:00:00Z")
     );
     assert!(other.tiers.iter().all(|t| !t.asked));
-    assert_eq!([status(&first), status(&second)], before);
+    assert_eq!([clone_state(&first), clone_state(&second)], before);
+}
+
+/// 4.17.21 of lodash is dismissed in one clone, and a second clone whose
+/// `origin` names the same repository in another spelling scans with the
+/// same store of the drive: its report leaves 4.17.21 out.
+#[test]
+fn sixty_one_an_acknowledgement_holds_in_another_checkout() {
+    let dir = tempfile::tempdir().unwrap();
+    let (first, second) = (dir.path().join("first"), dir.path().join("second"));
+    lodash_clone(
+        &first,
+        "4.17.20",
+        "https://github.com/boomdrivedev/headwater.git",
+    );
+    lodash_clone(
+        &second,
+        "4.17.20",
+        "git@github.com:BoomdriveDev/Headwater.git",
+    );
+    let state = tempfile::tempdir().unwrap();
+    let store = drive_store(state.path());
+
+    let request = headwater::ack::Request {
+        release: "pkg:npm/lodash@4.17.21".into(),
+        words: vec![Word::Dismissed],
+        by: Some("Ada".into()),
+    };
+    let named = repository_of(&first).unwrap();
+    let given =
+        headwater::ack::acknowledgement(&first, &named, &request, None, "2026-12-08T08:00:00Z")
+            .unwrap();
+    headwater::ack::record(&store, &given).unwrap();
+
+    let npm = NpmHost::failing(None);
+    let other = npm_scan(&second, &npm, &store, "2026-12-08T09:00:00Z");
+    let lodash = dependency(&other, "pkg:npm/lodash");
+    let newer: Vec<&str> = lodash
+        .newer
+        .as_ref()
+        .unwrap()
+        .iter()
+        .map(|r| r.version.as_str())
+        .collect();
+    assert!(!newer.contains(&"4.17.21"), "{newer:?}");
+    assert!(newer.contains(&"19.0.0"), "{newer:?}");
+    assert_eq!(lodash.left_out_by_acknowledgements, 1);
+    assert_eq!(lodash.acknowledgements[0].by, "Ada");
+}
+
+/// npm's kept answer of lodash was asked at 4.17.20; a checkout of the
+/// repository pinning it at 4.17.19, within the tier's cadence, counts
+/// lodash as never scanned and asks its release lookups again.
+#[test]
+fn sixty_three_a_checkout_at_an_earlier_pin_asks_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let (first, second) = (dir.path().join("first"), dir.path().join("second"));
+    lodash_clone(
+        &first,
+        "4.17.20",
+        "https://github.com/boomdrivedev/headwater",
+    );
+    lodash_clone(
+        &second,
+        "4.17.19",
+        "https://github.com/boomdrivedev/headwater",
+    );
+    let store = Memory::default();
+    let npm = NpmHost::failing(None);
+    npm_scan(&first, &npm, &store, "2026-12-08T09:00:00Z");
+    assert_eq!(npm.asked(), vec!["lodash"]);
+
+    let npm = NpmHost::failing(None);
+    let earlier = npm_scan(&second, &npm, &store, "2026-12-08T10:00:00Z");
+    assert_eq!(npm.asked(), vec!["lodash"]);
+    assert!(earlier.tiers.iter().all(|t| t.asked));
+    let lodash = dependency(&earlier, "pkg:npm/lodash");
+    assert_eq!(lodash.lookups[0].asked_at, "2026-12-08T10:00:00Z");
+    assert!(lodash
+        .newer
+        .as_ref()
+        .unwrap()
+        .iter()
+        .any(|r| r.version == "4.17.20"));
+}
+
+/// GitHub listing sluice's 0.98.0, with its notes, and counting each ask.
+#[derive(Default)]
+struct SluiceWithNotes {
+    asked: RefCell<usize>,
+}
+
+/// The notes upstream wrote of sluice's 0.98.0.
+const NOTES_0_98_0: &str = "## 0.98.0\n\n- Each landing names its bolt.\n";
+
+impl GraphQl for &SluiceWithNotes {
+    fn query(&self, query: &str) -> Result<Value, String> {
+        let release = json!({"releases": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [
+            {"tagName": "v0.98.0", "url": "https://github.com/boomdrivedev/sluice/releases/tag/v0.98.0",
+             "publishedAt": "2026-12-01T00:00:00Z", "createdAt": "2026-12-01T00:00:00Z",
+             "isPrerelease": false, "isDraft": false, "description": NOTES_0_98_0}
+        ]}});
+        let mut data = serde_json::Map::new();
+        for (i, _) in query.split("repository(").skip(1).enumerate() {
+            *self.asked.borrow_mut() += 1;
+            data.insert(format!("r{i}"), release.clone());
+        }
+        Ok(json!({ "data": data }))
+    }
+}
+
+/// The notes of sluice's 0.98.0 as `run` gives them.
+fn notes_of(run: &Report) -> &headwater_core::report::NotesReport {
+    let sluice = dependency(run, "pkg:github/boomdrivedev/sluice");
+    let release = &sluice.newer.as_ref().unwrap()[0];
+    assert_eq!(release.version, "0.98.0");
+    &release.notes[0]
+}
+
+/// A scan on one host reads 0.98.0's notes of sluice; a scan on a second
+/// host of the drive, with notes of its own and one store, within the
+/// tier's cadence, gives them unread, saying this host keeps none, and
+/// reaches no release lookup; once the tier falls due, the second host's
+/// scan gives them whole and keeps them.
+#[test]
+fn fifty_five_a_second_host_keeps_no_notes_until_the_tiers_next_scan() {
+    let reading = github_reading(FAVORITES, &["boomdrivedev/sluice"]);
+    let store = Memory::default();
+    let (one, two) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let first_host = NotesFolder::new(Some(one.path().to_path_buf()));
+    let second_host = NotesFolder::new(Some(two.path().to_path_buf()));
+    let sluice = Identity::github("boomdrivedev", "sluice");
+
+    let github = SluiceWithNotes::default();
+    let first = report(
+        &reading,
+        Ok(REPOSITORY),
+        github_alone(&github),
+        &store,
+        &first_host,
+        &at("2026-12-08T09:00:00Z"),
+    );
+    assert_eq!(*github.asked.borrow(), 1);
+    assert_eq!(notes_of(&first).text.as_deref(), Some(NOTES_0_98_0));
+    assert_eq!(
+        first_host.read(&sluice, "0.98.0", "github-release"),
+        Ok(Some(NotesAnswer::Text(NOTES_0_98_0.into())))
+    );
+
+    let held = report(
+        &reading,
+        Ok(REPOSITORY),
+        github_alone(NoGitHub),
+        &store,
+        &second_host,
+        &at("2026-12-08T10:00:00Z"),
+    );
+    assert!(held.tiers.iter().all(|t| !t.asked));
+    let unread = notes_of(&held);
+    assert_eq!(unread.state, "unread");
+    assert_eq!(unread.reason.as_deref(), Some(NONE_KEPT));
+    assert_eq!(
+        second_host.read(&sluice, "0.98.0", "github-release"),
+        Ok(None)
+    );
+
+    let github = SluiceWithNotes::default();
+    let due = report(
+        &reading,
+        Ok(REPOSITORY),
+        github_alone(&github),
+        &store,
+        &second_host,
+        &at("2026-12-09T09:00:00Z"),
+    );
+    assert_eq!(*github.asked.borrow(), 1);
+    let whole = notes_of(&due);
+    assert_eq!(
+        (whole.state, whole.text.as_deref(), whole.whole),
+        ("text", Some(NOTES_0_98_0), Some(true))
+    );
+    assert_eq!(
+        second_host.read(&sluice, "0.98.0", "github-release"),
+        Ok(Some(NotesAnswer::Text(NOTES_0_98_0.into())))
+    );
 }
 
 /// `form` with every time a report gives taken out.
@@ -1547,29 +2307,48 @@ fn but_for_times(form: &mut Value) {
     }
 }
 
-/// A run asks every tier; its held state is then discarded; the next run,
-/// whose lookups answer as they did, asks every tier again and reports
-/// what the first did but for its times.
+/// A run asks every tier; the store is then left with the repository's
+/// acknowledgements alone; the next run, whose lookups answer as they
+/// did, asks every tier again and reports what the first did but for its
+/// times, every acknowledgement still applied.
 #[test]
 fn twenty_nine_a_discarded_held_state_rebuilds_the_report() {
-    let dir = git_checkout();
-    let store = GitDirectory::of(dir.path());
+    let (store, notes) = (Memory::default(), MemoryNotes::default());
     let reading = github_reading(FAVORITES, &["boomdrivedev/sluice", "max-sixty/worktrunk"]);
+    let dismissal = Event::Acknowledged(Acknowledgement {
+        repository: REPOSITORY.into(),
+        identity: "pkg:github/max-sixty/worktrunk".into(),
+        version: "1.0.0".into(),
+        word: Word::Dismissed,
+        by: "Ada <ada@example.com>".into(),
+        at: "2026-12-08T08:00:00Z".into(),
+    });
+    store.record(REPOSITORY, Version(0), &dismissal).unwrap();
     let first = OneRelease::default();
     let one = report(
         &reading,
+        Ok(REPOSITORY),
         github_alone(&first),
         &store,
+        &notes,
         &at("2026-12-08T09:00:00Z"),
     );
     assert!(one.held.written);
 
-    std::fs::remove_dir_all(dir.path().join(".git/headwater")).unwrap();
+    let left = Memory::default();
+    for event in store.events(REPOSITORY) {
+        if matches!(event, Event::Acknowledged(_)) {
+            let (_, version) = left.read(REPOSITORY).unwrap();
+            left.record(REPOSITORY, version, &event).unwrap();
+        }
+    }
     let second = OneRelease::default();
     let other = report(
         &reading,
+        Ok(REPOSITORY),
         github_alone(&second),
-        &store,
+        &left,
+        &notes,
         &at("2026-12-08T10:00:00Z"),
     );
     assert_eq!(*second.asked.borrow(), *first.asked.borrow());
@@ -1578,6 +2357,59 @@ fn twenty_nine_a_discarded_held_state_rebuilds_the_report() {
     but_for_times(&mut one);
     but_for_times(&mut other);
     assert_eq!(other, one);
+}
+
+/// GitHub listing 900 releases of each repository, each at a link a
+/// kibibyte long.
+struct ManyReleases;
+
+impl GraphQl for ManyReleases {
+    fn query(&self, query: &str) -> Result<Value, String> {
+        let long = "x".repeat(1024);
+        let nodes: Vec<Value> = (1..=900)
+            .map(|minor| {
+                json!({"tagName": format!("v1.{minor}.0"),
+                       "url": format!("https://example.invalid/{long}/v1.{minor}.0"),
+                       "publishedAt": "2026-11-14T00:00:00Z", "createdAt": "2026-11-14T00:00:00Z",
+                       "isPrerelease": false, "isDraft": false, "description": ""})
+            })
+            .collect();
+        let releases = json!({"releases": {"pageInfo": {"hasNextPage": false, "endCursor": null},
+                                           "nodes": nodes}});
+        let mut data = serde_json::Map::new();
+        for (i, _) in query.split("repository(").skip(1).enumerate() {
+            data.insert(format!("r{i}"), releases.clone());
+        }
+        Ok(json!({ "data": data }))
+    }
+}
+
+/// A scan whose lookup lists so many releases that its event would pass
+/// the sync's cap on one message: the store gains no event, and the
+/// report gives every release and says the held state was not written,
+/// naming the event's size and the cap.
+#[test]
+fn thirty_an_event_past_the_cap_is_never_half_written() {
+    let state = tempfile::tempdir().unwrap();
+    let store = drive_store(state.path());
+    let run = report(
+        &github_reading(FAVORITES, &["boomdrivedev/sluice"]),
+        Ok(REPOSITORY),
+        github_alone(ManyReleases),
+        &store,
+        &MemoryNotes::default(),
+        &at("2026-12-08T09:00:00Z"),
+    );
+    let sluice = dependency(&run, "pkg:github/boomdrivedev/sluice");
+    assert_eq!(sluice.newer.as_ref().unwrap().len(), 900);
+    assert!(run.held.read && !run.held.written);
+    let reason = run.held.reason.as_deref().unwrap();
+    assert!(reason.contains("past the cap of 900000 bytes"), "{reason}");
+    assert!(reason.contains("v1.Scanned"), "{reason}");
+    assert_eq!(
+        store.read(REPOSITORY).unwrap(),
+        (Held::default(), Version(0))
+    );
 }
 
 /// The text gives each tier's scans: `favorites` not asked, with its
@@ -1625,6 +2457,7 @@ fn thirty_five_the_text_gives_each_tiers_scans() {
                 asked_at: "2026-12-08T10:00:00Z".into(),
                 held: Some(HeldAnswer {
                     asked_at: "2026-12-07T09:00:00Z".into(),
+                    pin: Some("4.17.20".into()),
                     notes_lookup: None,
                     releases: vec![listed("4.17.21")],
                 }),
@@ -1649,11 +2482,15 @@ fn thirty_five_the_text_gives_each_tiers_scans() {
         .into(),
         asked: ["default".to_string()].into(),
         held: HeldReport {
-            place: Some("/work/fixture/.git/headwater".into()),
+            place: Some("headwater_local".into()),
+            drive: Some("local".into()),
+            store: Some("headwater_local".into()),
+            repository: Some(REPOSITORY.into()),
             read: true,
             written: false,
             reason: Some("Permission denied (os error 13)".into()),
         },
+        acknowledgements: vec![],
     };
     let text = render::text(&derive(
         &reading,
@@ -1679,11 +2516,149 @@ fn thirty_five_the_text_gives_each_tiers_scans() {
     assert!(lodash.contains("4.17.21"), "{lodash}");
 }
 
+/// A scan with no drive named: the text names the drive `local`, the
+/// store `headwater_local` and the repository the held state is kept for.
+#[test]
+fn thirty_five_the_text_names_the_drive_and_its_store() {
+    let state = tempfile::tempdir().unwrap();
+    let drive = open::drive(None, None).unwrap();
+    let store = DriveStore::new(Some(state.path().to_path_buf()), drive, None);
+    let github = OneRelease::default();
+    let text = render::text(&sluice_and_worktrunk(Ok(REPOSITORY), &github, &store));
+    let said = "held state: drive local, store headwater_local, repository boomdrivedev/headwater";
+    assert!(
+        text.lines().any(|l| l == said),
+        "{said} is not a line of:\n{text}"
+    );
+    let unnamed = render::text(&sluice_and_worktrunk(
+        Err("the clone names no `origin`"),
+        &OneRelease::default(),
+        &store,
+    ));
+    for said in [
+        "held state: drive local, store headwater_local, no repository",
+        "held state not read: the clone names no `origin`",
+    ] {
+        assert!(
+            unnamed.lines().any(|l| l == said),
+            "{said} is not a line of:\n{unnamed}"
+        );
+    }
+}
+
+/// 4.17.21 of lodash, pinned at 4.17.20, was dismissed by Ada, and 18.3.1
+/// skipped: the text gives under lodash that one release is left out,
+/// that 4.17.21 was dismissed by Ada and when, and 18.3.1 marked skipped
+/// beside the newer 19.0.0.
+#[test]
+fn thirty_five_the_text_gives_acknowledgements() {
+    let (store, notes) = (Memory::default(), MemoryNotes::default());
+    for (version, word, at_time) in [
+        ("4.17.21", Word::Dismissed, "2026-12-08T08:00:00Z"),
+        ("18.3.1", Word::Skipped, "2026-12-08T08:01:00Z"),
+    ] {
+        let given = Event::Acknowledged(Acknowledgement {
+            repository: REPOSITORY.into(),
+            identity: "pkg:npm/lodash".into(),
+            version: version.into(),
+            word,
+            by: "Ada".into(),
+            at: at_time.into(),
+        });
+        let (_, at_version) = store.read(REPOSITORY).unwrap();
+        store.record(REPOSITORY, at_version, &given).unwrap();
+    }
+    let npm = NpmHost::failing(None);
+    let run = report(
+        &npm_favorites(),
+        Ok(REPOSITORY),
+        npm_alone(&npm, QuietOsv),
+        &store,
+        &notes,
+        &at("2026-12-08T09:00:00Z"),
+    );
+    let text = render::text(&run);
+    let lodash = under(&text, "pkg:npm/lodash");
+    for said in [
+        "1 release left out by acknowledgements",
+        "4.17.21 dismissed by Ada at 2026-12-08T08:00:00Z",
+    ] {
+        assert!(
+            lodash.lines().any(|l| l.trim() == said),
+            "{said} is not a line of:\n{lodash}"
+        );
+    }
+    assert!(
+        lodash
+            .lines()
+            .any(|l| l.trim_start().starts_with("18.3.1") && l.ends_with("(skipped)")),
+        "{lodash}"
+    );
+    assert!(!lodash.contains("/lodash/v/4.17.21"), "{lodash}");
+}
+
+/// lodash pinned at 4.17.20, npm listing 4.17.21 and 4.17.22, and
+/// 4.17.21 dismissed: the run handed to the adapter offers a capture of
+/// 4.17.22 and none of 4.17.21.
+#[test]
+fn twenty_one_a_capture_offers_no_dismissed_release() {
+    let reading = npm_favorites();
+    let release = |version: &str| Listed {
+        tag: version.into(),
+        version: version.into(),
+        date: Some("2026-12-01T00:00:00Z".into()),
+        link: format!("https://www.npmjs.com/package/lodash/v/{version}"),
+        prerelease: Some(false),
+        withdrawn: false,
+        notes: None,
+        upstream_facts: BTreeMap::new(),
+    };
+    let answers = BTreeMap::from([(
+        Identity::parse("pkg:npm/lodash").unwrap(),
+        vec![Answered {
+            lookup: "npm".into(),
+            notes_lookup: None,
+            listing: Listing::Listed(vec![release("4.17.21"), release("4.17.22")]),
+            asked_at: "2026-12-08T09:00:00Z".into(),
+            held: None,
+        }],
+    )]);
+    let run = RunAccount {
+        acknowledgements: vec![Acknowledgement {
+            repository: REPOSITORY.into(),
+            identity: "pkg:npm/lodash".into(),
+            version: "4.17.21".into(),
+            word: Word::Dismissed,
+            by: "Ada".into(),
+            at: "2026-12-08T08:00:00Z".into(),
+        }],
+        ..RunAccount::default()
+    };
+    let report = derive(
+        &reading,
+        &answers,
+        &BTreeMap::new(),
+        &run,
+        &at("2026-12-08T09:00:00Z"),
+    );
+    let keys: Vec<String> = headwater_boomdrive::run(&report)
+        .captures
+        .iter()
+        .map(|c| c.offer.key.as_str().to_string())
+        .collect();
+    assert!(
+        keys.iter().any(|k| k.ends_with("lodash/4.17.22")),
+        "{keys:?}"
+    );
+    assert!(!keys.iter().any(|k| k.contains("4.17.21")), "{keys:?}");
+}
+
 /// Two capture runs an hour apart, through one held state: the second
 /// asks no release lookup, and offers the same keys as the first.
 #[test]
 fn s6_a_capture_an_hour_later_asks_nothing_and_offers_the_same_keys() {
     let store = Memory::default();
+    let notes = MemoryNotes::default();
     let reading = github_reading(FAVORITES, &["boomdrivedev/sluice", "max-sixty/worktrunk"]);
     let keys = |report: &Report| -> Vec<String> {
         headwater_boomdrive::run(report)
@@ -1695,15 +2670,19 @@ fn s6_a_capture_an_hour_later_asks_nothing_and_offers_the_same_keys() {
     let github = OneRelease::default();
     let first = report(
         &reading,
+        Ok(REPOSITORY),
         github_alone(&github),
         &store,
+        &notes,
         &at("2026-12-08T09:00:00Z"),
     );
     assert_eq!(github.asked.borrow().len(), 2);
     let later = report(
         &reading,
+        Ok(REPOSITORY),
         github_alone(NoGitHub),
         &store,
+        &notes,
         &at("2026-12-08T10:00:00Z"),
     );
     assert_eq!(keys(&first).len(), 2);

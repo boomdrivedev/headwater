@@ -1,7 +1,8 @@
 # The Rust that rustup runs anywhere in this tree: the version .prototools
 # pins, with the tools the gate runs. check-toolchain.sh holds the channel
-# to .prototools.
+# to .prototools. 1.99.1 is the least release that builds LiveStore's Rust
+# client, which headwater's store for each drive takes.
 [toolchain]
-channel = "1.98.1"
+channel = "1.99.1"
 components = ["clippy", "rustfmt"]
 profile = "minimal"

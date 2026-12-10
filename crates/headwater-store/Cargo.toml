@@ -1,0 +1,53 @@
+[package]
+name = "headwater-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "headwater's store for each drive: its events as weir's generator writes them from the schema, its opening through weir-resident, its tables, the store's profile of the core's Store seam, and the host's notes."
+
+[dependencies]
+headwater-core = { path = "../headwater-core" }
+# The events' types, as weir's generator writes them, and their check
+# against their version, which the generated events call.
+serde.workspace = true
+serde_json.workspace = true
+weir-instance.workspace = true
+# LiveStore's schema, which the generated events derive their LiveStore
+# event from and the store's tables and materializers are written in.
+livestore-schema.workspace = true
+# The store's opening through weir, and the host's attachment to the cloud
+# whose host.toml names the drives whose stores sync.
+weir-resident.workspace = true
+weir-attach.workspace = true
+# The tasks a store's opening runs on and their stop, and the runtime of
+# each read and each write.
+tokio-util.workspace = true
+tokio.workspace = true
+# The family's limit for a try, the longest an opening waits for a store
+# another process holds.
+weir-bounded.workspace = true
+# The digest that names each identity's folder of the host's notes.
+sha2.workspace = true
+
+[dev-dependencies]
+# weir's check, which holds the generated events to what weir's generator
+# writes from the schema, so no task needs a `weir` binary or Node:
+# examples/schema-generated.rs runs it for store:schema-generated, and the
+# crate's unit test through the same file.
+weir-schema.workspace = true
+# The scratch copy of the events a unit test changes a byte of.
+tempfile.workspace = true
+# The resident's test kit: the store's unit tests open it in the kit's
+# state folder on tokio's paused clock
+# (weir-residents-kit-makes-a-unit-test-the-easy-test).
+weir-resident = { workspace = true, features = ["kit"] }
+# An event the check refuses, built from its name and arguments alone.
+livestore-schema = { workspace = true, features = ["testing"] }
+# The core's seam suites, which the drive's store and the notes folder run.
+headwater-core = { path = "../headwater-core", features = ["suite"] }
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true

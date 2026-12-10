@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "What version 1's events share: the repository each names, an identity, a version, a time headwater writes, a lookup's name and a person's name.",
+  "$defs": {
+    "repository": {
+      "description": "The repository of the drive, as headwater names it: the owner and the name in the address of its clone's `origin` remote, the last two parts of its path without `.git`, lowercased, `<owner>/<name>`.",
+      "type": "string",
+      "pattern": "^[^/A-Z]+/[^/A-Z]+$"
+    },
+    "identity": {
+      "description": "A dependency's identity, its Package URL with no version.",
+      "type": "string",
+      "minLength": 5,
+      "pattern": "^pkg:"
+    },
+    "version": {
+      "description": "A version in the dependency's normal spelling, without a tag's prefix: a release's one identity, whichever tag spells it.",
+      "type": "string",
+      "minLength": 1
+    },
+    "time": {
+      "description": "A time headwater writes, in UTC to the second, so every time it writes orders as text.",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "lookup": {
+      "description": "A lookup, by the name of its profile, as a binding and a report give it.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "tier": {
+      "description": "A tier, by the name the tiers declaration gives it.",
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

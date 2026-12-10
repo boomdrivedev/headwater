@@ -1,0 +1,319 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A repository scanned",
+  "description": "One run's findings of a repository, written once by a run that scanned at least one tier: the repository state read, each tier scanned, and each dependency of the repository state with its pin, its advisories and, where its tier was scanned, each release lookup's answer of the releases at or after its pin, or the lookup's failure. It holds no release's notes and no credential.",
+  "x-permission": "headwater.scan",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "repository",
+    "began",
+    "commit",
+    "uncommitted",
+    "headwater",
+    "tiers",
+    "dependencies"
+  ],
+  "properties": {
+    "repository": { "$ref": "shared.schema.json#/$defs/repository" },
+    "began": {
+      "description": "When the run began: the time each of its lookups was asked.",
+      "$ref": "shared.schema.json#/$defs/time"
+    },
+    "commit": {
+      "description": "The commit the checkout read was at, or null where git names none.",
+      "type": ["string", "null"],
+      "minLength": 1
+    },
+    "uncommitted": {
+      "description": "Whether the checkout held changes its commit does not.",
+      "type": "boolean"
+    },
+    "headwater": {
+      "description": "headwater's own version, which made the findings.",
+      "type": "string",
+      "minLength": 1
+    },
+    "tiers": {
+      "description": "Each tier the run scanned, by name, and whether every lookup asked about each of its dependencies answered.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "complete"],
+        "properties": {
+          "name": { "$ref": "shared.schema.json#/$defs/tier" },
+          "complete": {
+            "description": "Whether the tier's scan is complete.",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "dependencies": {
+      "description": "Each dependency of the repository state, in identity order, whether or not its tier was scanned.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "identity",
+          "labels",
+          "tier",
+          "pin",
+          "unread",
+          "scanned",
+          "advisories",
+          "lookups"
+        ],
+        "properties": {
+          "identity": { "$ref": "shared.schema.json#/$defs/identity" },
+          "labels": {
+            "description": "The names its declarations give it for people and recorders, each once.",
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "tier": {
+            "description": "Its tier, or null where two tiers name it alike.",
+            "type": ["string", "null"],
+            "minLength": 1
+          },
+          "pin": {
+            "description": "Its pin: the version it is pinned at, or why its pin is unknown.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "version": { "$ref": "shared.schema.json#/$defs/version" },
+              "unknown": {
+                "description": "Why its pin is unknown.",
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "unread": {
+            "description": "Why it is unread, where it is: two tiers name it alike. Null otherwise.",
+            "type": ["string", "null"],
+            "minLength": 1
+          },
+          "scanned": {
+            "description": "Its scan in this run, or null where the run did not ask its release lookups.",
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["complete"],
+            "properties": {
+              "complete": {
+                "description": "Whether every release lookup and every advisory lookup asked about it answered.",
+                "type": "boolean"
+              }
+            }
+          },
+          "advisories": {
+            "description": "Each advisory lookup's answer of its pins; none where no advisory lookup knows it or its pin is unknown.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["lookup", "named", "unread"],
+              "properties": {
+                "lookup": { "$ref": "shared.schema.json#/$defs/lookup" },
+                "named": {
+                  "description": "Each advisory naming one of its pins, as the lookup gave it.",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["advisory", "aliases", "summary", "withdrawn", "link", "pins"],
+                    "properties": {
+                      "advisory": {
+                        "description": "The advisory's identity in its database.",
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "aliases": {
+                        "description": "Its identities in other databases.",
+                        "type": "array",
+                        "items": { "type": "string", "minLength": 1 }
+                      },
+                      "summary": {
+                        "description": "Its summary as written, or null where it gives none.",
+                        "type": ["string", "null"]
+                      },
+                      "withdrawn": {
+                        "description": "When it was withdrawn, as the database spells it, or null where it was not.",
+                        "type": ["string", "null"],
+                        "minLength": 1
+                      },
+                      "link": {
+                        "description": "A link to it.",
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "pins": {
+                        "description": "The dependency's pins it names, in version order.",
+                        "type": "array",
+                        "items": { "$ref": "shared.schema.json#/$defs/version" }
+                      }
+                    }
+                  }
+                },
+                "unread": {
+                  "description": "Why the lookup's answer is unread, or null where it answered of every pin.",
+                  "type": ["string", "null"],
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "lookups": {
+            "description": "Each release lookup asked of it in this run, in the order asked: its answer or its failure. None where the run did not ask its release lookups.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["lookup", "asked_at", "pin"],
+              "properties": {
+                "lookup": { "$ref": "shared.schema.json#/$defs/lookup" },
+                "asked_at": {
+                  "description": "When the lookup was asked.",
+                  "$ref": "shared.schema.json#/$defs/time"
+                },
+                "pin": {
+                  "description": "The pin the lookup was asked at, which its releases' levels are against, or null where the pin was unknown.",
+                  "type": ["string", "null"],
+                  "minLength": 1
+                },
+                "notes_lookup": {
+                  "description": "The notes lookup that read the releases' notes in the same answer, or null where none did. The notes are kept on the host that read them, never here.",
+                  "type": ["string", "null"],
+                  "pattern": "^[a-z][a-z0-9-]*$"
+                },
+                "releases": {
+                  "description": "The releases it listed at or after the pin, the pin's own among them and those whose order against it is undecided; of an unknown pin, its newest release alone. Absent where it failed.",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "version",
+                      "tag",
+                      "date",
+                      "link",
+                      "prerelease",
+                      "withdrawn",
+                      "upstream_facts"
+                    ],
+                    "properties": {
+                      "version": { "$ref": "shared.schema.json#/$defs/version" },
+                      "tag": {
+                        "description": "The tag the release is at: its link's name.",
+                        "type": "string"
+                      },
+                      "date": {
+                        "description": "When it was published, as the lookup spells it, or null where it does not say.",
+                        "type": ["string", "null"]
+                      },
+                      "link": {
+                        "description": "A link to the release.",
+                        "type": "string"
+                      },
+                      "prerelease": {
+                        "description": "The lookup's own prerelease mark, or null where it gives none.",
+                        "type": ["boolean", "null"]
+                      },
+                      "withdrawn": {
+                        "description": "Whether upstream withdrew it.",
+                        "type": "boolean"
+                      },
+                      "level": {
+                        "description": "How big a step it is from the pin the lookup was asked at; absent for the pin's own release and of an unknown pin.",
+                        "type": "string",
+                        "enum": ["major", "minor", "patch", "prerelease", "undecided"]
+                      },
+                      "upstream_facts": {
+                        "description": "The facts upstream states of the release, by name, given apart from headwater's own: each fact's value as its JSON text.",
+                        "type": "object",
+                        "additionalProperties": { "type": "string" }
+                      }
+                    }
+                  }
+                },
+                "failed": {
+                  "description": "Why the lookup was not reached, where it was not. Absent where it answered.",
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "repository": "boomdrivedev/headwater",
+      "began": "2026-12-10T09:00:00Z",
+      "commit": "32e2674f98df252875689f690f09a4d6694b289c",
+      "uncommitted": false,
+      "headwater": "0.4.0",
+      "tiers": [{ "name": "favorites", "complete": false }],
+      "dependencies": [
+        {
+          "identity": "pkg:npm/lodash",
+          "labels": [],
+          "tier": "favorites",
+          "pin": { "version": "4.17.20" },
+          "unread": null,
+          "scanned": { "complete": false },
+          "advisories": [{ "lookup": "osv", "named": [], "unread": null }],
+          "lookups": [
+            {
+              "lookup": "npm",
+              "asked_at": "2026-12-10T09:00:00Z",
+              "pin": "4.17.20",
+              "notes_lookup": null,
+              "releases": [
+                {
+                  "version": "4.17.20",
+                  "tag": "4.17.20",
+                  "date": "2020-08-13T17:00:00Z",
+                  "link": "https://www.npmjs.com/package/lodash/v/4.17.20",
+                  "prerelease": false,
+                  "withdrawn": false,
+                  "upstream_facts": {}
+                },
+                {
+                  "version": "4.17.21",
+                  "tag": "4.17.21",
+                  "date": "2021-02-20T15:42:00Z",
+                  "link": "https://www.npmjs.com/package/lodash/v/4.17.21",
+                  "prerelease": false,
+                  "withdrawn": false,
+                  "level": "patch",
+                  "upstream_facts": {}
+                }
+              ]
+            },
+            {
+              "lookup": "deps-dev",
+              "asked_at": "2026-12-10T09:00:00Z",
+              "pin": "4.17.20",
+              "failed": "HTTP 502"
+            }
+          ]
+        },
+        {
+          "identity": "pkg:github/boomdrivedev/sluice",
+          "labels": ["sluice"],
+          "tier": "default",
+          "pin": { "version": "0.97.0" },
+          "unread": null,
+          "scanned": null,
+          "advisories": [],
+          "lookups": []
+        }
+      ]
+    }
+  ]
+}

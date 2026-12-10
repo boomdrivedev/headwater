@@ -6,6 +6,10 @@
     "repository": {
       "description": "The checkout whose releases the run captures; the run's working directory where none is named",
       "type": "string"
+    },
+    "drive": {
+      "description": "The drive whose store keeps the held state of the checkout's repository; HEADWATER_DRIVE, else local, where none is named",
+      "type": "string"
     }
   },
   "additionalProperties": false

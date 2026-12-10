@@ -8,71 +8,114 @@ use std::path::PathBuf;
 use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
 use headwater_core::held::{
-    tiers, time_of, Asked, Failure, Held, HeldAnswer, Scan, Scanned, TierScans,
+    tiers, time_of, Acknowledgement, Failure, Findings, Found, FoundLookup, FoundPin, FoundRelease,
+    FoundScan, Held, HeldAnswer, Recorded, TierScans, Word,
 };
 use headwater_core::report::Answered;
-use headwater_core::seams::{Listed, Listing, NotesAnswer};
-use headwater_core::{Identity, Reading, RepositoryState};
+use headwater_core::seams::{Listed, Listing};
+use headwater_core::{Identity, Level, Reading, RepositoryState};
 use proptest::prelude::*;
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
 
-fn release(version: &str) -> Listed {
-    Listed {
-        tag: version.to_string(),
+/// A release as a run's findings keep it.
+fn found(version: &str) -> FoundRelease {
+    FoundRelease {
         version: version.to_string(),
+        tag: version.to_string(),
         date: Some("2026-11-19T10:12:00Z".into()),
         link: format!("https://example.invalid/{version}"),
         prerelease: Some(false),
         withdrawn: false,
-        notes: Some((
-            "fixture".into(),
-            NotesAnswer::Text(format!("## {version}\n")),
-        )),
+        level: None,
         upstream_facts: BTreeMap::new(),
     }
 }
 
-/// A run that began at `began` and asked `lookup` about `identity` alone.
-fn asked(began: &str, identity: &str, lookup: &str, listing: Listing) -> Scan {
-    let complete = matches!(listing, Listing::Listed(_));
-    Scan {
-        began: began.into(),
-        identities: [(
-            identity.to_string(),
-            Scanned {
-                lookups: [(
-                    lookup.to_string(),
-                    Asked {
-                        notes_lookup: None,
-                        listing,
-                    },
-                )]
-                .into(),
-                complete,
-            },
-        )]
-        .into(),
+/// A release as the held state gives it, with no notes.
+fn release(version: &str) -> Listed {
+    found(version).listed()
+}
+
+/// A lookup's answer in a run asked at `began` and the pin 1.0.0: the
+/// releases `listed`, or the failure `failed`.
+fn lookup(began: &str, lookup: &str, answer: Result<Vec<&str>, &str>) -> FoundLookup {
+    let (releases, failed) = match answer {
+        Ok(versions) => (Some(versions.into_iter().map(found).collect()), None),
+        Err(reason) => (None, Some(reason.to_string())),
+    };
+    FoundLookup {
+        lookup: lookup.to_string(),
+        asked_at: began.to_string(),
+        pin: Some("1.0.0".into()),
+        notes_lookup: None,
+        releases,
+        failed,
     }
 }
 
+/// A dependency of a run's findings, pinned at 1.0.0, scanned completely
+/// or not, with the lookups asked of it.
+fn dependency(identity: &str, complete: bool, lookups: Vec<FoundLookup>) -> Found {
+    Found {
+        identity: identity.to_string(),
+        labels: vec![],
+        tier: Some("default".into()),
+        pin: FoundPin {
+            version: Some("1.0.0".into()),
+            unknown: None,
+        },
+        unread: None,
+        scanned: Some(FoundScan { complete }),
+        advisories: vec![],
+        lookups,
+    }
+}
+
+/// A run's findings, begun at `began`, of each dependency.
+fn findings(began: &str, dependencies: Vec<Found>) -> Recorded {
+    Recorded::Scanned(Findings {
+        repository: "boomdrivedev/headwater".into(),
+        began: began.into(),
+        commit: Some("4f2e9c1".into()),
+        uncommitted: false,
+        headwater: "0.0.0".into(),
+        tiers: vec![],
+        dependencies,
+    })
+}
+
+/// A run that began at `began` and asked `name` about `identity` alone.
+fn asked(began: &str, identity: &str, name: &str, answer: Result<Vec<&str>, &str>) -> Recorded {
+    let complete = answer.is_ok();
+    findings(
+        began,
+        vec![dependency(
+            identity,
+            complete,
+            vec![lookup(began, name, answer)],
+        )],
+    )
+}
+
 /// npm listed lodash yesterday and is unreached for it today: the held
-/// state keeps yesterday's listing, with the failure beside it.
+/// state keeps yesterday's listing, with the pin it was asked at, and the
+/// failure beside it.
 #[test]
 fn sixty_four_a_failure_never_erases_the_last_answer() {
     let lodash = "pkg:npm/lodash";
     let mut held = Held::default();
-    held.record(&asked(
+    held.apply(&asked(
         "2026-12-07T09:00:00Z",
         lodash,
         "npm",
-        Listing::Listed(vec![release("4.17.21")]),
+        Ok(vec!["4.17.21"]),
     ));
-    held.record(&asked(
+    held.apply(&asked(
         "2026-12-08T09:00:00Z",
         lodash,
         "npm",
-        Listing::Unreached("HTTP 502".into()),
+        Err("HTTP 502"),
     ));
     let kept = &held.identities[lodash];
     let npm = &kept.lookups["npm"];
@@ -80,6 +123,7 @@ fn sixty_four_a_failure_never_erases_the_last_answer() {
         npm.answer,
         Some(HeldAnswer {
             asked_at: "2026-12-07T09:00:00Z".into(),
+            pin: Some("1.0.0".into()),
             notes_lookup: None,
             releases: vec![release("4.17.21")],
         })
@@ -114,106 +158,132 @@ fn began() -> impl Strategy<Value = String> {
     })
 }
 
-fn listing() -> impl Strategy<Value = Listing> {
+/// A lookup's answer: some of three releases, or one of two failures.
+fn answer() -> impl Strategy<Value = Result<Vec<&'static str>, &'static str>> {
     prop_oneof![
         prop::collection::vec(prop::sample::select(vec!["1.0.0", "1.1.0", "2.0.0"]), 0..3)
-            .prop_map(|versions| Listing::Listed(versions.into_iter().map(release).collect())),
-        prop::sample::select(vec!["HTTP 502", "HTTP 503"])
-            .prop_map(|reason| Listing::Unreached(reason.into())),
+            .prop_map(Ok),
+        prop::sample::select(vec!["HTTP 502", "HTTP 503"]).prop_map(Err),
     ]
 }
 
-fn scanned() -> impl Strategy<Value = Scanned> {
-    (
-        prop::collection::btree_map(
-            prop::sample::select(vec!["npm", "github-releases"]),
-            (proptest::option::of(Just("fixture")), listing()),
-            0..3,
-        ),
-        any::<bool>(),
-    )
-        .prop_map(|(lookups, complete)| Scanned {
-            lookups: lookups
-                .into_iter()
-                .map(|(lookup, (notes, listing))| {
-                    (
-                        lookup.to_string(),
-                        Asked {
-                            notes_lookup: notes.map(str::to_string),
-                            listing,
-                        },
-                    )
-                })
-                .collect(),
-            complete,
-        })
-}
-
-fn scan() -> impl Strategy<Value = Scan> {
-    (
+/// One run's findings, or a person's word on a release.
+fn recorded() -> impl Strategy<Value = Recorded> {
+    let scanned = (
         began(),
         prop::collection::btree_map(
             prop::sample::select(vec!["pkg:npm/lodash", "pkg:github/boomdrivedev/sluice"]),
-            scanned(),
+            (
+                prop::collection::btree_map(
+                    prop::sample::select(vec!["npm", "github-releases"]),
+                    (proptest::option::of(Just("fixture")), answer()),
+                    0..3,
+                ),
+                any::<bool>(),
+            ),
             0..3,
         ),
     )
-        .prop_map(|(began, identities)| Scan {
-            began,
-            identities: identities
+        .prop_map(|(began, identities)| {
+            let dependencies = identities
                 .into_iter()
-                .map(|(identity, scanned)| (identity.to_string(), scanned))
-                .collect(),
+                .map(|(identity, (lookups, complete))| {
+                    let lookups = lookups
+                        .into_iter()
+                        .map(|(name, (notes, answer))| FoundLookup {
+                            notes_lookup: notes.map(str::to_string),
+                            ..lookup(&began, name, answer)
+                        })
+                        .collect();
+                    dependency(identity, complete, lookups)
+                })
+                .collect();
+            findings(&began, dependencies)
+        });
+    let acknowledged = (
+        began(),
+        prop::sample::select(vec!["1.1.0", "2.0.0"]),
+        prop::sample::select(vec![Word::Dismissed, Word::Skipped, Word::Withdrawn]),
+        prop::sample::select(vec!["Ada", "Grace"]),
+    )
+        .prop_map(|(at, version, word, by)| {
+            Recorded::Acknowledged(Acknowledgement {
+                repository: "boomdrivedev/headwater".into(),
+                identity: "pkg:npm/lodash".into(),
+                version: version.into(),
+                word,
+                by: by.into(),
+                at,
+            })
+        });
+    prop_oneof![3 => scanned, 1 => acknowledged]
+}
+
+/// Each lookup's answers of `identity` and `name` in `runs`, listed or
+/// failed, by when each was asked.
+fn asked_at(
+    runs: &[&Recorded],
+    identity: &str,
+    name: &str,
+    listed: bool,
+) -> Option<OffsetDateTime> {
+    runs.iter()
+        .filter_map(|run| match run {
+            Recorded::Scanned(findings) => Some(findings),
+            Recorded::Acknowledged(_) => None,
         })
+        .flat_map(|findings| &findings.dependencies)
+        .filter(|found| found.identity == identity)
+        .flat_map(|found| &found.lookups)
+        .filter(|asked| asked.lookup == name && asked.releases.is_some() == listed)
+        .filter_map(|asked| time_of(&asked.asked_at))
+        .max()
 }
 
 proptest! {
-    /// Two runs' records, recorded in either order, give one held state,
+    /// Two runs' findings, applied in either order, give one held state,
     /// which holds for each identity and lookup the later run's listing
-    /// and a failure only where it is later than that listing.
+    /// and a failure only where it is later than that listing, and every
+    /// acknowledgement given.
     #[test]
     fn thirty_records_in_either_order_keep_the_later_answer(
-        start in prop::collection::vec(scan(), 0..2),
-        first in scan(),
-        second in scan(),
+        start in prop::collection::vec(recorded(), 0..2),
+        first in recorded(),
+        second in recorded(),
     ) {
         let mut held = Held::default();
-        for scan in &start {
-            held.record(scan);
+        for recorded in &start {
+            held.apply(recorded);
         }
         let mut one = held.clone();
-        one.record(&first);
-        one.record(&second);
+        one.apply(&first);
+        one.apply(&second);
         let mut other = held;
-        other.record(&second);
-        other.record(&first);
+        other.apply(&second);
+        other.apply(&first);
         prop_assert_eq!(&one, &other);
 
-        let runs: Vec<&Scan> = start.iter().chain([&first, &second]).collect();
+        let runs: Vec<&Recorded> = start.iter().chain([&first, &second]).collect();
         for (identity, kept) in &one.identities {
-            for (lookup, held) in &kept.lookups {
-                let answers = |listed: bool| {
-                    runs.iter()
-                        .filter_map(|run| {
-                            let asked = run.identities.get(identity)?.lookups.get(lookup)?;
-                            (matches!(asked.listing, Listing::Listed(_)) == listed)
-                                .then(|| time_of(&run.began))
-                        })
-                        .max()
-                };
-                let listed = answers(true);
-                let failed = answers(false);
+            for (name, held) in &kept.lookups {
+                let listed = asked_at(&runs, identity, name, true);
+                let failed = asked_at(&runs, identity, name, false);
                 prop_assert_eq!(
                     held.answer.as_ref().map(|a| time_of(&a.asked_at)),
-                    listed
+                    listed.map(Some)
                 );
                 let kept_failure = failed.filter(|f| listed.is_none_or(|l| *f > l));
                 prop_assert_eq!(
                     held.failed.as_ref().map(|f| time_of(&f.asked_at)),
-                    kept_failure
+                    kept_failure.map(Some)
                 );
             }
         }
+        let given = runs
+            .iter()
+            .filter(|run| matches!(run, Recorded::Acknowledged(_)))
+            .count();
+        prop_assert_eq!(one.acknowledgements.len(), given);
     }
 }
 
@@ -256,22 +326,14 @@ fn reading(config: &str, identities: &[&str]) -> Reading {
 
 /// A run that began at `began` and scanned each identity, completely or
 /// not, asking no lookup.
-fn scan_of(began: &str, identities: &[(&str, bool)]) -> Scan {
-    Scan {
-        began: began.into(),
-        identities: identities
+fn scan_of(began: &str, identities: &[(&str, bool)]) -> Recorded {
+    findings(
+        began,
+        identities
             .iter()
-            .map(|(identity, complete)| {
-                (
-                    identity.to_string(),
-                    Scanned {
-                        lookups: BTreeMap::new(),
-                        complete: *complete,
-                    },
-                )
-            })
+            .map(|(identity, complete)| dependency(identity, *complete, vec![]))
             .collect(),
-    }
+    )
 }
 
 const FAVORITES: &str =
@@ -295,7 +357,7 @@ fn vocabulary_due_when_a_dependency_was_never_scanned() {
 
     let family = "[tiers.family]\ncadence = \"1d\"\nprefixes = [\"pkg:github/boomdrivedev/\"]\n";
     let mut held = Held::default();
-    held.record(&scan_of(
+    held.apply(&scan_of(
         "2026-12-08T09:00:00Z",
         &[("pkg:github/boomdrivedev/sluice", true)],
     ));
@@ -317,11 +379,11 @@ fn vocabulary_due_when_a_dependency_was_never_scanned() {
 fn vocabulary_due_when_its_newest_scan_was_incomplete() {
     let r = reading(FAVORITES, &["pkg:npm/lodash", "pkg:npm/react"]);
     let mut held = Held::default();
-    held.record(&scan_of(
+    held.apply(&scan_of(
         "2026-12-08T08:00:00Z",
         &[("pkg:npm/lodash", true), ("pkg:npm/react", true)],
     ));
-    held.record(&scan_of(
+    held.apply(&scan_of(
         "2026-12-08T09:00:00Z",
         &[("pkg:npm/lodash", false), ("pkg:npm/react", true)],
     ));
@@ -344,7 +406,7 @@ fn vocabulary_due_while_two_tiers_name_one_alike() {
     let twins = "[tiers.twin]\ncadence = \"7d\"\nidentities = [\"pkg:github/max-sixty/worktrunk\"]\n\n[tiers.other-twin]\ncadence = \"7d\"\nidentities = [\"pkg:github/max-sixty/worktrunk\"]\n";
     let r = reading(twins, &["pkg:github/max-sixty/worktrunk"]);
     let mut held = Held::default();
-    held.record(&scan_of(
+    held.apply(&scan_of(
         "2026-12-08T09:00:00Z",
         &[("pkg:github/max-sixty/worktrunk", true)],
     ));
@@ -360,7 +422,7 @@ fn vocabulary_due_never_kept_by_one_known_to_no_lookup() {
     let images = "[tiers.images]\ncadence = \"1d\"\nprefixes = [\"pkg:docker/\"]\n";
     let r = reading(images, &["pkg:docker/library/node"]);
     let mut held = Held::default();
-    held.record(&scan_of(
+    held.apply(&scan_of(
         "2026-12-08T09:00:00Z",
         &[("pkg:docker/library/node", true)],
     ));
@@ -390,7 +452,7 @@ proptest! {
         let at = last + Duration::seconds(later);
         let spell = |t: OffsetDateTime| t.format(&Rfc3339).unwrap();
         let mut held = Held::default();
-        held.record(&scan_of(&spell(last), &[("pkg:npm/lodash", true)]));
+        held.apply(&scan_of(&spell(last), &[("pkg:npm/lodash", true)]));
         let found = &tiers(&r, &held, &spell(at))["favorites"];
         let falls_due = last + Duration::hours(count * unit.1);
         prop_assert_eq!(found.due, at >= falls_due);
@@ -408,29 +470,29 @@ proptest! {
 #[test]
 fn sixty_four_answers_give_the_last_listing_beside_a_failure() {
     let mut held = Held::default();
-    held.record(&asked(
+    held.apply(&asked(
         "2026-12-07T09:00:00Z",
         "pkg:npm/lodash",
         "npm",
-        Listing::Listed(vec![release("4.17.21")]),
+        Ok(vec!["4.17.21"]),
     ));
-    held.record(&asked(
+    held.apply(&asked(
         "2026-12-08T09:00:00Z",
         "pkg:npm/lodash",
         "npm",
-        Listing::Unreached("HTTP 502".into()),
+        Err("HTTP 502"),
     ));
-    held.record(&asked(
+    held.apply(&asked(
         "2026-12-08T09:00:00Z",
         "pkg:npm/react",
         "npm",
-        Listing::Listed(vec![release("19.0.0")]),
+        Ok(vec!["19.0.0"]),
     ));
-    held.record(&asked(
+    held.apply(&asked(
         "2026-12-01T09:00:00Z",
         "pkg:npm/react",
         "deps-dev",
-        Listing::Listed(vec![release("18.3.1")]),
+        Ok(vec!["18.3.1"]),
     ));
     let r = reading(
         "[binding]\nrelease_lookups = [\"npm\"]\n",
@@ -451,6 +513,7 @@ fn sixty_four_answers_give_the_last_listing_beside_a_failure() {
             asked_at: "2026-12-08T09:00:00Z".into(),
             held: Some(HeldAnswer {
                 asked_at: "2026-12-07T09:00:00Z".into(),
+                pin: Some("1.0.0".into()),
                 notes_lookup: None,
                 releases: vec![release("4.17.21")],
             }),
@@ -467,4 +530,194 @@ fn sixty_four_answers_give_the_last_listing_beside_a_failure() {
             held: None,
         }]
     );
+}
+
+/// A reading of `identity` alone, pinned at `pin`, in the default tier.
+fn pinned(identity: &str, pin: Pin) -> Reading {
+    let mut r = reading("", &[identity]);
+    r.deps.dependencies[0].declarations[0].pin = pin;
+    r
+}
+
+/// npm's answer of `identity`, listing `versions`, each with `notes`.
+fn npm_listing(
+    identity: &str,
+    versions: &[&str],
+    notes: Option<&str>,
+) -> BTreeMap<Identity, Vec<Answered>> {
+    let listed = versions
+        .iter()
+        .map(|version| Listed {
+            notes: notes.map(|text| {
+                (
+                    "github-release".to_string(),
+                    headwater_core::seams::NotesAnswer::Text(text.to_string()),
+                )
+            }),
+            ..release(version)
+        })
+        .collect();
+    [(
+        Identity::parse(identity).unwrap(),
+        vec![Answered {
+            lookup: "npm".into(),
+            notes_lookup: notes.map(|_| "github-release".to_string()),
+            listing: Listing::Listed(listed),
+            asked_at: "2026-12-10T09:00:00Z".into(),
+            held: None,
+        }],
+    )]
+    .into()
+}
+
+/// The findings of one run of `reading`, which scanned the default tier.
+fn findings_of(reading: &Reading, answers: &BTreeMap<Identity, Vec<Answered>>) -> Findings {
+    headwater_core::held::findings(
+        "boomdrivedev/headwater",
+        reading,
+        &["default".to_string()].into(),
+        answers,
+        &BTreeMap::new(),
+        "2026-12-10T09:00:00Z",
+        "0.0.0",
+    )
+}
+
+/// npm lists 4.17.19, 4.17.20 and 4.17.21 of lodash, pinned at 4.17.20:
+/// the run keeps 4.17.20, with no level, and 4.17.21 at level patch, and
+/// not 4.17.19, with the pin the answer was asked at.
+#[test]
+fn sixty_three_a_scan_keeps_the_releases_at_and_after_the_pin() {
+    let lodash = "pkg:npm/lodash";
+    let r = pinned(lodash, Pin::Known("4.17.20".into()));
+    let kept = findings_of(
+        &r,
+        &npm_listing(lodash, &["4.17.19", "4.17.20", "4.17.21"], None),
+    );
+    let found = &kept.dependencies[0];
+    assert_eq!(found.scanned, Some(FoundScan { complete: true }));
+    assert_eq!(found.pin.version.as_deref(), Some("4.17.20"));
+    let npm = &found.lookups[0];
+    assert_eq!(
+        (npm.lookup.as_str(), npm.pin.as_deref()),
+        ("npm", Some("4.17.20"))
+    );
+    let releases: Vec<(&str, Option<Level>)> = npm
+        .releases
+        .as_ref()
+        .unwrap()
+        .iter()
+        .map(|r| (r.version.as_str(), r.level))
+        .collect();
+    assert_eq!(
+        releases,
+        vec![("4.17.20", None), ("4.17.21", Some(Level::Patch))]
+    );
+    assert_eq!(
+        kept.tiers,
+        vec![headwater_core::held::TierFound {
+            name: "default".into(),
+            complete: true
+        }]
+    );
+}
+
+/// A dependency whose pin is unknown: of npm's 1.0.0 and 2.0.0, the run
+/// keeps 2.0.0 alone, with no level.
+#[test]
+fn three_an_unknown_pin_keeps_each_lookups_newest_release() {
+    let identity = "pkg:npm/left-pad";
+    let r = pinned(identity, Pin::Unknown("a range".into()));
+    let kept = findings_of(&r, &npm_listing(identity, &["1.0.0", "2.0.0"], None));
+    let found = &kept.dependencies[0];
+    assert_eq!(found.pin.version, None);
+    assert!(found.pin.unknown.is_some(), "{:?}", found.pin);
+    let npm = &found.lookups[0];
+    assert_eq!(npm.pin, None);
+    let releases = npm.releases.as_ref().unwrap();
+    assert_eq!(releases.len(), 1, "{releases:?}");
+    assert_eq!(
+        (releases[0].version.as_str(), releases[0].level),
+        ("2.0.0", None)
+    );
+}
+
+/// A release whose notes run to 40 KiB: the run's findings name the
+/// release and hold none of its notes, though they name the notes lookup
+/// that read them.
+#[test]
+fn c6_a_scan_keeps_no_notes() {
+    let lodash = "pkg:npm/lodash";
+    let notes = format!(
+        "## 4.17.21\n{}",
+        "a line of upstream's notes\n".repeat(1600)
+    );
+    assert!(notes.len() > 40 * 1024);
+    let r = pinned(lodash, Pin::Known("4.17.20".into()));
+    let kept = findings_of(&r, &npm_listing(lodash, &["4.17.21"], Some(&notes)));
+    let npm = &kept.dependencies[0].lookups[0];
+    assert_eq!(npm.notes_lookup.as_deref(), Some("github-release"));
+    assert_eq!(npm.releases.as_ref().unwrap()[0].version, "4.17.21");
+    let written = serde_json::to_string(&kept).unwrap();
+    assert!(!written.contains("a line of upstream's notes"), "{written}");
+    assert!(written.len() < 4096, "{} bytes", written.len());
+}
+
+/// What npm answered of lodash at the pin `pin`, listing `versions`, in a
+/// complete run begun at `began`.
+fn lodash_at(began: &str, pin: &str, versions: Vec<&str>) -> Recorded {
+    findings(
+        began,
+        vec![dependency(
+            "pkg:npm/lodash",
+            true,
+            vec![FoundLookup {
+                pin: Some(pin.into()),
+                ..lookup(began, "npm", Ok(versions))
+            }],
+        )],
+    )
+}
+
+/// npm's kept answer of lodash was asked at 4.17.20 and lists 4.17.21 and
+/// 4.17.22: a checkout pinning 4.17.21 within the tier's cadence finds the
+/// tier not due, and the answer gives it 4.17.22 alone.
+#[test]
+fn sixty_three_a_kept_answer_stands_for_a_later_pin() {
+    let mut held = Held::default();
+    held.apply(&lodash_at(
+        "2026-12-08T09:00:00Z",
+        "4.17.20",
+        vec!["4.17.20", "4.17.21", "4.17.22"],
+    ));
+    let mut r = reading(FAVORITES, &["pkg:npm/lodash"]);
+    r.deps.dependencies[0].declarations[0].pin = Pin::Known("4.17.21".into());
+    assert!(!tiers(&r, &held, "2026-12-08T10:00:00Z")["favorites"].due);
+    let answers = held.answers(&r);
+    let npm = &answers[&Identity::parse("pkg:npm/lodash").unwrap()][0];
+    assert_eq!(npm.listing, Listing::Listed(vec![release("4.17.22")]));
+    assert_eq!(npm.asked_at, "2026-12-08T09:00:00Z");
+}
+
+/// npm's only kept answer of lodash was asked at 4.17.21: a checkout
+/// pinning 4.17.20 within the tier's cadence counts lodash as never
+/// scanned, so its tier is due, and the answer gives it nothing.
+#[test]
+fn sixty_three_a_kept_answer_of_a_later_pin_leaves_the_tier_due() {
+    let mut held = Held::default();
+    held.apply(&lodash_at(
+        "2026-12-08T09:00:00Z",
+        "4.17.21",
+        vec!["4.17.21", "4.17.22"],
+    ));
+    let mut r = reading(FAVORITES, &["pkg:npm/lodash"]);
+    r.deps.dependencies[0].declarations[0].pin = Pin::Known("4.17.20".into());
+    let favorites = &tiers(&r, &held, "2026-12-08T10:00:00Z")["favorites"];
+    assert!(favorites.due, "{favorites:?}");
+    assert_eq!(favorites.newest, None);
+    assert!(held.answers(&r).is_empty());
+
+    // The same answer stands for a checkout at its own pin.
+    r.deps.dependencies[0].declarations[0].pin = Pin::Known("4.17.21".into());
+    assert!(!tiers(&r, &held, "2026-12-08T10:00:00Z")["favorites"].due);
 }
