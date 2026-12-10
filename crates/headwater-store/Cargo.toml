@@ -13,8 +13,14 @@ serde.workspace = true
 serde_json.workspace = true
 weir-instance.workspace = true
 # LiveStore's schema, which the generated events derive their LiveStore
-# event from.
+# event from and the store's tables and materializers are written in.
 livestore-schema.workspace = true
+# The store's opening through weir, and the host's attachment to the cloud
+# whose host.toml names the drives whose stores sync.
+weir-resident.workspace = true
+weir-attach.workspace = true
+# The tasks a store's opening runs on and their stop.
+tokio-util.workspace = true
 
 [dev-dependencies]
 # weir's check, which holds the generated events to what weir's generator
@@ -24,6 +30,12 @@ livestore-schema.workspace = true
 weir-schema.workspace = true
 # The scratch copy of the events a unit test changes a byte of.
 tempfile.workspace = true
+# The resident's test kit: the store's unit tests open it in the kit's
+# state folder on tokio's paused clock
+# (weir-residents-kit-makes-a-unit-test-the-easy-test).
+weir-resident = { workspace = true, features = ["kit"] }
+# An event the check refuses, built from its name and arguments alone.
+livestore-schema = { workspace = true, features = ["testing"] }
 
 [lib]
 doctest = false

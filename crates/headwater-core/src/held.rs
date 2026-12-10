@@ -564,8 +564,12 @@ impl HeldLookup {
                 Some(held) => later(held, given, |f| &f.asked_at, Failure::content),
             });
         }
-        // A failure never erases the answer, and is kept only while it is
-        // later than it.
+        self.settle();
+    }
+
+    /// A failure never erases the answer, and is kept only while it is
+    /// later than it: one at or before the answer is dropped.
+    pub fn settle(&mut self) {
         if let (Some(failed), Some(answer)) = (&self.failed, &self.answer) {
             if compare(&failed.asked_at, &answer.asked_at) != Ordering::Greater {
                 self.failed = None;
