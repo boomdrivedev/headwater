@@ -2024,6 +2024,59 @@ fn twenty_nine_a_discarded_held_state_rebuilds_the_report() {
     assert_eq!(other, one);
 }
 
+/// GitHub listing 900 releases of each repository, each at a link a
+/// kibibyte long.
+struct ManyReleases;
+
+impl GraphQl for ManyReleases {
+    fn query(&self, query: &str) -> Result<Value, String> {
+        let long = "x".repeat(1024);
+        let nodes: Vec<Value> = (1..=900)
+            .map(|minor| {
+                json!({"tagName": format!("v1.{minor}.0"),
+                       "url": format!("https://example.invalid/{long}/v1.{minor}.0"),
+                       "publishedAt": "2026-11-14T00:00:00Z", "createdAt": "2026-11-14T00:00:00Z",
+                       "isPrerelease": false, "isDraft": false, "description": ""})
+            })
+            .collect();
+        let releases = json!({"releases": {"pageInfo": {"hasNextPage": false, "endCursor": null},
+                                           "nodes": nodes}});
+        let mut data = serde_json::Map::new();
+        for (i, _) in query.split("repository(").skip(1).enumerate() {
+            data.insert(format!("r{i}"), releases.clone());
+        }
+        Ok(json!({ "data": data }))
+    }
+}
+
+/// A scan whose lookup lists so many releases that its event would pass
+/// the sync's cap on one message: the store gains no event, and the
+/// report gives every release and says the held state was not written,
+/// naming the event's size and the cap.
+#[test]
+fn thirty_an_event_past_the_cap_is_never_half_written() {
+    let state = tempfile::tempdir().unwrap();
+    let store = drive_store(state.path());
+    let run = report(
+        &github_reading(FAVORITES, &["boomdrivedev/sluice"]),
+        Ok(REPOSITORY),
+        github_alone(ManyReleases),
+        &store,
+        &MemoryNotes::default(),
+        &at("2026-12-08T09:00:00Z"),
+    );
+    let sluice = dependency(&run, "pkg:github/boomdrivedev/sluice");
+    assert_eq!(sluice.newer.as_ref().unwrap().len(), 900);
+    assert!(run.held.read && !run.held.written);
+    let reason = run.held.reason.as_deref().unwrap();
+    assert!(reason.contains("past the cap of 900000 bytes"), "{reason}");
+    assert!(reason.contains("v1.Scanned"), "{reason}");
+    assert_eq!(
+        store.read(REPOSITORY).unwrap(),
+        (Held::default(), Version(0))
+    );
+}
+
 /// The text gives each tier's scans: `favorites` not asked, with its
 /// newest scan and when it falls due; `default` asked and due; under
 /// lodash, npm unreached with `HTTP 502` beside the answer held, whose
