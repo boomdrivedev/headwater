@@ -109,6 +109,55 @@ pub fn read_repository(path: &Path) -> Reading {
     }
 }
 
+/// Why a checkout in no git repository has no held state.
+pub const NO_GIT_DIRECTORY: &str = "the checkout has no git directory";
+
+/// Why a clone with no `origin` remote has no held state.
+pub const NO_ORIGIN: &str = "the clone names no `origin`";
+
+/// The repository of the drive the checkout at `checkout` is a clone of:
+/// the owner and the name in the address of its clone's `origin` remote,
+/// the last two parts of the address's path without `.git`, lowercased,
+/// so every checkout of it on every host of the drive names it alike:
+/// `git@github.com:BoomdriveDev/headwater.git`,
+/// `https://github.com/boomdrivedev/headwater` and
+/// `ssh://git@github.com/boomdrivedev/headwater.git` are each
+/// `boomdrivedev/headwater`. git is asked with `--no-optional-locks`, so it
+/// writes nothing. A checkout in no git repository, a clone with no
+/// `origin`, and an address that names no owner and name are refused,
+/// each naming why.
+pub fn repository(checkout: &Path) -> Result<String, String> {
+    if git(checkout, &["rev-parse", "--git-dir"]).is_none() {
+        return Err(NO_GIT_DIRECTORY.to_string());
+    }
+    let address = git(checkout, &["config", "--get", "remote.origin.url"])
+        .filter(|address| !address.is_empty())
+        .ok_or_else(|| NO_ORIGIN.to_string())?;
+    repository_of(&address).ok_or_else(|| {
+        format!("the address `{address}` of the clone's `origin` names no owner and name")
+    })
+}
+
+/// The owner and name an `origin` address names, lowercased: the last two
+/// parts of its path, without `.git`. An scp-like address's path follows
+/// its `:`, and a URL's its host.
+fn repository_of(address: &str) -> Option<String> {
+    let path = match address.split_once("://") {
+        Some((_, rest)) => rest.split_once('/').map_or("", |(_, path)| path),
+        None => match address.split_once(':') {
+            Some((host, path)) if !host.contains('/') => path,
+            _ => address,
+        },
+    };
+    let path = path.trim_end_matches('/');
+    let path = path.strip_suffix(".git").unwrap_or(path);
+    let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
+    match parts.as_slice() {
+        [.., owner, name] => Some(format!("{owner}/{name}").to_lowercase()),
+        _ => None,
+    }
+}
+
 fn git(path: &Path, args: &[&str]) -> Option<String> {
     let out = Command::new("git")
         .arg("--no-optional-locks")
