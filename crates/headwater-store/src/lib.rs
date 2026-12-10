@@ -24,6 +24,11 @@ pub const SPOKEN: &[u32] = &[1];
 /// (an-event-that-names-its-maker-is-pushed-by-its-maker).
 pub const MAKERS: &[(&str, &str)] = &[];
 
+/// The check of `store:schema-generated`, the example's own file.
+#[cfg(test)]
+#[path = "../examples/schema-generated/check.rs"]
+mod check;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -41,5 +46,35 @@ mod tests {
             );
         }
         assert!(MAKERS.is_empty());
+    }
+
+    fn differences(rust: &std::path::Path) -> Vec<String> {
+        check::differences(&check::schema(), rust).unwrap_or_else(|why| panic!("{why}"))
+    }
+
+    /// The committed events are what weir's generator writes from the
+    /// schema, decided by the one check `store:schema-generated` runs, which
+    /// this test takes from the example's own file; and a copy with one byte
+    /// of a version's file changed is named by that file alone
+    /// (each-stores-events-have-one-schema-and-one-generator).
+    #[test]
+    fn c6_the_committed_events_are_what_weir_writes() {
+        let generated = check::generated();
+        assert_eq!(differences(&generated), Vec::<String>::new());
+
+        let copy = tempfile::TempDir::new().unwrap();
+        for name in ["mod.rs", "v1.rs"] {
+            std::fs::copy(generated.join(name), copy.path().join(name)).unwrap();
+        }
+        let mut bytes = std::fs::read(copy.path().join("v1.rs")).unwrap();
+        let last = bytes.len() - 1;
+        bytes[last] = if bytes[last] == b'\n' { b' ' } else { b'\n' };
+        std::fs::write(copy.path().join("v1.rs"), bytes).unwrap();
+        let named = differences(copy.path());
+        assert_eq!(named.len(), 1, "{named:?}");
+        assert!(
+            named[0].contains("v1.rs") && named[0].contains("differs"),
+            "{named:?}"
+        );
     }
 }

@@ -16,6 +16,15 @@ weir-instance.workspace = true
 # event from.
 livestore-schema.workspace = true
 
+[dev-dependencies]
+# weir's check, which holds the generated events to what weir's generator
+# writes from the schema, so no task needs a `weir` binary or Node:
+# examples/schema-generated.rs runs it for store:schema-generated, and the
+# crate's unit test through the same file.
+weir-schema.workspace = true
+# The scratch copy of the events a unit test changes a byte of.
+tempfile.workspace = true
+
 [lib]
 doctest = false
 
