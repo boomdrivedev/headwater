@@ -69,6 +69,16 @@
               lockFile = ./Cargo.lock;
               allowBuiltinFetchGit = true;
             };
+            # bindgen's libclang and C headers from nixpkgs, on Linux alone.
+            # LiveStore's crates, which the drive's store takes, turn on
+            # rusqlite's `session` feature, which turns on libsqlite3-sys's
+            # `buildtime_bindgen`, so bindgen builds SQLite's bindings at
+            # each build. In the sandbox on Linux it finds no libclang
+            # without the hook. On macOS the package builds as it did, as
+            # timber's and sluice's flakes build their own.
+            nativeBuildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+              platform.bindgenHook
+            ];
             cargoBuildFlags = [
               "-p"
               "headwater"
