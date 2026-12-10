@@ -231,9 +231,9 @@
                         "enum": ["major", "minor", "patch", "prerelease", "undecided"]
                       },
                       "upstream_facts": {
-                        "description": "The facts upstream states of the release, by name, given apart from headwater's own.",
+                        "description": "The facts upstream states of the release, by name, given apart from headwater's own: each fact's value as its JSON text.",
                         "type": "object",
-                        "additionalProperties": {}
+                        "additionalProperties": { "type": "string" }
                       }
                     }
                   }
