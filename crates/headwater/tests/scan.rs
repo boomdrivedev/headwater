@@ -2005,6 +2005,53 @@ fn sixty_one_two_clones_of_one_repository_share_one_held_state() {
     assert_eq!([clone_state(&first), clone_state(&second)], before);
 }
 
+/// 4.17.21 of lodash is dismissed in one clone, and a second clone whose
+/// `origin` names the same repository in another spelling scans with the
+/// same store of the drive: its report leaves 4.17.21 out.
+#[test]
+fn sixty_one_an_acknowledgement_holds_in_another_checkout() {
+    let dir = tempfile::tempdir().unwrap();
+    let (first, second) = (dir.path().join("first"), dir.path().join("second"));
+    lodash_clone(
+        &first,
+        "4.17.20",
+        "https://github.com/boomdrivedev/headwater.git",
+    );
+    lodash_clone(
+        &second,
+        "4.17.20",
+        "git@github.com:BoomdriveDev/Headwater.git",
+    );
+    let state = tempfile::tempdir().unwrap();
+    let store = drive_store(state.path());
+
+    let request = headwater::ack::Request {
+        release: "pkg:npm/lodash@4.17.21".into(),
+        words: vec![Word::Dismissed],
+        by: Some("Ada".into()),
+    };
+    let named = repository_of(&first).unwrap();
+    let given =
+        headwater::ack::acknowledgement(&first, &named, &request, None, "2026-12-08T08:00:00Z")
+            .unwrap();
+    headwater::ack::record(&store, &given).unwrap();
+
+    let npm = NpmHost::failing(None);
+    let other = npm_scan(&second, &npm, &store, "2026-12-08T09:00:00Z");
+    let lodash = dependency(&other, "pkg:npm/lodash");
+    let newer: Vec<&str> = lodash
+        .newer
+        .as_ref()
+        .unwrap()
+        .iter()
+        .map(|r| r.version.as_str())
+        .collect();
+    assert!(!newer.contains(&"4.17.21"), "{newer:?}");
+    assert!(newer.contains(&"19.0.0"), "{newer:?}");
+    assert_eq!(lodash.left_out_by_acknowledgements, 1);
+    assert_eq!(lodash.acknowledgements[0].by, "Ada");
+}
+
 /// npm's kept answer of lodash was asked at 4.17.20; a checkout of the
 /// repository pinning it at 4.17.19, within the tier's cadence, counts
 /// lodash as never scanned and asks its release lookups again.
