@@ -14,11 +14,13 @@ A tier SHALL be due where one of its dependencies was never scanned,
 where the newest scan of one of its dependencies was incomplete, or where
 its cadence has passed since the start of its last complete scan, the
 earliest of its dependencies' last complete scans; and otherwise SHALL
-not be due (vocabulary: due, cadence, complete).
+not be due. A dependency that holds a kept answer, and none that stands
+for its pin now, as one asked at a later pin does not, SHALL count as
+never scanned (vocabulary: due, cadence, complete; 63).
 
 #### Scenario: Never scanned
 
-- **WHEN** a run of a repository whose clone holds no held state begins
+- **WHEN** a run of a repository that has no held state in the drive's store begins
 - **THEN** every tier is due, and the run asks the release lookups of every tier's dependencies
 
 #### Scenario: Its cadence has passed
@@ -35,6 +37,11 @@ not be due (vocabulary: due, cadence, complete).
 
 - **WHEN** the tier `family` was completely scanned an hour ago, and the repository state now declares a dependency `family` names that no scan has read
 - **THEN** `family` is due
+
+#### Scenario: A pin earlier than the kept answers'
+
+- **WHEN** the tier `favorites` was completely scanned an hour ago with lodash pinned at 4.17.21, and a checkout pinning lodash at 4.17.20 runs
+- **THEN** `favorites` is due in that checkout, and its scan asks lodash's release lookups
 
 ### Requirement: A run reaches only the due tiers' release lookups
 
