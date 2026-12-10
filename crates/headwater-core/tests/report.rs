@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin, Unread};
-use headwater_core::held::{tiers, Held, HeldAnswer, Scan, Scanned};
+use headwater_core::held::{tiers, Held, HeldAnswer};
 use headwater_core::host_steps::{HostSteps, NamedStep, UnreadNotes};
 use headwater_core::report::{AdvisoriesStatus, AdvisoryAnswered, Answered, HeldReport, Status};
 use headwater_core::seams::{Advisories, Advisory, Listed, Listing, NotesAnswer, Severity};
@@ -1599,6 +1599,7 @@ fn sixty_four_the_report_gives_yesterdays_answer_beside_todays_failure() {
             asked_at: "2026-12-08T09:00:00Z".into(),
             held: Some(HeldAnswer {
                 asked_at: "2026-12-07T09:00:00Z".into(),
+                pin: Some("4.17.20".into()),
                 notes_lookup: None,
                 releases: lodash_releases(),
             }),
@@ -1677,17 +1678,11 @@ fn seventeen_each_tier_says_how_it_was_scanned() {
         "[tiers.favorites]\ncadence = \"1d\"\nidentities = [\"pkg:npm/lodash\"]\n",
     );
     let mut held = Held::default();
-    held.record(&Scan {
-        began: "2026-12-08T09:00:00Z".into(),
-        identities: [(
-            "pkg:npm/lodash".to_string(),
-            Scanned {
-                lookups: BTreeMap::new(),
-                complete: true,
-            },
-        )]
-        .into(),
-    });
+    held.identities
+        .entry("pkg:npm/lodash".to_string())
+        .or_default()
+        .scans
+        .record("2026-12-08T09:00:00Z", true);
     let account = HeldReport {
         place: Some("/work/fixture/.git/headwater".into()),
         read: true,

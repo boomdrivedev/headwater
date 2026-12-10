@@ -53,11 +53,12 @@ use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
 use crate::config::Placed;
+use crate::declaration::{Dependency, Pin};
 use crate::identity::Identity;
 use crate::reading::Reading;
-use crate::report::Answered;
-use crate::seams::{Listed, Listing};
-use crate::version::Level;
+use crate::report::{advisories_report, named_alike, AdvisoryAnswered, Answered};
+use crate::seams::{Advisories, Listed, Listing};
+use crate::version::{Level, Order, Rules};
 
 /// One event of a repository's held state, as the core reads it: a run's
 /// findings, or a person's word on one release.
@@ -503,6 +504,194 @@ impl HeldLookup {
                 self.failed = None;
             }
         }
+    }
+}
+
+/// One run's findings of the repository `repository` from `reading`,
+/// begun at `began` by headwater `headwater`: each tier of `scanned`, the
+/// tiers whose release lookups it asked, with whether each scan is
+/// complete; and each dependency of the reading with its identity, labels,
+/// tier, pin and advisories, as `advisories` answered them, and where its
+/// tier was scanned or two tiers name it alike, each release lookup's
+/// answer of `answers` with the releases at or after its pin, or its
+/// failure. A dependency is scanned completely where every release and
+/// advisory lookup asked about it answered. The findings hold no notes.
+pub fn findings(
+    repository: &str,
+    reading: &Reading,
+    scanned: &std::collections::BTreeSet<String>,
+    answers: &BTreeMap<Identity, Vec<Answered>>,
+    advisories: &BTreeMap<Identity, Vec<AdvisoryAnswered>>,
+    began: &str,
+    headwater: &str,
+) -> Findings {
+    let none = Vec::new();
+    let dependencies: Vec<Found> = reading
+        .deps
+        .dependencies
+        .iter()
+        .map(|dependency| {
+            let identity = &dependency.identity;
+            let answered = answers.get(identity).unwrap_or(&none);
+            let advised = advisories.get(identity).map_or(&[][..], Vec::as_slice);
+            let (tier, unread, asked) = match reading.config.place(identity) {
+                Placed::Tier { name, .. } => {
+                    let asked = scanned.contains(&name);
+                    (Some(name), None, asked)
+                }
+                Placed::NamedAlike(names) => (None, Some(named_alike(&names)), true),
+            };
+            let pin = dependency.pin();
+            let complete = answered
+                .iter()
+                .all(|a| matches!(a.listing, Listing::Listed(_)))
+                && advised
+                    .iter()
+                    .all(|a| matches!(a.answer, Advisories::Read(_)));
+            Found {
+                identity: identity.to_string(),
+                labels: dependency.labels(),
+                tier,
+                pin: match &pin {
+                    Pin::Known(version) => FoundPin {
+                        version: Some(version.clone()),
+                        unknown: None,
+                    },
+                    Pin::Unknown(why) => FoundPin {
+                        version: None,
+                        unknown: Some(why.clone()),
+                    },
+                },
+                unread,
+                scanned: asked.then_some(FoundScan { complete }),
+                advisories: found_advisories(dependency, advised),
+                lookups: if asked {
+                    answered
+                        .iter()
+                        .map(|a| found_lookup(dependency, &pin, a))
+                        .collect()
+                } else {
+                    vec![]
+                },
+            }
+        })
+        .collect();
+    let tiers = scanned
+        .iter()
+        .map(|name| TierFound {
+            name: name.clone(),
+            complete: dependencies
+                .iter()
+                .filter(|found| found.tier.as_ref() == Some(name))
+                .all(|found| found.scanned.as_ref().is_some_and(|s| s.complete)),
+        })
+        .collect();
+    Findings {
+        repository: repository.to_string(),
+        began: began.to_string(),
+        commit: reading.state.commit.clone(),
+        uncommitted: reading.state.changes,
+        headwater: headwater.to_string(),
+        tiers,
+        dependencies,
+    }
+}
+
+/// Each advisory lookup's answer of `dependency`'s pins, as a report reads
+/// them: the advisories each names, and why it is unread, where it is.
+fn found_advisories(dependency: &Dependency, advised: &[AdvisoryAnswered]) -> Vec<FoundAdvisories> {
+    let report = advisories_report(dependency, advised);
+    report
+        .lookups
+        .iter()
+        .map(|lookup| FoundAdvisories {
+            lookup: lookup.lookup.clone(),
+            named: report
+                .named
+                .iter()
+                .filter(|named| named.lookup == lookup.lookup)
+                .map(|named| FoundAdvisory {
+                    advisory: named.advisory.clone(),
+                    aliases: named.aliases.clone(),
+                    summary: named.summary.clone(),
+                    withdrawn: named.withdrawn.clone(),
+                    link: named.link.clone(),
+                    pins: named.pins.clone(),
+                })
+                .collect(),
+            unread: lookup.reason.clone(),
+        })
+        .collect()
+}
+
+/// One release lookup's answer of `dependency`, pinned at `pin`, as a run's
+/// findings keep it: the releases at or after a known pin, those whose
+/// order against it is undecided among them, each with its level against
+/// the pin, the pin's own with none; of an unknown pin, the lookup's
+/// newest release alone; or its failure. No release keeps its notes.
+fn found_lookup(dependency: &Dependency, pin: &Pin, answered: &Answered) -> FoundLookup {
+    let rules = dependency.rules();
+    let (releases, failed) = match &answered.listing {
+        Listing::Unreached(reason) => (None, Some(reason.clone())),
+        Listing::Listed(listed) => {
+            let kept: Vec<FoundRelease> = match pin {
+                Pin::Known(pin) => listed
+                    .iter()
+                    .filter(|l| rules.order(&l.version, pin) != Order::Older)
+                    .map(|l| found_release(rules, Some(pin), l))
+                    .collect(),
+                Pin::Unknown(_) => newest(rules, listed)
+                    .map(|l| found_release(rules, None, l))
+                    .into_iter()
+                    .collect(),
+            };
+            (Some(kept), None)
+        }
+    };
+    FoundLookup {
+        lookup: answered.lookup.clone(),
+        asked_at: answered.asked_at.clone(),
+        pin: pin.version().map(str::to_string),
+        notes_lookup: answered.notes_lookup.clone(),
+        releases,
+        failed,
+    }
+}
+
+/// The newest of `listed` that the rules read, none where they read none.
+fn newest(rules: Rules, listed: &[Listed]) -> Option<&Listed> {
+    listed
+        .iter()
+        .filter(|l| rules.reads(&l.version))
+        .max_by(|a, b| match rules.order(&a.version, &b.version) {
+            Order::Newer => Ordering::Greater,
+            Order::Older => Ordering::Less,
+            Order::Same | Order::Undecided => b.version.cmp(&a.version),
+        })
+}
+
+/// `listed` as a run's findings keep it, with its level against `pin`:
+/// none for the pin's own release and of an unknown pin.
+fn found_release(rules: Rules, pin: Option<&str>, listed: &Listed) -> FoundRelease {
+    let prerelease = listed
+        .prerelease
+        .unwrap_or_else(|| rules.marks_prerelease(&listed.version));
+    let level = pin
+        .filter(|pin| rules.order(&listed.version, pin) != Order::Same)
+        .map(|pin| rules.level(pin, &listed.version, prerelease));
+    FoundRelease {
+        version: listed.version.clone(),
+        tag: listed.tag.clone(),
+        date: listed.date.clone(),
+        link: listed.link.clone(),
+        prerelease: listed.prerelease,
+        withdrawn: listed.withdrawn,
+        level,
+        upstream_facts: listed
+            .upstream_facts
+            .iter()
+            .map(|(name, value)| (name.clone(), value.to_string()))
+            .collect(),
     }
 }
 

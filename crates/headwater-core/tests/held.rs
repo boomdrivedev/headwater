@@ -13,7 +13,7 @@ use headwater_core::held::{
 };
 use headwater_core::report::Answered;
 use headwater_core::seams::{Listed, Listing};
-use headwater_core::{Identity, Reading, RepositoryState};
+use headwater_core::{Identity, Level, Reading, RepositoryState};
 use proptest::prelude::*;
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
@@ -530,4 +530,135 @@ fn sixty_four_answers_give_the_last_listing_beside_a_failure() {
             held: None,
         }]
     );
+}
+
+/// A reading of `identity` alone, pinned at `pin`, in the default tier.
+fn pinned(identity: &str, pin: Pin) -> Reading {
+    let mut r = reading("", &[identity]);
+    r.deps.dependencies[0].declarations[0].pin = pin;
+    r
+}
+
+/// npm's answer of `identity`, listing `versions`, each with `notes`.
+fn npm_listing(
+    identity: &str,
+    versions: &[&str],
+    notes: Option<&str>,
+) -> BTreeMap<Identity, Vec<Answered>> {
+    let listed = versions
+        .iter()
+        .map(|version| Listed {
+            notes: notes.map(|text| {
+                (
+                    "github-release".to_string(),
+                    headwater_core::seams::NotesAnswer::Text(text.to_string()),
+                )
+            }),
+            ..release(version)
+        })
+        .collect();
+    [(
+        Identity::parse(identity).unwrap(),
+        vec![Answered {
+            lookup: "npm".into(),
+            notes_lookup: notes.map(|_| "github-release".to_string()),
+            listing: Listing::Listed(listed),
+            asked_at: "2026-12-10T09:00:00Z".into(),
+            held: None,
+        }],
+    )]
+    .into()
+}
+
+/// The findings of one run of `reading`, which scanned the default tier.
+fn findings_of(reading: &Reading, answers: &BTreeMap<Identity, Vec<Answered>>) -> Findings {
+    headwater_core::held::findings(
+        "boomdrivedev/headwater",
+        reading,
+        &["default".to_string()].into(),
+        answers,
+        &BTreeMap::new(),
+        "2026-12-10T09:00:00Z",
+        "0.0.0",
+    )
+}
+
+/// npm lists 4.17.19, 4.17.20 and 4.17.21 of lodash, pinned at 4.17.20:
+/// the run keeps 4.17.20, with no level, and 4.17.21 at level patch, and
+/// not 4.17.19, with the pin the answer was asked at.
+#[test]
+fn sixty_three_a_scan_keeps_the_releases_at_and_after_the_pin() {
+    let lodash = "pkg:npm/lodash";
+    let r = pinned(lodash, Pin::Known("4.17.20".into()));
+    let kept = findings_of(
+        &r,
+        &npm_listing(lodash, &["4.17.19", "4.17.20", "4.17.21"], None),
+    );
+    let found = &kept.dependencies[0];
+    assert_eq!(found.scanned, Some(FoundScan { complete: true }));
+    assert_eq!(found.pin.version.as_deref(), Some("4.17.20"));
+    let npm = &found.lookups[0];
+    assert_eq!(
+        (npm.lookup.as_str(), npm.pin.as_deref()),
+        ("npm", Some("4.17.20"))
+    );
+    let releases: Vec<(&str, Option<Level>)> = npm
+        .releases
+        .as_ref()
+        .unwrap()
+        .iter()
+        .map(|r| (r.version.as_str(), r.level))
+        .collect();
+    assert_eq!(
+        releases,
+        vec![("4.17.20", None), ("4.17.21", Some(Level::Patch))]
+    );
+    assert_eq!(
+        kept.tiers,
+        vec![headwater_core::held::TierFound {
+            name: "default".into(),
+            complete: true
+        }]
+    );
+}
+
+/// A dependency whose pin is unknown: of npm's 1.0.0 and 2.0.0, the run
+/// keeps 2.0.0 alone, with no level.
+#[test]
+fn three_an_unknown_pin_keeps_each_lookups_newest_release() {
+    let identity = "pkg:npm/left-pad";
+    let r = pinned(identity, Pin::Unknown("a range".into()));
+    let kept = findings_of(&r, &npm_listing(identity, &["1.0.0", "2.0.0"], None));
+    let found = &kept.dependencies[0];
+    assert_eq!(found.pin.version, None);
+    assert!(found.pin.unknown.is_some(), "{:?}", found.pin);
+    let npm = &found.lookups[0];
+    assert_eq!(npm.pin, None);
+    let releases = npm.releases.as_ref().unwrap();
+    assert_eq!(releases.len(), 1, "{releases:?}");
+    assert_eq!(
+        (releases[0].version.as_str(), releases[0].level),
+        ("2.0.0", None)
+    );
+}
+
+/// A release whose notes run to 40 KiB: the run's findings name the
+/// release and hold none of its notes, though they name the notes lookup
+/// that read them.
+#[test]
+fn c6_a_scan_keeps_no_notes() {
+    let lodash = "pkg:npm/lodash";
+    let notes = format!(
+        "## 4.17.21\n{}",
+        "a line of upstream's notes\n".repeat(1600)
+    );
+    assert!(notes.len() > 40 * 1024);
+    let r = pinned(lodash, Pin::Known("4.17.20".into()));
+    let kept = findings_of(&r, &npm_listing(lodash, &["4.17.21"], Some(&notes)));
+    let npm = &kept.dependencies[0].lookups[0];
+    assert_eq!(npm.notes_lookup.as_deref(), Some("github-release"));
+    assert_eq!(npm.releases.as_ref().unwrap()[0].version, "4.17.21");
+    let written = serde_json::to_string(&kept).unwrap();
+    assert!(!written.contains("a line of upstream's notes"), "{written}");
+    assert!(written.len() < 4096, "{} bytes", written.len());
 }

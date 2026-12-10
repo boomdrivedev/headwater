@@ -343,7 +343,7 @@ pub fn derive(
                 let mut report =
                     dependency_report(dependency, None, false, answered, advisories, options);
                 report.status = Status::Unread {
-                    reason: format!("named alike by the tiers {} (57)", names.join(" and ")),
+                    reason: named_alike(&names),
                 };
                 unplaced.push(report);
             }
@@ -382,6 +382,11 @@ pub fn derive(
         unplaced,
         tiers: tiers.into_values().collect(),
     }
+}
+
+/// Why a dependency two tiers name alike is unread.
+pub(crate) fn named_alike(names: &[String]) -> String {
+    format!("named alike by the tiers {} (57)", names.join(" and "))
 }
 
 /// A release as every lookup that lists it gave it, merged by version:
@@ -606,7 +611,10 @@ fn host_steps(rules: Rules, since_pin: &[ReleaseSteps], version: &str) -> HostSt
 /// each reason, where a lookup was not reached or not asked about a known
 /// pin; and read otherwise, affected where an advisory not withdrawn names
 /// a pin.
-fn advisories_report(dependency: &Dependency, answered: &[AdvisoryAnswered]) -> AdvisoriesReport {
+pub(crate) fn advisories_report(
+    dependency: &Dependency,
+    answered: &[AdvisoryAnswered],
+) -> AdvisoriesReport {
     let rules = dependency.rules();
     let mut pins: Vec<String> = Vec::new();
     for declaration in &dependency.declarations {
