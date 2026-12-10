@@ -647,6 +647,111 @@ fn c6_a_scan_of_a_named_drive_keeps_its_store() {
     assert_eq!(store.read(REPOSITORY).unwrap().1, Version(1));
 }
 
+/// `headwater ack pkg:npm/lodash@4.17.21 --skip --by Ada --json` prints
+/// one JSON document naming the repository, the release, `skipped`, Ada
+/// and the time, exits with success, and keeps it in the drive's store.
+#[test]
+fn thirty_five_the_ack_prints_what_it_kept() {
+    let (dir, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    lodash_clone(
+        dir.path(),
+        "4.17.20",
+        "https://github.com/boomdrivedev/headwater",
+    );
+    let out = headwater_in(home.path())
+        .args([
+            "ack",
+            "pkg:npm/lodash@4.17.21",
+            "--skip",
+            "--by",
+            "Ada",
+            "--json",
+            "--repo",
+        ])
+        .arg(dir.path())
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let mut kept: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let at = kept["at"].as_str().unwrap().to_string();
+    assert!(headwater_core::held::time_of(&at).is_some(), "{at}");
+    kept["at"] = Value::Null;
+    assert_eq!(
+        kept,
+        json!({"repository": REPOSITORY, "identity": "pkg:npm/lodash", "version": "4.17.21",
+               "word": "skipped", "by": "Ada", "at": null})
+    );
+    let store = DriveStore::new(
+        Some(home.path().join("state/headwater")),
+        open::local(),
+        None,
+    );
+    let (held, version) = store.read(REPOSITORY).unwrap();
+    assert_eq!(version, Version(1));
+    assert_eq!(held.acknowledgements[0].word, Word::Skipped);
+}
+
+/// Another process holds `headwater_local` for longer than the wait:
+/// `headwater ack` exits with a failure, saying another process holds
+/// `headwater_local`, and no acknowledgement is kept.
+#[test]
+fn twenty_an_ack_not_written_fails_saying_why() {
+    let (dir, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    lodash_clone(
+        dir.path(),
+        "4.17.20",
+        "https://github.com/boomdrivedev/headwater",
+    );
+    let state = home.path().join("state/headwater");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let (tasks, stop) = (
+        tokio_util::task::TaskTracker::new(),
+        tokio_util::sync::CancellationToken::new(),
+    );
+    let holder = runtime
+        .block_on(open::open(
+            &state,
+            &open::local(),
+            None,
+            &tasks,
+            stop.child_token(),
+        ))
+        .unwrap();
+    let out = headwater_in(home.path())
+        .args([
+            "ack",
+            "pkg:npm/lodash@4.17.21",
+            "--dismiss",
+            "--by",
+            "Ada",
+            "--repo",
+        ])
+        .arg(dir.path())
+        .output()
+        .unwrap();
+    runtime.block_on(holder.shut()).unwrap();
+    drop(holder);
+    assert!(!out.status.success());
+    assert!(out.stdout.is_empty());
+    let said = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        said.contains("another process holds headwater_local"),
+        "{said}"
+    );
+    let store = DriveStore::new(Some(state), open::local(), None);
+    assert_eq!(
+        store.read(REPOSITORY).unwrap(),
+        (Held::default(), Version(0))
+    );
+}
+
 /// The lookups' answers recorded under headwater-lookups' `tests/answers`.
 fn answers() -> Recorded {
     Recorded::new(concat!(
@@ -2293,6 +2398,57 @@ fn thirty_five_the_text_names_the_drive_and_its_store() {
             "{said} is not a line of:\n{unnamed}"
         );
     }
+}
+
+/// 4.17.21 of lodash, pinned at 4.17.20, was dismissed by Ada, and 18.3.1
+/// skipped: the text gives under lodash that one release is left out,
+/// that 4.17.21 was dismissed by Ada and when, and 18.3.1 marked skipped
+/// beside the newer 19.0.0.
+#[test]
+fn thirty_five_the_text_gives_acknowledgements() {
+    let (store, notes) = (Memory::default(), MemoryNotes::default());
+    for (version, word, at_time) in [
+        ("4.17.21", Word::Dismissed, "2026-12-08T08:00:00Z"),
+        ("18.3.1", Word::Skipped, "2026-12-08T08:01:00Z"),
+    ] {
+        let given = Event::Acknowledged(Acknowledgement {
+            repository: REPOSITORY.into(),
+            identity: "pkg:npm/lodash".into(),
+            version: version.into(),
+            word,
+            by: "Ada".into(),
+            at: at_time.into(),
+        });
+        let (_, at_version) = store.read(REPOSITORY).unwrap();
+        store.record(REPOSITORY, at_version, &given).unwrap();
+    }
+    let npm = NpmHost::failing(None);
+    let run = report(
+        &npm_favorites(),
+        Ok(REPOSITORY),
+        npm_alone(&npm, QuietOsv),
+        &store,
+        &notes,
+        &at("2026-12-08T09:00:00Z"),
+    );
+    let text = render::text(&run);
+    let lodash = under(&text, "pkg:npm/lodash");
+    for said in [
+        "1 release left out by acknowledgements",
+        "4.17.21 dismissed by Ada at 2026-12-08T08:00:00Z",
+    ] {
+        assert!(
+            lodash.lines().any(|l| l.trim() == said),
+            "{said} is not a line of:\n{lodash}"
+        );
+    }
+    assert!(
+        lodash
+            .lines()
+            .any(|l| l.trim_start().starts_with("18.3.1") && l.ends_with("(skipped)")),
+        "{lodash}"
+    );
+    assert!(!lodash.contains("/lodash/v/4.17.21"), "{lodash}");
 }
 
 /// Two capture runs an hour apart, through one held state: the second

@@ -972,6 +972,8 @@ dependencies = [
  "serde_json",
  "tempfile",
  "time",
+ "tokio",
+ "tokio-util",
  "weir-pack",
 ]
 
