@@ -3,6 +3,7 @@ resolver = "2"
 members = [
   "crates/headwater-core",
   "crates/headwater-lookups",
+  "crates/headwater-store",
   "crates/headwater",
   "plugins/boomdrive",
 ]

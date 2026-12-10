@@ -1,0 +1,15 @@
+[package]
+name = "headwater-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "headwater's store for each drive: its events as weir's generator writes them from the schema, its opening through weir-resident, its tables, the store's profile of the core's Store seam, and the host's notes."
+
+[dependencies]
+headwater-core = { path = "../headwater-core" }
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
