@@ -2,16 +2,18 @@
 //! the identities and versions asked and nothing else of the repository,
 //! and what it lists from what it was given.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::Path;
 
+use headwater_core::config::DependencyChannel;
 use headwater_core::seams::{
-    Advisories, Advisory, AdvisoryLookup, AdvisoryQuery, ChannelHeld, Listing, NotesAnswer, Query,
-    ReleaseLookup, Severity,
+    Advisories, Advisory, AdvisoryLookup, AdvisoryQuery, ChannelAnswer, ChannelHeld, Listing,
+    NotesAnswer, OnLine, Query, ReleaseLookup, Severity,
 };
 use headwater_core::{Identity, TagScheme};
 use headwater_lookups::cargo_index::CargoIndex;
+use headwater_lookups::channels::{Ask, Channels};
 use headwater_lookups::deps_dev::DepsDev;
 use headwater_lookups::git::Branches;
 use headwater_lookups::github::{GitHubReleases, GraphQl};
@@ -413,6 +415,89 @@ fn dependency_channel_branch_asks_only_owner_name_branch_and_commit() {
         .unwrap()
         .iter()
         .all(|(_, added)| added.is_empty()));
+}
+
+/// timber's status of flume, counting each time it is asked.
+struct Counting {
+    calls: Cell<usize>,
+}
+
+impl StatusSource for Counting {
+    fn status(&self, owner: &str, name: &str) -> Result<Value, String> {
+        assert_eq!((owner, name), ("boomdrivedev", "flume"));
+        self.calls.set(self.calls.get() + 1);
+        Ok(answer("timber-status-chain.json"))
+    }
+}
+
+/// Two pins of flume on `stable` ask timber once, and two pins of schemas
+/// at one commit ask GitHub for the branch once and compare the commit
+/// once; each pin is given its channel's one answer.
+#[test]
+fn dependency_channel_one_channel_is_asked_once_for_two_pins() {
+    let recorded = recorded();
+    let channels = Channels {
+        timber: Counting {
+            calls: Cell::new(0),
+        },
+        branches: branches(&recorded),
+    };
+    let stable = DependencyChannel::Timber {
+        channel: "stable".into(),
+        component: None,
+    };
+    let branch = DependencyChannel::Git {
+        branch: "stable".into(),
+    };
+    let flume = Identity::github("boomdrivedev", "flume");
+    let ask = |identity: &Identity, channel: &DependencyChannel, commit: Option<&str>| Ask {
+        identity: identity.clone(),
+        channel: channel.clone(),
+        commit: commit.map(str::to_string),
+    };
+    let answers = channels.ask(&[
+        ask(&flume, &stable, None),
+        ask(
+            &flume,
+            &stable,
+            Some("5b1f0a2e3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f"),
+        ),
+        ask(&schemas(), &branch, Some(BEHIND)),
+        ask(&schemas(), &branch, Some(BEHIND)),
+    ]);
+    assert_eq!(channels.timber.calls.get(), 1);
+    assert_eq!(
+        recorded.ran(),
+        vec![
+            "gh api repos/boomdrivedev/schemas/branches/stable".to_string(),
+            format!("gh api repos/boomdrivedev/schemas/compare/stable...{BEHIND}"),
+        ]
+    );
+    let held = ChannelHeld {
+        head: Some("0.31.2".into()),
+        versions: vec!["0.31.0".into(), "0.31.2".into()],
+    };
+    assert_eq!(
+        answers.answer(&flume, &stable, None),
+        ChannelAnswer::Held(held.clone())
+    );
+    assert_eq!(
+        answers.answer(&flume, &stable, Some("5b1f0a2e")),
+        ChannelAnswer::Held(held)
+    );
+    assert_eq!(answers.head(&flume, &stable), Ok(Some("0.31.2".into())));
+    assert_eq!(
+        answers.answer(&schemas(), &branch, Some(BEHIND)),
+        ChannelAnswer::OnLine(OnLine {
+            head: SCHEMAS_HEAD.into(),
+            commit: BEHIND.into(),
+            on_line: true,
+        })
+    );
+    assert_eq!(
+        answers.head(&schemas(), &branch),
+        Ok(Some(SCHEMAS_HEAD.into()))
+    );
 }
 
 fn npm_query(name: &str) -> Query {

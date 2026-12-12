@@ -12,13 +12,15 @@
 //! advisory naming each version asked, through OSV's batched query over
 //! HTTPS. Its branch lookup: a branch of a repository on GitHub as a
 //! dependency channel, its head and whether a commit is on its line,
-//! through `gh api` with the asker's own sign-in.
+//! through `gh api` with the asker's own sign-in. `channels` asks each
+//! dependency channel of a run once, through either.
 //!
 //! What any sends beyond the host is the identities and versions asked
 //! about and nothing else of the repository; a lookup is reached with the
 //! asker's own credentials or none, and none keeps a credential.
 
 pub mod cargo_index;
+pub mod channels;
 pub mod deps_dev;
 pub mod git;
 pub mod github;

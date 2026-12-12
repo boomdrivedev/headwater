@@ -195,7 +195,7 @@ impl TryFrom<GitEntry> for GitBinding {
 /// The channel of a producer from which a consumer takes each pin of it:
 /// a timber channel, of the component where the repository publishes more
 /// than one, or a branch of the producer's repository.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum DependencyChannel {
     Timber {
