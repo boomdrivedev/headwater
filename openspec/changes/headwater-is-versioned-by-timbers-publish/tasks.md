@@ -149,7 +149,7 @@ headwater itself is released, so no page changes.
   `devenv shell -- moon run root:format`, and
   `devenv shell -- release-preview` prints a version's heading and its
   notes, after which `git status --porcelain` shows no new file.
-- [ ] 3.6 `CLAUDE.md`'s "Releases" section says: no file of the tree
+- [x] 3.6 `CLAUDE.md`'s "Releases" section says: no file of the tree
   carries a version; `headwater --version` names the revision and the
   build; git-cliff, in timber's publish, names the version of each
   landing that changes headwater, and timber tags the commit main
