@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 6,
+  "branch": "bolt/headwater-is-licensed",
+  "head": "6220d313a295facbab3eb87cf2c8d31bf47fa1e7",
+  "from": {
+    "agent": "chore/headwater-is-licensed-mit-or-apache-2-0",
+    "worktree": "chore/headwater-is-licensed-mit-or-apache-2-0",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/chore--headwater-is-licensed-mit-or-apache-2-0",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-12T19:08:24Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "a27ba3c5347762ec02026797e6051dfab031187c",
+    "on": "9c1786a960ddfa50f30e8739c1130313336b0c18",
+    "submissions": [
+      6
+    ]
+  },
+  "result": "passed",
+  "landed_as": "8658e9bb818106a4d819391f675c7c3afa6aabeb",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 23000,
+  "span": "00-1b166e9b98ad66c9c7abb66ba458aaae-68fed2a759455894-01"
+}

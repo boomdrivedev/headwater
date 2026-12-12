@@ -1,0 +1,23 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/headwater-is-licensed",
+  "log": "sluice/log@1",
+  "base": "8658e9bb818106a4d819391f675c7c3afa6aabeb",
+  "verified": true,
+  "covered_by": {
+    "at": "8658e9bb818106a4d819391f675c7c3afa6aabeb",
+    "result": "passed",
+    "ran": 1,
+    "replayed": 21
+  },
+  "window": 4,
+  "next_place": 2,
+  "next_candidate": 2,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "8658e9bb818106a4d819391f675c7c3afa6aabeb",
+  "kept": "2026-12-12T19:09:00Z"
+}
