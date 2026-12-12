@@ -12,7 +12,7 @@ the check it names passes, run as it names it.
 
 - [x] 2.1 devenv.nix puts cargo-deny 0.20.2 in the shell, asserted of nixpkgs' build, and `check-toolchain.sh` holds it to that version. Verify with `devenv shell -- moon run root:toolchain`.
 - [x] 2.2 `deny.toml` lists boom's licenses, reads every target and every feature, clarifies each of LiveStore's crates to Apache-2.0 by its repository's `LICENSE`, and allows MPL-2.0 for `version-ranges` alone; `root:licenses` runs `cargo deny --locked --workspace check licenses` with `deny.toml`, `Cargo.toml`, `Cargo.lock` and each crate's `Cargo.toml` among its inputs, tagged `check-fast` and `check-static`. Verify with `devenv shell -- moon run root:licenses`, which passes, and with `cargo deny --locked --workspace --config <copy> check licenses` from the shell, which fails naming `version-ranges` with a copy of `deny.toml` that has no exception, and naming `unicode-ident` with a copy whose list has no `Unicode-3.0`.
-- [ ] 2.3 Record 0009 holds the choice to allow MPL-2.0 for `version-ranges` alone, proposed, with the paths not taken. Read by hand: no task reads a Markdown file for its words (`no-task-reads-markdown`).
+- [x] 2.3 Record 0009 holds the choice to allow MPL-2.0 for `version-ranges` alone, proposed, with the paths not taken. Read by hand: no task reads a Markdown file for its words (`no-task-reads-markdown`).
 
 ## 3. The words
 
