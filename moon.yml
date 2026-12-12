@@ -29,9 +29,23 @@ tasks:
       - '!/target/**/*'
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
-  # rustc, cargo, clippy and rustfmt are the build .prototools pins, on
-  # whichever host runs the gate (check-toolchain.sh). It reads the tools
-  # it checks from outside the tree, so it never replays.
+  # The license of each crate that the workspace's build resolves, for
+  # every target and every feature, dev-dependencies among them, by
+  # cargo-deny against the list deny.toml holds: a crate with no license,
+  # or with one that would bind headwater's, fails it
+  # (a-tools-dependencies-leave-its-license-free). It takes the crates
+  # Cargo.lock names, by their checksums there, fetching any the host's
+  # Cargo cache lacks, as cargo check does. Its key names the manifests,
+  # the lock and the list, and no source file, which names no license.
+  licenses:
+    command: 'cargo deny --locked --workspace check licenses'
+    inputs: ['/deny.toml', '/Cargo.toml', '/Cargo.lock', '/crates/*/Cargo.toml', '/plugins/*/Cargo.toml', '/devenv.nix', '/devenv.lock']
+    tags: [check-fast, check-static]
+    options: {runFromWorkspaceRoot: true}
+  # rustc, cargo, clippy and rustfmt are the build .prototools pins, and
+  # cargo-deny the version devenv.nix asserts, on whichever host runs the
+  # gate (check-toolchain.sh). It reads the tools it checks from outside
+  # the tree, so it never replays.
   toolchain:
     command: 'sh check-toolchain.sh'
     tags: [check-fast]

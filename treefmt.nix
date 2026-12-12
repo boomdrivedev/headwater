@@ -17,8 +17,12 @@
     "*.svg"
     # Lists in gitignore syntax.
     ".gitignore"
-    # The license's text, as its authors wrote it.
-    "LICENSE"
+    # headwater's two licenses, each license's text as its steward gives
+    # it, with MadSwan LLC's copyright line in LICENSE-MIT
+    # (each-tool-is-licensed-mit-or-apache-2-0;
+    # each-tools-copyright-line-names-madswan-llc).
+    "LICENSE-MIT"
+    "LICENSE-APACHE"
     # The site's components: Biome formats only an .astro file's
     # frontmatter, and only experimentally; astro check reads them
     # (site:typecheck).
