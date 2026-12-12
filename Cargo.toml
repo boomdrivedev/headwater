@@ -9,11 +9,6 @@ members = [
 ]
 
 [workspace.package]
-# main gives 0.0.0, the version no release has. A release's tag names the
-# release commit that writes the release's version here and in Cargo.lock
-# (set-version.sh, release-commit.sh), so a build takes its version from
-# the tree alone and the binary says it, as timber's does.
-version = "0.0.0"
 edition = "2021"
 license = "MIT"
 

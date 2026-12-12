@@ -12,7 +12,7 @@ headwater itself is released, so no page changes.
 
 ## 1. No manifest names a version
 
-- [ ] 1.1 `Cargo.toml`'s `[workspace.package]` holds `edition` and
+- [x] 1.1 `Cargo.toml`'s `[workspace.package]` holds `edition` and
   `license` and no `version`, and the comment above it, on main's
   `0.0.0`, goes. The `[package]` of `crates/headwater-core`,
   `crates/headwater-lookups`, `crates/headwater-store`,

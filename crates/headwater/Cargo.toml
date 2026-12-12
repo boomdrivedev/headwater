@@ -1,6 +1,5 @@
 [package]
 name = "headwater"
-version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "Reports every release newer than what a repository pins, with upstream's notes and how big a step it is."
