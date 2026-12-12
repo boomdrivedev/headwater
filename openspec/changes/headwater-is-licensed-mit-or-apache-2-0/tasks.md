@@ -16,7 +16,7 @@ the check it names passes, run as it names it.
 
 ## 3. The words
 
-- [ ] 3.1 The README's license section names the two licenses and MadSwan LLC; `CONTRIBUTING.md` states the Developer Certificate of Origin 1.1 and `git commit -s`; `CLAUDE.md` and `.moon/workspace.yml` name `root:licenses` among the static tasks. Verify with `devenv shell -- moon run root:format`; the Markdown is read by hand, as 2.3 says.
+- [x] 3.1 The README's license section names the two licenses and MadSwan LLC; `CONTRIBUTING.md` states the Developer Certificate of Origin 1.1 and `git commit -s`; `CLAUDE.md` and `.moon/workspace.yml` name `root:licenses` among the static tasks. Verify with `devenv shell -- moon run root:format`; the Markdown is read by hand, as 2.3 says.
 
 ## 4. The gate
 
