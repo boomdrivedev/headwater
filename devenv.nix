@@ -54,6 +54,16 @@ let
     eval "$(${proto}/bin/proto activate bash --export --no-bin --config-mode upwards 2>/dev/null)"
   '';
 
+  # cargo-deny, which root:licenses runs over the license of each crate
+  # that the workspace's build resolves, by deny.toml
+  # (a-tools-dependencies-leave-its-license-free;
+  # the-gates-use-cargo-deny-ast-grep-and-gitleaks): nixpkgs' build, pinned
+  # by devenv.lock and asserted to be this version, which root:toolchain
+  # reads (tools-at-their-pinned-versions).
+  cargoDeny =
+    assert pkgs.cargo-deny.version == "0.20.2";
+    pkgs.cargo-deny;
+
   # treefmt's rustfmt: the pinned toolchain's.
   rustfmt = pkgs.writeShellApplication {
     name = "rustfmt";
@@ -74,6 +84,9 @@ in
     # The release's notes and next version, from the conventional commits
     # (cliff.toml; .github/workflows/ci.yml).
     pkgs.git-cliff
+    # The license of each crate that the workspace's build resolves
+    # (root:licenses; deny.toml).
+    cargoDeny
     # The nix project's lint and type check (nix/moon.yml).
     pkgs.statix
     pkgs.nix

@@ -97,4 +97,15 @@ tools it pins.
 
 ## License
 
-[MIT](LICENSE)
+headwater is licensed under either of
+
+- the Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE)), or
+- the MIT license ([LICENSE-MIT](LICENSE-MIT)),
+
+at your option. Copyright (c) 2026 MadSwan LLC.
+
+A contribution comes in under the same two licenses, with a Developer
+Certificate of Origin sign-off on each of its commits
+([CONTRIBUTING.md](CONTRIBUTING.md)). The gate reads the license of each
+crate that headwater's build takes, and fails one that would bind
+headwater's (`deny.toml`).
