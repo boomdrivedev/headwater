@@ -122,7 +122,7 @@ headwater itself is released, so no page changes.
   `devenv shell -- moon run nix:lint nix:typecheck`, and
   `nix build .#default --no-link` exits 0, run by hand, since it needs
   the nix daemon and the network, which no moon task has.
-- [ ] 3.4 `flake.nix`'s package takes `name = "headwater"` in place of
+- [x] 3.4 `flake.nix`'s package takes `name = "headwater"` in place of
   `pname` and `inherit (workspace) version`, the `workspace` binding
   goes, and `env.HEADWATER_REVISION = revision` stays [6]. The head
   comment says that the package names no version, that the binary names
