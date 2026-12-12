@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 7,
+  "branch": "bolt/headwater-holds-each-pin-to-its-channel",
+  "head": "cc74560ff62cf5e63a4451649761b26a2448a7c2",
+  "from": {
+    "agent": "change/each-pin-is-held-to-its-dependency-channel",
+    "worktree": "change/each-pin-is-held-to-its-dependency-channel",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/change--each-pin-is-held-to-its-dependency-channel",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-12T21:15:00Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "44598de6a0d2cd480251955c6b60e603b3ab1858",
+    "on": "9c1786a960ddfa50f30e8739c1130313336b0c18",
+    "submissions": [
+      7
+    ]
+  },
+  "result": "passed",
+  "landed_as": "43ce8afc3b35fd8d6f5eae7ad533ca7324fc103c",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 87000,
+  "span": "00-f9e7b44709243b9598bd44d92bf66037-5447ad14b3367328-01"
+}
