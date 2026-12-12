@@ -190,14 +190,15 @@ pub enum Verdict {
 }
 
 /// One dependency the bump takes: its identity and name, its pin in the
-/// checkout where known, the release it moves to, that release's steps by
-/// hand, and what it does.
+/// checkout where known, the release it moves to, the version rules it is
+/// ordered by, that release's steps by hand, and what it does.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Planned {
     pub identity: Identity,
     pub name: String,
     pub pin: Option<String>,
     pub version: String,
+    pub rules: Rules,
     pub steps: Steps,
     pub verdict: Verdict,
 }
@@ -244,13 +245,18 @@ pub fn plan(params: &Params, reading: &Reading) -> Plan {
                     },
                 )
                 .expect("each identity is listed from a release of it");
-            planned(identity, dependency, release)
+            planned(identity, dependency, release, rules)
         })
         .collect();
     Plan { planned }
 }
 
-fn planned(identity: &Identity, dependency: Option<&Dependency>, release: &Release) -> Planned {
+fn planned(
+    identity: &Identity,
+    dependency: Option<&Dependency>,
+    release: &Release,
+    rules: Rules,
+) -> Planned {
     let name = dependency
         .and_then(|d| d.labels().into_iter().next())
         .unwrap_or_else(|| identity.name().to_string());
@@ -265,6 +271,7 @@ fn planned(identity: &Identity, dependency: Option<&Dependency>, release: &Relea
         name,
         pin: pin.and_then(|p| p.version().map(str::to_string)),
         version: release.version.clone(),
+        rules,
         steps: release.steps.clone(),
         verdict,
     }
@@ -372,9 +379,7 @@ fn off_head(planned: &Planned, head: &Head) -> Option<String> {
         Ok(Some(at)) => at,
     };
     let is_head = match channel {
-        DependencyChannel::Timber { .. } => {
-            Rules::of(&planned.identity, &TagScheme::default()).order(version, at) == Order::Same
-        }
+        DependencyChannel::Timber { .. } => planned.rules.order(version, at) == Order::Same,
         DependencyChannel::Git { .. } => {
             version == at || (version.len() >= 7 && at.starts_with(version.as_str()))
         }

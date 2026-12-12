@@ -9,7 +9,7 @@ use headwater_boomdrive::bump::{
 use headwater_core::config::Config;
 use headwater_core::config::DependencyChannel;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
-use headwater_core::{Identity, Reading, RepositoryState};
+use headwater_core::{Identity, Reading, RepositoryState, Rules, TagScheme};
 
 fn identity(text: &str) -> Identity {
     Identity::parse(text).unwrap()
@@ -259,6 +259,7 @@ fn bump_plan_spells_the_move_from_the_checkout() {
             name: "react".into(),
             pin: Some("18.3.1".into()),
             version: "19.0.0".into(),
+            rules: Rules::Semver,
             steps: Steps::Unread,
             verdict: Verdict::Move(vec!["npm install react@19.0.0".into()]),
         }]
@@ -353,6 +354,7 @@ fn outcome(id: &str, pin: Option<&str>, version: &str, steps: Steps, end: End) -
             identity,
             pin: pin.map(str::to_string),
             version: version.into(),
+            rules: Rules::Semver,
             steps,
             verdict: match &end {
                 End::Moved(moves) => Verdict::Move(moves.clone()),
@@ -533,6 +535,34 @@ fn dependency_channel_a_move_to_the_head_stands() {
         held.planned[0].verdict,
         Verdict::Move(vec!["mise use github:boomdrivedev/sluice@0.98.0".into()])
     );
+}
+
+/// sluice's declaration states a calendar version, as a watch list's
+/// `calendar = true` does, and `stable`'s head spells 2026.12.5 otherwise
+/// than the parameters do: by its calendar rules, which the check reads it
+/// by, the head is the release, so the move stands.
+#[test]
+fn dependency_channel_a_calendar_release_spelled_otherwise_than_its_head_stands() {
+    let mut reading = sluice_and_react("2026.10.10");
+    reading.deps.dependencies[0].declarations[0].tag_scheme = Some(TagScheme {
+        prefix: "v".into(),
+        calendar: true,
+    });
+    let planned = plan(
+        &params(
+            r#"[{"identity": "pkg:github/boomdrivedev/sluice", "version": "2026.12.5", "host-steps": "none"}]"#,
+        ),
+        &reading,
+    );
+    assert_eq!(planned.planned[0].rules, Rules::Calendar);
+    assert_eq!(
+        planned.planned[0].verdict,
+        Verdict::Move(vec!["mise use github:boomdrivedev/sluice@2026.12.5".into()])
+    );
+    for head in ["2026.12.05", "2026.12.5.0"] {
+        let held = hold_to_heads(planned.clone(), &stable_at(Ok(Some(head))));
+        assert_eq!(held, planned, "the head {head}");
+    }
 }
 
 /// `stable` moved back to 0.97.5 after the capture: sluice is not moved,
