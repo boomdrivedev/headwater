@@ -71,8 +71,8 @@ in
     pkgs.git
     pkgs.jq
     proto
-    # The release's notes and next version, from the conventional commits
-    # (cliff.toml; .github/workflows/ci.yml).
+    # release-preview's next version and notes, from the conventional
+    # commits, under the notes' template (cliff.toml).
     pkgs.git-cliff
     # The nix project's lint and type check (nix/moon.yml).
     pkgs.statix
@@ -170,9 +170,10 @@ in
     fi
   '';
 
-  # What CI would release from here: the next version and its notes.
+  # What timber's publish would name from here: the next version and its
+  # notes.
   scripts.release-preview = {
-    description = "The next release's version and notes: git cliff --unreleased --bump";
+    description = "What timber's publish would name from here, the next version and its notes: git cliff --unreleased --bump";
     exec = ''
       set -euo pipefail
       cd "$(git rev-parse --show-toplevel)"

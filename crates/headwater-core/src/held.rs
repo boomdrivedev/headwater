@@ -24,7 +24,7 @@
 //!   "began": "2026-12-10T09:00:00Z",
 //!   "commit": "32e2674f98df252875689f690f09a4d6694b289c",
 //!   "uncommitted": false,
-//!   "headwater": "0.4.0",
+//!   "headwater": "9c1786a960ddfa50f30e8739c1130313336b0c18",
 //!   "tiers": [{ "name": "favorites", "complete": true }],
 //!   "dependencies": [{
 //!     "identity": "pkg:npm/lodash", "labels": [], "tier": "favorites",
@@ -92,7 +92,7 @@ pub struct Findings {
     pub commit: Option<String>,
     /// Whether the checkout held changes its commit does not.
     pub uncommitted: bool,
-    /// headwater's own version.
+    /// The revision of headwater that made the findings (31).
     pub headwater: String,
     /// Each tier the run scanned.
     pub tiers: Vec<TierFound>,

@@ -59,7 +59,7 @@ build, runs in a gate (the user, 2026-12-03; record 0004). The layer
 | tag | what | who requires it |
 |---|---|---|
 | `check-static` | each project's format, lint and type check: each crate's rustfmt, clippy and cargo check; the flake's statix and its parse, which evaluates nothing; the site's Biome format and lint and astro check; the root's treefmt | `main` and every bolt |
-| `check-fast` | each crate's format, lint (clippy), type check and tests against recorded lookups; the flake's lint and type check; the site's format and lint (Biome), type check (astro check) and build; the root's format (treefmt), toolchain, versions and release | no gate |
+| `check-fast` | each crate's format, lint (clippy), type check and tests against recorded lookups; the flake's lint and type check; the site's format and lint (Biome), type check (astro check) and build; the root's format (treefmt) and toolchain | no gate |
 
 `devenv shell -- moon run ':#check-static'` runs what the gate requires,
 `devenv shell -- moon run ':#check-fast'` the fast layer, and
@@ -84,12 +84,16 @@ its pages and diagrams live.
 
 ## Releases
 
-main's tree names 0.0.0. On each push to main that git-cliff finds a new
-version in (`cliff.toml`), CI makes the release commit that writes the
-version (`release-commit.sh`, `set-version.sh`), builds the flake's package
-from it for each platform, tags it and publishes the binaries
-(`.github/workflows/ci.yml`), as timber's does. `devenv shell --
-release-preview` shows what would be released.
+No file of the tree carries a version, and `headwater --version` names
+the revision it was built from and the build that made it. git-cliff, in
+timber's publish, names the version of each landing that changes
+headwater from its Conventional Commits, and timber tags the commit that
+main landed. headwater's CI (`.github/workflows/ci.yml`) releases
+nothing: it builds the flake, runs the fast layer and checks the
+commits. `cliff.toml` is the notes' template and names no output, so
+headwater takes no release commit. `devenv shell -- release-preview`
+shows what timber's publish would name from here: the next version and
+its notes.
 
 ## Commits
 

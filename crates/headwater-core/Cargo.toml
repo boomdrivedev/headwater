@@ -1,6 +1,5 @@
 [package]
 name = "headwater-core"
-version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "headwater's core: identities, the version order and level, the dependency descriptions, the tiers declaration, the seams as traits, and the one derivation of a report (statement Parts A and B)."

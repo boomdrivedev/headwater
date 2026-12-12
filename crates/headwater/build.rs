@@ -1,8 +1,8 @@
-//! What the binary says of itself beside the version cargo gives from the
-//! tree: the revision it was built from and the build that made it, as
-//! timber's does. The flake gives the revision as HEADWATER_REVISION,
-//! since a nix build has no `.git`; a cargo build in a checkout reads
-//! git's HEAD, and runs again whenever HEAD or the branch it names moves.
+//! What the binary says of itself: the revision it was built from and the
+//! build that made it, never a version, as timber's does. The flake gives
+//! the revision as HEADWATER_REVISION, since a nix build has no `.git`; a
+//! cargo build in a checkout reads git's HEAD, and runs again whenever
+//! HEAD or the branch it names moves.
 
 use std::path::Path;
 use std::process::Command;
