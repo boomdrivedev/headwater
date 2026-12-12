@@ -76,7 +76,7 @@ headwater itself is released, so no page changes.
 - [x] 2.5 The two fixtures of `plugins/boomdrive/tests/capture.rs` that
   give `headwater` `0.0.0` give the fixtures' revision [3]. Check:
   `devenv shell -- moon run plugin-boomdrive:test-files -- --test capture`.
-- [ ] 2.6 `HostHttp::default()` in
+- [x] 2.6 `HostHttp::default()` in
   `crates/headwater-lookups/src/seams.rs` sends the user agent
   `headwater (+https://github.com/boomdrivedev/headwater)`, and its
   comment says that the agent names headwater and its home, and no
