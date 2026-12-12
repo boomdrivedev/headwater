@@ -73,7 +73,7 @@ headwater itself is released, so no page changes.
   the revision that `Cargo.toml` takes weir's crates at. Check:
   `devenv shell -- moon run store:schema-generated` and
   `devenv shell -- treefmt --fail-on-change schema`.
-- [ ] 2.5 The two fixtures of `plugins/boomdrive/tests/capture.rs` that
+- [x] 2.5 The two fixtures of `plugins/boomdrive/tests/capture.rs` that
   give `headwater` `0.0.0` give the fixtures' revision [3]. Check:
   `devenv shell -- moon run plugin-boomdrive:test-files -- --test capture`.
 - [ ] 2.6 `HostHttp::default()` in

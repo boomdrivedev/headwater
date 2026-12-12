@@ -111,7 +111,7 @@ fn report() -> headwater_core::Report {
         &Options {
             notes_bytes: None,
             asked_at: "2026-11-19T12:00:00Z".into(),
-            headwater: "0.0.0".into(),
+            headwater: "9c1786a960ddfa50f30e8739c1130313336b0c18".into(),
             disregard_acknowledgements: false,
         },
     )
@@ -224,7 +224,7 @@ fn options() -> Options {
     Options {
         notes_bytes: None,
         asked_at: "2026-11-19T12:00:00Z".into(),
-        headwater: "0.0.0".into(),
+        headwater: "9c1786a960ddfa50f30e8739c1130313336b0c18".into(),
         disregard_acknowledgements: false,
     }
 }
