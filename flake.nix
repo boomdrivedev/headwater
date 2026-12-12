@@ -88,7 +88,10 @@
             meta = {
               description = "Every release newer than what a repository pins, with upstream's notes and how big a step it is";
               homepage = "https://github.com/boomdrivedev/headwater";
-              license = pkgs.lib.licenses.mit;
+              license = [
+                pkgs.lib.licenses.mit
+                pkgs.lib.licenses.asl20
+              ];
               mainProgram = "headwater";
             };
           };

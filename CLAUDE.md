@@ -58,8 +58,8 @@ build, runs in a gate (the user, 2026-12-03; record 0004). The layer
 
 | tag | what | who requires it |
 |---|---|---|
-| `check-static` | each project's format, lint and type check: each crate's rustfmt, clippy and cargo check; the flake's statix and its parse, which evaluates nothing; the site's Biome format and lint and astro check; the root's treefmt | `main` and every bolt |
-| `check-fast` | each crate's format, lint (clippy), type check and tests against recorded lookups; the flake's lint and type check; the site's format and lint (Biome), type check (astro check) and build; the root's format (treefmt) and toolchain | no gate |
+| `check-static` | each project's format, lint and type check: each crate's rustfmt, clippy and cargo check; the flake's statix and its parse, which evaluates nothing; the site's Biome format and lint and astro check; the root's treefmt and cargo-deny's read of the license of each crate the workspace's build resolves, against `deny.toml` | `main` and every bolt |
+| `check-fast` | each crate's format, lint (clippy), type check and tests against recorded lookups; the flake's lint and type check; the site's format and lint (Biome), type check (astro check) and build; the root's format (treefmt), crates' licenses (cargo-deny) and toolchain | no gate |
 
 `devenv shell -- moon run ':#check-static'` runs what the gate requires,
 `devenv shell -- moon run ':#check-fast'` the fast layer, and
@@ -94,6 +94,21 @@ commits. `cliff.toml` is the notes' template and names no output, so
 headwater takes no release commit. `devenv shell -- release-preview`
 shows what timber's publish would name from here: the next version and
 its notes.
+
+## License
+
+headwater is licensed MIT OR Apache-2.0, of which each user takes one,
+`LICENSE-MIT` and `LICENSE-APACHE`, and its copyright line names MadSwan
+LLC; a contribution comes in under the same licenses with a Developer
+Certificate of Origin sign-off on each commit, as `CONTRIBUTING.md`
+says (`each-tool-is-licensed-mit-or-apache-2-0`,
+`each-tools-copyright-line-names-madswan-llc`,
+`a-contribution-comes-in-with-a-dco-sign-off`). `root:licenses` reads
+the license of each crate the workspace's build resolves with cargo-deny
+against `deny.toml`, and fails a crate with none or with one off its
+list (`a-tools-dependencies-leave-its-license-free`); a crate allowed a
+license off the list is named there with its record, as
+`version-ranges` is (record 0009).
 
 ## Commits
 
