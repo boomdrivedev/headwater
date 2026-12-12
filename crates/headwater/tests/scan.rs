@@ -284,7 +284,7 @@ fn options() -> Options {
     Options {
         notes_bytes: None,
         asked_at: "2026-11-19T12:00:00Z".into(),
-        headwater: "0.0.0".into(),
+        headwater: "9c1786a960ddfa50f30e8739c1130313336b0c18".into(),
         disregard_acknowledgements: false,
     }
 }
@@ -548,6 +548,41 @@ fn the_binary_names_its_revision_and_its_build() {
     assert!(!target.is_empty(), "{line}");
     assert!(!line.contains("0.0.0"), "{line}");
     assert_eq!(run("-V"), long);
+}
+
+/// `headwater scan --json` gives a report whose `headwater` is the
+/// revision that the same binary's `--version` line names, and no
+/// version.
+#[test]
+fn thirty_two_a_report_names_the_revision_that_derived_it() {
+    let (dir, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    image_checkout(dir.path());
+    let out = headwater_in(home.path())
+        .args(["scan", "--json", "--repo"])
+        .arg(dir.path())
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let form: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let line = String::from_utf8(
+        headwater_in(home.path())
+            .arg("--version")
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
+    let revision = line
+        .strip_prefix("headwater revision ")
+        .and_then(|rest| rest.split_once(", built by "))
+        .expect(&line)
+        .0;
+    assert_eq!(form["headwater"], json!(revision));
+    assert_ne!(form["headwater"], json!("0.0.0"));
 }
 
 /// The binary's capture of a repository whose one flake input no lookup

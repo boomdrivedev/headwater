@@ -40,7 +40,7 @@ headwater itself is released, so no page changes.
   `unknown`, and the line holds no `0.0.0`; `-V` prints the same bytes.
   Check:
   `devenv shell -- moon run cli:test-files -- --test scan the_binary_names_its_revision_and_its_build`.
-- [ ] 2.2 `options()` in `crates/headwater/src/main.rs` gives
+- [x] 2.2 `options()` in `crates/headwater/src/main.rs` gives
   `headwater: env!("HEADWATER_REVISION").to_string()` [3]. The docs of
   `Options::headwater` and `Report::headwater` in
   `crates/headwater-core/src/report.rs` say that it is the revision of

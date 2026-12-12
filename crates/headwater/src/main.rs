@@ -137,7 +137,7 @@ fn options(notes_bytes: Option<usize>, disregard_acknowledgements: bool) -> Opti
     Options {
         notes_bytes: notes_bytes.filter(|n| *n > 0),
         asked_at: now(),
-        headwater: env!("CARGO_PKG_VERSION").to_string(),
+        headwater: env!("HEADWATER_REVISION").to_string(),
         disregard_acknowledgements,
     }
 }

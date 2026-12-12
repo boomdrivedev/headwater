@@ -27,7 +27,8 @@ pub struct Options {
     pub notes_bytes: Option<usize>,
     /// When the report was asked for, in RFC 3339.
     pub asked_at: String,
-    /// headwater's own version, one of the things an answer depends on.
+    /// The revision of headwater that derived the report, one of the
+    /// things an answer depends on (32).
     pub headwater: String,
     /// Whether the report is the one the pins alone decide: every release
     /// held as though no acknowledgement had been given, and none counted
@@ -105,6 +106,7 @@ pub struct BindingReport {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Report {
     pub answer: &'static str,
+    /// The revision of headwater that derived the report (32).
     pub headwater: String,
     pub repository: RepositoryState,
     pub asked_at: String,
