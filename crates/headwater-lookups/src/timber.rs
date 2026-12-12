@@ -7,15 +7,17 @@
 //! by the promotion that moved the channel to it and linked to the
 //! version's tag, and its notes are the ones the version's index carries.
 //!
-//! Where the binding names the timber lookup for an identity, no other
+//! Where an identity's dependency channel is a timber channel, no other
 //! release lookup answers for it, so a version reaches a report only once
-//! a promotion puts it on the channel.
+//! a promotion puts it on the channel. For `headwater check`, the lookup
+//! answers every version the channel held: the one its head moved it to
+//! and the one each promotion of its chain moved it to.
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
 
-use headwater_core::seams::{Listed, Listing, NotesAnswer, Query, ReleaseLookup};
+use headwater_core::seams::{ChannelHeld, Listed, Listing, NotesAnswer, Query, ReleaseLookup};
 use headwater_core::Identity;
 use serde_json::Value;
 use time::format_description::well_known::Rfc3339;
@@ -133,25 +135,106 @@ impl<S: StatusSource> Timber<S> {
     }
 }
 
-/// The channel's head from a repository's status: its one accepted
-/// version, dated by the promotion that put it there, with the notes the
-/// status carries for that version.
-pub fn read_head(status: &Value, query: &Query, bound: &Bound, owner: &str, name: &str) -> Listing {
+/// The versions the channel `bound` names held, asked of `source`, or why
+/// it was not reached.
+pub fn ask_chain<S: StatusSource>(source: &S, bound: &Bound) -> Result<ChannelHeld, String> {
+    let Some((owner, name)) = bound.identity.github_repository() else {
+        return Err(format!(
+            "{} names no repository timber publishes from",
+            bound.identity
+        ));
+    };
+    let status = source.status(owner, name)?;
+    read_chain(&status, bound, owner, name)
+}
+
+/// The versions a channel held from a repository's status: the version
+/// each promotion of its chain moved it to, then its head's, each once;
+/// none for an empty channel; and why, for a refusal or a chain it cannot
+/// read, never an empty one.
+pub fn read_chain(
+    status: &Value,
+    bound: &Bound,
+    owner: &str,
+    name: &str,
+) -> Result<ChannelHeld, String> {
+    let (_, at) = channel_at(status, bound, owner, name)?;
+    match at["state"].as_str() {
+        Some("empty") => Ok(ChannelHeld {
+            head: None,
+            versions: vec![],
+        }),
+        Some("at") => {
+            let Some(head) = at["head"]["to"]["version"].as_str() else {
+                return Err(format!(
+                    "timber's head of {} for {owner}/{name} names no version",
+                    bound.channel
+                ));
+            };
+            let Some(chain) = at["chain"].as_array() else {
+                return Err(format!(
+                    "timber's chain of {} for {owner}/{name} is not a list of promotions",
+                    bound.channel
+                ));
+            };
+            let mut versions: Vec<String> = Vec::new();
+            for link in chain {
+                // Each link is the promotion's claim and the promotion.
+                let Some(version) = link
+                    .get(1)
+                    .and_then(|promotion| promotion["to"]["version"].as_str())
+                else {
+                    return Err(format!(
+                        "a promotion of timber's chain of {} for {owner}/{name} names no version: {link}",
+                        bound.channel
+                    ));
+                };
+                if !versions.iter().any(|v| v == version) {
+                    versions.push(version.to_string());
+                }
+            }
+            if !versions.iter().any(|v| v == head) {
+                versions.push(head.to_string());
+            }
+            Ok(ChannelHeld {
+                head: Some(head.to_string()),
+                versions,
+            })
+        }
+        other => Err(not_read(bound, owner, name, other)),
+    }
+}
+
+fn not_read(bound: &Bound, owner: &str, name: &str, state: Option<&str>) -> String {
+    format!(
+        "timber's channel {} for {owner}/{name} is in a state headwater does not read: {state:?}",
+        bound.channel
+    )
+}
+
+/// The channel `bound` names in a repository's status, and where it is:
+/// its entry and the value of its `at`; or why it was not reached.
+fn channel_at<'a>(
+    status: &'a Value,
+    bound: &Bound,
+    owner: &str,
+    name: &str,
+) -> Result<(&'a Value, &'a Value), String> {
     let refused = |what: &str, answer: &Value| {
-        Listing::Unreached(format!(
+        format!(
             "timber's status of {owner}/{name} refused its {what}: {}",
             answer
                 .get("refused")
                 .or(answer.get("unreadable"))
                 .unwrap_or(answer)
-        ))
+        )
     };
     if status.get("answer").and_then(Value::as_str) != Some("ok") {
-        return refused("overview", status);
+        return Err(refused("overview", status));
     }
     let channels = &status["value"]["channels"];
     if channels.get("answer").and_then(Value::as_str) != Some("ok") {
-        return refused("channels", channels);
+        return Err(refused("channels", channels));
     }
     let found = channels["value"]["channels"]
         .as_array()
@@ -167,16 +250,26 @@ pub fn read_head(status: &Value, query: &Query, bound: &Bound, owner: &str, name
                 }
         });
     let Some(channel) = found else {
-        return Listing::Unreached(format!(
+        return Err(format!(
             "timber's policy for {owner}/{name} declares no channel {}",
             bound.channel
         ));
     };
     let at = &channel["at"];
     if at.get("answer").and_then(Value::as_str) != Some("ok") {
-        return refused("channel's chain", at);
+        return Err(refused("channel's chain", at));
     }
-    let at = &at["value"];
+    Ok((channel, &at["value"]))
+}
+
+/// The channel's head from a repository's status: its one accepted
+/// version, dated by the promotion that put it there, with the notes the
+/// status carries for that version.
+pub fn read_head(status: &Value, query: &Query, bound: &Bound, owner: &str, name: &str) -> Listing {
+    let (channel, at) = match channel_at(status, bound, owner, name) {
+        Ok(found) => found,
+        Err(why) => return Listing::Unreached(why),
+    };
     match at["state"].as_str() {
         Some("empty") => Listing::Listed(vec![]),
         Some("at") => {
@@ -221,9 +314,6 @@ pub fn read_head(status: &Value, query: &Query, bound: &Bound, owner: &str, name
                 upstream_facts: Default::default(),
             }])
         }
-        other => Listing::Unreached(format!(
-            "timber's channel {} for {owner}/{name} is in a state headwater does not read: {other:?}",
-            bound.channel
-        )),
+        other => Listing::Unreached(not_read(bound, owner, name, other)),
     }
 }

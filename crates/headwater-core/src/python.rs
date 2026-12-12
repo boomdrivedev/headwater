@@ -285,6 +285,7 @@ fn declaration(
         upstream: None,
         registry: None,
         tool: None,
+        revision: None,
     };
     let name = requirement.name.to_string();
     let (identity, tag_scheme, specifiers) = match &requirement.version_or_url {

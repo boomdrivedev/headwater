@@ -4,12 +4,15 @@
 //! the repository but them and their tag schemes or versions. A profile
 //! that reads notes in the same answer, as GitHub's release bodies come
 //! with their releases, gives each release's notes under its notes
-//! lookup's name.
+//! lookup's name. A dependency channel's answers are data the check
+//! judges: what a timber channel held, whether a branch's line holds a
+//! commit, and each channel's head.
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::config::DependencyChannel;
 use crate::declaration::{Declaration, Dependency};
 use crate::identity::Identity;
 use crate::version::TagScheme;
@@ -65,6 +68,120 @@ impl Query {
                 .iter()
                 .filter(|d| d.description == crate::mise::PROFILE)
                 .find_map(|d| d.tool.clone()),
+        }
+    }
+}
+
+/// What a timber channel held: each version its head and the promotions
+/// of its chain moved it to, oldest first and each once, and its head; an
+/// empty channel held none and has no head.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ChannelHeld {
+    pub head: Option<String>,
+    pub versions: Vec<String>,
+}
+
+/// What a branch answers of one commit: its head, and whether the commit
+/// is the head or one the head descends from.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct OnLine {
+    pub head: String,
+    pub commit: String,
+    pub on_line: bool,
+}
+
+/// What a dependency channel answered about one pin: the versions a timber
+/// channel held, whether a branch's line holds the pin's commit, or why
+/// the channel was not reached.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChannelAnswer {
+    Held(ChannelHeld),
+    OnLine(OnLine),
+    Unreached(String),
+}
+
+/// What a branch answered when it was asked: its head, and each commit
+/// asked about, on its line or not, or why GitHub did not compare it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BranchAnswer {
+    pub head: String,
+    pub commits: BTreeMap<String, Result<bool, String>>,
+}
+
+/// What one dependency channel answered: a timber channel's versions, or
+/// a branch's head and commits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ChannelAnswered {
+    Timber(ChannelHeld),
+    Branch(BranchAnswer),
+}
+
+/// The answers of a run's dependency channels, each channel asked once,
+/// by the identity it holds and the channel: what it answered, or why it
+/// was not reached.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ChannelAnswers {
+    pub channels: BTreeMap<(Identity, DependencyChannel), Result<ChannelAnswered, String>>,
+}
+
+impl ChannelAnswers {
+    fn of(
+        &self,
+        identity: &Identity,
+        channel: &DependencyChannel,
+    ) -> Result<&ChannelAnswered, String> {
+        match self.channels.get(&(identity.clone(), channel.clone())) {
+            None => Err(format!("{channel} was not asked about {identity}")),
+            Some(Err(why)) => Err(why.clone()),
+            Some(Ok(answered)) => Ok(answered),
+        }
+    }
+
+    /// What `channel` answered about a pin of `identity`: a timber
+    /// channel's versions, whatever the pin, or whether a branch's line
+    /// holds `commit`.
+    pub fn answer(
+        &self,
+        identity: &Identity,
+        channel: &DependencyChannel,
+        commit: Option<&str>,
+    ) -> ChannelAnswer {
+        match self.of(identity, channel) {
+            Err(why) => ChannelAnswer::Unreached(why),
+            Ok(ChannelAnswered::Timber(held)) => ChannelAnswer::Held(held.clone()),
+            Ok(ChannelAnswered::Branch(branch)) => {
+                let Some(commit) = commit else {
+                    return ChannelAnswer::Unreached(format!(
+                        "{channel} of {identity} was asked about no commit"
+                    ));
+                };
+                match branch.commits.get(commit) {
+                    None => ChannelAnswer::Unreached(format!(
+                        "{channel} of {identity} was not asked about {commit}"
+                    )),
+                    Some(Err(why)) => ChannelAnswer::Unreached(why.clone()),
+                    Some(Ok(on_line)) => ChannelAnswer::OnLine(OnLine {
+                        head: branch.head.clone(),
+                        commit: commit.to_string(),
+                        on_line: *on_line,
+                    }),
+                }
+            }
+        }
+    }
+
+    /// The head of `channel` for `identity`: a timber channel's version,
+    /// none where it is empty, or a branch's commit; or why it was not
+    /// reached.
+    pub fn head(
+        &self,
+        identity: &Identity,
+        channel: &DependencyChannel,
+    ) -> Result<Option<String>, String> {
+        match self.of(identity, channel)? {
+            ChannelAnswered::Timber(held) => Ok(held.head.clone()),
+            ChannelAnswered::Branch(branch) => Ok(Some(branch.head.clone())),
         }
     }
 }
@@ -196,6 +313,7 @@ mod tests {
             upstream: None,
             registry: None,
             tool: Some(tool.into()),
+            revision: None,
         }
     }
 

@@ -1,0 +1,1 @@
+refused: .config/headwater.toml: two [[timber]] or [[git]] entries give the prefix pkg:github/boomdrivedev/, and a dependency takes its pins from one channel

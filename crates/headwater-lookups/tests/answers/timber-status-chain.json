@@ -1,0 +1,171 @@
+{
+  "answer": "ok",
+  "value": {
+    "branch": "main",
+    "asked_at": 1793000100,
+    "channels": {
+      "answer": "ok",
+      "value": {
+        "revision": "1111111111111111111111111111111111111111",
+        "landing": "source",
+        "channels": [
+          {
+            "channel": {
+              "component": null,
+              "name": "beta"
+            },
+            "moves": {
+              "by": "each_publish",
+              "prereleases": false
+            },
+            "at": {
+              "answer": "ok",
+              "value": {
+                "state": "empty",
+                "read": "source"
+              }
+            },
+            "notes": []
+          },
+          {
+            "channel": {
+              "component": null,
+              "name": "stable"
+            },
+            "moves": {
+              "by": "promotion",
+              "prereleases": false
+            },
+            "at": {
+              "answer": "ok",
+              "value": {
+                "state": "at",
+                "head": {
+                  "channel": "stable",
+                  "component": "flume",
+                  "to": {
+                    "version": "0.31.2",
+                    "index": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                  },
+                  "from": {
+                    "version": "0.31.0",
+                    "index": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+                  },
+                  "predecessor": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+                  "asked_by": "chuck",
+                  "policy": {
+                    "revision": "1111111111111111111111111111111111111111",
+                    "claims": [
+                      "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+                    ]
+                  },
+                  "at": 1793000001
+                },
+                "chain": [
+                  [
+                    "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+                    {
+                      "channel": "stable",
+                      "component": "flume",
+                      "to": {
+                        "version": "0.31.0",
+                        "index": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+                      },
+                      "from": null,
+                      "predecessor": null,
+                      "asked_by": "chuck",
+                      "policy": {
+                        "revision": "1111111111111111111111111111111111111111",
+                        "claims": [
+                          "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+                        ]
+                      },
+                      "at": 1793000000
+                    }
+                  ],
+                  [
+                    "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+                    {
+                      "channel": "stable",
+                      "component": "flume",
+                      "to": {
+                        "version": "0.31.2",
+                        "index": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                      },
+                      "from": {
+                        "version": "0.31.0",
+                        "index": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+                      },
+                      "predecessor": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+                      "asked_by": "chuck",
+                      "policy": {
+                        "revision": "1111111111111111111111111111111111111111",
+                        "claims": [
+                          "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+                        ]
+                      },
+                      "at": 1793000001
+                    }
+                  ]
+                ],
+                "read": "source"
+              }
+            },
+            "notes": [
+              {
+                "version": "0.31.0",
+                "index": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+                "notes": {
+                  "answer": "unreadable",
+                  "unreadable": {
+                    "source": {
+                      "seam": "history",
+                      "profile": "git, local"
+                    },
+                    "what": "the notes of flume 0.31.0",
+                    "said": "the history holds no tag v0.31.0 reached from 1111111111111111111111111111111111111111"
+                  }
+                }
+              },
+              {
+                "version": "0.31.2",
+                "index": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+                "notes": {
+                  "answer": "unreadable",
+                  "unreadable": {
+                    "source": {
+                      "seam": "history",
+                      "profile": "git, local"
+                    },
+                    "what": "the notes of flume 0.31.2",
+                    "said": "the history holds no tag v0.31.2 reached from 1111111111111111111111111111111111111111"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "environments": {
+      "answer": "ok",
+      "value": {
+        "converged": 0,
+        "behind": 0,
+        "waiting": 0,
+        "unreadable": 0,
+        "environments": []
+      }
+    },
+    "published": {
+      "answer": "absent",
+      "absent": {
+        "source": {
+          "seam": "host",
+          "profile": "/scratch/flume/repo/.git/timber/published"
+        },
+        "what": "version it published"
+      }
+    }
+  }
+}

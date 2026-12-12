@@ -1,0 +1,17 @@
+{
+ "exit": 0,
+ "stdout": {
+  "name": "stable",
+  "commit": {
+   "sha": "1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9",
+   "url": "https://api.github.com/repos/boomdrivedev/schemas/commits/1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9",
+   "html_url": "https://github.com/boomdrivedev/schemas/commit/1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9"
+  },
+  "_links": {
+   "self": "https://api.github.com/repos/boomdrivedev/schemas/branches/stable",
+   "html": "https://github.com/boomdrivedev/schemas/tree/stable"
+  },
+  "protected": false
+ },
+ "stderr": ""
+}

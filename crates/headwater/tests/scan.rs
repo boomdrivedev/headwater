@@ -215,6 +215,7 @@ fn declared(location: &str, pin: Pin) -> Declaration {
         upstream: None,
         registry: None,
         tool: None,
+        revision: None,
     }
 }
 
@@ -1271,6 +1272,113 @@ fn fifty_eight_a_container_image_is_known_to_no_lookup() {
         Status::KnownToNoLookup
     );
     assert!(recorded.ran().is_empty() && recorded.asked().is_empty());
+}
+
+/// A `[[git]]` entry naming schemas outright beside a `[[timber]]` prefix
+/// of the whole family.
+const SCHEMAS_ON_A_BRANCH: &str = r#"
+[[timber]]
+prefixes = ["pkg:github/boomdrivedev/"]
+channel = "stable"
+
+[[git]]
+identities = ["pkg:github/boomdrivedev/schemas"]
+branch = "stable"
+"#;
+
+/// GitHub answering every repository but schemas with no release; a
+/// query naming schemas fails the test.
+struct NoSchemasOnGitHub;
+
+impl GraphQl for NoSchemasOnGitHub {
+    fn query(&self, query: &str) -> Result<Value, String> {
+        assert!(
+            !query.contains("schemas"),
+            "GitHub was asked of a dependency on a branch: {query}"
+        );
+        NoReleases.query(query)
+    }
+}
+
+/// timber's status of flume, its stable channel at 0.31.2; a status asked
+/// of schemas fails the test.
+struct NoSchemasOnTimber;
+
+impl StatusSource for NoSchemasOnTimber {
+    fn status(&self, owner: &str, name: &str) -> Result<Value, String> {
+        assert_ne!(name, "schemas", "timber was asked of {owner}/{name}");
+        Ok(
+            json!({"answer": "ok", "value": {"channels": {"answer": "ok", "value": {"channels": [
+                {"channel": {"component": null, "name": "stable"},
+                 "at": {"answer": "ok", "value": {"state": "at", "read": "source",
+                        "head": {"to": {"version": "0.31.2", "index": "sha256:1"}, "at": 1795000000}, "chain": []}},
+                 "notes": []}
+            ]}}}}),
+        )
+    }
+}
+
+/// schemas, named outright for a branch beside a timber prefix of the
+/// family, is never asked of timber, while flume is asked of timber alone.
+#[test]
+fn dependency_channel_a_branch_outright_is_never_asked_of_timber() {
+    let report = report(
+        &github_reading(
+            SCHEMAS_ON_A_BRANCH,
+            &["boomdrivedev/schemas", "boomdrivedev/flume"],
+        ),
+        Ok(REPOSITORY),
+        Lookups {
+            github: NoSchemasOnGitHub,
+            timber: NoSchemasOnTimber,
+            run: Offline,
+            http: Offline,
+            python_index: None,
+            osv: NoOsv,
+        },
+        &Memory::default(),
+        &MemoryNotes::default(),
+        &options(),
+    );
+    let schemas = dependency(&report, "pkg:github/boomdrivedev/schemas");
+    assert_eq!(schemas.status, Status::KnownToNoLookup);
+    assert!(schemas.lookups.is_empty());
+    assert_eq!(
+        asked_of(&report, "pkg:github/boomdrivedev/flume"),
+        vec!["timber"]
+    );
+}
+
+/// schemas on a branch, with no timber entry, is asked of no release
+/// lookup, GitHub's releases among them, while worktrunk is asked of
+/// GitHub.
+#[test]
+fn dependency_channel_a_dependency_on_a_branch_is_asked_of_no_release_lookup() {
+    let report = report(
+        &github_reading(
+            "[[git]]\nidentities = [\"pkg:github/boomdrivedev/schemas\"]\nbranch = \"stable\"\n",
+            &["boomdrivedev/schemas", "max-sixty/worktrunk"],
+        ),
+        Ok(REPOSITORY),
+        Lookups {
+            github: NoSchemasOnGitHub,
+            timber: NoSchemasOnTimber,
+            run: Offline,
+            http: Offline,
+            python_index: None,
+            osv: NoOsv,
+        },
+        &Memory::default(),
+        &MemoryNotes::default(),
+        &options(),
+    );
+    let schemas = dependency(&report, "pkg:github/boomdrivedev/schemas");
+    assert_eq!(schemas.status, Status::KnownToNoLookup);
+    assert!(schemas.lookups.is_empty());
+    assert_eq!(
+        asked_of(&report, "pkg:github/max-sixty/worktrunk"),
+        vec!["github-releases"]
+    );
 }
 
 /// GitHub listing one release, 1.0.0, of each repository asked, and

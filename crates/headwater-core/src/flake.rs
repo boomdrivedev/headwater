@@ -148,6 +148,10 @@ fn declaration(
             upstream: Some(identity),
             registry: None,
             tool: None,
+            revision: node
+                .get("locked")
+                .and_then(|locked| text(locked, "rev"))
+                .map(str::to_string),
         },
     ))
 }
@@ -379,6 +383,47 @@ mod tests {
         assert_eq!(declaration.tag_scheme.as_ref().unwrap().prefix, "v");
         assert_eq!(declaration.claims, vec!["flake.nix:3".to_string()]);
         assert_eq!(declaration.location, "flake.lock#/nodes/sluice");
+    }
+
+    /// The declaration of the input `name` on `boomdrivedev/<name>`, which
+    /// the lock records at the ref `reference` and the locked `rev`.
+    fn locked(name: &str, reference: &str, rev: &str) -> Declaration {
+        let node = serde_json::json!({
+            "locked": {"type": "github", "owner": "boomdrivedev", "repo": name, "rev": rev},
+            "original": {"type": "github", "owner": "boomdrivedev", "repo": name, "ref": reference}
+        });
+        let location = format!("{LOCK}#/nodes/{name}");
+        declaration(name, &node, &location, None).unwrap().1
+    }
+
+    #[test]
+    fn dependency_channel_an_input_on_a_branch_carries_its_locked_revision() {
+        let schemas = locked(
+            "schemas",
+            "stable",
+            "1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9",
+        );
+        assert!(matches!(&schemas.pin, Pin::Unknown(why) if why.contains("stable")));
+        assert_eq!(
+            schemas.revision.as_deref(),
+            Some("1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9")
+        );
+    }
+
+    #[test]
+    fn dependency_channel_an_input_at_a_tag_carries_its_locked_revision() {
+        let sluice = locked(
+            "sluice",
+            "v0.97.2",
+            "5b1f0a2e3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f",
+        );
+        assert_eq!(sluice.pin, Pin::Known("0.97.2".into()));
+        assert_eq!(
+            sluice.revision.as_deref(),
+            Some("5b1f0a2e3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f")
+        );
+        // A node the lock records no locked `rev` of carries none.
+        assert_eq!(input("sluice", "v0.97.2", &[3]).revision, None);
     }
 
     #[test]

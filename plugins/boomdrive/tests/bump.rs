@@ -4,11 +4,12 @@
 use std::path::PathBuf;
 
 use headwater_boomdrive::bump::{
-    plan, End, Ended, Outcome, Params, Planned, Release, Steps, Verdict,
+    asks, hold_to_heads, plan, End, Ended, Head, Outcome, Params, Planned, Release, Steps, Verdict,
 };
 use headwater_core::config::Config;
+use headwater_core::config::DependencyChannel;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
-use headwater_core::{Identity, Reading, RepositoryState};
+use headwater_core::{Identity, Reading, RepositoryState, Rules, TagScheme};
 
 fn identity(text: &str) -> Identity {
     Identity::parse(text).unwrap()
@@ -138,6 +139,7 @@ fn declared(description: &str, location: &str, pin: &str, label: &str) -> Declar
         upstream: None,
         registry: None,
         tool: None,
+        revision: None,
     }
 }
 
@@ -257,6 +259,7 @@ fn bump_plan_spells_the_move_from_the_checkout() {
             name: "react".into(),
             pin: Some("18.3.1".into()),
             version: "19.0.0".into(),
+            rules: Rules::Semver,
             steps: Steps::Unread,
             verdict: Verdict::Move(vec!["npm install react@19.0.0".into()]),
         }]
@@ -351,6 +354,7 @@ fn outcome(id: &str, pin: Option<&str>, version: &str, steps: Steps, end: End) -
             identity,
             pin: pin.map(str::to_string),
             version: version.into(),
+            rules: Rules::Semver,
             steps,
             verdict: match &end {
                 End::Moved(moves) => Verdict::Move(moves.clone()),
@@ -473,4 +477,135 @@ fn bump_end_exit_follows_each_end() {
         Ended::Refused("params: a list of no releases".into()).lines()[0],
         "refused params: a list of no releases"
     );
+}
+
+/// The binding that holds sluice to timber's `stable` and names react on
+/// no channel.
+const SLUICE_ON_STABLE: &str =
+    "[[timber]]\nidentities = [\"pkg:github/boomdrivedev/sluice\"]\nchannel = \"stable\"\n";
+
+fn stable() -> DependencyChannel {
+    DependencyChannel::Timber {
+        channel: "stable".into(),
+        component: None,
+    }
+}
+
+/// sluice, which mise pins at `pin`, and react, under a binding that holds
+/// sluice to timber's `stable`.
+fn sluice_and_react(pin: &str) -> headwater_core::Reading {
+    let mut reading = reading(vec![
+        (
+            "pkg:github/boomdrivedev/sluice",
+            vec![mise_tool("github:boomdrivedev/sluice", pin, "sluice")],
+        ),
+        react(),
+    ]);
+    reading.config = Config::parse(SLUICE_ON_STABLE).unwrap();
+    reading
+}
+
+const SLUICE_AND_REACT: &str = r#"[{"identity": "pkg:github/boomdrivedev/sluice", "version": "0.98.0", "host-steps": "none"},
+    {"identity": "pkg:npm/react", "version": "19.0.0", "host-steps": "none"}]"#;
+
+fn stable_at(head: Result<Option<&str>, &str>) -> Vec<Head> {
+    vec![Head {
+        identity: identity("pkg:github/boomdrivedev/sluice"),
+        channel: stable(),
+        head: head.map(|h| h.map(str::to_string)).map_err(str::to_string),
+    }]
+}
+
+/// The bump asks `stable`'s head of sluice alone, never of react, and a
+/// move to that head stands.
+#[test]
+fn dependency_channel_a_move_to_the_head_stands() {
+    let reading = sluice_and_react("0.97.2");
+    let planned = plan(&params(SLUICE_AND_REACT), &reading);
+    let asked = asks(&planned, &reading);
+    assert_eq!(asked.len(), 1);
+    assert_eq!(
+        asked[0].identity,
+        identity("pkg:github/boomdrivedev/sluice")
+    );
+    assert_eq!(asked[0].channel, stable());
+    let held = hold_to_heads(planned.clone(), &stable_at(Ok(Some("0.98.0"))));
+    assert_eq!(held, planned);
+    assert_eq!(
+        held.planned[0].verdict,
+        Verdict::Move(vec!["mise use github:boomdrivedev/sluice@0.98.0".into()])
+    );
+}
+
+/// sluice's declaration states a calendar version, as a watch list's
+/// `calendar = true` does, and `stable`'s head spells 2026.12.5 otherwise
+/// than the parameters do: by its calendar rules, which the check reads it
+/// by, the head is the release, so the move stands.
+#[test]
+fn dependency_channel_a_calendar_release_spelled_otherwise_than_its_head_stands() {
+    let mut reading = sluice_and_react("2026.10.10");
+    reading.deps.dependencies[0].declarations[0].tag_scheme = Some(TagScheme {
+        prefix: "v".into(),
+        calendar: true,
+    });
+    let planned = plan(
+        &params(
+            r#"[{"identity": "pkg:github/boomdrivedev/sluice", "version": "2026.12.5", "host-steps": "none"}]"#,
+        ),
+        &reading,
+    );
+    assert_eq!(planned.planned[0].rules, Rules::Calendar);
+    assert_eq!(
+        planned.planned[0].verdict,
+        Verdict::Move(vec!["mise use github:boomdrivedev/sluice@2026.12.5".into()])
+    );
+    for head in ["2026.12.05", "2026.12.5.0"] {
+        let held = hold_to_heads(planned.clone(), &stable_at(Ok(Some(head))));
+        assert_eq!(held, planned, "the head {head}");
+    }
+}
+
+/// `stable` moved back to 0.97.5 after the capture: sluice is not moved,
+/// naming the head, and react still moves.
+#[test]
+fn dependency_channel_a_release_behind_a_moved_channel_is_not_moved() {
+    let reading = sluice_and_react("0.97.2");
+    let held = hold_to_heads(
+        plan(&params(SLUICE_AND_REACT), &reading),
+        &stable_at(Ok(Some("0.97.5"))),
+    );
+    assert_eq!(
+        held.planned[0].verdict,
+        Verdict::Cannot(
+            "its dependency channel, timber stable, has its head at 0.97.5, not 0.98.0".into()
+        )
+    );
+    assert!(matches!(held.planned[1].verdict, Verdict::Move(_)));
+}
+
+/// Nothing answers at timber's address: sluice is not moved, naming the
+/// address, and the bump goes on with react.
+#[test]
+fn dependency_channel_an_unreached_channel_is_not_moved() {
+    let reading = sluice_and_react("0.97.2");
+    let down = "timber's serving process at 127.0.0.1:7420 did not answer: connection refused";
+    let held = hold_to_heads(
+        plan(&params(SLUICE_AND_REACT), &reading),
+        &stable_at(Err(down)),
+    );
+    let Verdict::Cannot(why) = &held.planned[0].verdict else {
+        panic!("sluice moves: {:?}", held.planned[0])
+    };
+    assert!(why.contains("127.0.0.1:7420"), "{why}");
+    assert!(matches!(held.planned[1].verdict, Verdict::Move(_)));
+}
+
+/// A checkout that pins sluice at 0.98.0 meets the release, and the bump
+/// asks no channel about sluice.
+#[test]
+fn dependency_channel_a_met_dependency_gives_no_move_to_ask_about() {
+    let reading = sluice_and_react("0.98.0");
+    let planned = plan(&params(SLUICE_AND_REACT), &reading);
+    assert_eq!(planned.planned[0].verdict, Verdict::Met);
+    assert!(asks(&planned, &reading).is_empty());
 }
