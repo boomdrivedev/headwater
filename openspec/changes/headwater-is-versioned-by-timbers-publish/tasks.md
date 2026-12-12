@@ -111,7 +111,7 @@ headwater itself is released, so no page changes.
   and
   `git grep -n -E 'set-version|release-commit|check-versions|check-release|root:versions|root:release|versions and release' -- moon.yml nix/moon.yml .moon/workspace.yml treefmt.nix`
   prints nothing.
-- [ ] 3.3 `flake.nix`'s package takes nixpkgs' SQLite, `pkgs.sqlite` in
+- [x] 3.3 `flake.nix`'s package takes nixpkgs' SQLite, `pkgs.sqlite` in
   `buildInputs` and `pkgs.pkg-config` in `nativeBuildInputs`, on every
   platform, so that the SQLite bindings that LiveStore's crates build at
   each build find `sqlite3.h`, and the package builds again, as it has
