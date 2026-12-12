@@ -36,7 +36,7 @@
 //! cadence of seven days, and binds every profile: each description that
 //! recognises a file it tracks, and every release lookup.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -146,13 +146,50 @@ pub struct TimberBinding {
 /// GitHub, outright or by a prefix, with the branch; no release lookup
 /// answers for them.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+#[serde(try_from = "GitEntry")]
 pub struct GitBinding {
-    #[serde(default)]
     pub identities: Vec<String>,
-    #[serde(default)]
     pub prefixes: Vec<String>,
     pub branch: String,
+}
+
+/// A `[[git]]` entry as the file spells it, before its `branch` is found.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GitEntry {
+    #[serde(default)]
+    identities: Vec<String>,
+    #[serde(default)]
+    prefixes: Vec<String>,
+    branch: Option<String>,
+}
+
+impl TryFrom<GitEntry> for GitBinding {
+    type Error = String;
+
+    fn try_from(entry: GitEntry) -> Result<GitBinding, String> {
+        let Some(branch) = entry.branch else {
+            let named: Vec<&str> = entry
+                .identities
+                .iter()
+                .chain(&entry.prefixes)
+                .map(String::as_str)
+                .collect();
+            return Err(format!(
+                "the [[git]] entry that names {} gives no branch",
+                if named.is_empty() {
+                    "nothing".to_string()
+                } else {
+                    named.join(", ")
+                }
+            ));
+        };
+        Ok(GitBinding {
+            identities: entry.identities,
+            prefixes: entry.prefixes,
+            branch,
+        })
+    }
 }
 
 /// The channel of a producer from which a consumer takes each pin of it:
@@ -347,7 +384,37 @@ impl Config {
                 )));
             }
         }
+        config.refuse_two_entries_alike()?;
         Ok(config)
+    }
+
+    /// Refuses a file in which two `[[timber]]` or `[[git]]` entries name
+    /// one identity outright or give one prefix, so that at most one entry
+    /// names an identity closest.
+    fn refuse_two_entries_alike(&self) -> Result<(), ConfigError> {
+        let entries: Vec<Entry<'_>> = self
+            .timber
+            .iter()
+            .map(Entry::Timber)
+            .chain(self.git.iter().map(Entry::Git))
+            .collect();
+        for (how, prefixes) in [("name", false), ("give the prefix", true)] {
+            let mut seen = BTreeSet::new();
+            for entry in &entries {
+                let names = if prefixes {
+                    entry.prefixes()
+                } else {
+                    entry.identities()
+                };
+                let named: BTreeSet<&String> = names.iter().collect();
+                if let Some(twice) = named.into_iter().find(|name| !seen.insert(*name)) {
+                    return Err(ConfigError(format!(
+                        "two [[timber]] or [[git]] entries {how} {twice}, and a dependency takes its pins from one channel"
+                    )));
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The tier that names `identity`: one naming it outright before one
