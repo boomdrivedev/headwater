@@ -201,3 +201,53 @@ fn dependency_channel_check_writes_nothing() {
         assert_eq!(std::fs::read_dir(home).unwrap().count(), 0, "{home:?}");
     }
 }
+
+/// The binary's check of the checkout at `repo`, with timber's address at
+/// one nothing answers and a path that holds git alone, so neither timber
+/// nor `gh` can be asked.
+fn binary(repo: &Path) -> std::process::Output {
+    let bin = tempfile::tempdir().unwrap();
+    let git = String::from_utf8(
+        Command::new("sh")
+            .args(["-c", "command -v git"])
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(git.trim(), bin.path().join("git")).unwrap();
+    Command::new(env!("CARGO_BIN_EXE_headwater"))
+        .args(["check", "--repo"])
+        .arg(repo)
+        .env("PATH", bin.path())
+        .env("HEADWATER_TIMBER_ADDRESS", "127.0.0.1:9")
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn check_binary_refuses_a_misspelt_binding() {
+    let dir = checkout("[binding]\nrelease_lookups = [\"timbr\"]\n");
+    let out = binary(dir.path());
+    assert_eq!(out.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("timbr"), "{stderr}");
+    assert!(out.stdout.is_empty());
+}
+
+#[test]
+fn check_binary_passes_a_checkout_with_no_dependency_channel() {
+    let dir = checkout("");
+    let out = binary(dir.path());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{stdout}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        stdout,
+        "0 held, 0 refused, 0 unreached; 3 dependencies with no dependency channel\n"
+    );
+}

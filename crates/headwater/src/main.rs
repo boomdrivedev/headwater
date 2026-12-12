@@ -1,13 +1,14 @@
 //! `headwater`: what a repository depends on, and every newer release of
-//! each, with upstream's notes and its level; and the Boomdrive plugin's
-//! adapter and bump.
+//! each, with upstream's notes and its level; the check that holds each
+//! pin to its dependency channel; and the Boomdrive plugin's adapter and
+//! bump.
 
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use headwater::{ack, render, scan};
+use headwater::{ack, check, render, scan};
 use headwater_boomdrive::bump::{self, Ended, Params};
 use headwater_core::reading::repository;
 use headwater_core::{read_repository, Options};
@@ -107,6 +108,17 @@ enum Command {
         /// `drive`, else HEADWATER_DRIVE, else local
         #[arg(long)]
         drive: Option<String>,
+    },
+    /// Hold each pin of each dependency that has a dependency channel to
+    /// that channel; the exit is 0 where every pin is held, 1 where one is
+    /// refused or unreached, and 2 where the input is refused
+    Check {
+        /// The checkout to read; the current directory by default
+        #[arg(long, default_value = ".")]
+        repo: PathBuf,
+        /// Print the answer as one JSON document
+        #[arg(long)]
+        json: bool,
     },
     /// The kind headwater/bump's one script: move each dependency the
     /// parameters name to its release, as the checkout spells its move,
@@ -307,6 +319,28 @@ fn main() -> ExitCode {
                     eprintln!("headwater ack: {why}");
                     ExitCode::FAILURE
                 }
+            }
+        }
+        Command::Check { repo, json } => {
+            let checked = match check::check(&repo, check::Lookups::default()) {
+                Ok(checked) => checked,
+                Err(refused) => {
+                    eprintln!("headwater check: {refused}");
+                    return ExitCode::from(2);
+                }
+            };
+            let rendered = if json {
+                check::json(&checked)
+            } else {
+                check::text(&checked)
+            };
+            if write!(out, "{rendered}").is_err() {
+                return ExitCode::FAILURE;
+            }
+            if checked.passed() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
             }
         }
         Command::Bump { repo, params } => {
