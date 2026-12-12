@@ -1,0 +1,14 @@
+{
+ "exit": 0,
+ "stdout": {
+  "url": "https://api.github.com/repos/boomdrivedev/schemas/compare/stable...9f2c1a07e0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5",
+  "html_url": "https://github.com/boomdrivedev/schemas/compare/stable...9f2c1a07e0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5",
+  "status": "diverged",
+  "ahead_by": 1,
+  "behind_by": 2,
+  "total_commits": 1,
+  "commits": [],
+  "files": []
+ },
+ "stderr": ""
+}

@@ -4,6 +4,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
+use std::path::Path;
 
 use headwater_core::seams::{
     Advisories, Advisory, AdvisoryLookup, AdvisoryQuery, ChannelHeld, Listing, NotesAnswer, Query,
@@ -12,6 +13,7 @@ use headwater_core::seams::{
 use headwater_core::{Identity, TagScheme};
 use headwater_lookups::cargo_index::CargoIndex;
 use headwater_lookups::deps_dev::DepsDev;
+use headwater_lookups::git::Branches;
 use headwater_lookups::github::{GitHubReleases, GraphQl};
 use headwater_lookups::golang::Go;
 use headwater_lookups::mise::Mise;
@@ -299,6 +301,118 @@ fn made(answers: &[(&str, &str, Value)]) -> (tempfile::TempDir, Answers) {
     }
     let recorded = Answers::new(root.path());
     (root, recorded)
+}
+
+const SCHEMAS_HEAD: &str = "1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9";
+const BEHIND: &str = "3713d3138a934704e357f70c646e2c693f96c8ba";
+
+/// The branch lookup over the recorded answers, from a checkout it sends
+/// nothing of.
+fn branches(recorded: &Answers) -> Branches<&Answers> {
+    Branches::new(recorded, Path::new("/work/checkout"))
+}
+
+fn schemas() -> Identity {
+    Identity::github("boomdrivedev", "schemas")
+}
+
+#[test]
+fn dependency_channel_branch_answers_its_head() {
+    let recorded = recorded();
+    assert_eq!(
+        branches(&recorded).head(&schemas(), "stable"),
+        Ok(SCHEMAS_HEAD.to_string())
+    );
+}
+
+#[test]
+fn dependency_channel_branch_a_commit_behind_the_head_is_on_its_line() {
+    let recorded = recorded();
+    let lookup = branches(&recorded);
+    assert_eq!(lookup.on_line(&schemas(), "stable", BEHIND), Ok(true));
+}
+
+#[test]
+fn dependency_channel_branch_a_diverged_commit_is_off_its_line() {
+    let recorded = recorded();
+    let lookup = branches(&recorded);
+    assert_eq!(
+        lookup.on_line(
+            &schemas(),
+            "stable",
+            "9f2c1a07e0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5"
+        ),
+        Ok(false)
+    );
+}
+
+/// A comparison GitHub answers `Not Found`, once the branch was read, is
+/// a commit GitHub does not know there.
+#[test]
+fn dependency_channel_branch_an_unknown_commit_is_off_its_line() {
+    let recorded = recorded();
+    let lookup = branches(&recorded);
+    assert_eq!(
+        lookup.on_line(
+            &schemas(),
+            "stable",
+            "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00"
+        ),
+        Ok(false)
+    );
+}
+
+#[test]
+fn dependency_channel_branch_no_such_branch_is_unreached() {
+    let recorded = recorded();
+    let why = branches(&recorded).head(&schemas(), "stabel").unwrap_err();
+    assert!(why.contains("stabel"), "{why}");
+    assert!(why.contains("Branch not found (HTTP 404)"), "{why}");
+}
+
+#[test]
+fn dependency_channel_branch_gh_not_signed_in_is_unreached() {
+    let recorded = recorded();
+    let why = branches(&recorded)
+        .head(&Identity::github("boomdrivedev", "flume"), "stable")
+        .unwrap_err();
+    assert!(why.contains("gh auth login"), "{why}");
+}
+
+#[test]
+fn dependency_channel_branch_an_npm_identity_is_unreached() {
+    let recorded = recorded();
+    let left_pad = Identity::parse("pkg:npm/left-pad").unwrap();
+    let why = branches(&recorded).head(&left_pad, "stable").unwrap_err();
+    assert!(
+        why.contains("pkg:npm/left-pad names no repository on GitHub"),
+        "{why}"
+    );
+    assert!(recorded.ran().is_empty());
+}
+
+/// GitHub is asked of the owner, the name, the branch and the commit, and
+/// of nothing else of the checkout: no environment is added, and the
+/// checkout's path is no argument.
+#[test]
+fn dependency_channel_branch_asks_only_owner_name_branch_and_commit() {
+    let recorded = recorded();
+    let lookup = branches(&recorded);
+    lookup.head(&schemas(), "stable").unwrap();
+    lookup.on_line(&schemas(), "stable", BEHIND).unwrap();
+    assert_eq!(
+        recorded.ran(),
+        vec![
+            "gh api repos/boomdrivedev/schemas/branches/stable".to_string(),
+            format!("gh api repos/boomdrivedev/schemas/compare/stable...{BEHIND}"),
+        ]
+    );
+    assert!(recorded
+        .environments
+        .lock()
+        .unwrap()
+        .iter()
+        .all(|(_, added)| added.is_empty()));
 }
 
 fn npm_query(name: &str) -> Query {
