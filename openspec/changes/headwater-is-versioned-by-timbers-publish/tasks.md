@@ -63,7 +63,7 @@ headwater itself is released, so no page changes.
   findings made with the fixtures' revision give it as their
   `headwater`. Check:
   `devenv shell -- moon run core:test-files -- --test held --test report --test store`.
-- [ ] 2.4 In `schema/v1/Scanned.schema.json`, `headwater`'s description
+- [x] 2.4 In `schema/v1/Scanned.schema.json`, `headwater`'s description
   is "The revision of headwater that made the findings: the commit that
   its binary names.", and the example's `headwater` is the fixtures'
   revision [3]. Write `crates/headwater-store/src/events/` again with
