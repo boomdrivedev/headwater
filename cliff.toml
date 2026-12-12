@@ -1,11 +1,11 @@
-# git-cliff: the next version and the release notes, from the
-# conventional commits since the newest v* tag. CI releases with it on each
-# push to main; `devenv shell -- release-preview` shows what would be
-# released. The version lives in the tree of the tag's release commit,
-# which writes it into every file that carries headwater's (set-version.sh,
-# release-commit.sh); main's tree names 0.0.0. The tag names
-# that commit, off main's history, so CI reckons with `--unreleased`,
-# whose range starts at the newest tag.
+# git-cliff: the template of headwater's notes. timber's publish renders
+# each version's notes under this file; the version comes from timber's
+# version rule, which counts only the tags that the landed commit reaches.
+# The file names no output, so headwater takes no release commit
+# (a-release-commit-is-an-option-that-writes-only-git-cliffs-outputs).
+# `devenv shell -- release-preview` reckons with [git] and [bump]: the
+# conventional commits since the newest v* tag, and the next version from
+# them.
 
 [changelog]
 header = ""

@@ -135,7 +135,7 @@ headwater itself is released, so no page changes.
   prints `headwater revision `, the revision, `, built by rustc `. The
   last two need the nix daemon and the network, which no moon task has,
   so they are run by hand.
-- [ ] 3.5 `cliff.toml`'s tables stay as they are, and its head comment
+- [x] 3.5 `cliff.toml`'s tables stay as they are, and its head comment
   says: timber's publish renders each version's notes under this file;
   the version comes from timber's version rule, which counts only the
   tags that the landed commit reaches; the file names no output, so
