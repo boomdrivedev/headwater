@@ -5,8 +5,8 @@ the check it names passes, run as it names it.
 
 ## 1. The licenses and the manifests
 
-- [ ] 1.1 `LICENSE` moves to `LICENSE-MIT`, whose copyright line reads `Copyright (c) 2026 MadSwan LLC`, and `LICENSE-APACHE` holds the Apache License, Version 2.0, each byte for byte boom's; `treefmt.nix` excludes both by name in place of `LICENSE`. Verify with `devenv shell -- moon run root:format`.
-- [ ] 1.2 The Cargo workspace's `license` is `MIT OR Apache-2.0`, which each crate takes with `license.workspace = true`; the `meta.license` of the flake's `headwater` lists `pkgs.lib.licenses.mit` and `pkgs.lib.licenses.asl20`; `site/package.json` states `MIT OR Apache-2.0`. Verify with `devenv shell -- moon run cli:typecheck nix:lint nix:typecheck site:format root:format`.
+- [x] 1.1 `LICENSE` moves to `LICENSE-MIT`, whose copyright line reads `Copyright (c) 2026 MadSwan LLC`, and `LICENSE-APACHE` holds the Apache License, Version 2.0, each byte for byte boom's; `treefmt.nix` excludes both by name in place of `LICENSE`. Verify with `devenv shell -- moon run root:format`.
+- [x] 1.2 The Cargo workspace's `license` is `MIT OR Apache-2.0`, which each crate takes with `license.workspace = true`; the `meta.license` of the flake's `headwater` lists `pkgs.lib.licenses.mit` and `pkgs.lib.licenses.asl20`; `site/package.json` states `MIT OR Apache-2.0`. Verify with `devenv shell -- moon run cli:typecheck nix:lint nix:typecheck site:format root:format`.
 
 ## 2. The licenses of headwater's crates
 
