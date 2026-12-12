@@ -160,7 +160,7 @@ headwater itself is released, so no page changes.
   `git grep -n -E '0\.0\.0|set-version|release-commit|versions and release' -- CLAUDE.md`
   prints nothing, and the section is read by hand, since no task reads
   Markdown (`no-task-reads-markdown`).
-- [ ] 3.7 Write `docs/adr/0010-headwater-names-no-version-and-releases-nothing-itself.md`,
+- [x] 3.7 Write `docs/adr/0010-headwater-names-no-version-and-releases-nothing-itself.md`,
   a MADR record in the form of record 0008: `number: 10`, its title,
   `status: proposed`, the date, and as decision-makers this change's
   design and its apply stage [8]. Its context cites the five claims of
