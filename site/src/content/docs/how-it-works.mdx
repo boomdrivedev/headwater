@@ -206,6 +206,78 @@ it.
 The fixer, a coding agent or a person, decides whether to make the
 change, and the repository's own gate decides whether it lands.
 
+## Each pin on its dependency channel
+
+A consumer takes each producer of the family from one channel, its
+dependency channel, and names it in `.config/headwater.toml`: a
+`[[timber]]` entry names a timber channel, and a `[[git]]` entry names a
+branch of the producer's repository on GitHub. Each entry names
+identities outright, or by a prefix:
+
+```toml
+[[timber]]
+prefixes = ["pkg:github/boomdrivedev/"]
+channel = "stable"
+
+[[timber]]
+prefixes = ["pkg:github/boomdrivedev/crew"]
+channel = "beta"
+
+[[git]]
+identities = ["pkg:github/boomdrivedev/schemas"]
+branch = "stable"
+```
+
+An identity's dependency channel is the entry of either kind that names
+it outright, else the one whose prefix of it is longest. Above, schemas
+is held to its branch `stable`, crew to timber's `beta`, flume to
+timber's `stable`, and lodash, which no entry names, to no channel. A
+file in which two entries name one identity outright, or give one
+prefix, is refused, naming it, and so is a `[[git]]` entry that gives no
+`branch`. A scan asks timber alone about a dependency on a timber
+channel, and no release lookup about one on a branch, which it reports
+as known to no lookup.
+
+`headwater check` holds each pin of each dependency that has a
+dependency channel to that channel. A timber channel held a version its
+head or a promotion of its chain moved it to, so a pin the channel held
+and has since left still passes. A branch held the commit the lock
+records where the branch's head is that commit or descends from it,
+which GitHub's comparison answers through your own `gh` sign-in. A pin
+that gives nothing to ask about, a timber channel's pin at a branch or
+a branch's pin with no commit, is refused, and a pin whose channel
+cannot be asked is unreached; either fails the check. A dependency no
+entry names is asked about by no channel and counted. The check writes
+nothing, and asks every channel on every run:
+
+```text
+$ headwater check
+flume 0.32.0 at flake.lock#/nodes/flume, timber stable: refused: flume's stable never held 0.32.0; its head is 0.31.2
+schemas commit 3713d3138a934704e357f70c646e2c693f96c8ba at flake.lock#/nodes/schemas, branch stable: held
+1 held, 1 refused, 0 unreached; 41 dependencies with no dependency channel
+$ echo $?
+1
+```
+
+It exits 0 where every pin is held, 1 where one is refused or
+unreached, and 2 where it refuses its input, a binding it cannot read
+among them; `--json` gives the same as one document. It is a required
+check of the consumer's main gate alone, a moon task `headwater:check`
+that runs `headwater check`, so a bolt may pin a beta artifact to test
+against staging, and main takes only what each channel held:
+
+```toml
+# .config/sluice.toml
+[branches."bolt/*"]
+required = ["#check-static"]
+
+[branches.main]
+required = ["#check-static", "headwater:check"]
+```
+
+The check reads timber through the host's serving process, so it runs on
+the host and on no forge runner.
+
 ## What headwater keeps
 
 headwater keeps its state in its store for the drive, as events: one

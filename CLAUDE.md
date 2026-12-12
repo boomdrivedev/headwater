@@ -17,7 +17,12 @@ cadence, and keeps its held state in its store for the drive
 (`stores/headwater_<drive>/` of `$XDG_STATE_HOME/headwater`, else
 `~/.local/state/headwater`), each release's notes in its data folder
 (`notes/` of `$XDG_DATA_HOME/headwater`, else `~/.local/share/headwater`),
-and nothing in the clone's git directory. The store's events are
+and nothing in the clone's git directory. `headwater check` holds each
+pin of each dependency that has a dependency channel, a `[[timber]]`
+entry's channel or a `[[git]]` entry's branch, to that channel, through
+the timber lookup and the branch lookup (`crates/headwater-lookups`,
+`git.rs` and `channels.rs`), and writes nothing; `headwater bump` moves
+such a dependency only to its channel's head. The store's events are
 `schema/v1/`, whose Rust weir writes into
 `crates/headwater-store/src/events/`. OSV (C.5) is the advisory lookup
 bound: it answers for the Package URL types `npm`, `pypi`, `cargo`,

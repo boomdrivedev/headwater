@@ -43,6 +43,7 @@ headwater ack pkg:npm/lodash@4.17.21 --dismiss # a person's word on one release:
 headwater scan --disregard-acknowledgements    # the report the pins alone decide
 headwater capture --raw-dir "$(mktemp -d)"     # millpond's adapter: capture lines
 headwater bump params.json                     # the kind headwater/bump's move: a commit per dependency
+headwater check                                # each pin held to its dependency channel: exit 0, 1, or 2 on a refused input
 ```
 
 ## What it does
@@ -70,6 +71,10 @@ headwater bump params.json                     # the kind headwater/bump's move:
 - **Scans what matters most more often.** A repository names tiers of its
   dependencies, each with a cadence; a scan reaches the sources of the tiers
   that are due.
+- **Holds each pin to its dependency channel.** `.config/headwater.toml`
+  names a timber channel or a branch for each producer of the family, and
+  `headwater check`, a required check of a consumer's main gate, refuses a
+  pin its channel never held.
 - **Keeps its state in its store for the drive**, outside the repository's
   content and its git directory, shared by every checkout of a repository
   on every host of the drive, and synced through Boomdrive's cloud while an
