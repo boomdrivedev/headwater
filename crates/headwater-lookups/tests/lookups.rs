@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 
 use headwater_core::seams::{
-    Advisories, Advisory, AdvisoryLookup, AdvisoryQuery, Listing, NotesAnswer, Query,
+    Advisories, Advisory, AdvisoryLookup, AdvisoryQuery, ChannelHeld, Listing, NotesAnswer, Query,
     ReleaseLookup, Severity,
 };
 use headwater_core::{Identity, TagScheme};
@@ -19,7 +19,7 @@ use headwater_lookups::npm::Npm;
 use headwater_lookups::osv::{Osv, OsvApi};
 use headwater_lookups::python_index::PythonIndex;
 use headwater_lookups::seams::{key, Recorded as Answers};
-use headwater_lookups::timber::{Bound, StatusSource, Timber};
+use headwater_lookups::timber::{ask_chain, Bound, StatusSource, Timber};
 use serde_json::{json, Value};
 
 fn answer(name: &str) -> Value {
@@ -216,6 +216,72 @@ fn forty_three_timber_unreached() {
         matches!(&lookup.list_releases(&[query("boomdrivedev", "sluice")])[0].1,
         Listing::Unreached(why) if why.contains("not_landed"))
     );
+}
+
+fn flume(channel: &str) -> Bound {
+    Bound {
+        identity: Identity::github("boomdrivedev", "flume"),
+        channel: channel.into(),
+        component: None,
+    }
+}
+
+/// flume's `stable`, promoted to 0.31.0 and then 0.31.2, held both, with
+/// its head at 0.31.2.
+#[test]
+fn dependency_channel_timber_answers_every_version_its_chain_held() {
+    let held = ask_chain(
+        &Status(Ok(answer("timber-status-chain.json"))),
+        &flume("stable"),
+    )
+    .unwrap();
+    assert_eq!(held.head.as_deref(), Some("0.31.2"));
+    assert_eq!(held.versions, vec!["0.31.0", "0.31.2"]);
+
+    // A channel whose chain holds none held its head alone.
+    let sluice = ask_chain(&Status(Ok(answer("timber-status.json"))), &bound("stable")).unwrap();
+    assert_eq!(sluice.versions, vec!["0.22.0"]);
+}
+
+/// flume's `beta`, never moved, held none.
+#[test]
+fn dependency_channel_timber_an_empty_channel_held_none() {
+    let held = ask_chain(
+        &Status(Ok(answer("timber-status-chain.json"))),
+        &flume("beta"),
+    )
+    .unwrap();
+    assert_eq!(
+        held,
+        ChannelHeld {
+            head: None,
+            versions: vec![]
+        }
+    );
+}
+
+/// A refusal, a chain that is not a list and a promotion that names no
+/// version are each unreached, never an empty channel.
+#[test]
+fn dependency_channel_timber_a_refused_chain_is_unreached() {
+    let refused = json!({"answer": "ok", "value": {"channels": {"answer": "refused",
+        "refused": {"why": {"not_landed": {"branch": "main"}}}}}});
+    let why = ask_chain(&Status(Ok(refused)), &flume("stable")).unwrap_err();
+    assert!(why.contains("not_landed"), "{why}");
+
+    let down = ask_chain(&Status(Err("connection refused".into())), &flume("stable"));
+    assert_eq!(down, Err("connection refused".to_string()));
+
+    let mut status = answer("timber-status-chain.json");
+    let chain = &mut status["value"]["channels"]["value"]["channels"][1]["at"]["value"]["chain"];
+    *chain = json!({"not": "a list"});
+    let why = ask_chain(&Status(Ok(status.clone())), &flume("stable")).unwrap_err();
+    assert!(why.contains("not a list"), "{why}");
+
+    status["value"]["channels"]["value"]["channels"][1]["at"]["value"]["chain"] =
+        json!([["sha256:3333", {"to": {}}]]);
+    let why = ask_chain(&Status(Ok(status)), &flume("stable")).unwrap_err();
+    assert!(why.contains("names no version"), "{why}");
 }
 
 /// The answers recorded under `tests/answers`.

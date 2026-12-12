@@ -69,6 +69,24 @@ impl Query {
     }
 }
 
+/// What a timber channel held: each version its head and the promotions
+/// of its chain moved it to, oldest first and each once, and its head; an
+/// empty channel held none and has no head.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ChannelHeld {
+    pub head: Option<String>,
+    pub versions: Vec<String>,
+}
+
+/// What a branch answers of one commit: its head, and whether the commit
+/// is the head or one the head descends from.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct OnLine {
+    pub head: String,
+    pub commit: String,
+    pub on_line: bool,
+}
+
 /// What upstream wrote of a release, whole and unchanged; that it wrote
 /// nothing; or that the notes lookup could not be read, which never keeps
 /// the release out of a report.
