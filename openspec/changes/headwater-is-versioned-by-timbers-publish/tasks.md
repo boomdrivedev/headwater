@@ -86,7 +86,7 @@ headwater itself is released, so no page changes.
 
 ## 3. headwater releases nothing itself
 
-- [ ] 3.1 In `.github/workflows/ci.yml`, the jobs `version`, `binaries`
+- [x] 3.1 In `.github/workflows/ci.yml`, the jobs `version`, `binaries`
   and `release` go [5]. The `build` job no longer evaluates the
   package's version. After `nix build .#default`, its case holds
   `./result/bin/headwater --version` to
