@@ -5,7 +5,10 @@
 //! adapter, prints one capture per newer release in the capture contract
 //! millpond reads, and `headwater bump`, the one script of its kind
 //! `headwater/bump`, moves each release a launch names and commits it.
+//! `headwater check`, a required check of a consumer's main gate, holds
+//! each pin to its dependency channel.
 
 pub mod ack;
+pub mod check;
 pub mod render;
 pub mod scan;

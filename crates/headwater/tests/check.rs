@@ -1,0 +1,203 @@
+//! `headwater check` over a checkout on disk: through the library, with
+//! timber's status of flume and GitHub's recorded answers for schemas,
+//! the text and the JSON it gives, the binding it refuses, and that it
+//! writes nothing; and through the binary, its exit.
+
+use std::path::Path;
+use std::process::Command;
+
+use headwater::check::{check, json, text, Lookups};
+use headwater_lookups::seams::Recorded;
+use headwater_lookups::timber::StatusSource;
+use serde_json::Value;
+
+const BEHIND: &str = "3713d3138a934704e357f70c646e2c693f96c8ba";
+
+/// flume at v0.32.0, which only flume's beta held; schemas on its branch
+/// `stable` at a commit the branch's head descends from; and nixpkgs, on
+/// no dependency channel.
+fn lock() -> String {
+    format!(
+        r#"{{"nodes": {{
+  "flume": {{"locked": {{"type": "github", "owner": "boomdrivedev", "repo": "flume", "rev": "5b1f0a2e3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f"}},
+             "original": {{"type": "github", "owner": "boomdrivedev", "repo": "flume", "ref": "v0.32.0"}}}},
+  "schemas": {{"locked": {{"type": "github", "owner": "boomdrivedev", "repo": "schemas", "rev": "{BEHIND}"}},
+               "original": {{"type": "github", "owner": "boomdrivedev", "repo": "schemas", "ref": "stable"}}}},
+  "nixpkgs": {{"original": {{"type": "github", "owner": "NixOS", "repo": "nixpkgs", "ref": "nixos-unstable"}}}},
+  "root": {{"inputs": {{"flume": "flume", "schemas": "schemas", "nixpkgs": "nixpkgs"}}}}}},
+  "root": "root", "version": 7}}"#
+    )
+}
+
+const BINDING: &str = r#"[[timber]]
+identities = ["pkg:github/boomdrivedev/flume"]
+channel = "stable"
+
+[[git]]
+identities = ["pkg:github/boomdrivedev/schemas"]
+branch = "stable"
+"#;
+
+/// A checkout whose git tracks `flake.lock` and the binding given.
+fn checkout(binding: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    std::fs::write(path.join("flake.lock"), lock()).unwrap();
+    std::fs::create_dir_all(path.join(".config")).unwrap();
+    std::fs::write(path.join(".config/headwater.toml"), binding).unwrap();
+    for args in [&["init", "-q"][..], &["add", "."][..]] {
+        let status = Command::new("git")
+            .arg("-C")
+            .arg(path)
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    }
+    dir
+}
+
+/// timber's status of flume: its `stable` promoted to 0.31.0 and then
+/// 0.31.2, its `beta` empty.
+struct FlumeOnTimber;
+
+impl StatusSource for FlumeOnTimber {
+    fn status(&self, owner: &str, name: &str) -> Result<Value, String> {
+        assert_eq!((owner, name), ("boomdrivedev", "flume"));
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../headwater-lookups/tests/answers/timber-status-chain.json"
+        );
+        Ok(serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap())
+    }
+}
+
+/// timber, never asked.
+struct NoTimber;
+
+impl StatusSource for NoTimber {
+    fn status(&self, owner: &str, name: &str) -> Result<Value, String> {
+        panic!("timber was asked of {owner}/{name}")
+    }
+}
+
+/// The lookups' answers recorded under headwater-lookups' `tests/answers`.
+fn answers() -> Recorded {
+    Recorded::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../headwater-lookups/tests/answers"
+    ))
+}
+
+#[test]
+fn dependency_channel_check_text_gives_each_pin_and_the_counts() {
+    let dir = checkout(BINDING);
+    let recorded = answers();
+    let checked = check(
+        dir.path(),
+        Lookups {
+            timber: FlumeOnTimber,
+            run: &recorded,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        text(&checked),
+        format!(
+            "flume 0.32.0 at flake.lock#/nodes/flume, timber stable: refused: flume's stable never held 0.32.0; its head is 0.31.2\n\
+             schemas commit {BEHIND} at flake.lock#/nodes/schemas, branch stable: held\n\
+             1 held, 1 refused, 0 unreached; 1 dependency with no dependency channel\n"
+        )
+    );
+    assert!(!checked.passed());
+}
+
+#[test]
+fn dependency_channel_check_json_holds_what_the_text_gives() {
+    let dir = checkout(BINDING);
+    let recorded = answers();
+    let checked = check(
+        dir.path(),
+        Lookups {
+            timber: FlumeOnTimber,
+            run: &recorded,
+        },
+    )
+    .unwrap();
+    let document: Value = serde_json::from_str(&json(&checked)).unwrap();
+    let flume = &document["pins"][0];
+    assert_eq!(flume["identity"], "pkg:github/boomdrivedev/flume");
+    assert_eq!(flume["label"], "flume");
+    assert_eq!(flume["location"], "flake.lock#/nodes/flume");
+    assert_eq!(flume["pin"]["known"], "0.32.0");
+    assert_eq!(flume["channel"]["kind"], "timber");
+    assert_eq!(flume["channel"]["channel"], "stable");
+    assert_eq!(flume["verdict"], "refused");
+    assert_eq!(
+        flume["why"],
+        "flume's stable never held 0.32.0; its head is 0.31.2"
+    );
+    let schemas = &document["pins"][1];
+    assert_eq!(schemas["revision"], BEHIND);
+    assert_eq!(schemas["channel"]["kind"], "git");
+    assert_eq!(schemas["channel"]["branch"], "stable");
+    assert_eq!(schemas["verdict"], "held");
+    assert_eq!(document["unread"], serde_json::json!([]));
+    assert_eq!(
+        document["counts"],
+        serde_json::json!({"held": 1, "refused": 1, "unreached": 0, "no_channel": 1})
+    );
+}
+
+#[test]
+fn dependency_channel_check_refuses_a_binding_it_cannot_read() {
+    let dir = checkout("[binding]\nrelease_lookups = [\"timbr\"]\n");
+    let recorded = answers();
+    let refused = check(
+        dir.path(),
+        Lookups {
+            timber: NoTimber,
+            run: &recorded,
+        },
+    )
+    .unwrap_err();
+    assert!(refused.contains("timbr"), "{refused}");
+    assert!(recorded.ran().is_empty());
+}
+
+/// What git finds in the checkout, tracked, untracked and ignored.
+fn status(dir: &Path) -> String {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["status", "--porcelain", "--ignored"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    String::from_utf8(out.stdout).unwrap()
+}
+
+/// The check leaves the checkout's files as they were, and makes no
+/// folder where headwater keeps its state and its notes.
+#[test]
+fn dependency_channel_check_writes_nothing() {
+    let dir = checkout(BINDING);
+    let state = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    std::env::set_var("XDG_STATE_HOME", state.path());
+    std::env::set_var("XDG_DATA_HOME", data.path());
+    let before = status(dir.path());
+    let recorded = answers();
+    check(
+        dir.path(),
+        Lookups {
+            timber: FlumeOnTimber,
+            run: &recorded,
+        },
+    )
+    .unwrap();
+    assert_eq!(status(dir.path()), before);
+    for home in [state.path(), data.path()] {
+        assert_eq!(std::fs::read_dir(home).unwrap().count(), 0, "{home:?}");
+    }
+}

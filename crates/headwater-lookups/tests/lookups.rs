@@ -6,6 +6,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::Path;
 
+use headwater_core::check::Asked;
 use headwater_core::config::DependencyChannel;
 use headwater_core::seams::{
     Advisories, Advisory, AdvisoryLookup, AdvisoryQuery, ChannelAnswer, ChannelHeld, Listing,
@@ -13,7 +14,7 @@ use headwater_core::seams::{
 };
 use headwater_core::{Identity, TagScheme};
 use headwater_lookups::cargo_index::CargoIndex;
-use headwater_lookups::channels::{Ask, Channels};
+use headwater_lookups::channels::Channels;
 use headwater_lookups::deps_dev::DepsDev;
 use headwater_lookups::git::Branches;
 use headwater_lookups::github::{GitHubReleases, GraphQl};
@@ -450,7 +451,7 @@ fn dependency_channel_one_channel_is_asked_once_for_two_pins() {
         branch: "stable".into(),
     };
     let flume = Identity::github("boomdrivedev", "flume");
-    let ask = |identity: &Identity, channel: &DependencyChannel, commit: Option<&str>| Ask {
+    let ask = |identity: &Identity, channel: &DependencyChannel, commit: Option<&str>| Asked {
         identity: identity.clone(),
         channel: channel.clone(),
         commit: commit.map(str::to_string),

@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use headwater_core::check::Asked;
 use headwater_core::config::DependencyChannel;
 use headwater_core::seams::{BranchAnswer, ChannelAnswered, ChannelAnswers};
 use headwater_core::Identity;
@@ -13,16 +14,6 @@ use headwater_core::Identity;
 use crate::git::Branches;
 use crate::seams::Run;
 use crate::timber::{ask_chain, Bound, StatusSource};
-
-/// One pin to ask about: the dependency's identity, its channel, and the
-/// commit its lock records, which a branch is asked about. A pin asked
-/// with no commit asks its channel's head alone.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Ask {
-    pub identity: Identity,
-    pub channel: DependencyChannel,
-    pub commit: Option<String>,
-}
 
 /// The lookups a dependency channel is asked through.
 pub struct Channels<S: StatusSource, R: Run> {
@@ -32,8 +23,9 @@ pub struct Channels<S: StatusSource, R: Run> {
 
 impl<S: StatusSource, R: Run> Channels<S, R> {
     /// Each distinct channel of `asks` asked once, and each distinct commit
-    /// of a branch once, once its head was read.
-    pub fn ask(&self, asks: &[Ask]) -> ChannelAnswers {
+    /// of a branch once, once its head was read. A pin asked with no commit
+    /// asks its channel's head alone.
+    pub fn ask(&self, asks: &[Asked]) -> ChannelAnswers {
         let mut commits: BTreeMap<(Identity, DependencyChannel), BTreeSet<&str>> = BTreeMap::new();
         for ask in asks {
             let asked = commits
