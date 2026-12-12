@@ -5,6 +5,12 @@
 //! whether the place may land with no agent
 //! (`an-update-lands-with-no-agent-only-where-no-release-asks-a-step-by-hand`).
 //!
+//! A dependency that has a dependency channel moves only to that
+//! channel's head: before the bump runs, each planned move of one is held
+//! to the head its channel answers, and one whose release is not that
+//! head is named not moved
+//! (`dependency-channels-are-named-in-headwater-and-checked-in-the-merge-gate`).
+//!
 //! It runs no text the parameters carry: their `move` is read as nothing,
 //! and a version holds only characters a shell reads as text, so each
 //! move it runs is headwater's own words
@@ -15,6 +21,8 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use headwater_core::check::Asked;
+use headwater_core::config::DependencyChannel;
 use headwater_core::{
     describe_move, read_repository, Dependency, Identity, Order, Pin, Reading, Rules, TagScheme,
 };
@@ -291,6 +299,88 @@ fn verdict(dependency: &Dependency, pin: &str, version: &str) -> Verdict {
         }
     }
     Verdict::Move(moves)
+}
+
+/// The head of a dependency's channel, as its channel answered: a timber
+/// channel's version, none where it is empty, or a branch's commit; or why
+/// the channel was not reached.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Head {
+    pub identity: Identity,
+    pub channel: DependencyChannel,
+    pub head: Result<Option<String>, String>,
+}
+
+/// What to ask before the bump runs: the head of the dependency channel of
+/// each dependency `plan` would move that has one. A met dependency, and
+/// one the bump cannot move, give nothing to ask about.
+pub fn asks(plan: &Plan, reading: &Reading) -> Vec<Asked> {
+    plan.planned
+        .iter()
+        .filter(|planned| matches!(planned.verdict, Verdict::Move(_)))
+        .filter_map(|planned| {
+            reading
+                .config
+                .dependency_channel(&planned.identity)
+                .map(|channel| Asked {
+                    identity: planned.identity.clone(),
+                    channel,
+                    commit: None,
+                })
+        })
+        .collect()
+}
+
+/// `plan` with each move of a dependency that has a dependency channel
+/// held to the channel's head in `heads`: a move whose release is the head,
+/// a timber head's version by the dependency's version rules or a branch's
+/// head commit, stands; any other becomes one the bump cannot make, naming
+/// the head, or why the channel was not reached. A dependency `heads` does
+/// not name keeps its verdict.
+pub fn hold_to_heads(plan: Plan, heads: &[Head]) -> Plan {
+    let planned = plan
+        .planned
+        .into_iter()
+        .map(|mut planned| {
+            let found = heads.iter().find(|h| h.identity == planned.identity);
+            if let (Verdict::Move(_), Some(head)) = (&planned.verdict, found) {
+                if let Some(why) = off_head(&planned, head) {
+                    planned.verdict = Verdict::Cannot(why);
+                }
+            }
+            planned
+        })
+        .collect();
+    Plan { planned }
+}
+
+/// Why `planned`'s release is not its channel's head; none where it is.
+fn off_head(planned: &Planned, head: &Head) -> Option<String> {
+    let channel = &head.channel;
+    let version = &planned.version;
+    let at = match &head.head {
+        Err(why) => {
+            return Some(format!(
+                "its dependency channel, {channel}, was not reached: {why}"
+            ))
+        }
+        Ok(None) => {
+            return Some(format!(
+                "its dependency channel, {channel}, holds no version"
+            ))
+        }
+        Ok(Some(at)) => at,
+    };
+    let is_head = match channel {
+        DependencyChannel::Timber { .. } => {
+            Rules::of(&planned.identity, &TagScheme::default()).order(version, at) == Order::Same
+        }
+        DependencyChannel::Git { .. } => {
+            version == at || (version.len() >= 7 && at.starts_with(version.as_str()))
+        }
+    };
+    (!is_head)
+        .then(|| format!("its dependency channel, {channel}, has its head at {at}, not {version}"))
 }
 
 /// How the bump ended for one dependency.
