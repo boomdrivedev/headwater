@@ -15,7 +15,7 @@ members = [
 # the tree alone and the binary says it, as timber's does.
 version = "0.0.0"
 edition = "2021"
-license = "MIT"
+license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
 clap = { version = "4", features = ["derive"] }

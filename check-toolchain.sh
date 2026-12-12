@@ -2,8 +2,10 @@
 # Every Rust tool the gate runs is the build .prototools pins, on every
 # host: rust-toolchain.toml names the same version, and rustc, cargo,
 # clippy and rustfmt each report it, as timber's check-toolchain.sh holds
-# them. A tool found in another toolchain, a runner's rustup default say,
-# fails here rather than holding the tree to another version's rules.
+# them; and cargo-deny, which root:licenses runs, is the version devenv.nix
+# asserts of nixpkgs' build. A tool found in another toolchain, a runner's
+# rustup default say, fails here rather than holding the tree to another
+# version's rules.
 set -eu
 
 fail() {
@@ -33,3 +35,12 @@ same() {
 same clippy "$(cargo clippy --version)"
 same rustfmt "$(rustfmt --version)"
 echo "rustc, cargo, clippy and rustfmt are $pin"
+
+# cargo-deny, which root:licenses runs over the license of each crate that
+# the workspace's build resolves (a-tools-dependencies-leave-its-license-free),
+# the version devenv.nix asserts.
+deny=$(sed -n 's/^ *assert pkgs\.cargo-deny\.version == "\(.*\)";$/\1/p' devenv.nix)
+[ -n "$deny" ] || fail "devenv.nix asserts no cargo-deny version"
+[ "$(cargo deny --version)" = "cargo-deny $deny" ] ||
+  fail "cargo-deny is not $deny: $(cargo deny --version)"
+echo "cargo-deny is $deny"
