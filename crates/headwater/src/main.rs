@@ -12,6 +12,8 @@ use headwater::{ack, check, render, scan};
 use headwater_boomdrive::bump::{self, Ended, Params};
 use headwater_core::reading::repository;
 use headwater_core::{read_repository, Options};
+use headwater_lookups::channels::Channels;
+use headwater_lookups::git::Branches;
 use headwater_store::open::command_drive;
 use headwater_store::{DriveStore, NotesFolder};
 use time::format_description::well_known::Rfc3339;
@@ -197,6 +199,35 @@ fn capture_config(
     Ok((repo, command_drive(named.as_deref())?))
 }
 
+/// `plan` with each move of a dependency that has a dependency channel
+/// held to the channel's head, each channel asked once; nothing is asked
+/// where no planned move has one.
+fn held_to_heads(
+    plan: bump::Plan,
+    reading: &headwater_core::Reading,
+    repo: &std::path::Path,
+) -> bump::Plan {
+    let asked = bump::asks(&plan, reading);
+    if asked.is_empty() {
+        return plan;
+    }
+    let lookups = check::Lookups::default();
+    let channels = Channels {
+        timber: lookups.timber,
+        branches: Branches::new(lookups.run, repo),
+    };
+    let answers = channels.ask(&asked);
+    let heads: Vec<bump::Head> = asked
+        .into_iter()
+        .map(|asked| bump::Head {
+            head: answers.head(&asked.identity, &asked.channel),
+            identity: asked.identity,
+            channel: asked.channel,
+        })
+        .collect();
+    bump::hold_to_heads(plan, &heads)
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let mut out = std::io::stdout().lock();
@@ -352,7 +383,8 @@ fn main() -> ExitCode {
                 Ok(text) => match Params::read(&text) {
                     Err(refusal) => Ended::Refused(refusal.to_string()),
                     Ok(params) => {
-                        let plan = bump::plan(&params, &read_repository(&repo));
+                        let reading = read_repository(&repo);
+                        let plan = held_to_heads(bump::plan(&params, &reading), &reading, &repo);
                         bump::run(&plan, &repo, &mut out)
                     }
                 },
