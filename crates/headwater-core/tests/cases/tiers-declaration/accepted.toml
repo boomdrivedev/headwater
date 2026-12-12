@@ -18,3 +18,7 @@ advisory_lookups = ["osv"]
 [[timber]]
 prefixes = ["pkg:github/boomdrivedev/"]
 channel = "stable"
+
+[[git]]
+identities = ["pkg:github/boomdrivedev/schemas"]
+branch = "stable"

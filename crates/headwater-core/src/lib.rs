@@ -33,7 +33,9 @@ pub mod store;
 pub mod version;
 pub mod watch;
 
-pub use config::{Binding, Config, ConfigError, TierDeclaration, TimberBinding};
+pub use config::{
+    Binding, Config, ConfigError, DependencyChannel, GitBinding, TierDeclaration, TimberBinding,
+};
 pub use declaration::{Declaration, Dependency, Pin, Unread};
 pub use files::Files;
 pub use identity::Identity;
