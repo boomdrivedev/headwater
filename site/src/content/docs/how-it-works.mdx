@@ -238,6 +238,18 @@ prefix, is refused, naming it, and so is a `[[git]]` entry that gives no
 channel, and no release lookup about one on a branch, which it reports
 as known to no lookup.
 
+`headwater bump` moves a dependency that has a dependency channel only
+to the channel's head. Before it moves one, it asks the channel's head,
+and where the release the parameters name is not that head, it names the
+dependency not moved, with the head, and moves the rest. It asks nothing
+about a dependency the checkout already pins at the release, or one on
+no channel:
+
+```text
+not moved pkg:github/boomdrivedev/sluice 0.98.0: its dependency channel, timber stable, has its head at 0.97.5, not 0.98.0
+headwater bump: 0 moved, 0 met, 1 not moved, 0 with a step by hand
+```
+
 `headwater check` holds each pin of each dependency that has a
 dependency channel to that channel. A timber channel held a version its
 head or a promotion of its chain moved it to, so a pin the channel held
