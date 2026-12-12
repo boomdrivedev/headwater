@@ -215,6 +215,7 @@ fn declared(location: &str, pin: Pin) -> Declaration {
         upstream: None,
         registry: None,
         tool: None,
+        revision: None,
     }
 }
 

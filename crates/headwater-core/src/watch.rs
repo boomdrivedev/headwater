@@ -176,6 +176,7 @@ fn entry(given: &toml::Value, location: &str) -> Result<(Identity, Declaration),
             upstream,
             registry: None,
             tool: None,
+            revision: None,
         },
     ))
 }

@@ -164,6 +164,7 @@ fn declaration(
         upstream: None,
         registry: None,
         tool: None,
+        revision: None,
     };
     if let Some((owner, repo, reference)) = github(says) {
         // The ref gives the tag scheme where it spells a tag, and never the

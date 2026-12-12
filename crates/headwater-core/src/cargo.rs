@@ -370,6 +370,7 @@ impl Written<'_> {
             upstream: None,
             registry: None,
             tool: None,
+            revision: None,
         };
         if let Some(git) = text("git") {
             let Some((owner, repo)) = github(git) else {
@@ -408,6 +409,7 @@ impl Written<'_> {
                     // The name Cargo gives the package, where its identity
                     // is the repository's: the move names it.
                     tool: Some(package.to_string()),
+                    revision: None,
                     ..base
                 },
             )));

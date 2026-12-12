@@ -138,6 +138,7 @@ fn declared(description: &str, location: &str, pin: &str, label: &str) -> Declar
         upstream: None,
         registry: None,
         tool: None,
+        revision: None,
     }
 }
 

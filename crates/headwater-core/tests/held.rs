@@ -302,6 +302,7 @@ fn reading(config: &str, identities: &[&str]) -> Reading {
         upstream: None,
         registry: None,
         tool: None,
+        revision: None,
     };
     Reading {
         state: RepositoryState {

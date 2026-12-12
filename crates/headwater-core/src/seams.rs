@@ -196,6 +196,7 @@ mod tests {
             upstream: None,
             registry: None,
             tool: Some(tool.into()),
+            revision: None,
         }
     }
 

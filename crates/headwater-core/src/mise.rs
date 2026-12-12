@@ -285,6 +285,7 @@ fn declaration(named: &Named) -> Result<(Identity, Declaration), String> {
             upstream: None,
             registry: None,
             tool: Some(named.tool.clone()),
+            revision: None,
         },
     ))
 }
