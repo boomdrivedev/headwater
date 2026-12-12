@@ -20,4 +20,4 @@ the check it names passes, run as it names it.
 
 ## 4. The gate
 
-- [ ] 4.1 Run `root:format`, `root:licenses`, each crate's `format`, `lint` and `typecheck`, `nix:lint`, `nix:typecheck`, `site:format`, `site:lint` and `site:typecheck` through `sluice exec main`, and `root:toolchain`, `root:versions` and `root:release` with `devenv shell -- moon run`.
+- [x] 4.1 Run `root:format`, `root:licenses`, each crate's `format`, `lint` and `typecheck`, `nix:lint`, `nix:typecheck`, `site:format`, `site:lint` and `site:typecheck` through `sluice exec main`, and `root:toolchain`, `root:versions` and `root:release` with `devenv shell -- moon run`.

@@ -1,3 +1,9 @@
+## Purpose
+
+The gate's read of the license of each crate that headwater's build
+takes, so that no dependency binds headwater's own license, MIT OR
+Apache-2.0.
+
 ## ADDED Requirements
 
 ### Requirement: The gate fails a crate whose license would bind headwater's
