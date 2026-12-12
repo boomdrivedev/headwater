@@ -111,7 +111,18 @@ headwater itself is released, so no page changes.
   and
   `git grep -n -E 'set-version|release-commit|check-versions|check-release|root:versions|root:release|versions and release' -- moon.yml nix/moon.yml .moon/workspace.yml treefmt.nix`
   prints nothing.
-- [ ] 3.3 `flake.nix`'s package takes `name = "headwater"` in place of
+- [ ] 3.3 `flake.nix`'s package takes nixpkgs' SQLite, `pkgs.sqlite` in
+  `buildInputs` and `pkgs.pkg-config` in `nativeBuildInputs`, on every
+  platform, so that the SQLite bindings that LiveStore's crates build at
+  each build find `sqlite3.h`, and the package builds again, as it has
+  not since the store landed: main's CI `build` job fails on Linux and
+  on macOS with `'sqlite3.h' file not found`. The comment above them
+  says so. No requirement changes: `versioning`'s "A build of the flake"
+  needs the package to build. Check:
+  `devenv shell -- moon run nix:lint nix:typecheck`, and
+  `nix build .#default --no-link` exits 0, run by hand, since it needs
+  the nix daemon and the network, which no moon task has.
+- [ ] 3.4 `flake.nix`'s package takes `name = "headwater"` in place of
   `pname` and `inherit (workspace) version`, the `workspace` binding
   goes, and `env.HEADWATER_REVISION = revision` stays [6]. The head
   comment says that the package names no version, that the binary names
@@ -124,7 +135,7 @@ headwater itself is released, so no page changes.
   prints `headwater revision `, the revision, `, built by rustc `. The
   last two need the nix daemon and the network, which no moon task has,
   so they are run by hand.
-- [ ] 3.4 `cliff.toml`'s tables stay as they are, and its head comment
+- [ ] 3.5 `cliff.toml`'s tables stay as they are, and its head comment
   says: timber's publish renders each version's notes under this file;
   the version comes from timber's version rule, which counts only the
   tags that the landed commit reaches; the file names no output, so
@@ -138,7 +149,7 @@ headwater itself is released, so no page changes.
   `devenv shell -- moon run root:format`, and
   `devenv shell -- release-preview` prints a version's heading and its
   notes, after which `git status --porcelain` shows no new file.
-- [ ] 3.5 `CLAUDE.md`'s "Releases" section says: no file of the tree
+- [ ] 3.6 `CLAUDE.md`'s "Releases" section says: no file of the tree
   carries a version; `headwater --version` names the revision and the
   build; git-cliff, in timber's publish, names the version of each
   landing that changes headwater, and timber tags the commit main
@@ -149,7 +160,7 @@ headwater itself is released, so no page changes.
   `git grep -n -E '0\.0\.0|set-version|release-commit|versions and release' -- CLAUDE.md`
   prints nothing, and the section is read by hand, since no task reads
   Markdown (`no-task-reads-markdown`).
-- [ ] 3.6 Write `docs/adr/0010-headwater-names-no-version-and-releases-nothing-itself.md`,
+- [ ] 3.7 Write `docs/adr/0010-headwater-names-no-version-and-releases-nothing-itself.md`,
   a MADR record in the form of record 0008: `number: 10`, its title,
   `status: proposed`, the date, and as decision-makers this change's
   design and its apply stage [8]. Its context cites the five claims of
