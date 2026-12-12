@@ -4,7 +4,7 @@ $schema: 'https://moonrepo.dev/schemas/project.json'
 # package for a host's or Boomdrive's flake to pin. Its format is
 # root:format's, whose nixfmt and deadnix read flake.nix. Its build is CI's
 # (.github/workflows/ci.yml), which the gate's sandbox, holding no network,
-# cannot run; root:release holds the package's version to the tree's.
+# cannot run.
 language: 'nix'
 
 tasks:

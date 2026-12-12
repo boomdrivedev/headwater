@@ -102,7 +102,7 @@ headwater itself is released, so no page changes.
   and
   `git grep -n -E 'release-commit|set-version|git tag|git push|gh release|0\.0\.0' -- .github/workflows/ci.yml`
   prints nothing.
-- [ ] 3.2 `git rm set-version.sh release-commit.sh check-versions.sh check-release.sh`,
+- [x] 3.2 `git rm set-version.sh release-commit.sh check-versions.sh check-release.sh`,
   and the tasks `versions` and `release` go from the root's `moon.yml`
   [5]. The comments that name them say what stands: `nix/moon.yml`'s
   head names no `root:release`, `.moon/workspace.yml` lists the root's
