@@ -139,7 +139,7 @@ fn options(notes_bytes: Option<usize>) -> Options {
     Options {
         notes_bytes,
         asked_at: "2026-10-17T08:00:00Z".into(),
-        headwater: "0.0.0".into(),
+        headwater: "9c1786a960ddfa50f30e8739c1130313336b0c18".into(),
         disregard_acknowledgements: false,
     }
 }

@@ -52,7 +52,7 @@ headwater itself is released, so no page changes.
   `image_checkout`, gives a report whose `headwater` is the revision that
   the same binary's `--version` line names. Check:
   `devenv shell -- moon run cli:test-files -- --test scan thirty_two_a_report_names_the_revision_that_derived_it`.
-- [ ] 2.3 The doc of `Findings::headwater` in
+- [x] 2.3 The doc of `Findings::headwater` in
   `crates/headwater-core/src/held.rs` says that it is the revision of
   headwater that made the findings, and the module doc's example gives
   the fixtures' revision as its `headwater` [3]. The fixtures that give
