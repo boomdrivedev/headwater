@@ -7,7 +7,9 @@
 //! dependency written `{ workspace = true }` takes what
 //! `[workspace.dependencies]` gives it. The pin is the version the
 //! `Cargo.lock` beside the package's workspace resolves for that package's
-//! dependency, and the registry the lock names its source.
+//! dependency, and the registry the lock names its source. A `git`
+//! dependency carries the commit the lock resolves for it, the text after
+//! `#` of its entry's source.
 
 use std::collections::BTreeMap;
 
@@ -118,6 +120,57 @@ impl Lock {
             [one] => Some((one.version.as_str(), one.source.as_deref())),
             _ => None,
         }
+    }
+
+    /// The commit the lock resolves for the package `name` from the git
+    /// repository `owner/repo` on GitHub: the text after `#` of its entry's
+    /// `git+` source. Where the lock holds several such entries, the one
+    /// the package `dependent` names; none where it holds none, or cannot
+    /// tell which.
+    fn git_revision(&self, dependent: &str, name: &str, owner: &str, repo: &str) -> Option<&str> {
+        let from_repo = |p: &&LockedPackage| {
+            p.name == name
+                && p.source
+                    .as_deref()
+                    .and_then(|s| s.strip_prefix("git+"))
+                    .and_then(github)
+                    .is_some_and(|(o, r)| {
+                        o.eq_ignore_ascii_case(owner) && r.eq_ignore_ascii_case(repo)
+                    })
+        };
+        let found: Vec<&LockedPackage> = self.packages.iter().filter(from_repo).collect();
+        let chosen = match found.as_slice() {
+            [one] => *one,
+            several => {
+                let member = self
+                    .packages
+                    .iter()
+                    .filter(|p| p.name == dependent)
+                    .min_by_key(|p| p.source.is_some())?;
+                let named: Vec<&LockedPackage> = several
+                    .iter()
+                    .copied()
+                    .filter(|p| {
+                        member.dependencies.iter().any(|d| {
+                            d.starts_with(&format!("{name} {} (", p.version))
+                                && p.source
+                                    .as_deref()
+                                    .is_some_and(|s| d.ends_with(&format!("({s})")))
+                        })
+                    })
+                    .collect();
+                match named.as_slice() {
+                    [one] => *one,
+                    _ => return None,
+                }
+            }
+        };
+        chosen
+            .source
+            .as_deref()?
+            .split_once('#')
+            .map(|(_, commit)| commit)
+            .filter(|commit| !commit.is_empty())
     }
 }
 
@@ -401,6 +454,12 @@ impl Written<'_> {
                 ),
                 (None, None, None) => (Pin::Unknown(format!("{key} names no tag")), None),
             };
+            let revision = match lock {
+                Some((_, Ok(lock))) => lock
+                    .git_revision(self.dependent, package, owner, repo)
+                    .map(str::to_string),
+                _ => None,
+            };
             return Ok(Some((
                 Identity::github(owner, repo),
                 Declaration {
@@ -409,7 +468,7 @@ impl Written<'_> {
                     // The name Cargo gives the package, where its identity
                     // is the repository's: the move names it.
                     tool: Some(package.to_string()),
-                    revision: None,
+                    revision,
                     ..base
                 },
             )));
@@ -587,6 +646,45 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
         let deps = workspace();
         let weir = find(&deps, "pkg:github/boomdrivedev/weir");
         assert!(matches!(weir.pin(), Pin::Unknown(why) if why.contains("4b7bdae")));
+    }
+
+    #[test]
+    fn dependency_channel_a_git_dependency_carries_the_commit_its_lock_resolves() {
+        let deps = read_files(&[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"solo\"\nversion = \"0.1.0\"\n\n[dependencies]\nweir-capture = { git = \"https://github.com/boomdrivedev/weir\", rev = \"4b7bdae\" }\n",
+            ),
+            (
+                "Cargo.lock",
+                r#"
+version = 4
+
+[[package]]
+name = "solo"
+version = "0.1.0"
+dependencies = ["weir-capture"]
+
+[[package]]
+name = "weir-capture"
+version = "0.3.0"
+source = "git+https://github.com/boomdrivedev/weir?rev=4b7bdae#4b7bdae0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6"
+"#,
+            ),
+        ]);
+        let weir = &find(&deps, "pkg:github/boomdrivedev/weir").declarations[0];
+        assert!(matches!(&weir.pin, Pin::Unknown(why) if why.contains("4b7bdae")));
+        assert_eq!(
+            weir.revision.as_deref(),
+            Some("4b7bdae0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6")
+        );
+    }
+
+    #[test]
+    fn dependency_channel_a_git_dependency_with_no_lock_entry_carries_none() {
+        let deps = workspace();
+        let weir = &find(&deps, "pkg:github/boomdrivedev/weir").declarations[0];
+        assert_eq!(weir.revision, None);
     }
 
     #[test]
