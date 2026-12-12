@@ -12,6 +12,7 @@
 
 pub mod actions;
 pub mod cargo;
+pub mod check;
 pub mod config;
 pub mod container;
 pub mod declaration;
