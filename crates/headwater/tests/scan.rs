@@ -519,16 +519,35 @@ fn thirty_five_the_text_gives_each_advisory() {
     assert!(!lodash.contains("advisory GHSA"), "{lodash}");
 }
 
-/// The binary says its version, revision and build, as the family's do.
+/// `headwater --version` prints one line naming the revision the binary
+/// was built from and the build that made it, and no version; `-V`
+/// prints the same bytes.
 #[test]
-fn the_binary_names_its_version_and_revision() {
-    let out = Command::new(env!("CARGO_BIN_EXE_headwater"))
-        .arg("--version")
-        .output()
-        .unwrap();
-    let said = String::from_utf8(out.stdout).unwrap();
-    assert!(said.starts_with("headwater 0.0.0, revision "), "{said}");
-    assert!(said.contains(", built by rustc "), "{said}");
+fn the_binary_names_its_revision_and_its_build() {
+    let run = |flag: &str| {
+        let out = Command::new(env!("CARGO_BIN_EXE_headwater"))
+            .arg(flag)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{flag}");
+        out.stdout
+    };
+    let long = run("--version");
+    let said = String::from_utf8(long.clone()).unwrap();
+    let line = said.strip_suffix('\n').expect(&said);
+    assert!(!line.contains('\n'), "{said}");
+    let rest = line.strip_prefix("headwater revision ").expect(line);
+    let (revision, build) = rest.split_once(", built by ").expect(line);
+    assert!(
+        revision == "unknown"
+            || (revision.len() == 40 && revision.chars().all(|c| c.is_ascii_hexdigit())),
+        "{line}"
+    );
+    let (compiler, target) = build.rsplit_once(" for ").expect(line);
+    assert!(compiler.starts_with("rustc "), "{line}");
+    assert!(!target.is_empty(), "{line}");
+    assert!(!line.contains("0.0.0"), "{line}");
+    assert_eq!(run("-V"), long);
 }
 
 /// The binary's capture of a repository whose one flake input no lookup

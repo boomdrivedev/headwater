@@ -16,16 +16,19 @@ use headwater_store::{DriveStore, NotesFolder};
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
-const VERSION: &str = concat!(
-    env!("CARGO_PKG_VERSION"),
-    ", revision ",
+/// What `--version` says after the binary's name: the revision it was
+/// built from and the build that made it, never a version, as the
+/// family's binaries say
+/// (a-build-names-its-revision-and-takes-nothing-from-outside-its-tree).
+const VERSION_LINE: &str = concat!(
+    "revision ",
     env!("HEADWATER_REVISION"),
     ", built by ",
     env!("HEADWATER_BUILD")
 );
 
 #[derive(Parser)]
-#[command(name = "headwater", version = VERSION, about = "Every release newer than what a repository pins, with upstream's notes and how big a step it is")]
+#[command(name = "headwater", version = VERSION_LINE, about = "Every release newer than what a repository pins, with upstream's notes and how big a step it is")]
 struct Cli {
     #[command(subcommand)]
     command: Command,

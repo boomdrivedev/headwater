@@ -24,7 +24,7 @@ headwater itself is released, so no page changes.
 
 ## 2. The binary, the report and the event name the revision
 
-- [ ] 2.1 `crates/headwater/src/main.rs` replaces `VERSION` with
+- [x] 2.1 `crates/headwater/src/main.rs` replaces `VERSION` with
   `VERSION_LINE`, `concat!("revision ", env!("HEADWATER_REVISION"),
   ", built by ", env!("HEADWATER_BUILD"))`, and gives clap
   `version = VERSION_LINE`. Its doc names
