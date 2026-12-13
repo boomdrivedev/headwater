@@ -6,6 +6,7 @@ date: 2026-12-12
 decision-makers:
 - the change headwater-is-versioned-by-timbers-publish's design
 - its apply stage, which wrote it into the manifests, the binary, the report, the store's schema, the lookups' user agent, CI, the flake, `cliff.toml` and `devenv.nix`, and gave the flake's package nixpkgs' SQLite
+- the plan of the bolt headwater-is-released-by-timbers-publish, whose chore headwater-main-reaches-its-newest-release-tag made the merge of D8
 ---
 
 # headwater names no version and releases nothing itself
@@ -15,7 +16,8 @@ of the tree carries a version, that a binary names its revision and its
 build, and that timber names and tags each version are the family's
 rules, cited below. How headwater's tree, its binary, its report, its
 store, its CI and its flake follow them is the change's design's own,
-made on the rules written, so cheap to change.
+made on the rules written, so cheap to change. D8 is the bolt's plan's,
+and once main lands its merge, the merge stays in main's history.
 
 ## Context and problem statement
 
@@ -153,6 +155,25 @@ would name from here.
 - Not taken: a changelog file. headwater keeps none, and each version
   would wait one more landing for its tag.
 
+### D8. main reaches `v0.4.0` through a merge that keeps its tree
+
+The tags `v0.1.0` to `v0.4.0` name release commits off main, and
+timber's publish counts only the tags that the landed commit reaches.
+The bolt lands one merge of `v0.4.0` made with git's `ours` strategy,
+which keeps main's tree as it was and makes `v0.4.0` an ancestor of
+each commit that main lands after it, so timber's first publish of
+headwater counts from `v0.4.0`. No tag is moved or made again. The
+older tags stay unreached, since git-cliff counts from the newest tag
+that a commit reaches.
+
+- Not taken: the declaration's `[version]` given an `initial` after
+  `v0.4.0`. timber's rule would go on from a version that no tag main
+  reaches names, and `release-preview`, which reads `cliff.toml`, would
+  name `v0.1.0` again.
+- Not taken: `v0.4.0` moved to a commit of main, or made again there.
+  Whoever pins `v0.4.0` holds the release commit's bytes, and a moved
+  tag gives other bytes the same name.
+
 ### Consequences
 
 - Good: a binary, a report and an event each name the build that made
@@ -162,9 +183,11 @@ would name from here.
   `build` job holds it.
 - Bad: no landing of headwater takes a version until headwater is
   declared to timber, and the newest release stays `v0.4.0`.
-- Bad: timber's publish counts only the tags that the landed commit
-  reaches, and `v0.1.0` to `v0.4.0` name release commits off main, so
-  its given rule would name `v0.1.0` again; the declaration's
-  `[version]` must go on from `v0.4.0`.
+- Bad: main's history holds a merge whose tree is main's own, and the
+  release commit `v0.4.0` names is one of its parents (D8).
+- Bad: timber's given rule makes `1.0.0` of a breaking change, and
+  breaking changes have landed since `v0.4.0`, so the declaration's
+  `[version]` must give `breaking_always_bump_major = false`, as
+  `[bump]` does, for headwater's line to go on from `v0.4.0`.
 - A report's consumer that read `headwater` as a version reads a
   commit.
