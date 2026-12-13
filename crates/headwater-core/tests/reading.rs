@@ -313,3 +313,54 @@ fn sixty_seven_a_bound_description_that_finds_no_file() {
     assert_eq!(identities(&reading), vec!["pkg:npm/react"]);
     assert!(reading.deps.unread.is_empty(), "{:?}", reading.deps.unread);
 }
+
+const DEVENV_YAML: &str =
+    "inputs:\n  schemas:\n    url: github:boomdrivedev/schemas/3713d3138a934704e357f70c646e2c693f96c8ba\n    flake: false\n";
+const DEVENV_LOCK: &str = r#"{"nodes": {
+  "schemas": {"locked": {"type": "github", "owner": "boomdrivedev", "repo": "schemas", "rev": "3713d3138a934704e357f70c646e2c693f96c8ba"},
+              "original": {"type": "github", "owner": "boomdrivedev", "repo": "schemas", "rev": "3713d3138a934704e357f70c646e2c693f96c8ba"}},
+  "root": {"inputs": {"schemas": "schemas"}}}, "root": "root", "version": 7}"#;
+
+/// With no binding, a checkout that tracks `devenv.lock` is read by the
+/// devenv description, beside each other that recognises a file.
+#[test]
+fn branch_pin_reading_names_devenv_where_the_checkout_tracks_its_lock() {
+    let dir = tracked(
+        &[
+            ("devenv.yaml", DEVENV_YAML),
+            ("devenv.lock", DEVENV_LOCK),
+            ("Cargo.toml", CARGO_TOML),
+        ],
+        None,
+    );
+    let reading = read_repository(dir.path());
+    assert_eq!(reading.descriptions, vec!["devenv", "cargo"]);
+    assert_eq!(
+        identities(&reading),
+        vec!["pkg:cargo/serde", "pkg:github/boomdrivedev/schemas"]
+    );
+    let schemas = &reading.deps.dependencies[1].declarations[0];
+    assert_eq!(schemas.location, "devenv.lock#/nodes/schemas");
+    assert_eq!(schemas.claims, vec!["devenv.yaml:3".to_string()]);
+}
+
+/// A binding that names `devenv` alone binds it, and no other is read.
+#[test]
+fn branch_pin_reading_binds_devenv_alone_where_named() {
+    let dir = tracked(
+        &[
+            ("devenv.yaml", DEVENV_YAML),
+            ("devenv.lock", DEVENV_LOCK),
+            ("flake.lock", LOCK),
+            ("Cargo.toml", CARGO_TOML),
+        ],
+        Some("[binding]\ndependency_descriptions = [\"devenv\"]\n"),
+    );
+    let reading = read_repository(dir.path());
+    assert_eq!(reading.descriptions, vec!["devenv"]);
+    assert_eq!(
+        identities(&reading),
+        vec!["pkg:github/boomdrivedev/schemas"]
+    );
+    assert!(reading.deps.unread.is_empty(), "{:?}", reading.deps.unread);
+}
