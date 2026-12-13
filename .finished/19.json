@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 19,
+  "branch": "bolt/headwater-is-released-by-timbers-publish",
+  "head": "558aedc6f39479a56f8b4b55f9d8f03de8392c7d",
+  "from": {
+    "agent": "chore/headwater-main-reaches-its-newest-release-tag",
+    "worktree": "chore/headwater-main-reaches-its-newest-release-tag",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/chore--headwater-main-reaches-its-newest-release-tag",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-13T03:01:14Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "dee492e38928830273f80a00e65b5f4263c877f8",
+    "on": "21a7ebbc146fb9ea8526d567c3ffcb5af44c7761",
+    "submissions": [
+      19
+    ]
+  },
+  "result": "passed",
+  "landed_as": "90e225e5c7605171536baa52d21c57359f23899a",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 20000,
+  "span": "00-77eab6821d4e1d8e67e4b9fe8f5d28d3-ebfe15371f314e27-01"
+}

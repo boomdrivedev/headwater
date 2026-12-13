@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 17,
+  "branch": "bolt/headwater-is-released-by-timbers-publish",
+  "head": "e8ac407d5d80d5a57c45ac49173684da8eada46b",
+  "from": {
+    "agent": "change/headwater-is-versioned-by-timbers-publish",
+    "worktree": "change/headwater-is-versioned-by-timbers-publish",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/change--headwater-is-versioned-by-timbers-publish",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-12T22:55:46Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "f440a9fb7db366b1dad60d3681c70f813fde216b",
+    "on": "9c1786a960ddfa50f30e8739c1130313336b0c18",
+    "submissions": [
+      17
+    ]
+  },
+  "result": "passed",
+  "landed_as": "117ca12c8cedda11cec07450140a9783e7320f3b",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 18000,
+  "span": "00-5f84c3602ca66b66f24f6ecc5704107f-6eb6327b85ce4e0c-01"
+}

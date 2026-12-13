@@ -1,0 +1,23 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/headwater-is-released-by-timbers-publish",
+  "log": "sluice/log@1",
+  "base": "90e225e5c7605171536baa52d21c57359f23899a",
+  "verified": true,
+  "covered_by": {
+    "at": "90e225e5c7605171536baa52d21c57359f23899a",
+    "result": "passed",
+    "ran": 1,
+    "replayed": 0
+  },
+  "window": 4,
+  "next_place": 4,
+  "next_candidate": 4,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "90e225e5c7605171536baa52d21c57359f23899a",
+  "kept": "2026-12-13T03:01:56Z"
+}
