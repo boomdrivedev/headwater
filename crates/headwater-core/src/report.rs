@@ -542,17 +542,27 @@ fn dependency_report(
     let mut prereleases_left_out = 0;
     if let Pin::Known(pin_version) = &pin {
         let pin_is_prerelease = rules.marks_prerelease(pin_version);
+        // A release's place against the pin: on a branch, which orders no
+        // two commits, each listed release that is not the pin is newer,
+        // as the branch lookup lists the head alone; otherwise by the
+        // dependency's version rules.
+        let on_branch = reading.on_branch(dependency);
+        let order = |version: &str| match (on_branch, version == pin_version.as_str()) {
+            (true, true) => Order::Same,
+            (true, false) => Order::Newer,
+            (false, _) => rules.order(version, pin_version),
+        };
         // Each listed release newer than the pin, held or not, oldest first,
         // with the steps its notes name, read once from the notes whole.
         let mut since_pin: Vec<ReleaseSteps> = merged
             .iter()
-            .filter(|m| matches!(rules.order(&m.version, pin_version), Order::Newer))
+            .filter(|m| matches!(order(&m.version), Order::Newer))
             .map(release_steps)
             .collect();
         since_pin.sort_by(|a, b| oldest_first(rules, a.version, b.version));
         for m in &merged {
             let release = context.release(m);
-            match rules.order(&m.version, pin_version) {
+            match order(&m.version) {
                 Order::Newer if release.prerelease && !(pin_is_prerelease || tier_prereleases) => {
                     prereleases_left_out += 1
                 }
