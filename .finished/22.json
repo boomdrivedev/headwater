@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 22,
+  "branch": "bolt/headwater-holds-a-branch-pin-to-its-head",
+  "head": "2f930420d2de3bf06b830e92e948ce6d2d1bbb33",
+  "from": {
+    "agent": "main",
+    "worktree": "main",
+    "head": "main",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-13T19:10:09Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "f2d2891ac6b88432396375657d41e595e7742238",
+    "on": "eefe92e970fc87459b9a3acc393198d074788ddf",
+    "submissions": [
+      22
+    ]
+  },
+  "result": "passed",
+  "landed_as": "f80f2d20ff3d3cc2f00955ce0b6f804c61d98201",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 54000,
+  "span": "00-08213f99a9b8097a5b5f23de7d96e026-c3dab206c681093e-01"
+}

@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 23,
+  "branch": "bolt/headwater-holds-a-branch-pin-to-its-head",
+  "head": "f846e202bbe6c8613e5929236ddf962e33edba53",
+  "from": {
+    "agent": "change/a-branch-pin-moves-only-to-its-branchs-head",
+    "worktree": "change/a-branch-pin-moves-only-to-its-branchs-head",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/change--a-branch-pin-moves-only-to-its-branchs-head",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-13T20:49:34Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "78708ed0e4aebcce464298d33ef0f1bdab44b1e7",
+    "on": "f80f2d20ff3d3cc2f00955ce0b6f804c61d98201",
+    "submissions": [
+      23
+    ]
+  },
+  "result": "passed",
+  "landed_as": "eba44a53c0108ff07d7c5a0daa181b35a868ebdf",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 19000,
+  "span": "00-5c7e71c161c71edcb688bc96ed7ea97e-4d9b63e2dada5e45-01"
+}
