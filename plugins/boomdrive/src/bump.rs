@@ -214,7 +214,8 @@ pub struct Plan {
 /// and no file read. Each dependency moves to the newest of its releases
 /// by its version rules, the later in the list of two they cannot order,
 /// and its moves are spelled from the checkout's declarations, as its
-/// capture spelled them.
+/// capture spelled them. A dependency's pin and rules are the reading's:
+/// one on a branch is at the commit its locks record, under no rules.
 pub fn plan(params: &Params, reading: &Reading) -> Plan {
     let mut identities: Vec<&Identity> = Vec::new();
     for release in &params.releases {
@@ -232,7 +233,7 @@ pub fn plan(params: &Params, reading: &Reading) -> Plan {
                 .find(|d| &d.identity == identity);
             let rules = dependency.map_or_else(
                 || Rules::of(identity, &TagScheme::default()),
-                Dependency::rules,
+                |dependency| reading.rules(dependency),
             );
             let release = params
                 .releases
@@ -245,7 +246,7 @@ pub fn plan(params: &Params, reading: &Reading) -> Plan {
                     },
                 )
                 .expect("each identity is listed from a release of it");
-            planned(identity, dependency, release, rules)
+            planned(identity, dependency, release, rules, reading)
         })
         .collect();
     Plan { planned }
@@ -256,15 +257,22 @@ fn planned(
     dependency: Option<&Dependency>,
     release: &Release,
     rules: Rules,
+    reading: &Reading,
 ) -> Planned {
     let name = dependency
         .and_then(|d| d.labels().into_iter().next())
         .unwrap_or_else(|| identity.name().to_string());
-    let pin = dependency.map(Dependency::pin);
+    let pin = dependency.map(|dependency| reading.pin(dependency));
     let verdict = match (dependency, &pin) {
         (None, _) | (_, None) => Verdict::Cannot("declared nowhere in the checkout".to_string()),
         (_, Some(Pin::Unknown(why))) => Verdict::Cannot(format!("its pin is unknown: {why}")),
-        (Some(dependency), Some(Pin::Known(pin))) => verdict(dependency, pin, &release.version),
+        (Some(dependency), Some(Pin::Known(pin))) => verdict(
+            dependency,
+            pin,
+            &release.version,
+            rules,
+            reading.on_branch(dependency),
+        ),
     };
     Planned {
         identity: identity.clone(),
@@ -277,14 +285,29 @@ fn planned(
     }
 }
 
-fn verdict(dependency: &Dependency, pin: &str, version: &str) -> Verdict {
-    let rules = dependency.rules();
-    match rules.order(version, pin) {
-        Order::Older | Order::Same => return Verdict::Met,
-        Order::Undecided => {
-            return Verdict::Cannot(format!("not ordered against its pin {pin}"));
+/// What the bump does for `dependency`, pinned at `pin`, to reach
+/// `version` by `rules`. On a branch, it meets a dependency whose commit is
+/// the release, and otherwise moves it to that commit with no order asked,
+/// since its channel's head holds the release before anything runs.
+fn verdict(
+    dependency: &Dependency,
+    pin: &str,
+    version: &str,
+    rules: Rules,
+    on_branch: bool,
+) -> Verdict {
+    if on_branch {
+        if version == pin {
+            return Verdict::Met;
         }
-        Order::Newer => {}
+    } else {
+        match rules.order(version, pin) {
+            Order::Older | Order::Same => return Verdict::Met,
+            Order::Undecided => {
+                return Verdict::Cannot(format!("not ordered against its pin {pin}"));
+            }
+            Order::Newer => {}
+        }
     }
     let mut moves: Vec<String> = Vec::new();
     for declaration in &dependency.declarations {
