@@ -14,7 +14,7 @@ use serde::Serialize;
 use crate::config::{self, Config};
 use crate::declaration::{Deps, Unread};
 use crate::files::Files;
-use crate::{actions, cargo, container, flake, golang, mise, npm, python, watch};
+use crate::{actions, cargo, container, devenv, flake, golang, mise, npm, python, watch};
 
 /// A dependency description: what it reads of the files the checkout
 /// tracks, none where it recognises none.
@@ -22,8 +22,9 @@ pub type Description = fn(&Files) -> Option<Deps>;
 
 /// Every dependency description headwater has, by its profile's name, in
 /// the order a reading names them.
-pub const DESCRIPTIONS: [(&str, Description); 9] = [
+pub const DESCRIPTIONS: [(&str, Description); 10] = [
     (flake::PROFILE, flake::read),
+    (devenv::PROFILE, devenv::read),
     (npm::PROFILE, npm::read),
     (python::PROFILE, python::read),
     (cargo::PROFILE, cargo::read),

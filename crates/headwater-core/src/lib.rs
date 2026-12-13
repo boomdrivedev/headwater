@@ -16,6 +16,7 @@ pub mod check;
 pub mod config;
 pub mod container;
 pub mod declaration;
+pub mod devenv;
 pub mod files;
 pub mod flake;
 pub mod golang;
