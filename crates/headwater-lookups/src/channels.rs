@@ -59,7 +59,7 @@ impl<S: StatusSource, R: Run> Channels<S, R> {
                 ask_chain(&self.timber, &bound).map(ChannelAnswered::Timber)
             }
             DependencyChannel::Git { branch } => {
-                let head = self.branches.head(identity, branch)?;
+                let head = self.branches.head(identity, branch)?.commit;
                 let commits = commits
                     .iter()
                     .map(|commit| {

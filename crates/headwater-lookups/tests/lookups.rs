@@ -16,7 +16,7 @@ use headwater_core::{Identity, TagScheme};
 use headwater_lookups::cargo_index::CargoIndex;
 use headwater_lookups::channels::Channels;
 use headwater_lookups::deps_dev::DepsDev;
-use headwater_lookups::git::Branches;
+use headwater_lookups::git::{BranchReleases, Branches};
 use headwater_lookups::github::{GitHubReleases, GraphQl};
 use headwater_lookups::golang::Go;
 use headwater_lookups::mise::Mise;
@@ -323,7 +323,9 @@ fn schemas() -> Identity {
 fn dependency_channel_branch_answers_its_head() {
     let recorded = recorded();
     assert_eq!(
-        branches(&recorded).head(&schemas(), "stable"),
+        branches(&recorded)
+            .head(&schemas(), "stable")
+            .map(|head| head.commit),
         Ok(SCHEMAS_HEAD.to_string())
     );
 }
@@ -1497,4 +1499,118 @@ fn forty_seven_osv_unreached_by_an_advisory_that_cannot_be_read() {
     );
     let time: Vec<&str> = read_of(&read[1].1).iter().map(|a| a.id.as_str()).collect();
     assert_eq!(time, vec!["GHSA-wcg3-cvx6-7396", "RUSTSEC-2020-0071"]);
+}
+
+/// The release lookup `branch` over `recorded`, binding the schema sets to
+/// `branch`.
+fn branch_releases<'a>(recorded: &'a Answers, branch: &str) -> BranchReleases<&'a Answers> {
+    BranchReleases {
+        branches: branches(recorded),
+        bound: [(schemas(), branch.to_string())].into(),
+    }
+}
+
+/// The one listing of the schema sets that the lookup `branch` gives.
+fn branch_listing(recorded: &Answers, branch: &str) -> Listing {
+    let lookup = branch_releases(recorded, branch);
+    assert_eq!(lookup.name(), "branch");
+    let mut listed = lookup.list_releases(&[Query::of_identity(schemas())]);
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].0, schemas());
+    listed.remove(0).1
+}
+
+/// A branch's head answered with its commit and `message`, dated.
+fn head_answer(message: Option<&str>) -> Value {
+    let mut commit = json!({"committer": {"date": "2026-12-11T18:04:00Z"}});
+    if let Some(message) = message {
+        commit["message"] = json!(message);
+    }
+    json!({"exit": 0, "stdout": {"name": "stable", "commit": {"sha": SCHEMAS_HEAD, "commit": commit}}})
+}
+
+#[test]
+fn branch_pin_lookup_lists_the_head_as_its_one_release() {
+    let recorded = recorded();
+    let Listing::Listed(releases) = branch_listing(&recorded, "stable") else {
+        panic!("the head was not listed");
+    };
+    assert_eq!(releases.len(), 1);
+    let head = &releases[0];
+    assert_eq!(head.version, SCHEMAS_HEAD);
+    assert_eq!(head.tag, SCHEMAS_HEAD);
+    assert_eq!(head.date.as_deref(), Some("2026-12-11T18:04:00Z"));
+    assert_eq!(
+        head.link,
+        format!("https://github.com/boomdrivedev/schemas/commit/{SCHEMAS_HEAD}")
+    );
+    assert_eq!(head.prerelease, Some(false));
+    assert!(!head.withdrawn);
+    // The head, its date and its message are read in one answer.
+    assert_eq!(
+        recorded.ran(),
+        vec!["gh api repos/boomdrivedev/schemas/branches/stable".to_string()]
+    );
+}
+
+#[test]
+fn branch_pin_lookup_gives_the_message_as_notes() {
+    let recorded = recorded();
+    let Listing::Listed(releases) = branch_listing(&recorded, "stable") else {
+        panic!("the head was not listed");
+    };
+    assert_eq!(
+        releases[0].notes,
+        Some((
+            "branch".to_string(),
+            NotesAnswer::Text(
+                "control-plane-v1.9.0 (archive sha256:dba0c4f8e1b27a93d5c6e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5)"
+                    .to_string()
+            )
+        ))
+    );
+}
+
+#[test]
+fn branch_pin_lookup_an_empty_message_wrote_nothing() {
+    let (_root, recorded) = made(&[(
+        "git",
+        "gh api repos/boomdrivedev/schemas/branches/stable",
+        head_answer(Some("")),
+    )]);
+    let Listing::Listed(releases) = branch_listing(&recorded, "stable") else {
+        panic!("the head was not listed");
+    };
+    assert_eq!(
+        releases[0].notes,
+        Some(("branch".to_string(), NotesAnswer::WroteNothing))
+    );
+}
+
+#[test]
+fn branch_pin_lookup_an_answer_with_no_message_is_notes_unread() {
+    let (_root, recorded) = made(&[(
+        "git",
+        "gh api repos/boomdrivedev/schemas/branches/stable",
+        head_answer(None),
+    )]);
+    let Listing::Listed(releases) = branch_listing(&recorded, "stable") else {
+        panic!("the head was not listed");
+    };
+    let Some((lookup, NotesAnswer::Unread(why))) = &releases[0].notes else {
+        panic!("the notes were read: {:?}", releases[0].notes);
+    };
+    assert_eq!(lookup, "branch");
+    assert!(why.contains("no message"), "{why}");
+    assert_eq!(releases[0].version, SCHEMAS_HEAD);
+}
+
+#[test]
+fn branch_pin_lookup_no_such_branch_is_unreached() {
+    let recorded = recorded();
+    let Listing::Unreached(why) = branch_listing(&recorded, "stabel") else {
+        panic!("a branch GitHub does not know was listed");
+    };
+    assert!(why.contains("stabel"), "{why}");
+    assert!(why.contains("Branch not found (HTTP 404)"), "{why}");
 }
