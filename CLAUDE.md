@@ -10,7 +10,9 @@ A first version is built: the core (`crates/headwater-core`), the release
 lookups and the OSV advisory lookup (`crates/headwater-lookups`), the
 store for each drive (`crates/headwater-store`), the command line
 (`crates/headwater`) and the Boomdrive plugin's adapter
-(`plugins/boomdrive`). It reads every dependency description of C.2, asks
+(`plugins/boomdrive`). It reads every dependency description of C.2,
+and `devenv.lock` with its claims in `devenv.yaml` (`devenv.rs`, over
+`flake.rs`'s reading of a Nix lock; record 0014), asks
 each ecosystem's package manager, or deps.dev where none runs, beside
 GitHub's releases and timber, asks only the tiers that are due by their
 cadence, and keeps its held state in its store for the drive

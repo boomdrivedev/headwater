@@ -40,6 +40,36 @@ and versions headwater asks about, and nothing else of the repository
 
 <Batches>Forty-seven dependencies from five kinds of declaration, three lookups. A dependency whose source does not answer comes home unread, with the reason.</Batches>
 
+Each kind of file is read by its dependency description: `nix-flake`,
+`devenv`, `npm`, `python`, `cargo`, `go`, `mise`, `github-actions`,
+`container-images` and `watch-list`. A binding names the descriptions it
+binds in `[binding] dependency_descriptions`; with none named, each
+description that recognises a file the checkout tracks reads it. The
+`devenv` description reads `devenv.lock` as `nix-flake` reads
+`flake.lock`, each input of its root one declaration, and takes its
+claims from the lines of `devenv.yaml` that give the input's URL. It
+evaluates no Nix. weir's `devenv.yaml` gives the schema sets' URL on
+line 15:
+
+```yaml
+  schemas:
+    url: github:boomdrivedev/schemas/3713d3138a934704e357f70c646e2c693f96c8ba
+    flake: false
+```
+
+and its `devenv.lock` holds the input's node:
+
+```json
+"schemas": {
+  "locked": {"owner": "boomdrivedev", "repo": "schemas", "rev": "3713d3138a934704e357f70c646e2c693f96c8ba", "type": "github"},
+  "original": {"owner": "boomdrivedev", "repo": "schemas", "rev": "3713d3138a934704e357f70c646e2c693f96c8ba", "type": "github"}
+}
+```
+
+So headwater declares `pkg:github/boomdrivedev/schemas` at
+`devenv.lock#/nodes/schemas`, under the label `schemas`, with the claim
+`devenv.yaml:15`.
+
 ## The pin decides what is new
 
 A release is newer than a pin only by the dependency's own version order:
