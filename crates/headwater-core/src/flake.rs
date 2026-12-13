@@ -1,14 +1,21 @@
-//! The Nix flake dependency description: each input of the root of
-//! `flake.lock`, never one that follows another's, labelled by the input's
-//! name, its claim the input's URL in `flake.nix`. The pin is the version
-//! the ref the lock records for the input spells as a tag; unknown where
-//! that ref spells no version, as a branch does, or the input names a
+//! The reading and moves of a Nix lock, and the Nix flake dependency
+//! description over it. A Nix lock is `flake.lock`, or a lock of its form
+//! such as `devenv.lock`: each input of its root, never one that follows
+//! another's, is a declaration labelled by the input's name, its claims the
+//! lines of the file beside it that give the input's URL. The pin is the
+//! version the ref the lock records for the input spells as a tag; unknown
+//! where that ref spells no version, as a branch does, or the input names a
 //! revision or no ref. It reads the lock alone and evaluates no Nix.
 //!
 //! The move of an input pinned at a tag to a release is one shell command:
-//! a `sed` edit of each line of `flake.nix` that claims the input, from the
-//! ref the lock records to the release's tag, then `nix flake lock`, which
-//! locks the changed input alone.
+//! a `sed` edit of each line that claims the input, from the ref the lock
+//! records to the release's tag, then the profile's lock, which locks the
+//! changed input alone: `nix flake lock` for a flake. The move of an input
+//! not pinned at a tag, whose lock records a revision, to a commit is the
+//! same edit from the revision the input names to the commit, then the
+//! profile's lock; or, where the input names a ref or none, the profile's
+//! update of the one input, which locks it anew: `nix flake update
+//! <input>` for a flake.
 
 use serde_json::Value;
 
@@ -20,169 +27,283 @@ use crate::version::TagScheme;
 /// The profile's name in a binding and a report.
 pub const PROFILE: &str = "nix-flake";
 
-const LOCK: &str = "flake.lock";
-const NIX: &str = "flake.nix";
+/// A dependency description over a Nix lock: its profile's name, the lock
+/// it reads, the file its claims are lines of, and how it locks an input
+/// anew.
+#[derive(Clone, Copy, Debug)]
+pub struct NixLock {
+    /// The profile's name in a binding and a report.
+    pub profile: &'static str,
+    /// The lock read, as `flake.lock`.
+    pub lock: &'static str,
+    /// The file whose lines give each input's URL, as `flake.nix`.
+    pub claims: &'static str,
+    /// The command that locks the input of the name given anew once its
+    /// claims' lines are edited.
+    pub relock: fn(&str) -> String,
+    /// The command that locks the one input of the name given anew at its
+    /// ref, or its repository's default branch where it names none.
+    pub update: fn(&str) -> String,
+}
 
-/// What the profile reads of a repository state from its tracked
-/// `flake.lock` and `flake.nix`, as they stand; none where it tracks no
-/// lock, so that a repository that binds no description binds this one only
-/// where it tracks a lock.
+/// The Nix flake profile: `flake.lock`, its claims in `flake.nix`, locked
+/// by `nix flake lock`, which locks each changed input alone.
+pub const FLAKE: NixLock = NixLock {
+    profile: PROFILE,
+    lock: "flake.lock",
+    claims: "flake.nix",
+    relock: nix_flake_lock,
+    update: nix_flake_update,
+};
+
+fn nix_flake_lock(_input: &str) -> String {
+    "nix flake lock".to_string()
+}
+
+fn nix_flake_update(input: &str) -> String {
+    format!("nix flake update {input}")
+}
+
+/// What the flake profile reads of a repository state.
 pub fn read(files: &Files) -> Option<Deps> {
-    let lock = files.text(LOCK)?;
-    let nix = files.text(NIX);
-    let nix = nix.as_deref();
-    let parsed: Value = match serde_json::from_str(&lock) {
-        Ok(value) => value,
-        Err(error) => return Some(unparsed(format!("the lock does not parse: {error}"))),
-    };
-    let root_name = parsed.get("root").and_then(Value::as_str).unwrap_or("root");
-    let Some(nodes) = parsed.get("nodes").and_then(Value::as_object) else {
-        return Some(unparsed("the lock holds no nodes".to_string()));
-    };
-    let Some(inputs) = nodes
-        .get(root_name)
-        .and_then(|root| root.get("inputs"))
-        .and_then(Value::as_object)
-    else {
-        return Some(unparsed(format!(
-            "the lock's root node {root_name} holds no inputs"
-        )));
-    };
-    let mut deps = Deps::default();
-    for (input, target) in inputs {
-        // An input that follows another's names a path, a list: it is the
-        // other's, and never a declaration of its own.
-        let Some(node_name) = target.as_str() else {
-            continue;
+    FLAKE.read(files)
+}
+
+/// The move of a flake input to `version`, a release attested at `tags`.
+pub fn describe_move(declaration: &Declaration, version: &str, tags: &[String]) -> Option<String> {
+    FLAKE.describe_move(declaration, version, tags)
+}
+
+impl NixLock {
+    /// What the profile reads of a repository state from its tracked lock
+    /// and claims file, as they stand; none where it tracks no lock, so
+    /// that a repository that binds no description binds this one only
+    /// where it tracks a lock.
+    pub fn read(&self, files: &Files) -> Option<Deps> {
+        let lock = files.text(self.lock)?;
+        let claims = files.text(self.claims);
+        let claims = claims.as_deref();
+        let parsed: Value = match serde_json::from_str(&lock) {
+            Ok(value) => value,
+            Err(error) => return Some(self.unparsed(format!("the lock does not parse: {error}"))),
         };
-        let location = format!("{LOCK}#/nodes/{node_name}");
-        let Some(node) = nodes.get(node_name) else {
-            deps.unread.push(unread(
-                &location,
-                format!("the root's input {input} names no node {node_name}"),
-            ));
-            continue;
+        let root_name = parsed.get("root").and_then(Value::as_str).unwrap_or("root");
+        let Some(nodes) = parsed.get("nodes").and_then(Value::as_object) else {
+            return Some(self.unparsed("the lock holds no nodes".to_string()));
         };
-        match declaration(input, node, &location, nix) {
-            Ok((identity, declaration)) => deps.dependencies.push(Dependency {
-                identity,
-                declarations: vec![declaration],
-            }),
-            Err(reason) => deps.unread.push(unread(&location, reason)),
+        let Some(inputs) = nodes
+            .get(root_name)
+            .and_then(|root| root.get("inputs"))
+            .and_then(Value::as_object)
+        else {
+            return Some(
+                self.unparsed(format!("the lock's root node {root_name} holds no inputs")),
+            );
+        };
+        let mut deps = Deps::default();
+        for (input, target) in inputs {
+            // An input that follows another's names a path, a list: it is the
+            // other's, and never a declaration of its own.
+            let Some(node_name) = target.as_str() else {
+                continue;
+            };
+            let location = format!("{}#/nodes/{node_name}", self.lock);
+            let Some(node) = nodes.get(node_name) else {
+                deps.unread.push(self.unread(
+                    &location,
+                    format!("the root's input {input} names no node {node_name}"),
+                ));
+                continue;
+            };
+            match self.declaration(input, node, &location, claims) {
+                Ok((identity, declaration)) => deps.dependencies.push(Dependency {
+                    identity,
+                    declarations: vec![declaration],
+                }),
+                Err(reason) => deps.unread.push(self.unread(&location, reason)),
+            }
+        }
+        Some(Deps::merge([deps]))
+    }
+
+    fn unparsed(&self, reason: String) -> Deps {
+        Deps {
+            dependencies: vec![],
+            unread: vec![self.unread(self.lock, reason)],
         }
     }
-    Some(Deps::merge([deps]))
-}
 
-fn unparsed(reason: String) -> Deps {
-    Deps {
-        dependencies: vec![],
-        unread: vec![unread(LOCK, reason)],
+    fn unread(&self, location: &str, reason: String) -> Unread {
+        Unread {
+            description: self.profile.to_string(),
+            location: location.to_string(),
+            reason,
+        }
     }
-}
 
-fn unread(location: &str, reason: String) -> Unread {
-    Unread {
-        description: PROFILE.to_string(),
-        location: location.to_string(),
-        reason,
+    fn declaration(
+        &self,
+        input: &str,
+        node: &Value,
+        location: &str,
+        claims: Option<&str>,
+    ) -> Result<(Identity, Declaration), String> {
+        let original = node
+            .get("original")
+            .ok_or_else(|| format!("the input {input} records no original reference"))?;
+        let kind = text(original, "type").unwrap_or("unknown");
+        if kind != "github" {
+            return Err(format!(
+                "the input {input} is of type {kind}, and only an input the lock records on GitHub has an identity (C.2)"
+            ));
+        }
+        let (Some(owner), Some(repo)) = (text(original, "owner"), text(original, "repo")) else {
+            return Err(format!("the input {input} names no owner and repository"));
+        };
+        let identity = Identity::github(owner, repo);
+        let reference = text(original, "ref");
+        let revision = text(original, "rev");
+        let says = match reference.or(revision) {
+            Some(at) => format!("github:{owner}/{repo}/{at}"),
+            None => format!("github:{owner}/{repo}"),
+        };
+        let (pin, tag_scheme) = match (reference, revision) {
+            (Some(reference), _) => match TagScheme::of_ref(reference) {
+                Some((scheme, version)) => (Pin::Known(version), Some(scheme)),
+                None => (
+                    Pin::Unknown(format!("the ref {reference} spells no version")),
+                    None,
+                ),
+            },
+            (None, Some(revision)) => (
+                Pin::Unknown(format!(
+                    "the input names the revision {revision}, not a tag"
+                )),
+                None,
+            ),
+            (None, None) => (Pin::Unknown("the input names no ref".to_string()), None),
+        };
+        Ok((
+            identity.clone(),
+            Declaration {
+                description: self.profile.to_string(),
+                location: location.to_string(),
+                says,
+                pin,
+                label: Some(input.to_string()),
+                tag_scheme,
+                range: None,
+                claims: self.claims(claims, owner, repo),
+                upstream: Some(identity),
+                registry: None,
+                tool: None,
+                revision: node
+                    .get("locked")
+                    .and_then(|locked| text(locked, "rev"))
+                    .map(str::to_string),
+            },
+        ))
+    }
+
+    /// The move of `declaration`'s input to `version`, a release attested
+    /// at `tags`. Pinned at a tag: an edit of each claim's line from the
+    /// ref the lock records to the release's tag, then the profile's lock;
+    /// none where the input has no claim, or no attested tag spells a
+    /// version as a pin's ref does. Otherwise, see
+    /// [`NixLock::move_to_commit`].
+    pub fn describe_move(
+        &self,
+        declaration: &Declaration,
+        version: &str,
+        tags: &[String],
+    ) -> Option<String> {
+        if !matches!(declaration.pin, Pin::Known(_)) {
+            return self.move_to_commit(declaration, version);
+        }
+        let scheme = declaration.tag_scheme.as_ref()?;
+        let tag = tag(scheme, version, tags)?;
+        // A known pin's ref holds no `/`, so it is the text after the last one.
+        let reference = declaration.says.rsplit('/').next()?;
+        self.edit_and_relock(declaration, reference, &tag)
+    }
+
+    /// The move of an input not pinned at a tag, whose lock records a
+    /// revision, to `commit`, forty hexadecimal digits: where the input
+    /// names its revision, an edit of each claim's line from it to the
+    /// commit, then the profile's lock; where it names a ref or none, the
+    /// profile's update of the one input. None for any other version, for
+    /// a lock that records no revision, and for a revision with no claim.
+    fn move_to_commit(&self, declaration: &Declaration, commit: &str) -> Option<String> {
+        if commit.len() != 40 || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        declaration.revision.as_ref()?;
+        let input = declaration.label.as_deref()?;
+        // `says` is `github:<owner>/<repo>`, then `/<ref>` or `/<rev>` where
+        // the input names one; a revision is a commit's forty digits.
+        let named = declaration
+            .says
+            .strip_prefix("github:")?
+            .splitn(3, '/')
+            .nth(2)
+            .filter(|at| at.len() == 40 && at.bytes().all(|b| b.is_ascii_hexdigit()));
+        match named {
+            Some(revision) => self.edit_and_relock(declaration, revision, commit),
+            None => Some((self.update)(input)),
+        }
+    }
+
+    /// The edit of each of `declaration`'s claims' lines from `from` to
+    /// `to`, then the profile's lock of its input; none where it has no
+    /// claim.
+    fn edit_and_relock(&self, declaration: &Declaration, from: &str, to: &str) -> Option<String> {
+        let file = self.claims;
+        let pattern = escape(from);
+        let edits: Vec<String> = declaration
+            .claims
+            .iter()
+            .filter_map(|claim| claim.strip_prefix(&format!("{file}:")))
+            .map(|line| format!("-e '{line}s#([/=]){pattern}([^A-Za-z0-9._@+-]|$)#\\1{to}\\2#'"))
+            .collect();
+        if edits.is_empty() {
+            return None;
+        }
+        let input = declaration.label.as_deref()?;
+        Some(format!(
+            "sed -i.orig -E {} {file} && rm {file}.orig && {}",
+            edits.join(" "),
+            (self.relock)(input)
+        ))
+    }
+
+    /// The lines of the claims file that give the input's URL: each a place
+    /// a move of the input changes, the declaration's claims.
+    fn claims(&self, claims: Option<&str>, owner: &str, repo: &str) -> Vec<String> {
+        let Some(claims) = claims else {
+            return vec![];
+        };
+        let needle = format!("github:{owner}/{repo}").to_ascii_lowercase();
+        claims
+            .lines()
+            .enumerate()
+            .filter(|(_, line)| {
+                let line = line.to_ascii_lowercase();
+                line.match_indices(&needle).any(|(at, _)| {
+                    // The repository's name ends there: `/`, a quote, a
+                    // query, a space, or the line's end.
+                    matches!(
+                        line[at + needle.len()..].chars().next(),
+                        None | Some('/' | '"' | '\'' | '?' | ' ' | '\t')
+                    )
+                })
+            })
+            .map(|(n, _)| format!("{}:{}", self.claims, n + 1))
+            .collect()
     }
 }
 
 fn text<'a>(value: &'a Value, field: &str) -> Option<&'a str> {
     value.get(field).and_then(Value::as_str)
-}
-
-fn declaration(
-    input: &str,
-    node: &Value,
-    location: &str,
-    nix: Option<&str>,
-) -> Result<(Identity, Declaration), String> {
-    let original = node
-        .get("original")
-        .ok_or_else(|| format!("the input {input} records no original reference"))?;
-    let kind = text(original, "type").unwrap_or("unknown");
-    if kind != "github" {
-        return Err(format!(
-            "the input {input} is of type {kind}, and only an input the lock records on GitHub has an identity (C.2)"
-        ));
-    }
-    let (Some(owner), Some(repo)) = (text(original, "owner"), text(original, "repo")) else {
-        return Err(format!("the input {input} names no owner and repository"));
-    };
-    let identity = Identity::github(owner, repo);
-    let reference = text(original, "ref");
-    let revision = text(original, "rev");
-    let says = match reference.or(revision) {
-        Some(at) => format!("github:{owner}/{repo}/{at}"),
-        None => format!("github:{owner}/{repo}"),
-    };
-    let (pin, tag_scheme) = match (reference, revision) {
-        (Some(reference), _) => match TagScheme::of_ref(reference) {
-            Some((scheme, version)) => (Pin::Known(version), Some(scheme)),
-            None => (
-                Pin::Unknown(format!("the ref {reference} spells no version")),
-                None,
-            ),
-        },
-        (None, Some(revision)) => (
-            Pin::Unknown(format!(
-                "the input names the revision {revision}, not a tag"
-            )),
-            None,
-        ),
-        (None, None) => (Pin::Unknown("the input names no ref".to_string()), None),
-    };
-    Ok((
-        identity.clone(),
-        Declaration {
-            description: PROFILE.to_string(),
-            location: location.to_string(),
-            says,
-            pin,
-            label: Some(input.to_string()),
-            tag_scheme,
-            range: None,
-            claims: claims(nix, owner, repo),
-            upstream: Some(identity),
-            registry: None,
-            tool: None,
-            revision: node
-                .get("locked")
-                .and_then(|locked| text(locked, "rev"))
-                .map(str::to_string),
-        },
-    ))
-}
-
-/// The move of `declaration`'s input to `version`, a release attested at
-/// `tags`: an edit of each claim's line from the ref the lock records to
-/// the release's tag, then `nix flake lock`. None where the pin is
-/// unknown, the input has no claim, or no attested tag spells a version as
-/// a pin's ref does.
-pub fn describe_move(declaration: &Declaration, version: &str, tags: &[String]) -> Option<String> {
-    if !matches!(declaration.pin, Pin::Known(_)) {
-        return None;
-    }
-    let scheme = declaration.tag_scheme.as_ref()?;
-    let tag = tag(scheme, version, tags)?;
-    // A known pin's ref holds no `/`, so it is the text after the last one.
-    let reference = declaration.says.rsplit('/').next()?;
-    let pattern = escape(reference);
-    let edits: Vec<String> = declaration
-        .claims
-        .iter()
-        .filter_map(|claim| claim.strip_prefix(&format!("{NIX}:")))
-        .map(|line| format!("-e '{line}s#([/=]){pattern}([^A-Za-z0-9._@+-]|$)#\\1{tag}\\2#'"))
-        .collect();
-    if edits.is_empty() {
-        return None;
-    }
-    Some(format!(
-        "sed -i.orig -E {} {NIX} && rm {NIX}.orig && nix flake lock",
-        edits.join(" ")
-    ))
 }
 
 /// The tag of the release at `version` that the input moves to: the one
@@ -213,32 +334,12 @@ fn escape(reference: &str) -> String {
     escaped
 }
 
-/// The lines of `flake.nix` that give the input's URL: each a place a move
-/// of the input changes, the declaration's claims.
-fn claims(nix: Option<&str>, owner: &str, repo: &str) -> Vec<String> {
-    let Some(nix) = nix else {
-        return vec![];
-    };
-    let needle = format!("github:{owner}/{repo}").to_ascii_lowercase();
-    nix.lines()
-        .enumerate()
-        .filter(|(_, line)| {
-            let line = line.to_ascii_lowercase();
-            line.match_indices(&needle).any(|(at, _)| {
-                // The repository's name ends there: `/`, a quote, or the line's end.
-                matches!(
-                    line[at + needle.len()..].chars().next(),
-                    None | Some('/' | '"' | '?')
-                )
-            })
-        })
-        .map(|(n, _)| format!("{NIX}:{}", n + 1))
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const LOCK: &str = FLAKE.lock;
+    const NIX: &str = FLAKE.claims;
 
     const LOCK_TEXT: &str = r#"{
       "nodes": {
@@ -285,7 +386,10 @@ mod tests {
             "type": "github", "owner": "boomdrivedev", "repo": name, "ref": reference
         }});
         let location = format!("{LOCK}#/nodes/{name}");
-        declaration(name, &node, &location, Some(nix)).unwrap().1
+        FLAKE
+            .declaration(name, &node, &location, Some(nix))
+            .unwrap()
+            .1
     }
 
     fn tags(tags: &[&str]) -> Vec<String> {
@@ -369,6 +473,74 @@ mod tests {
         assert_eq!(describe_move(&cli, "1.3.0", &tags(&["cli/v1.3.0"])), None);
     }
 
+    const AT: &str = "3713d3138a934704e357f70c646e2c693f96c8ba";
+    const HEAD: &str = "1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9";
+
+    /// The declaration of the input `name` on `boomdrivedev/<name>`, whose
+    /// original names `at` as its `ref` or `rev` by `field`, locked at
+    /// `AT`, read beside `nix` as `flake.nix`.
+    fn on_branch(name: &str, field: &str, at: &str, nix: &str) -> Declaration {
+        let node = serde_json::json!({
+            "locked": {"type": "github", "owner": "boomdrivedev", "repo": name, "rev": AT},
+            "original": {"type": "github", "owner": "boomdrivedev", "repo": name, field: at}
+        });
+        let location = format!("{LOCK}#/nodes/{name}");
+        FLAKE
+            .declaration(name, &node, &location, Some(nix))
+            .unwrap()
+            .1
+    }
+
+    /// `flake.nix` naming `url` on line 12.
+    fn nix_at_line_12(url: &str) -> String {
+        format!("{{\n{}    schemas.url = \"{url}\";\n}}\n", "\n".repeat(10))
+    }
+
+    #[test]
+    fn branch_pin_move_a_flake_revision_moves_by_its_claims() {
+        let nix = nix_at_line_12(&format!("github:boomdrivedev/schemas/{AT}"));
+        let schemas = on_branch("schemas", "rev", AT, &nix);
+        assert_eq!(schemas.claims, ["flake.nix:12"]);
+        assert_eq!(
+            describe_move(&schemas, HEAD, &[]).as_deref(),
+            Some(
+                r"sed -i.orig -E -e '12s#([/=])3713d3138a934704e357f70c646e2c693f96c8ba([^A-Za-z0-9._@+-]|$)#\11a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9\2#' flake.nix && rm flake.nix.orig && nix flake lock"
+            )
+        );
+    }
+
+    #[test]
+    fn branch_pin_move_a_flake_branch_moves_by_nix_flake_update() {
+        let nix = nix_at_line_12("github:boomdrivedev/schemas/stable");
+        let schemas = on_branch("schemas", "ref", "stable", &nix);
+        assert_eq!(
+            describe_move(&schemas, HEAD, &[]).as_deref(),
+            Some("nix flake update schemas")
+        );
+    }
+
+    #[test]
+    fn branch_pin_move_a_flake_branch_moved_to_a_version_spells_none() {
+        let nixpkgs = on_branch(
+            "nixpkgs",
+            "ref",
+            "nixos-unstable",
+            "    nixpkgs.url = \"github:boomdrivedev/nixpkgs/nixos-unstable\";\n",
+        );
+        assert_eq!(describe_move(&nixpkgs, "25.05", &tags(&["25.05"])), None);
+        // A lock that records no revision spells no move to a commit.
+        let unlocked = input("nixpkgs", "nixos-unstable", &[2]);
+        assert_eq!(describe_move(&unlocked, HEAD, &[]), None);
+    }
+
+    #[test]
+    fn branch_pin_move_a_flake_revision_on_no_line_spells_none() {
+        let nix = format!("{{\n  inputs.schemas = {{\n    type = \"github\";\n    owner = \"boomdrivedev\";\n    repo = \"schemas\";\n    rev = \"{AT}\";\n  }};\n}}\n");
+        let schemas = on_branch("schemas", "rev", AT, &nix);
+        assert!(schemas.claims.is_empty());
+        assert_eq!(describe_move(&schemas, HEAD, &[]), None);
+    }
+
     #[test]
     fn c2_a_tag_ref_is_the_pin_and_its_prefix_the_scheme() {
         let deps = read_fixture();
@@ -393,7 +565,7 @@ mod tests {
             "original": {"type": "github", "owner": "boomdrivedev", "repo": name, "ref": reference}
         });
         let location = format!("{LOCK}#/nodes/{name}");
-        declaration(name, &node, &location, None).unwrap().1
+        FLAKE.declaration(name, &node, &location, None).unwrap().1
     }
 
     #[test]

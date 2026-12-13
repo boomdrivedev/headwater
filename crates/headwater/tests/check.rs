@@ -165,6 +165,68 @@ fn dependency_channel_check_refuses_a_binding_it_cannot_read() {
     assert!(recorded.ran().is_empty());
 }
 
+/// A pin that `devenv.lock` records at a commit only `beta` holds is
+/// refused by `stable`, and the check fails.
+#[test]
+fn branch_pin_check_refuses_a_devenv_revision_only_beta_held() {
+    const BETA_ONLY: &str = "9f2c1a07e0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5";
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    std::fs::write(
+        path.join("devenv.yaml"),
+        format!("inputs:\n  schemas:\n    url: github:boomdrivedev/schemas/{BETA_ONLY}\n    flake: false\n"),
+    )
+    .unwrap();
+    std::fs::write(
+        path.join("devenv.lock"),
+        format!(
+            r#"{{"nodes": {{
+  "schemas": {{"locked": {{"type": "github", "owner": "boomdrivedev", "repo": "schemas", "rev": "{BETA_ONLY}"}},
+               "original": {{"type": "github", "owner": "boomdrivedev", "repo": "schemas", "rev": "{BETA_ONLY}"}}}},
+  "root": {{"inputs": {{"schemas": "schemas"}}}}}},
+  "root": "root", "version": 7}}"#
+        ),
+    )
+    .unwrap();
+    std::fs::create_dir_all(path.join(".config")).unwrap();
+    std::fs::write(
+        path.join(".config/headwater.toml"),
+        "[[git]]\nidentities = [\"pkg:github/boomdrivedev/schemas\"]\nbranch = \"stable\"\n",
+    )
+    .unwrap();
+    for args in [&["init", "-q"][..], &["add", "."][..]] {
+        let status = Command::new("git")
+            .arg("-C")
+            .arg(path)
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    }
+    let recorded = answers();
+    let checked = check(
+        path,
+        Lookups {
+            timber: NoTimber,
+            run: &recorded,
+        },
+    )
+    .unwrap();
+    let document: Value = serde_json::from_str(&json(&checked)).unwrap();
+    let schemas = &document["pins"][0];
+    assert_eq!(schemas["location"], "devenv.lock#/nodes/schemas");
+    assert_eq!(schemas["revision"], BETA_ONLY);
+    assert_eq!(schemas["verdict"], "refused");
+    let why = schemas["why"].as_str().unwrap();
+    assert!(
+        why.starts_with(&format!(
+            "{BETA_ONLY} is not on boomdrivedev/schemas stable"
+        )),
+        "{why}"
+    );
+    assert!(!checked.passed());
+}
+
 /// What git finds in the checkout, tracked, untracked and ignored.
 fn status(dir: &Path) -> String {
     let out = Command::new("git")

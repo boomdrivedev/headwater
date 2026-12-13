@@ -5,7 +5,7 @@
 
 use crate::declaration::Declaration;
 use crate::identity::Identity;
-use crate::{actions, cargo, container, flake, golang, mise, npm, python, watch};
+use crate::{actions, cargo, container, devenv, flake, golang, mise, npm, python, watch};
 
 /// The move of `declaration`'s dependency, of `identity`, to `version`,
 /// keyed by the description that read it; `tags` are the tags the
@@ -27,6 +27,7 @@ pub fn describe_move(
         golang::PROFILE => golang::describe_move(identity, version),
         mise::PROFILE => mise::describe_move(declaration, version),
         flake::PROFILE => flake::describe_move(declaration, version, tags),
+        devenv::PROFILE => devenv::describe_move(declaration, version, tags),
         actions::PROFILE | container::PROFILE | watch::PROFILE => None,
         _ => None,
     }

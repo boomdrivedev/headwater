@@ -11,7 +11,8 @@ change is theirs.
 
 > **Status: a first version.** It reads every dependency description of
 > C.2: a Nix flake, npm, Python, Cargo, Go, mise, GitHub Actions, container
-> images and a watch list. It asks each ecosystem's package manager for each
+> images and a watch list; and a devenv lock, `devenv.lock`, with its
+> claims in `devenv.yaml`. It asks each ecosystem's package manager for each
 > dependency's releases, or deps.dev where none runs, beside GitHub's
 > releases and a timber channel, and reports every newer release with its
 > level and notes; its Boomdrive plugin prints one capture per release, with
@@ -48,9 +49,9 @@ headwater check                                # each pin held to its dependency
 
 ## What it does
 
-- **Reads declarations** a repository already has: npm, Python, Cargo, Go,
-  mise, GitHub Actions, container images, and a watch list for tools no
-  manifest names.
+- **Reads declarations** a repository already has: a Nix flake, a devenv
+  lock, npm, Python, Cargo, Go, mise, GitHub Actions, container images, and
+  a watch list for tools no manifest names.
 - **Asks each package manager first**, read-only from the checkout in the
   asker's environment, so private registries answer too: `npm view`,
   `go list -m -versions`, `mise ls-remote`, and the configured registry's
@@ -74,7 +75,9 @@ headwater check                                # each pin held to its dependency
 - **Holds each pin to its dependency channel.** `.config/headwater.toml`
   names a timber channel or a branch for each producer of the family, and
   `headwater check`, a required check of a consumer's main gate, refuses a
-  pin its channel never held.
+  pin its channel never held. A dependency on a branch is pinned at the
+  commit its locks record; a scan offers it the branch's head, and
+  `headwater bump` moves it there.
 - **Keeps its state in its store for the drive**, outside the repository's
   content and its git directory, shared by every checkout of a repository
   on every host of the drive, and synced through Boomdrive's cloud while an

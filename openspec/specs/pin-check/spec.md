@@ -70,6 +70,11 @@ refused, saying the commit is not on the branch
 - **WHEN** `flake.lock` locks `schemas` at `3713d313`, and `stable`'s head `1a77e0c4` descends from it
 - **THEN** the pin is held by `stable`
 
+#### Scenario: A revision in devenv.lock only beta held
+
+- **WHEN** the binding names schemas for the branch `stable`, and `devenv.lock` locks the input `schemas` at `9f2c1a07e0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5`, which `stable` does not descend from
+- **THEN** the pin at `devenv.lock#/nodes/schemas` is refused, saying `9f2c1a07e0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5` is not on boomdrivedev/schemas `stable`, and the check exits 1
+
 ### Requirement: A pin the check cannot show held fails it
 
 A pin SHALL be refused where it gives nothing its channel can be asked

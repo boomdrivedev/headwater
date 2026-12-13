@@ -6,6 +6,7 @@ date: 2026-12-12
 decision-makers:
 - the change each-pin-is-held-to-its-dependency-channel's design
 - its apply stage, which wrote it into `headwater_boomdrive::bump`, `headwater bump` and `headwater::scan`
+- the change a-branch-pin-moves-only-to-its-branchs-head's design (D2), which wrote D2 into `headwater::scan` and `headwater_lookups::git`
 ---
 
 # headwater offers and moves a pin only to its channel's head
@@ -14,9 +15,10 @@ Status: proposed, until the user has seen it as a record. That
 `headwater bump` moves a pin only to its dependency channel's head is
 the accepted decision
 `dependency-channels-are-named-in-headwater-and-checked-in-the-merge-gate`;
-how the bump asks the head, and what a scan offers a dependency on a
-branch, is the change's design's own (D5), made on the rules written, so
-cheap to change. It is proposed to Boom as the decision
+how the bump asks the head is the change's design's own (D5), and what a
+scan offers a dependency on a branch is the design's of the change
+a-branch-pin-moves-only-to-its-branchs-head (D2), each made on the rules
+written, so cheap to change. It is proposed to Boom as the decision
 `headwater-offers-and-moves-a-pin-only-to-its-channels-head`.
 
 ## Context and problem statement
@@ -52,15 +54,27 @@ so a checkout that names no channel asks no lookup.
   head. A channel moved back after the capture would move the pin to a
   version its channel no longer offers.
 
-### D2. A scan offers a dependency on a branch nothing
+### D2. A scan asks the branch lookup alone, which lists the branch's head
 
-A scan asks no release lookup about a dependency whose dependency
-channel is a branch, and reports it as known to no lookup, so no capture
-offers it a release the bump would refuse.
+A scan asks a dependency whose dependency channel is a branch of the
+branch lookup alone, the release lookup `branch`, while the binding
+binds it. The lookup lists the branch's head as the one release, read
+from GitHub's one answer for the branch: at its commit in full, dated by
+its committer date, linked to its commit's page, its notes its message
+through the notes lookup `branch`. A binding that names its release
+lookups without `branch` asks no release lookup about such a dependency,
+which it reports as known to no lookup. So a capture offers a dependency
+on a branch the branch's head alone, the one release the bump moves it
+to.
 
 - Not taken: ask a branch's dependency of its package manager and
-  GitHub's releases, as before. Each release offered would be refused
-  by the bump.
+  GitHub's releases. Each release offered would be refused by the bump.
+- Not taken: list each commit from the pin to the head. The bump moves
+  only to the head and would refuse each other one, and the lookup
+  would need the pin.
+- Not taken: bind the branch lookup by the `[[git]]` entry alone. A
+  binding that names its release lookups means those alone, as it does
+  for timber.
 
 ### Consequences
 
@@ -71,5 +85,7 @@ offers it a release the bump would refuse.
 - Bad: a bump of a dependency on a timber channel needs the host's
   timber serving process, and names the dependency not moved where none
   answers.
-- Bad: a dependency on a branch gets no capture; moving its pin to the
-  branch's head waits on a later change.
+- Good: a dependency on a branch gets one capture, of the branch's
+  head.
+- Bad: the head's message alone stands for the steps by hand since the
+  pin; the commits between the pin and the head are not read.

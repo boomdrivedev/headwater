@@ -25,6 +25,7 @@ use headwater_core::{
 };
 use headwater_lookups::cargo_index::{self, CargoIndex};
 use headwater_lookups::deps_dev::{self, DepsDev};
+use headwater_lookups::git::{self, BranchReleases, Branches};
 use headwater_lookups::golang::{self, Go};
 use headwater_lookups::mise::{self as mise_lookup, Mise};
 use headwater_lookups::npm::{self, Npm};
@@ -91,7 +92,7 @@ fn mise_names(dependency: &Dependency) -> bool {
 
 /// The release lookups in the order a run asks them, the order a
 /// dependency's answers are reported in, whether asked in this run or held.
-const ORDER: [&str; 8] = [
+const ORDER: [&str; 9] = [
     npm::LOOKUP,
     golang::LOOKUP,
     mise_lookup::LOOKUP,
@@ -100,6 +101,7 @@ const ORDER: [&str; 8] = [
     deps_dev::LOOKUP,
     github::LOOKUP,
     timber::LOOKUP,
+    git::LOOKUP,
 ];
 
 /// A dependency's answers put in the order a run asks their lookups.
@@ -107,10 +109,11 @@ fn in_order(answers: &mut [Answered]) {
     answers.sort_by_key(|a| ORDER.iter().position(|l| *l == a.lookup));
 }
 
-/// The lookups that answer for `dependency` under the binding: none where
-/// its dependency channel is a branch, since headwater moves its pin only
-/// to the branch's head and no release lookup lists it; timber alone where
-/// its dependency channel is a timber channel and the binding binds
+/// The lookups that answer for `dependency` under the binding: `branch`
+/// alone where its dependency channel is a branch and the binding binds
+/// it, and none where it does not, since headwater moves its pin only to
+/// the branch's head and no other release lookup lists it; timber alone
+/// where its dependency channel is a timber channel and the binding binds
 /// timber; else the
 /// package-manager lookup of its type, and `mise` where a mise declaration
 /// names it, each where bound and running; else `deps-dev` for a type it
@@ -124,7 +127,13 @@ pub fn lookups_for(
 ) -> Vec<&'static str> {
     let identity = &dependency.identity;
     match config.dependency_channel(identity) {
-        Some(DependencyChannel::Git { .. }) => return vec![],
+        Some(DependencyChannel::Git { .. }) => {
+            return if config.binds_release_lookup(git::LOOKUP) {
+                vec![git::LOOKUP]
+            } else {
+                vec![]
+            };
+        }
         Some(DependencyChannel::Timber { .. }) if config.binds_release_lookup(timber::LOOKUP) => {
             return vec![timber::LOOKUP];
         }
@@ -492,7 +501,7 @@ pub fn ask<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http>(
     let checkout = reading.state.path.clone();
     let npm = Npm::new(run, checkout.clone());
     let go = Go::new(run, checkout.clone());
-    let mise = Mise::new(run, checkout);
+    let mise = Mise::new(run, checkout.clone());
     // Each package manager is probed once, and only where it is wanted.
     let running = Running {
         npm: wanted(reading, npm::LOOKUP) && npm.runs(),
@@ -554,6 +563,22 @@ pub fn ask<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http>(
             bound,
         },
         Some(timber::NOTES),
+    );
+    let bound = by_lookup
+        .get(git::LOOKUP)
+        .into_iter()
+        .flatten()
+        .filter_map(|q| match reading.config.dependency_channel(&q.identity) {
+            Some(DependencyChannel::Git { branch }) => Some((q.identity.clone(), branch)),
+            _ => None,
+        })
+        .collect();
+    record(
+        &BranchReleases {
+            branches: Branches::new(run, &checkout),
+            bound,
+        },
+        Some(git::NOTES),
     );
     for answered in answers.values_mut() {
         in_order(answered);

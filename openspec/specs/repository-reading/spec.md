@@ -34,9 +34,9 @@ it refreshes no index (5).
 A reading SHALL be read by every dependency description the binding names,
 or, where `.config/headwater.toml` leaves them out, by every description
 that recognises a file the checkout tracks, and SHALL name the
-descriptions it was read by (51, 67). The descriptions are those of C.2:
-`nix-flake`, `npm`, `python`, `cargo`, `go`, `mise`, `github-actions`,
-`container-images` and `watch-list`.
+descriptions it was read by (51, 67). The descriptions are those of C.2,
+and devenv's: `nix-flake`, `devenv`, `npm`, `python`, `cargo`, `go`,
+`mise`, `github-actions`, `container-images` and `watch-list`.
 
 #### Scenario: A flake with no binding
 
@@ -62,6 +62,11 @@ descriptions it was read by (51, 67). The descriptions are those of C.2:
 
 - **WHEN** a checkout tracking no `flake.lock` and no other file any description recognises is read
 - **THEN** the reading names no description and holds no dependency
+
+#### Scenario: A devenv lock with no binding
+
+- **WHEN** a checkout tracking `devenv.yaml`, `devenv.lock` and `Cargo.toml`, and no `.config/headwater.toml`, is read
+- **THEN** the reading names `devenv` and `cargo`, and holds the dependencies of both
 
 ### Requirement: A tiers declaration that does not read is unread
 

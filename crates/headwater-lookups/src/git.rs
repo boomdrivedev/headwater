@@ -9,9 +9,17 @@
 //! once the branch was read names a commit GitHub does not know there, off
 //! the line. GitHub is sent the owner, the name, the branch and the commits
 //! asked about, and nothing else of the checkout.
+//!
+//! As the release lookup `branch`, it lists the head of each identity's
+//! branch as its one release: at the head's commit in full, dated by the
+//! commit's committer date, linked to the commit's page, its notes the
+//! commit's message through the notes lookup `branch`, all read from the
+//! one answer that names the head.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use headwater_core::seams::{Listed, Listing, NotesAnswer, Query, ReleaseLookup};
 use headwater_core::Identity;
 use serde_json::Value;
 
@@ -19,6 +27,19 @@ use crate::seams::{line, Ran, Run};
 
 /// The lookup's name in what it answers.
 pub const LOOKUP: &str = "branch";
+
+/// The notes lookup's name: the head commit's message.
+pub const NOTES: &str = "branch";
+
+/// A branch's head as GitHub names it at the branch's ref: its commit in
+/// full, and the commit's committer date and message where the answer
+/// gives them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Head {
+    pub commit: String,
+    pub date: Option<String>,
+    pub message: Option<String>,
+}
 
 /// The branches of repositories on GitHub, asked through `run` from the
 /// directory `dir`, which `gh` reads nothing of.
@@ -42,20 +63,25 @@ impl<R: Run> Branches<R> {
         }
     }
 
-    /// The commit at `branch` of the repository `identity` names, or why
-    /// it was not reached.
-    pub fn head(&self, identity: &Identity, branch: &str) -> Result<String, String> {
+    /// The head of `branch` of the repository `identity` names, or why it
+    /// was not reached.
+    pub fn head(&self, identity: &Identity, branch: &str) -> Result<Head, String> {
         let (owner, name) = repository(identity)?;
         let path = format!("repos/{owner}/{name}/branches/{branch}");
         match self.api(&path)? {
-            Answered::Json(answer) => answer["commit"]["sha"]
-                .as_str()
-                .map(str::to_string)
-                .ok_or_else(|| {
+            Answered::Json(answer) => {
+                let commit = answer["commit"]["sha"].as_str().ok_or_else(|| {
                     format!(
                         "GitHub's answer for the branch {branch} of {owner}/{name} names no commit"
                     )
-                }),
+                })?;
+                let text = |field: &Value| field.as_str().map(str::to_string);
+                Ok(Head {
+                    commit: commit.to_string(),
+                    date: text(&answer["commit"]["commit"]["committer"]["date"]),
+                    message: text(&answer["commit"]["commit"]["message"]),
+                })
+            }
             Answered::Failed { words, .. } => Err(format!(
                 "GitHub did not answer the branch {branch} of {owner}/{name}: {words}"
             )),
@@ -125,6 +151,66 @@ impl<R: Run> Branches<R> {
                 Ok(Answered::Failed { not_found, words })
             }
         }
+    }
+}
+
+/// The release lookup `branch`: the head of the branch the binding names
+/// for each identity bound, as its one release.
+pub struct BranchReleases<R: Run> {
+    pub branches: Branches<R>,
+    /// Each identity whose dependency channel is a branch, with the branch.
+    pub bound: BTreeMap<Identity, String>,
+}
+
+impl<R: Run> ReleaseLookup for BranchReleases<R> {
+    fn name(&self) -> &str {
+        LOOKUP
+    }
+
+    fn list_releases(&self, queries: &[Query]) -> Vec<(Identity, Listing)> {
+        queries
+            .iter()
+            .map(|query| {
+                let identity = &query.identity;
+                let listing = match self.bound.get(identity) {
+                    None => {
+                        Listing::Unreached(format!("the binding names no branch for {identity}"))
+                    }
+                    Some(branch) => match self.branches.head(identity, branch) {
+                        Err(reason) => Listing::Unreached(reason),
+                        Ok(head) => Listing::Listed(vec![listed(identity, branch, head)]),
+                    },
+                };
+                (identity.clone(), listing)
+            })
+            .collect()
+    }
+}
+
+/// The head of `branch` as a release: at its commit, dated by its
+/// committer date, linked to its commit's page, never a prerelease or
+/// withdrawn, its notes its message, or unread where the answer gave none.
+fn listed(identity: &Identity, branch: &str, head: Head) -> Listed {
+    let link = match identity.github_repository() {
+        Some((owner, name)) => format!("https://github.com/{owner}/{name}/commit/{}", head.commit),
+        None => String::new(),
+    };
+    let notes = match head.message {
+        Some(message) if message.is_empty() => NotesAnswer::WroteNothing,
+        Some(message) => NotesAnswer::Text(message),
+        None => NotesAnswer::Unread(format!(
+            "GitHub's answer for the branch {branch} of {identity} gives no message of its head"
+        )),
+    };
+    Listed {
+        tag: head.commit.clone(),
+        version: head.commit,
+        date: head.date,
+        link,
+        prerelease: Some(false),
+        withdrawn: false,
+        notes: Some((NOTES.to_string(), notes)),
+        upstream_facts: BTreeMap::new(),
     }
 }
 

@@ -4,7 +4,7 @@
 //! the lookups named, release and advisory; and each producer's dependency
 //! channel, a `[[timber]]` entry's channel, which the timber lookup alone
 //! answers for, or a `[[git]]` entry's branch of the producer's repository
-//! on GitHub, which no release lookup answers for.
+//! on GitHub, which the branch lookup alone answers for.
 //!
 //! ```toml
 //! [default]
@@ -48,8 +48,9 @@ use crate::identity::Identity;
 pub const PATH: &str = ".config/headwater.toml";
 
 /// The release lookups a binding names, by their profiles' names.
-pub const RELEASE_LOOKUPS: [&str; 8] = [
+pub const RELEASE_LOOKUPS: [&str; 9] = [
     "timber",
+    "branch",
     "github-releases",
     "npm",
     "go",
@@ -558,6 +559,21 @@ identities = ["pkg:github/max-sixty/worktrunk"]
 prefixes = ["pkg:github/boomdrivedev/"]
 channel = "stable"
 "#;
+
+    /// A binding that leaves its release lookups out binds `branch` beside
+    /// every other, and one that names `branch` is read.
+    #[test]
+    fn branch_pin_release_lookups_left_out_bind_branch() {
+        let config = Config::parse("[default]\ncadence = \"7d\"\n").unwrap();
+        assert!(config.binding.release_lookups.is_none());
+        for lookup in RELEASE_LOOKUPS {
+            assert!(config.binds_release_lookup(lookup), "{lookup}");
+        }
+        assert!(RELEASE_LOOKUPS.contains(&"branch"));
+        let named = Config::parse("[binding]\nrelease_lookups = [\"branch\"]\n").unwrap();
+        assert!(named.binds_release_lookup("branch"));
+        assert!(!named.binds_release_lookup("github-releases"));
+    }
 
     #[test]
     fn fifty_seven_outright_beats_a_prefix() {

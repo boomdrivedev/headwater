@@ -10,7 +10,9 @@ A first version is built: the core (`crates/headwater-core`), the release
 lookups and the OSV advisory lookup (`crates/headwater-lookups`), the
 store for each drive (`crates/headwater-store`), the command line
 (`crates/headwater`) and the Boomdrive plugin's adapter
-(`plugins/boomdrive`). It reads every dependency description of C.2, asks
+(`plugins/boomdrive`). It reads every dependency description of C.2,
+and `devenv.lock` with its claims in `devenv.yaml` (`devenv.rs`, over
+`flake.rs`'s reading of a Nix lock; record 0014), asks
 each ecosystem's package manager, or deps.dev where none runs, beside
 GitHub's releases and timber, asks only the tiers that are due by their
 cadence, and keeps its held state in its store for the drive
@@ -22,7 +24,10 @@ pin of each dependency that has a dependency channel, a `[[timber]]`
 entry's channel or a `[[git]]` entry's branch, to that channel, through
 the timber lookup and the branch lookup (`crates/headwater-lookups`,
 `git.rs` and `channels.rs`), and writes nothing; `headwater bump` moves
-such a dependency only to its channel's head. The store's events are
+such a dependency only to its channel's head. A dependency on a branch is
+pinned at the commit its locks record; a scan asks the branch lookup,
+the release lookup `branch`, which offers it the branch's head, and the
+bump moves it there (records 0013 to 0017). The store's events are
 `schema/v1/`, whose Rust weir writes into
 `crates/headwater-store/src/events/`. OSV (C.5) is the advisory lookup
 bound: it answers for the Package URL types `npm`, `pypi`, `cargo`,

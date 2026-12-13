@@ -1990,3 +1990,114 @@ proptest! {
         prop_assert_eq!(report(one), report(other));
     }
 }
+
+const SCHEMAS_AT: &str = "3713d3138a934704e357f70c646e2c693f96c8ba";
+const STABLE_HEAD: &str = "1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9";
+const BETA_ONLY: &str = "9f2c1a07e0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5";
+
+/// The schema sets on their branch `stable`.
+const ON_STABLE: &str =
+    "[[git]]\nidentities = [\"pkg:github/boomdrivedev/schemas\"]\nbranch = \"stable\"\n";
+
+/// The schema sets declared in `flake.lock` and `devenv.lock`, each lock
+/// recording the commit given, and `stable`'s head as the branch lookup
+/// lists it, its message naming no step.
+fn schemas_report(commits: [&str; 2]) -> Report {
+    let declarations = ["flake.lock#/nodes/schemas", "devenv.lock#/nodes/schemas"]
+        .into_iter()
+        .zip(commits)
+        .map(|(location, commit)| Declaration {
+            revision: Some(commit.into()),
+            tag_scheme: None,
+            ..declared(
+                location,
+                Pin::Unknown(format!("the input names the revision {commit}, not a tag")),
+                "schemas",
+                None,
+            )
+        })
+        .collect();
+    let r = reading(
+        vec![dependency("boomdrivedev", "schemas", declarations)],
+        ON_STABLE,
+    );
+    let head = Listed {
+        tag: STABLE_HEAD.into(),
+        version: STABLE_HEAD.into(),
+        date: Some("2026-12-11T18:04:00Z".into()),
+        link: format!("https://github.com/boomdrivedev/schemas/commit/{STABLE_HEAD}"),
+        prerelease: Some(false),
+        withdrawn: false,
+        notes: Some((
+            "branch".into(),
+            text("control-plane-v1.9.0 (archive sha256:dba0c4f8)"),
+        )),
+        upstream_facts: BTreeMap::new(),
+    };
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        Identity::github("boomdrivedev", "schemas"),
+        vec![Answered {
+            lookup: "branch".into(),
+            notes_lookup: Some("branch".into()),
+            listing: Listing::Listed(vec![head]),
+            asked_at: "2026-12-11T19:00:00Z".into(),
+            held: None,
+        }],
+    );
+    derive(
+        &r,
+        &answers,
+        &BTreeMap::new(),
+        &RunAccount::default(),
+        &options(None),
+    )
+}
+
+#[test]
+fn branch_pin_report_a_pin_behind_the_head_is_offered_the_head() {
+    let report = schemas_report([SCHEMAS_AT, SCHEMAS_AT]);
+    let schemas = find(&report, "pkg:github/boomdrivedev/schemas");
+    assert_eq!(schemas.pin.version.as_deref(), Some(SCHEMAS_AT));
+    assert_eq!(
+        newer(&report, "pkg:github/boomdrivedev/schemas"),
+        vec![(STABLE_HEAD.to_string(), Level::Undecided)]
+    );
+    assert_eq!(
+        host_steps_of(&report, "pkg:github/boomdrivedev/schemas"),
+        vec![(
+            STABLE_HEAD.to_string(),
+            span(&[STABLE_HEAD], vec![], vec![])
+        )]
+    );
+    assert!(schemas.undecided.is_empty());
+}
+
+#[test]
+fn branch_pin_report_a_pin_at_the_head_has_nothing_newer() {
+    let report = schemas_report([STABLE_HEAD, STABLE_HEAD]);
+    let schemas = find(&report, "pkg:github/boomdrivedev/schemas");
+    assert_eq!(schemas.newer, Some(vec![]));
+    assert!(schemas.undecided.is_empty());
+}
+
+#[test]
+fn branch_pin_report_a_pin_off_the_branch_is_offered_the_head() {
+    let report = schemas_report([BETA_ONLY, BETA_ONLY]);
+    assert_eq!(
+        newer(&report, "pkg:github/boomdrivedev/schemas"),
+        vec![(STABLE_HEAD.to_string(), Level::Undecided)]
+    );
+}
+
+#[test]
+fn branch_pin_report_two_commits_give_null() {
+    let report = schemas_report([SCHEMAS_AT, STABLE_HEAD]);
+    let schemas = find(&report, "pkg:github/boomdrivedev/schemas");
+    let why = schemas.pin.unknown.as_deref().unwrap();
+    assert!(
+        why.contains(SCHEMAS_AT) && why.contains(STABLE_HEAD),
+        "{why}"
+    );
+    assert_eq!(schemas.newer, None);
+}

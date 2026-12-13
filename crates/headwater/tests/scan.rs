@@ -1373,7 +1373,8 @@ impl StatusSource for NoSchemasOnTimber {
 }
 
 /// schemas, named outright for a branch beside a timber prefix of the
-/// family, is never asked of timber, while flume is asked of timber alone.
+/// family, is never asked of timber but of the branch lookup alone, while
+/// flume is asked of timber alone.
 #[test]
 fn dependency_channel_a_branch_outright_is_never_asked_of_timber() {
     let report = report(
@@ -1394,23 +1395,24 @@ fn dependency_channel_a_branch_outright_is_never_asked_of_timber() {
         &MemoryNotes::default(),
         &options(),
     );
-    let schemas = dependency(&report, "pkg:github/boomdrivedev/schemas");
-    assert_eq!(schemas.status, Status::KnownToNoLookup);
-    assert!(schemas.lookups.is_empty());
+    assert_eq!(
+        asked_of(&report, "pkg:github/boomdrivedev/schemas"),
+        vec!["branch"]
+    );
     assert_eq!(
         asked_of(&report, "pkg:github/boomdrivedev/flume"),
         vec!["timber"]
     );
 }
 
-/// schemas on a branch, with no timber entry, is asked of no release
-/// lookup, GitHub's releases among them, while worktrunk is asked of
-/// GitHub.
+/// schemas on a branch, under a binding that binds GitHub's releases
+/// alone, so not the branch lookup, is asked of no release lookup, and is
+/// known to no lookup, while worktrunk is asked of GitHub.
 #[test]
 fn dependency_channel_a_dependency_on_a_branch_is_asked_of_no_release_lookup() {
     let report = report(
         &github_reading(
-            "[[git]]\nidentities = [\"pkg:github/boomdrivedev/schemas\"]\nbranch = \"stable\"\n",
+            "[binding]\nrelease_lookups = [\"github-releases\"]\n\n[[git]]\nidentities = [\"pkg:github/boomdrivedev/schemas\"]\nbranch = \"stable\"\n",
             &["boomdrivedev/schemas", "max-sixty/worktrunk"],
         ),
         Ok(REPOSITORY),
@@ -1433,6 +1435,58 @@ fn dependency_channel_a_dependency_on_a_branch_is_asked_of_no_release_lookup() {
         asked_of(&report, "pkg:github/max-sixty/worktrunk"),
         vec!["github-releases"]
     );
+}
+
+/// schemas on a branch, the branch lookup bound, is asked of the branch
+/// lookup alone, and GitHub's releases not, while worktrunk is asked of
+/// GitHub: the branch's head is schemas' one release.
+#[test]
+fn branch_pin_scan_asks_a_branch_dependency_of_the_branch_lookup_alone() {
+    let recorded = Recorded::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../headwater-lookups/tests/answers"
+    ));
+    let mut reading = github_reading(
+        "[[git]]\nidentities = [\"pkg:github/boomdrivedev/schemas\"]\nbranch = \"stable\"\n",
+        &["boomdrivedev/schemas", "max-sixty/worktrunk"],
+    );
+    // schemas' lock records a commit `stable`'s head descends from.
+    reading.deps.dependencies[0].declarations[0].revision =
+        Some("3713d3138a934704e357f70c646e2c693f96c8ba".into());
+    let report = report(
+        &reading,
+        Ok(REPOSITORY),
+        Lookups {
+            github: NoSchemasOnGitHub,
+            timber: NoSchemasOnTimber,
+            run: &recorded,
+            http: Offline,
+            python_index: None,
+            osv: NoOsv,
+        },
+        &Memory::default(),
+        &MemoryNotes::default(),
+        &options(),
+    );
+    assert_eq!(
+        asked_of(&report, "pkg:github/boomdrivedev/schemas"),
+        vec!["branch"]
+    );
+    assert_eq!(
+        asked_of(&report, "pkg:github/max-sixty/worktrunk"),
+        vec!["github-releases"]
+    );
+    assert_eq!(
+        recorded.ran(),
+        vec!["gh api repos/boomdrivedev/schemas/branches/stable".to_string()]
+    );
+    let schemas = dependency(&report, "pkg:github/boomdrivedev/schemas");
+    assert_eq!(schemas.status, Status::Read);
+    assert_eq!(schemas.lookups[0].releases, Some(1));
+    assert!(report
+        .binding
+        .release_lookups
+        .contains(&"branch".to_string()));
 }
 
 /// GitHub listing one release, 1.0.0, of each repository asked, and

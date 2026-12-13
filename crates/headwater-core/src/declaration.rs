@@ -127,6 +127,32 @@ impl Dependency {
         )
     }
 
+    /// The commit its declarations' locks record: known where each
+    /// declaration records one and all are alike; unknown, naming why,
+    /// where a declaration records none or two record different commits.
+    /// A dependency on a branch is pinned at it.
+    pub fn commit(&self) -> Pin {
+        let mut held: Option<&str> = None;
+        for declaration in &self.declarations {
+            let Some(revision) = declaration.revision.as_deref() else {
+                return Pin::Unknown(format!("{} records no commit", declaration.location));
+            };
+            match held {
+                None => held = Some(revision),
+                Some(commit) if commit == revision => {}
+                Some(commit) => {
+                    return Pin::Unknown(format!(
+                        "the locks record two commits, {commit} and {revision}"
+                    ))
+                }
+            }
+        }
+        held.map_or_else(
+            || Pin::Unknown("no declaration".to_string()),
+            |commit| Pin::Known(commit.to_string()),
+        )
+    }
+
     /// The labels its declarations give, each once, in their order.
     pub fn labels(&self) -> Vec<String> {
         let mut labels: Vec<String> = Vec::new();
@@ -288,6 +314,48 @@ mod tests {
         assert_eq!(
             dependency.rules().level("2026.10.10", "2026.11.1", false),
             crate::version::Level::Undecided
+        );
+    }
+
+    /// A dependency on `boomdrivedev/schemas` whose declarations' locks
+    /// record each revision given, at `flake.lock` and `devenv.lock`.
+    fn locked(revisions: [Option<&str>; 2]) -> Dependency {
+        Dependency {
+            identity: Identity::github("boomdrivedev", "schemas"),
+            declarations: ["flake.lock#/nodes/schemas", "devenv.lock#/nodes/schemas"]
+                .into_iter()
+                .zip(revisions)
+                .map(|(location, revision)| Declaration {
+                    revision: revision.map(str::to_string),
+                    ..declared(location, Pin::Unknown("a revision".into()))
+                })
+                .collect(),
+        }
+    }
+
+    const AT: &str = "3713d3138a934704e357f70c646e2c693f96c8ba";
+    const HEAD: &str = "1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9";
+
+    #[test]
+    fn branch_pin_commit_one_commit_in_two_locks() {
+        assert_eq!(locked([Some(AT), Some(AT)]).commit(), Pin::Known(AT.into()));
+    }
+
+    #[test]
+    fn branch_pin_commit_two_commits_are_unknown() {
+        let commit = locked([Some(AT), Some(HEAD)]).commit();
+        assert!(
+            matches!(&commit, Pin::Unknown(why) if why.contains(AT) && why.contains(HEAD)),
+            "{commit:?}"
+        );
+    }
+
+    #[test]
+    fn branch_pin_commit_a_declaration_with_none_is_unknown() {
+        let commit = locked([Some(AT), None]).commit();
+        assert!(
+            matches!(&commit, Pin::Unknown(why) if why.contains("devenv.lock#/nodes/schemas")),
+            "{commit:?}"
         );
     }
 
