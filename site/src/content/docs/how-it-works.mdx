@@ -325,6 +325,23 @@ not moved pkg:github/boomdrivedev/sluice 0.98.0: its dependency channel, timber 
 headwater bump: 0 moved, 0 met, 1 not moved, 0 with a step by hand
 ```
 
+A dependency on a branch is met where its locks record the release's
+commit, and otherwise moved to that commit, once `stable`'s head is
+that commit. After the moves, every lock must record the release
+itself: where the branch moved on meanwhile and a lock records a later
+head, the bump names the dependency not moved, with the commit its lock
+records, restores its files, and the next scan offers the later head.
+The capture of `stable`'s head moves weir's schemas there:
+
+```text
+$ headwater bump params.json
+$ sed -i.orig -E -e '15s#([/=])3713d3138a934704e357f70c646e2c693f96c8ba([^A-Za-z0-9._@+-]|$)#\11a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9\2#' devenv.yaml && rm devenv.yaml.orig && devenv update schemas
+moved pkg:github/boomdrivedev/schemas from 3713d3138a934704e357f70c646e2c693f96c8ba to 1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9: sed -i.orig -E -e '15s#([/=])3713d3138a934704e357f70c646e2c693f96c8ba([^A-Za-z0-9._@+-]|$)#\11a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9\2#' devenv.yaml && rm devenv.yaml.orig && devenv update schemas
+headwater bump: 1 moved, 0 met, 0 not moved, 0 with a step by hand
+```
+
+Its commit is `chore(deps): bump schemas from 3713d3138a934704e357f70c646e2c693f96c8ba to 1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9`.
+
 `headwater check` holds each pin of each dependency that has a
 dependency channel to that channel. A timber channel held a version its
 head or a promotion of its chain moved it to, so a pin the channel held

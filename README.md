@@ -75,7 +75,9 @@ headwater check                                # each pin held to its dependency
 - **Holds each pin to its dependency channel.** `.config/headwater.toml`
   names a timber channel or a branch for each producer of the family, and
   `headwater check`, a required check of a consumer's main gate, refuses a
-  pin its channel never held.
+  pin its channel never held. A dependency on a branch is pinned at the
+  commit its locks record; a scan offers it the branch's head, and
+  `headwater bump` moves it there.
 - **Keeps its state in its store for the drive**, outside the repository's
   content and its git directory, shared by every checkout of a repository
   on every host of the drive, and synced through Boomdrive's cloud while an
