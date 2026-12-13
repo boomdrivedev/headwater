@@ -233,6 +233,29 @@ published package's own diff between the pin and the release
 (`npm diff`), so a README or CHANGELOG change shows as upstream shipped
 it.
 
+A flake input pinned at a tag moves by an edit of each line of
+`flake.nix` that claims it, from the ref its lock records to the
+release's tag, then `nix flake lock`: sluice, claimed at `flake.nix:42`,
+moves from `v0.97.2` to 0.97.5 by
+
+```sh
+sed -i.orig -E -e '42s#([/=])v0\.97\.2([^A-Za-z0-9._@+-]|$)#\1v0.97.5\2#' flake.nix && rm flake.nix.orig && nix flake lock
+```
+
+An input on a branch moves to the branch's head, a commit. Where it
+names a revision, the same edit carries its claims from that revision
+to the commit, then the description locks the one input: schemas,
+named in weir's `devenv.yaml:15` at `3713d313…`, moves to `stable`'s
+head by
+
+```sh
+sed -i.orig -E -e '15s#([/=])3713d3138a934704e357f70c646e2c693f96c8ba([^A-Za-z0-9._@+-]|$)#\11a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9\2#' devenv.yaml && rm devenv.yaml.orig && devenv update schemas
+```
+
+Where it names the branch itself, or no ref, its claims stay as they
+are, and `nix flake update schemas` or `devenv update schemas` locks the
+one input anew at the branch's head.
+
 The fixer, a coding agent or a person, decides whether to make the
 change, and the repository's own gate decides whether it lands.
 
