@@ -265,8 +265,30 @@ timber's `stable`, and lodash, which no entry names, to no channel. A
 file in which two entries name one identity outright, or give one
 prefix, is refused, naming it, and so is a `[[git]]` entry that gives no
 `branch`. A scan asks timber alone about a dependency on a timber
-channel, and no release lookup about one on a branch, which it reports
-as known to no lookup.
+channel, and the branch lookup alone about one on a branch, while the
+binding binds it.
+
+A dependency on a branch is pinned at the commit its locks record,
+where each lock records one and they agree; where two record different
+commits, its pin is unknown, naming both. The branch lookup lists the
+branch's head as its one release, read from GitHub's one answer for the
+branch through your own `gh` sign-in: at the head's commit, dated by
+its committer date, its notes the commit's message. A commit has no
+parts and no order but its branch's, so the head, where it is not the
+pin, is the one newer release, at level undecided; where the pin is the
+head, nothing is newer. weir pins schemas at a commit behind `stable`'s
+head:
+
+```text
+$ headwater scan
+  schemas  pkg:github/boomdrivedev/schemas  pins 3713d3138a934704e357f70c646e2c693f96c8ba  1 newer
+    1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9 undecided  2026-12-11  https://github.com/boomdrivedev/schemas/commit/1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9
+      | control-plane-v1.9.0 (archive sha256:dba0c4f8e1b27a93d5c6e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5)
+```
+
+A binding that names its release lookups without `branch` asks no
+release lookup about a dependency on a branch, which it reports as known
+to no lookup.
 
 `headwater bump` moves a dependency that has a dependency channel only
 to the channel's head. Before it moves one, it asks the channel's head,
