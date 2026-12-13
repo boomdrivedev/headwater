@@ -1,16 +1,19 @@
 //! `headwater`: what a repository depends on, and every newer release of
-//! each, with upstream's notes and its level; and the Boomdrive plugin's
-//! adapter and bump.
+//! each, with upstream's notes and its level; the check that holds each
+//! pin to its dependency channel; and the Boomdrive plugin's adapter and
+//! bump.
 
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use headwater::{ack, render, scan};
+use headwater::{ack, check, render, scan};
 use headwater_boomdrive::bump::{self, Ended, Params};
 use headwater_core::reading::repository;
 use headwater_core::{read_repository, Options};
+use headwater_lookups::channels::Channels;
+use headwater_lookups::git::Branches;
 use headwater_store::open::command_drive;
 use headwater_store::{DriveStore, NotesFolder};
 use time::format_description::well_known::Rfc3339;
@@ -108,6 +111,17 @@ enum Command {
         #[arg(long)]
         drive: Option<String>,
     },
+    /// Hold each pin of each dependency that has a dependency channel to
+    /// that channel; the exit is 0 where every pin is held, 1 where one is
+    /// refused or unreached, and 2 where the input is refused
+    Check {
+        /// The checkout to read; the current directory by default
+        #[arg(long, default_value = ".")]
+        repo: PathBuf,
+        /// Print the answer as one JSON document
+        #[arg(long)]
+        json: bool,
+    },
     /// The kind headwater/bump's one script: move each dependency the
     /// parameters name to its release, as the checkout spells its move,
     /// and commit each; the exit says whether the place may land with no
@@ -183,6 +197,35 @@ fn capture_config(
         .filter(|d| !d.is_empty())
         .or_else(|| text("drive").filter(|d| !d.is_empty()));
     Ok((repo, command_drive(named.as_deref())?))
+}
+
+/// `plan` with each move of a dependency that has a dependency channel
+/// held to the channel's head, each channel asked once; nothing is asked
+/// where no planned move has one.
+fn held_to_heads(
+    plan: bump::Plan,
+    reading: &headwater_core::Reading,
+    repo: &std::path::Path,
+) -> bump::Plan {
+    let asked = bump::asks(&plan, reading);
+    if asked.is_empty() {
+        return plan;
+    }
+    let lookups = check::Lookups::default();
+    let channels = Channels {
+        timber: lookups.timber,
+        branches: Branches::new(lookups.run, repo),
+    };
+    let answers = channels.ask(&asked);
+    let heads: Vec<bump::Head> = asked
+        .into_iter()
+        .map(|asked| bump::Head {
+            head: answers.head(&asked.identity, &asked.channel),
+            identity: asked.identity,
+            channel: asked.channel,
+        })
+        .collect();
+    bump::hold_to_heads(plan, &heads)
 }
 
 fn main() -> ExitCode {
@@ -309,6 +352,28 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Command::Check { repo, json } => {
+            let checked = match check::check(&repo, check::Lookups::default()) {
+                Ok(checked) => checked,
+                Err(refused) => {
+                    eprintln!("headwater check: {refused}");
+                    return ExitCode::from(2);
+                }
+            };
+            let rendered = if json {
+                check::json(&checked)
+            } else {
+                check::text(&checked)
+            };
+            if write!(out, "{rendered}").is_err() {
+                return ExitCode::FAILURE;
+            }
+            if checked.passed() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            }
+        }
         Command::Bump { repo, params } => {
             let ended = match std::fs::read_to_string(&params) {
                 Err(error) => Ended::Refused(format!(
@@ -318,7 +383,8 @@ fn main() -> ExitCode {
                 Ok(text) => match Params::read(&text) {
                     Err(refusal) => Ended::Refused(refusal.to_string()),
                     Ok(params) => {
-                        let plan = bump::plan(&params, &read_repository(&repo));
+                        let reading = read_repository(&repo);
+                        let plan = held_to_heads(bump::plan(&params, &reading), &reading, &repo);
                         bump::run(&plan, &repo, &mut out)
                     }
                 },

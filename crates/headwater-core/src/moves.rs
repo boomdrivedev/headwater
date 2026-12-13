@@ -51,6 +51,7 @@ mod tests {
             upstream: None,
             registry: None,
             tool: None,
+            revision: None,
         }
     }
 

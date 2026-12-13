@@ -85,6 +85,7 @@ fn declaration(uses: &str, location: &str) -> Result<Option<(Identity, Declarati
         upstream: None,
         registry: None,
         tool: None,
+        revision: None,
     };
     if let Some(image) = uses.strip_prefix("docker://") {
         let (identity, pin) = container::image(image)?;

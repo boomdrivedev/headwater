@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use headwater_core::config::{Config, Placed};
+use headwater_core::config::{Config, DependencyChannel, Placed};
 use headwater_core::declaration::{Deps, Pin};
 use headwater_core::held::{self, Findings, Held, Recorded};
 use headwater_core::notes::{Notes, NONE_KEPT};
@@ -107,8 +107,11 @@ fn in_order(answers: &mut [Answered]) {
     answers.sort_by_key(|a| ORDER.iter().position(|l| *l == a.lookup));
 }
 
-/// The lookups that answer for `dependency` under the binding: timber
-/// alone where the binding names it for timber and binds timber; else the
+/// The lookups that answer for `dependency` under the binding: none where
+/// its dependency channel is a branch, since headwater moves its pin only
+/// to the branch's head and no release lookup lists it; timber alone where
+/// its dependency channel is a timber channel and the binding binds
+/// timber; else the
 /// package-manager lookup of its type, and `mise` where a mise declaration
 /// names it, each where bound and running; else `deps-dev` for a type it
 /// holds, while bound, so deps.dev and a package manager never both answer
@@ -120,8 +123,12 @@ pub fn lookups_for(
     running: Running,
 ) -> Vec<&'static str> {
     let identity = &dependency.identity;
-    if config.timber_for(identity).is_some() && config.binds_release_lookup(timber::LOOKUP) {
-        return vec![timber::LOOKUP];
+    match config.dependency_channel(identity) {
+        Some(DependencyChannel::Git { .. }) => return vec![],
+        Some(DependencyChannel::Timber { .. }) if config.binds_release_lookup(timber::LOOKUP) => {
+            return vec![timber::LOOKUP];
+        }
+        _ => {}
     }
     let runs = |lookup: &str| match lookup {
         npm::LOOKUP => running.npm,

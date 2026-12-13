@@ -69,6 +69,7 @@ pub fn read(files: &Files) -> Option<Deps> {
                         upstream: None,
                         registry: None,
                         tool: None,
+                        revision: None,
                     }],
                 }),
                 Err(reason) => deps.unread.push(Unread {

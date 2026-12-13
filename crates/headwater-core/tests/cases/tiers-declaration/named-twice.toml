@@ -1,0 +1,7 @@
+[[timber]]
+identities = ["pkg:github/boomdrivedev/schemas"]
+channel = "stable"
+
+[[git]]
+identities = ["pkg:github/boomdrivedev/schemas"]
+branch = "stable"

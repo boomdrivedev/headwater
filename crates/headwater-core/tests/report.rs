@@ -28,6 +28,7 @@ fn declared(location: &str, pin: Pin, label: &str, range: Option<&str>) -> Decla
         upstream: None,
         registry: None,
         tool: None,
+        revision: None,
     }
 }
 
