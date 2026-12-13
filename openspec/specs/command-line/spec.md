@@ -57,17 +57,6 @@ for `--notes-bytes 0` (12, 35).
 - **WHEN** a release's notes run past 600 bytes and `headwater scan` runs with no flags
 - **THEN** the text gives their leading lines within 600 bytes and says how many bytes they hold and that `--notes-bytes 0` gives them whole
 
-### Requirement: The binary names its version and revision
-
-`headwater --version` SHALL print `headwater <version>, revision
-<commit>, built by <rustc>`, the version the tree gives and the commit the
-binary was built from.
-
-#### Scenario: A build from main
-
-- **WHEN** a binary built from main's tree is asked its version
-- **THEN** it prints `headwater 0.0.0, revision ` followed by the commit and `, built by rustc`
-
 ### Requirement: The scan asks about every known pin
 
 `headwater scan` SHALL ask each bound advisory lookup about each
