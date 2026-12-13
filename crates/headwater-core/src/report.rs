@@ -344,7 +344,7 @@ pub fn derive(
         let answered = answers.get(&dependency.identity).unwrap_or(&none);
         let none = Vec::new();
         let advised = advisories.get(&dependency.identity).unwrap_or(&none);
-        let advisories = advisories_report(dependency, advised);
+        let advisories = advisories_report(dependency, reading.rules(dependency), advised);
         let identity = dependency.identity.to_string();
         let given: Vec<&Acknowledgement> = run
             .acknowledgements
@@ -354,7 +354,7 @@ pub fn derive(
         let decided = |report: &mut DependencyReport| {
             acknowledged(
                 report,
-                dependency.rules(),
+                reading.rules(dependency),
                 &given,
                 options.disregard_acknowledgements,
             );
@@ -362,6 +362,7 @@ pub fn derive(
         match reading.config.place(&dependency.identity) {
             Placed::Tier { name, prereleases } => {
                 let mut report = dependency_report(
+                    reading,
                     dependency,
                     Some(&name),
                     prereleases,
@@ -390,8 +391,9 @@ pub fn derive(
                     .push(report);
             }
             Placed::NamedAlike(names) => {
-                let mut report =
-                    dependency_report(dependency, None, false, answered, advisories, options);
+                let mut report = dependency_report(
+                    reading, dependency, None, false, answered, advisories, options,
+                );
                 decided(&mut report);
                 report.status = Status::Unread {
                     reason: named_alike(&names),
@@ -448,6 +450,7 @@ struct Merged<'a> {
 }
 
 fn dependency_report(
+    reading: &Reading,
     dependency: &Dependency,
     tier: Option<&str>,
     tier_prereleases: bool,
@@ -455,7 +458,7 @@ fn dependency_report(
     advisories: AdvisoriesReport,
     options: &Options,
 ) -> DependencyReport {
-    let pin = dependency.pin();
+    let pin = reading.pin(dependency);
     let labels = dependency.labels();
     let lookups: Vec<LookupReport> = answered
         .iter()
@@ -523,7 +526,7 @@ fn dependency_report(
         }
     }
 
-    let rules = dependency.rules();
+    let rules = reading.rules(dependency);
     let advisories_fact = advisories_fact(&advisories);
     let context = Context {
         rules,
@@ -747,9 +750,9 @@ fn host_steps(rules: Rules, since_pin: &[ReleaseSteps], version: &str) -> HostSt
 /// a pin.
 pub(crate) fn advisories_report(
     dependency: &Dependency,
+    rules: Rules,
     answered: &[AdvisoryAnswered],
 ) -> AdvisoriesReport {
-    let rules = dependency.rules();
     let mut pins: Vec<String> = Vec::new();
     for declaration in &dependency.declarations {
         if let Pin::Known(version) = &declaration.pin {

@@ -11,9 +11,10 @@ use std::process::Command;
 
 use serde::Serialize;
 
-use crate::config::{self, Config};
-use crate::declaration::{Deps, Unread};
+use crate::config::{self, Config, DependencyChannel};
+use crate::declaration::{Dependency, Deps, Pin, Unread};
 use crate::files::Files;
+use crate::version::Rules;
 use crate::{actions, cargo, container, devenv, flake, golang, mise, npm, python, watch};
 
 /// A dependency description: what it reads of the files the checkout
@@ -57,6 +58,39 @@ pub struct Reading {
     /// where it names none, each that recognised a file the checkout
     /// tracks.
     pub descriptions: Vec<String>,
+}
+
+impl Reading {
+    /// Whether `dependency`'s dependency channel is a branch: a `[[git]]`
+    /// entry names it.
+    pub fn on_branch(&self, dependency: &Dependency) -> bool {
+        matches!(
+            self.config.dependency_channel(&dependency.identity),
+            Some(DependencyChannel::Git { .. })
+        )
+    }
+
+    /// `dependency`'s pin under the binding: the commit its locks record
+    /// where its dependency channel is a branch, and otherwise the oldest
+    /// of its declarations' pins.
+    pub fn pin(&self, dependency: &Dependency) -> Pin {
+        if self.on_branch(dependency) {
+            dependency.commit()
+        } else {
+            dependency.pin()
+        }
+    }
+
+    /// `dependency`'s version rules under the binding: none on a branch,
+    /// under which two commits are the same where spelled alike and
+    /// undecided otherwise, and otherwise its ecosystem's.
+    pub fn rules(&self, dependency: &Dependency) -> Rules {
+        if self.on_branch(dependency) {
+            Rules::None
+        } else {
+            dependency.rules()
+        }
+    }
 }
 
 /// The reading of the checkout at `path`.

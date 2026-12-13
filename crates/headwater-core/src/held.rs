@@ -433,8 +433,8 @@ impl Held {
             let Some(held) = self.identities.get(&dependency.identity.to_string()) else {
                 continue;
             };
-            let pin = dependency.pin();
-            let rules = dependency.rules();
+            let pin = reading.pin(dependency);
+            let rules = reading.rules(dependency);
             let given: Vec<Answered> = held
                 .lookups
                 .iter()
@@ -623,7 +623,8 @@ pub fn findings(
                 }
                 Placed::NamedAlike(names) => (None, Some(named_alike(&names)), true),
             };
-            let pin = dependency.pin();
+            let pin = reading.pin(dependency);
+            let rules = reading.rules(dependency);
             let complete = answered
                 .iter()
                 .all(|a| matches!(a.listing, Listing::Listed(_)))
@@ -646,11 +647,11 @@ pub fn findings(
                 },
                 unread,
                 scanned: asked.then_some(FoundScan { complete }),
-                advisories: found_advisories(dependency, advised),
+                advisories: found_advisories(dependency, rules, advised),
                 lookups: if asked {
                     answered
                         .iter()
-                        .map(|a| found_lookup(dependency, &pin, a))
+                        .map(|a| found_lookup(rules, &pin, a))
                         .collect()
                 } else {
                     vec![]
@@ -681,8 +682,12 @@ pub fn findings(
 
 /// Each advisory lookup's answer of `dependency`'s pins, as a report reads
 /// them: the advisories each names, and why it is unread, where it is.
-fn found_advisories(dependency: &Dependency, advised: &[AdvisoryAnswered]) -> Vec<FoundAdvisories> {
-    let report = advisories_report(dependency, advised);
+fn found_advisories(
+    dependency: &Dependency,
+    rules: Rules,
+    advised: &[AdvisoryAnswered],
+) -> Vec<FoundAdvisories> {
+    let report = advisories_report(dependency, rules, advised);
     report
         .lookups
         .iter()
@@ -706,13 +711,13 @@ fn found_advisories(dependency: &Dependency, advised: &[AdvisoryAnswered]) -> Ve
         .collect()
 }
 
-/// One release lookup's answer of `dependency`, pinned at `pin`, as a run's
-/// findings keep it: the releases at or after a known pin, those whose
-/// order against it is undecided among them, each with its level against
-/// the pin, the pin's own with none; of an unknown pin, the lookup's
-/// newest release alone; or its failure. No release keeps its notes.
-fn found_lookup(dependency: &Dependency, pin: &Pin, answered: &Answered) -> FoundLookup {
-    let rules = dependency.rules();
+/// One release lookup's answer of a dependency pinned at `pin`, ordered by
+/// `rules`, as a run's findings keep it: the releases at or after a known
+/// pin, those whose order against it is undecided among them, each with
+/// its level against the pin, the pin's own with none; of an unknown pin,
+/// the lookup's newest release alone; or its failure. No release keeps its
+/// notes.
+fn found_lookup(rules: Rules, pin: &Pin, answered: &Answered) -> FoundLookup {
     let (releases, failed) = match &answered.listing {
         Listing::Unreached(reason) => (None, Some(reason.clone())),
         Listing::Listed(listed) => {
@@ -808,7 +813,7 @@ pub fn tiers(reading: &Reading, held: &Held, at: &str) -> BTreeMap<String, TierS
     }
     let mut members: BTreeMap<String, Members> = BTreeMap::new();
     for dependency in &reading.deps.dependencies {
-        let (rules, pin) = (dependency.rules(), dependency.pin());
+        let (rules, pin) = (reading.rules(dependency), reading.pin(dependency));
         let scans = held
             .identities
             .get(&dependency.identity.to_string())
