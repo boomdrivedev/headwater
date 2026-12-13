@@ -751,3 +751,81 @@ fn host_steps_none_for_a_release_no_notes_lookup_reads() {
         vec![serde_json::json!("none")]
     );
 }
+
+/// The schema sets on `stable`, named in `devenv.yaml:15` at a revision,
+/// are offered `stable`'s head: the capture of the head names the release
+/// at its commit and carries the move of the revision to it, an edit of
+/// the claim and `devenv update schemas`.
+#[test]
+fn branch_pin_capture_of_the_head_carries_the_move_to_it() {
+    const AT: &str = "3713d3138a934704e357f70c646e2c693f96c8ba";
+    const HEAD: &str = "1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9";
+    let schemas = Identity::github("boomdrivedev", "schemas");
+    let declaration = Declaration {
+        description: "devenv".into(),
+        location: "devenv.lock#/nodes/schemas".into(),
+        says: format!("github:boomdrivedev/schemas/{AT}"),
+        pin: Pin::Unknown(format!("the input names the revision {AT}, not a tag")),
+        label: Some("schemas".into()),
+        tag_scheme: None,
+        range: None,
+        claims: vec!["devenv.yaml:15".into()],
+        upstream: Some(schemas.clone()),
+        registry: None,
+        tool: None,
+        revision: Some(AT.into()),
+    };
+    let reading = Reading {
+        config: Config::parse(
+            "[[git]]\nidentities = [\"pkg:github/boomdrivedev/schemas\"]\nbranch = \"stable\"\n",
+        )
+        .unwrap(),
+        descriptions: vec!["devenv".into()],
+        ..reading_of(schemas.clone(), vec![declaration])
+    };
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        schemas,
+        vec![Answered {
+            lookup: "branch".into(),
+            notes_lookup: Some("branch".into()),
+            asked_at: "2026-12-11T19:00:00Z".into(),
+            held: None,
+            listing: Listing::Listed(vec![Listed {
+                tag: HEAD.into(),
+                version: HEAD.into(),
+                date: Some("2026-12-11T18:04:00Z".into()),
+                link: format!("https://github.com/boomdrivedev/schemas/commit/{HEAD}"),
+                prerelease: Some(false),
+                withdrawn: false,
+                notes: Some((
+                    "branch".into(),
+                    NotesAnswer::Text("control-plane-v1.9.0 (archive sha256:dba0c4f8)".into()),
+                )),
+                upstream_facts: BTreeMap::new(),
+            }]),
+        }],
+    );
+    let report = derive(
+        &reading,
+        &answers,
+        &BTreeMap::new(),
+        &RunAccount::default(),
+        &options(),
+    );
+    let head = &report.tiers[0].dependencies[0].newer.as_ref().unwrap()[0];
+    assert_eq!(
+        head.release,
+        format!("pkg:github/boomdrivedev/schemas@{HEAD}")
+    );
+    let offers = offers(&report);
+    assert_eq!(offers.len(), 1);
+    assert_eq!(
+        offers[0].key.as_str(),
+        format!("release/github/boomdrivedev/schemas/{HEAD}")
+    );
+    assert_eq!(
+        offers[0].facts.to_json()["move"],
+        r"sed -i.orig -E -e '15s#([/=])3713d3138a934704e357f70c646e2c693f96c8ba([^A-Za-z0-9._@+-]|$)#\11a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9\2#' devenv.yaml && rm devenv.yaml.orig && devenv update schemas"
+    );
+}
