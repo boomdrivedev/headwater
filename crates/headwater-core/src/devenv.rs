@@ -3,9 +3,10 @@
 //! description reads its lock, its claims the lines of `devenv.yaml` that
 //! give the input's URL. It reads the lock alone and evaluates no Nix.
 //!
-//! The move of an input pinned at a tag edits its claims' lines as a flake
-//! input's move does, then locks the one input with `devenv update
-//! <input>`.
+//! The move of an input pinned at a tag, or at a revision moved to a
+//! commit, edits its claims' lines as a flake input's move does, then
+//! locks the one input with `devenv update <input>`; an input on a ref
+//! moves to a commit by `devenv update <input>` alone.
 
 use crate::declaration::{Declaration, Deps};
 use crate::files::Files;
@@ -21,6 +22,7 @@ pub const DEVENV: NixLock = NixLock {
     lock: "devenv.lock",
     claims: "devenv.yaml",
     relock: devenv_update,
+    update: devenv_update,
 };
 
 fn devenv_update(input: &str) -> String {
@@ -235,6 +237,42 @@ mod tests {
         assert_eq!(rootless.unread[0].location, "devenv.lock");
         // A checkout that tracks no lock does not bind the description.
         assert!(read(&Files::inline([("devenv.yaml", YAML)])).is_none());
+    }
+
+    const HEAD: &str = "1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9";
+
+    #[test]
+    fn branch_pin_move_a_devenv_revision_moves_by_its_claims() {
+        let deps = weir();
+        let schemas = &dependency(&deps, "pkg:github/boomdrivedev/schemas").declarations[0];
+        assert_eq!(
+            describe_move(schemas, HEAD, &[]).as_deref(),
+            Some(
+                r"sed -i.orig -E -e '15s#([/=])3713d3138a934704e357f70c646e2c693f96c8ba([^A-Za-z0-9._@+-]|$)#\11a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9\2#' devenv.yaml && rm devenv.yaml.orig && devenv update schemas"
+            )
+        );
+    }
+
+    #[test]
+    fn branch_pin_move_a_devenv_branch_moves_by_devenv_update() {
+        let lock = LOCK.replace(
+            r#""original": {"owner": "boomdrivedev", "repo": "schemas", "rev": "3713d3138a934704e357f70c646e2c693f96c8ba", "type": "github"}"#,
+            r#""original": {"owner": "boomdrivedev", "ref": "stable", "repo": "schemas", "type": "github"}"#,
+        );
+        let yaml = YAML.replace(SCHEMAS_AT, "stable");
+        let deps = read(&Files::inline([
+            ("devenv.lock", lock.as_str()),
+            ("devenv.yaml", &yaml),
+        ]))
+        .unwrap();
+        let schemas = &dependency(&deps, "pkg:github/boomdrivedev/schemas").declarations[0];
+        assert_eq!(schemas.revision.as_deref(), Some(SCHEMAS_AT));
+        assert_eq!(
+            describe_move(schemas, HEAD, &[]).as_deref(),
+            Some("devenv update schemas")
+        );
+        // A branch moved to a version spells no move.
+        assert_eq!(describe_move(schemas, "25.05", &["25.05".into()]), None);
     }
 
     #[test]

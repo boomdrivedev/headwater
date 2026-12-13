@@ -10,7 +10,12 @@
 //! The move of an input pinned at a tag to a release is one shell command:
 //! a `sed` edit of each line that claims the input, from the ref the lock
 //! records to the release's tag, then the profile's lock, which locks the
-//! changed input alone: `nix flake lock` for a flake.
+//! changed input alone: `nix flake lock` for a flake. The move of an input
+//! not pinned at a tag, whose lock records a revision, to a commit is the
+//! same edit from the revision the input names to the commit, then the
+//! profile's lock; or, where the input names a ref or none, the profile's
+//! update of the one input, which locks it anew: `nix flake update
+//! <input>` for a flake.
 
 use serde_json::Value;
 
@@ -36,6 +41,9 @@ pub struct NixLock {
     /// The command that locks the input of the name given anew once its
     /// claims' lines are edited.
     pub relock: fn(&str) -> String,
+    /// The command that locks the one input of the name given anew at its
+    /// ref, or its repository's default branch where it names none.
+    pub update: fn(&str) -> String,
 }
 
 /// The Nix flake profile: `flake.lock`, its claims in `flake.nix`, locked
@@ -45,10 +53,15 @@ pub const FLAKE: NixLock = NixLock {
     lock: "flake.lock",
     claims: "flake.nix",
     relock: nix_flake_lock,
+    update: nix_flake_update,
 };
 
 fn nix_flake_lock(_input: &str) -> String {
     "nix flake lock".to_string()
+}
+
+fn nix_flake_update(input: &str) -> String {
+    format!("nix flake update {input}")
 }
 
 /// What the flake profile reads of a repository state.
@@ -193,10 +206,11 @@ impl NixLock {
     }
 
     /// The move of `declaration`'s input to `version`, a release attested
-    /// at `tags`: an edit of each claim's line from the ref the lock
-    /// records to the release's tag, then the profile's lock. None where
-    /// the pin is unknown, the input has no claim, or no attested tag
-    /// spells a version as a pin's ref does.
+    /// at `tags`. Pinned at a tag: an edit of each claim's line from the
+    /// ref the lock records to the release's tag, then the profile's lock;
+    /// none where the input has no claim, or no attested tag spells a
+    /// version as a pin's ref does. Otherwise, see
+    /// [`NixLock::move_to_commit`].
     pub fn describe_move(
         &self,
         declaration: &Declaration,
@@ -204,13 +218,39 @@ impl NixLock {
         tags: &[String],
     ) -> Option<String> {
         if !matches!(declaration.pin, Pin::Known(_)) {
-            return None;
+            return self.move_to_commit(declaration, version);
         }
         let scheme = declaration.tag_scheme.as_ref()?;
         let tag = tag(scheme, version, tags)?;
         // A known pin's ref holds no `/`, so it is the text after the last one.
         let reference = declaration.says.rsplit('/').next()?;
         self.edit_and_relock(declaration, reference, &tag)
+    }
+
+    /// The move of an input not pinned at a tag, whose lock records a
+    /// revision, to `commit`, forty hexadecimal digits: where the input
+    /// names its revision, an edit of each claim's line from it to the
+    /// commit, then the profile's lock; where it names a ref or none, the
+    /// profile's update of the one input. None for any other version, for
+    /// a lock that records no revision, and for a revision with no claim.
+    fn move_to_commit(&self, declaration: &Declaration, commit: &str) -> Option<String> {
+        if commit.len() != 40 || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        declaration.revision.as_ref()?;
+        let input = declaration.label.as_deref()?;
+        // `says` is `github:<owner>/<repo>`, then `/<ref>` or `/<rev>` where
+        // the input names one; a revision is a commit's forty digits.
+        let named = declaration
+            .says
+            .strip_prefix("github:")?
+            .splitn(3, '/')
+            .nth(2)
+            .filter(|at| at.len() == 40 && at.bytes().all(|b| b.is_ascii_hexdigit()));
+        match named {
+            Some(revision) => self.edit_and_relock(declaration, revision, commit),
+            None => Some((self.update)(input)),
+        }
     }
 
     /// The edit of each of `declaration`'s claims' lines from `from` to
@@ -431,6 +471,74 @@ mod tests {
     fn sixty_six_a_flake_input_has_no_move_to_a_tag_a_ref_cannot_spell() {
         let cli = input("cli", "cli-v1.2.3", &[4]);
         assert_eq!(describe_move(&cli, "1.3.0", &tags(&["cli/v1.3.0"])), None);
+    }
+
+    const AT: &str = "3713d3138a934704e357f70c646e2c693f96c8ba";
+    const HEAD: &str = "1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9";
+
+    /// The declaration of the input `name` on `boomdrivedev/<name>`, whose
+    /// original names `at` as its `ref` or `rev` by `field`, locked at
+    /// `AT`, read beside `nix` as `flake.nix`.
+    fn on_branch(name: &str, field: &str, at: &str, nix: &str) -> Declaration {
+        let node = serde_json::json!({
+            "locked": {"type": "github", "owner": "boomdrivedev", "repo": name, "rev": AT},
+            "original": {"type": "github", "owner": "boomdrivedev", "repo": name, field: at}
+        });
+        let location = format!("{LOCK}#/nodes/{name}");
+        FLAKE
+            .declaration(name, &node, &location, Some(nix))
+            .unwrap()
+            .1
+    }
+
+    /// `flake.nix` naming `url` on line 12.
+    fn nix_at_line_12(url: &str) -> String {
+        format!("{{\n{}    schemas.url = \"{url}\";\n}}\n", "\n".repeat(10))
+    }
+
+    #[test]
+    fn branch_pin_move_a_flake_revision_moves_by_its_claims() {
+        let nix = nix_at_line_12(&format!("github:boomdrivedev/schemas/{AT}"));
+        let schemas = on_branch("schemas", "rev", AT, &nix);
+        assert_eq!(schemas.claims, ["flake.nix:12"]);
+        assert_eq!(
+            describe_move(&schemas, HEAD, &[]).as_deref(),
+            Some(
+                r"sed -i.orig -E -e '12s#([/=])3713d3138a934704e357f70c646e2c693f96c8ba([^A-Za-z0-9._@+-]|$)#\11a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9\2#' flake.nix && rm flake.nix.orig && nix flake lock"
+            )
+        );
+    }
+
+    #[test]
+    fn branch_pin_move_a_flake_branch_moves_by_nix_flake_update() {
+        let nix = nix_at_line_12("github:boomdrivedev/schemas/stable");
+        let schemas = on_branch("schemas", "ref", "stable", &nix);
+        assert_eq!(
+            describe_move(&schemas, HEAD, &[]).as_deref(),
+            Some("nix flake update schemas")
+        );
+    }
+
+    #[test]
+    fn branch_pin_move_a_flake_branch_moved_to_a_version_spells_none() {
+        let nixpkgs = on_branch(
+            "nixpkgs",
+            "ref",
+            "nixos-unstable",
+            "    nixpkgs.url = \"github:boomdrivedev/nixpkgs/nixos-unstable\";\n",
+        );
+        assert_eq!(describe_move(&nixpkgs, "25.05", &tags(&["25.05"])), None);
+        // A lock that records no revision spells no move to a commit.
+        let unlocked = input("nixpkgs", "nixos-unstable", &[2]);
+        assert_eq!(describe_move(&unlocked, HEAD, &[]), None);
+    }
+
+    #[test]
+    fn branch_pin_move_a_flake_revision_on_no_line_spells_none() {
+        let nix = format!("{{\n  inputs.schemas = {{\n    type = \"github\";\n    owner = \"boomdrivedev\";\n    repo = \"schemas\";\n    rev = \"{AT}\";\n  }};\n}}\n");
+        let schemas = on_branch("schemas", "rev", AT, &nix);
+        assert!(schemas.claims.is_empty());
+        assert_eq!(describe_move(&schemas, HEAD, &[]), None);
     }
 
     #[test]
