@@ -41,7 +41,7 @@ fn c7_each_refusal_of_the_tiers_declaration() {
         .filter(|path| path.extension().is_some_and(|e| e == "toml"))
         .collect();
     cases.sort();
-    assert_eq!(cases.len(), 7, "{cases:?}");
+    assert_eq!(cases.len(), 10, "{cases:?}");
     let bless = std::env::var_os("BLESS").is_some();
     let mut differ = Vec::new();
     for case in &cases {

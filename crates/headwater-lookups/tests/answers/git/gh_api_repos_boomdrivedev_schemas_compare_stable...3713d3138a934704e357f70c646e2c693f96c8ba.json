@@ -1,0 +1,14 @@
+{
+ "exit": 0,
+ "stdout": {
+  "url": "https://api.github.com/repos/boomdrivedev/schemas/compare/stable...3713d3138a934704e357f70c646e2c693f96c8ba",
+  "html_url": "https://github.com/boomdrivedev/schemas/compare/stable...3713d3138a934704e357f70c646e2c693f96c8ba",
+  "status": "behind",
+  "ahead_by": 0,
+  "behind_by": 1,
+  "total_commits": 0,
+  "commits": [],
+  "files": []
+ },
+ "stderr": ""
+}

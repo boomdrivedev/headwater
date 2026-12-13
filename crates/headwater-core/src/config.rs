@@ -1,8 +1,10 @@
 //! The tiers declaration, `.config/headwater.toml`: each tier's name, its
 //! cadence, the identities it names outright or by a prefix and whether it
-//! asks for prereleases, with the default tier's cadence; and the binding:
-//! the lookups named, release and advisory, and the identities the timber
-//! lookup answers for, each with the channel it reads.
+//! asks for prereleases, with the default tier's cadence; the binding:
+//! the lookups named, release and advisory; and each producer's dependency
+//! channel, a `[[timber]]` entry's channel, which the timber lookup alone
+//! answers for, or a `[[git]]` entry's branch of the producer's repository
+//! on GitHub, which no release lookup answers for.
 //!
 //! ```toml
 //! [default]
@@ -18,15 +20,23 @@
 //! advisory_lookups = ["osv"]
 //!
 //! [[timber]]
-//! identities = ["pkg:github/boomdrivedev/sluice"]
+//! prefixes = ["pkg:github/boomdrivedev/"]
 //! channel = "stable"
+//!
+//! [[git]]
+//! identities = ["pkg:github/boomdrivedev/schemas"]
+//! branch = "stable"
 //! ```
+//!
+//! An identity's dependency channel is the entry of either kind that names
+//! it outright, else the one whose prefix of it is longest: above, sluice
+//! is held to timber's `stable` and schemas to its branch `stable`.
 //!
 //! A repository with no such file has the default tier alone, with a
 //! cadence of seven days, and binds every profile: each description that
 //! recognises a file it tracks, and every release lookup.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -64,6 +74,8 @@ pub struct Config {
     pub binding: Binding,
     #[serde(default)]
     pub timber: Vec<TimberBinding>,
+    #[serde(default)]
+    pub git: Vec<GitBinding>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -130,11 +142,141 @@ pub struct TimberBinding {
     pub component: Option<String>,
 }
 
-impl TimberBinding {
-    /// How closely it names `identity`: outright beats a prefix.
-    fn names(&self, identity: &str) -> Option<Naming> {
-        naming(&self.identities, &self.prefixes, identity)
+/// Identities whose dependency channel is a branch of their repository on
+/// GitHub, outright or by a prefix, with the branch; no release lookup
+/// answers for them.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(try_from = "GitEntry")]
+pub struct GitBinding {
+    pub identities: Vec<String>,
+    pub prefixes: Vec<String>,
+    pub branch: String,
+}
+
+/// A `[[git]]` entry as the file spells it, before its `branch` is found.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GitEntry {
+    #[serde(default)]
+    identities: Vec<String>,
+    #[serde(default)]
+    prefixes: Vec<String>,
+    branch: Option<String>,
+}
+
+impl TryFrom<GitEntry> for GitBinding {
+    type Error = String;
+
+    fn try_from(entry: GitEntry) -> Result<GitBinding, String> {
+        let Some(branch) = entry.branch else {
+            let named: Vec<&str> = entry
+                .identities
+                .iter()
+                .chain(&entry.prefixes)
+                .map(String::as_str)
+                .collect();
+            return Err(format!(
+                "the [[git]] entry that names {} gives no branch",
+                if named.is_empty() {
+                    "nothing".to_string()
+                } else {
+                    named.join(", ")
+                }
+            ));
+        };
+        Ok(GitBinding {
+            identities: entry.identities,
+            prefixes: entry.prefixes,
+            branch,
+        })
     }
+}
+
+/// The channel of a producer from which a consumer takes each pin of it:
+/// a timber channel, of the component where the repository publishes more
+/// than one, or a branch of the producer's repository.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum DependencyChannel {
+    Timber {
+        channel: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        component: Option<String>,
+    },
+    Git {
+        branch: String,
+    },
+}
+
+impl fmt::Display for DependencyChannel {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            DependencyChannel::Timber {
+                channel,
+                component: None,
+            } => write!(f, "timber {channel}"),
+            DependencyChannel::Timber {
+                channel,
+                component: Some(component),
+            } => write!(f, "timber {channel} of {component}"),
+            DependencyChannel::Git { branch } => write!(f, "branch {branch}"),
+        }
+    }
+}
+
+/// An entry of either kind that names an identity.
+#[derive(Clone, Copy, Debug)]
+enum Entry<'a> {
+    Timber(&'a TimberBinding),
+    Git(&'a GitBinding),
+}
+
+impl Entry<'_> {
+    fn identities(&self) -> &[String] {
+        match self {
+            Entry::Timber(t) => &t.identities,
+            Entry::Git(g) => &g.identities,
+        }
+    }
+
+    fn prefixes(&self) -> &[String] {
+        match self {
+            Entry::Timber(t) => &t.prefixes,
+            Entry::Git(g) => &g.prefixes,
+        }
+    }
+
+    /// How closely it names `identity`: outright beats any prefix, and a
+    /// longer prefix a shorter one.
+    fn closeness(&self, identity: &str) -> Option<Closeness> {
+        if self.identities().iter().any(|named| named == identity) {
+            return Some(Closeness::Outright);
+        }
+        self.prefixes()
+            .iter()
+            .filter(|prefix| identity.starts_with(prefix.as_str()))
+            .map(|prefix| Closeness::Prefix(prefix.len()))
+            .max()
+    }
+
+    fn channel(&self) -> DependencyChannel {
+        match self {
+            Entry::Timber(t) => DependencyChannel::Timber {
+                channel: t.channel.clone(),
+                component: t.component.clone(),
+            },
+            Entry::Git(g) => DependencyChannel::Git {
+                branch: g.branch.clone(),
+            },
+        }
+    }
+}
+
+/// How closely an entry of a dependency channel names an identity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Closeness {
+    Prefix(usize),
+    Outright,
 }
 
 /// The file refused, with why.
@@ -233,7 +375,8 @@ impl Config {
             .tiers
             .values()
             .flat_map(|tier| tier.identities.iter())
-            .chain(config.timber.iter().flat_map(|t| t.identities.iter()));
+            .chain(config.timber.iter().flat_map(|t| t.identities.iter()))
+            .chain(config.git.iter().flat_map(|g| g.identities.iter()));
         for identity in named {
             if Identity::parse(identity).is_none() {
                 return Err(ConfigError(format!(
@@ -241,7 +384,37 @@ impl Config {
                 )));
             }
         }
+        config.refuse_two_entries_alike()?;
         Ok(config)
+    }
+
+    /// Refuses a file in which two `[[timber]]` or `[[git]]` entries name
+    /// one identity outright or give one prefix, so that at most one entry
+    /// names an identity closest.
+    fn refuse_two_entries_alike(&self) -> Result<(), ConfigError> {
+        let entries: Vec<Entry<'_>> = self
+            .timber
+            .iter()
+            .map(Entry::Timber)
+            .chain(self.git.iter().map(Entry::Git))
+            .collect();
+        for (how, prefixes) in [("name", false), ("give the prefix", true)] {
+            let mut seen = BTreeSet::new();
+            for entry in &entries {
+                let names = if prefixes {
+                    entry.prefixes()
+                } else {
+                    entry.identities()
+                };
+                let named: BTreeSet<&String> = names.iter().collect();
+                if let Some(twice) = named.into_iter().find(|name| !seen.insert(*name)) {
+                    return Err(ConfigError(format!(
+                        "two [[timber]] or [[git]] entries {how} {twice}, and a dependency takes its pins from one channel"
+                    )));
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The tier that names `identity`: one naming it outright before one
@@ -290,15 +463,34 @@ impl Config {
         length(self.cadence(tier))
     }
 
-    /// The timber binding that answers for `identity`, the closest naming
-    /// first.
-    pub fn timber_for(&self, identity: &Identity) -> Option<&TimberBinding> {
+    /// The `[[timber]]` or `[[git]]` entry that names `identity` closest:
+    /// outright, else by its longest prefix. `parse` refuses a file in
+    /// which two entries name one identity outright or give one prefix, so
+    /// no two are closest alike.
+    fn closest(&self, identity: &Identity) -> Option<Entry<'_>> {
         let identity = identity.to_string();
         self.timber
             .iter()
-            .filter_map(|binding| binding.names(&identity).map(|n| (n, binding)))
-            .max_by_key(|(n, _)| *n)
-            .map(|(_, binding)| binding)
+            .map(Entry::Timber)
+            .chain(self.git.iter().map(Entry::Git))
+            .filter_map(|entry| entry.closeness(&identity).map(|c| (c, entry)))
+            .max_by_key(|(c, _)| *c)
+            .map(|(_, entry)| entry)
+    }
+
+    /// The dependency channel of `identity`: the channel or branch of the
+    /// entry that names it closest, and none where no entry names it.
+    pub fn dependency_channel(&self, identity: &Identity) -> Option<DependencyChannel> {
+        self.closest(identity).map(|entry| entry.channel())
+    }
+
+    /// The timber binding that answers for `identity`, where its dependency
+    /// channel is a `[[timber]]` entry.
+    pub fn timber_for(&self, identity: &Identity) -> Option<&TimberBinding> {
+        match self.closest(identity)? {
+            Entry::Timber(binding) => Some(binding),
+            Entry::Git(_) => None,
+        }
     }
 
     /// Whether the binding names `lookup` for the release lookups, or
@@ -428,6 +620,60 @@ channel = "stable"
             .timber_for(&Identity::github("max-sixty", "worktrunk"))
             .is_none());
         assert!(config.binds_release_lookup("github-releases"));
+    }
+
+    #[test]
+    fn dependency_channel_a_branch_outright_beats_a_timber_prefix() {
+        let config = Config::parse(
+            "[[timber]]\nprefixes = [\"pkg:github/boomdrivedev/\"]\nchannel = \"stable\"\n\n[[git]]\nidentities = [\"pkg:github/boomdrivedev/schemas\"]\nbranch = \"stable\"\n",
+        )
+        .unwrap();
+        let schemas = Identity::github("boomdrivedev", "schemas");
+        assert_eq!(
+            config.dependency_channel(&schemas),
+            Some(DependencyChannel::Git {
+                branch: "stable".into()
+            })
+        );
+        assert!(config.timber_for(&schemas).is_none());
+        let flume = Identity::github("boomdrivedev", "flume");
+        assert_eq!(
+            config.dependency_channel(&flume),
+            Some(DependencyChannel::Timber {
+                channel: "stable".into(),
+                component: None
+            })
+        );
+        assert_eq!(config.timber_for(&flume).unwrap().channel, "stable");
+        let lodash = Identity::parse("pkg:npm/lodash").unwrap();
+        assert_eq!(config.dependency_channel(&lodash), None);
+    }
+
+    #[test]
+    fn dependency_channel_the_longer_prefix_wins() {
+        let config = Config::parse(
+            "[[timber]]\nprefixes = [\"pkg:github/boomdrivedev/\"]\nchannel = \"stable\"\n\n[[timber]]\nprefixes = [\"pkg:github/boomdrivedev/crew\"]\nchannel = \"beta\"\n",
+        )
+        .unwrap();
+        let channel = |name: &str| {
+            config
+                .dependency_channel(&Identity::github("boomdrivedev", name))
+                .unwrap()
+        };
+        assert_eq!(
+            channel("crew"),
+            DependencyChannel::Timber {
+                channel: "beta".into(),
+                component: None
+            }
+        );
+        assert_eq!(
+            channel("flume"),
+            DependencyChannel::Timber {
+                channel: "stable".into(),
+                component: None
+            }
+        );
     }
 
     #[test]

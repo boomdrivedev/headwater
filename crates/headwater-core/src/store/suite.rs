@@ -80,7 +80,7 @@ pub fn run(began: &str, asked: &[(&str, &str, Result<&str, &str>)]) -> Recorded 
         began: began.to_string(),
         commit: Some("32e2674f98df252875689f690f09a4d6694b289c".to_string()),
         uncommitted: false,
-        headwater: "0.0.0".to_string(),
+        headwater: "9c1786a960ddfa50f30e8739c1130313336b0c18".to_string(),
         tiers: vec![crate::held::TierFound {
             name: "default".to_string(),
             complete: true,

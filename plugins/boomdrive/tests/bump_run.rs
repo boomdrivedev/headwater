@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::Command;
 
 use headwater_boomdrive::bump::{run, End, Ended, Plan, Planned, Steps, Verdict};
-use headwater_core::Identity;
+use headwater_core::{Identity, Rules};
 
 const WATCH: &str = ".config/headwater-watch.toml";
 
@@ -66,6 +66,7 @@ fn planned(id: &str, pin: &str, version: &str, moves: Vec<String>) -> Planned {
         identity,
         pin: Some(pin.into()),
         version: version.into(),
+        rules: Rules::Semver,
         steps: Steps::None,
         verdict: Verdict::Move(moves),
     }

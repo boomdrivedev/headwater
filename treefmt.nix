@@ -57,7 +57,7 @@
   settings.formatter.nixfmt.pipeline = "nix";
   settings.formatter.nixfmt.priority = 2;
 
-  # The release's and the checks' scripts.
+  # The checks' scripts.
   programs.shellcheck.enable = true;
   programs.shfmt.enable = true;
   programs.shfmt.indent_size = 2;

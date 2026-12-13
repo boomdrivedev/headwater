@@ -30,7 +30,7 @@
       "type": "boolean"
     },
     "headwater": {
-      "description": "headwater's own version, which made the findings.",
+      "description": "The revision of headwater that made the findings: the commit that its binary names.",
       "type": "string",
       "minLength": 1
     },
@@ -256,7 +256,7 @@
       "began": "2026-12-10T09:00:00Z",
       "commit": "32e2674f98df252875689f690f09a4d6694b289c",
       "uncommitted": false,
-      "headwater": "0.4.0",
+      "headwater": "9c1786a960ddfa50f30e8739c1130313336b0c18",
       "tiers": [{ "name": "favorites", "complete": false }],
       "dependencies": [
         {

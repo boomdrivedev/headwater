@@ -1,0 +1,7 @@
+[[timber]]
+prefixes = ["pkg:github/boomdrivedev/"]
+channel = "stable"
+
+[[timber]]
+prefixes = ["pkg:github/boomdrivedev/"]
+channel = "beta"

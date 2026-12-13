@@ -28,6 +28,7 @@ fn reading() -> Reading {
         upstream: Some(Identity::github("boomdrivedev", "sluice")),
         registry: None,
         tool: None,
+        revision: None,
     };
     Reading {
         state: RepositoryState {
@@ -111,7 +112,7 @@ fn report() -> headwater_core::Report {
         &Options {
             notes_bytes: None,
             asked_at: "2026-11-19T12:00:00Z".into(),
-            headwater: "0.0.0".into(),
+            headwater: "9c1786a960ddfa50f30e8739c1130313336b0c18".into(),
             disregard_acknowledgements: false,
         },
     )
@@ -224,7 +225,7 @@ fn options() -> Options {
     Options {
         notes_bytes: None,
         asked_at: "2026-11-19T12:00:00Z".into(),
-        headwater: "0.0.0".into(),
+        headwater: "9c1786a960ddfa50f30e8739c1130313336b0c18".into(),
         disregard_acknowledgements: false,
     }
 }
@@ -276,6 +277,7 @@ fn s11_a_watch_list_entry_keeps_its_labels_key() {
         upstream: None,
         registry: None,
         tool: None,
+        revision: None,
     };
     let mise = Identity::github("jdx", "mise");
     let mut answers = BTreeMap::new();
@@ -321,6 +323,7 @@ fn sixty_six_the_move_travels_in_the_offer() {
         upstream: None,
         registry: None,
         tool: None,
+        revision: None,
     };
     let react = Identity::parse("pkg:npm/react").unwrap();
     let mut answers = BTreeMap::new();
@@ -380,6 +383,7 @@ fn packages_reading() -> Reading {
         upstream: None,
         registry: None,
         tool: None,
+        revision: None,
     };
     Reading {
         deps: Deps {
@@ -717,6 +721,7 @@ fn host_steps_none_for_a_release_no_notes_lookup_reads() {
         upstream: None,
         registry: None,
         tool: None,
+        revision: None,
     };
     let react = Identity::parse("pkg:npm/react").unwrap();
     let mut answers = BTreeMap::new();

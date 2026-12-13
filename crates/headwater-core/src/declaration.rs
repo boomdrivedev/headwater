@@ -67,6 +67,11 @@ pub struct Declaration {
     /// argument of a command run on the asker's host, never sent beyond it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool: Option<String>,
+    /// The commit its lock records, where it records one, whatever its
+    /// pin: what a branch is asked about when the dependency's channel is
+    /// one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub revision: Option<String>,
 }
 
 /// A declaration that could not be read, with the reason; never dropped
@@ -210,6 +215,7 @@ mod tests {
             upstream: None,
             registry: None,
             tool: None,
+            revision: None,
         }
     }
 

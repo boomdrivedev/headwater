@@ -149,7 +149,9 @@ impl Default for HostHttp {
         let config = ureq::Agent::config_builder()
             .timeout_global(Some(TRY_FOR))
             .http_status_as_error(false)
-            .user_agent(concat!("headwater/", env!("CARGO_PKG_VERSION")))
+            // The agent names headwater and its home, and no version: a
+            // build carries none.
+            .user_agent("headwater (+https://github.com/boomdrivedev/headwater)")
             .build();
         HostHttp {
             agent: config.into(),

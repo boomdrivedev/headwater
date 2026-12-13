@@ -2,16 +2,21 @@
 //! the identities and versions asked and nothing else of the repository,
 //! and what it lists from what it was given.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, VecDeque};
+use std::path::Path;
 
+use headwater_core::check::Asked;
+use headwater_core::config::DependencyChannel;
 use headwater_core::seams::{
-    Advisories, Advisory, AdvisoryLookup, AdvisoryQuery, Listing, NotesAnswer, Query,
-    ReleaseLookup, Severity,
+    Advisories, Advisory, AdvisoryLookup, AdvisoryQuery, ChannelAnswer, ChannelHeld, Listing,
+    NotesAnswer, OnLine, Query, ReleaseLookup, Severity,
 };
 use headwater_core::{Identity, TagScheme};
 use headwater_lookups::cargo_index::CargoIndex;
+use headwater_lookups::channels::Channels;
 use headwater_lookups::deps_dev::DepsDev;
+use headwater_lookups::git::Branches;
 use headwater_lookups::github::{GitHubReleases, GraphQl};
 use headwater_lookups::golang::Go;
 use headwater_lookups::mise::Mise;
@@ -19,7 +24,7 @@ use headwater_lookups::npm::Npm;
 use headwater_lookups::osv::{Osv, OsvApi};
 use headwater_lookups::python_index::PythonIndex;
 use headwater_lookups::seams::{key, Recorded as Answers};
-use headwater_lookups::timber::{Bound, StatusSource, Timber};
+use headwater_lookups::timber::{ask_chain, Bound, StatusSource, Timber};
 use serde_json::{json, Value};
 
 fn answer(name: &str) -> Value {
@@ -218,6 +223,72 @@ fn forty_three_timber_unreached() {
     );
 }
 
+fn flume(channel: &str) -> Bound {
+    Bound {
+        identity: Identity::github("boomdrivedev", "flume"),
+        channel: channel.into(),
+        component: None,
+    }
+}
+
+/// flume's `stable`, promoted to 0.31.0 and then 0.31.2, held both, with
+/// its head at 0.31.2.
+#[test]
+fn dependency_channel_timber_answers_every_version_its_chain_held() {
+    let held = ask_chain(
+        &Status(Ok(answer("timber-status-chain.json"))),
+        &flume("stable"),
+    )
+    .unwrap();
+    assert_eq!(held.head.as_deref(), Some("0.31.2"));
+    assert_eq!(held.versions, vec!["0.31.0", "0.31.2"]);
+
+    // A channel whose chain holds none held its head alone.
+    let sluice = ask_chain(&Status(Ok(answer("timber-status.json"))), &bound("stable")).unwrap();
+    assert_eq!(sluice.versions, vec!["0.22.0"]);
+}
+
+/// flume's `beta`, never moved, held none.
+#[test]
+fn dependency_channel_timber_an_empty_channel_held_none() {
+    let held = ask_chain(
+        &Status(Ok(answer("timber-status-chain.json"))),
+        &flume("beta"),
+    )
+    .unwrap();
+    assert_eq!(
+        held,
+        ChannelHeld {
+            head: None,
+            versions: vec![]
+        }
+    );
+}
+
+/// A refusal, a chain that is not a list and a promotion that names no
+/// version are each unreached, never an empty channel.
+#[test]
+fn dependency_channel_timber_a_refused_chain_is_unreached() {
+    let refused = json!({"answer": "ok", "value": {"channels": {"answer": "refused",
+        "refused": {"why": {"not_landed": {"branch": "main"}}}}}});
+    let why = ask_chain(&Status(Ok(refused)), &flume("stable")).unwrap_err();
+    assert!(why.contains("not_landed"), "{why}");
+
+    let down = ask_chain(&Status(Err("connection refused".into())), &flume("stable"));
+    assert_eq!(down, Err("connection refused".to_string()));
+
+    let mut status = answer("timber-status-chain.json");
+    let chain = &mut status["value"]["channels"]["value"]["channels"][1]["at"]["value"]["chain"];
+    *chain = json!({"not": "a list"});
+    let why = ask_chain(&Status(Ok(status.clone())), &flume("stable")).unwrap_err();
+    assert!(why.contains("not a list"), "{why}");
+
+    status["value"]["channels"]["value"]["channels"][1]["at"]["value"]["chain"] =
+        json!([["sha256:3333", {"to": {}}]]);
+    let why = ask_chain(&Status(Ok(status)), &flume("stable")).unwrap_err();
+    assert!(why.contains("names no version"), "{why}");
+}
+
 /// The answers recorded under `tests/answers`.
 fn recorded() -> Answers {
     Answers::new(format!("{}/tests/answers", env!("CARGO_MANIFEST_DIR")))
@@ -233,6 +304,201 @@ fn made(answers: &[(&str, &str, Value)]) -> (tempfile::TempDir, Answers) {
     }
     let recorded = Answers::new(root.path());
     (root, recorded)
+}
+
+const SCHEMAS_HEAD: &str = "1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9";
+const BEHIND: &str = "3713d3138a934704e357f70c646e2c693f96c8ba";
+
+/// The branch lookup over the recorded answers, from a checkout it sends
+/// nothing of.
+fn branches(recorded: &Answers) -> Branches<&Answers> {
+    Branches::new(recorded, Path::new("/work/checkout"))
+}
+
+fn schemas() -> Identity {
+    Identity::github("boomdrivedev", "schemas")
+}
+
+#[test]
+fn dependency_channel_branch_answers_its_head() {
+    let recorded = recorded();
+    assert_eq!(
+        branches(&recorded).head(&schemas(), "stable"),
+        Ok(SCHEMAS_HEAD.to_string())
+    );
+}
+
+#[test]
+fn dependency_channel_branch_a_commit_behind_the_head_is_on_its_line() {
+    let recorded = recorded();
+    let lookup = branches(&recorded);
+    assert_eq!(lookup.on_line(&schemas(), "stable", BEHIND), Ok(true));
+}
+
+#[test]
+fn dependency_channel_branch_a_diverged_commit_is_off_its_line() {
+    let recorded = recorded();
+    let lookup = branches(&recorded);
+    assert_eq!(
+        lookup.on_line(
+            &schemas(),
+            "stable",
+            "9f2c1a07e0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5"
+        ),
+        Ok(false)
+    );
+}
+
+/// A comparison GitHub answers `Not Found`, once the branch was read, is
+/// a commit GitHub does not know there.
+#[test]
+fn dependency_channel_branch_an_unknown_commit_is_off_its_line() {
+    let recorded = recorded();
+    let lookup = branches(&recorded);
+    assert_eq!(
+        lookup.on_line(
+            &schemas(),
+            "stable",
+            "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00"
+        ),
+        Ok(false)
+    );
+}
+
+#[test]
+fn dependency_channel_branch_no_such_branch_is_unreached() {
+    let recorded = recorded();
+    let why = branches(&recorded).head(&schemas(), "stabel").unwrap_err();
+    assert!(why.contains("stabel"), "{why}");
+    assert!(why.contains("Branch not found (HTTP 404)"), "{why}");
+}
+
+#[test]
+fn dependency_channel_branch_gh_not_signed_in_is_unreached() {
+    let recorded = recorded();
+    let why = branches(&recorded)
+        .head(&Identity::github("boomdrivedev", "flume"), "stable")
+        .unwrap_err();
+    assert!(why.contains("gh auth login"), "{why}");
+}
+
+#[test]
+fn dependency_channel_branch_an_npm_identity_is_unreached() {
+    let recorded = recorded();
+    let left_pad = Identity::parse("pkg:npm/left-pad").unwrap();
+    let why = branches(&recorded).head(&left_pad, "stable").unwrap_err();
+    assert!(
+        why.contains("pkg:npm/left-pad names no repository on GitHub"),
+        "{why}"
+    );
+    assert!(recorded.ran().is_empty());
+}
+
+/// GitHub is asked of the owner, the name, the branch and the commit, and
+/// of nothing else of the checkout: no environment is added, and the
+/// checkout's path is no argument.
+#[test]
+fn dependency_channel_branch_asks_only_owner_name_branch_and_commit() {
+    let recorded = recorded();
+    let lookup = branches(&recorded);
+    lookup.head(&schemas(), "stable").unwrap();
+    lookup.on_line(&schemas(), "stable", BEHIND).unwrap();
+    assert_eq!(
+        recorded.ran(),
+        vec![
+            "gh api repos/boomdrivedev/schemas/branches/stable".to_string(),
+            format!("gh api repos/boomdrivedev/schemas/compare/stable...{BEHIND}"),
+        ]
+    );
+    assert!(recorded
+        .environments
+        .lock()
+        .unwrap()
+        .iter()
+        .all(|(_, added)| added.is_empty()));
+}
+
+/// timber's status of flume, counting each time it is asked.
+struct Counting {
+    calls: Cell<usize>,
+}
+
+impl StatusSource for Counting {
+    fn status(&self, owner: &str, name: &str) -> Result<Value, String> {
+        assert_eq!((owner, name), ("boomdrivedev", "flume"));
+        self.calls.set(self.calls.get() + 1);
+        Ok(answer("timber-status-chain.json"))
+    }
+}
+
+/// Two pins of flume on `stable` ask timber once, and two pins of schemas
+/// at one commit ask GitHub for the branch once and compare the commit
+/// once; each pin is given its channel's one answer.
+#[test]
+fn dependency_channel_one_channel_is_asked_once_for_two_pins() {
+    let recorded = recorded();
+    let channels = Channels {
+        timber: Counting {
+            calls: Cell::new(0),
+        },
+        branches: branches(&recorded),
+    };
+    let stable = DependencyChannel::Timber {
+        channel: "stable".into(),
+        component: None,
+    };
+    let branch = DependencyChannel::Git {
+        branch: "stable".into(),
+    };
+    let flume = Identity::github("boomdrivedev", "flume");
+    let ask = |identity: &Identity, channel: &DependencyChannel, commit: Option<&str>| Asked {
+        identity: identity.clone(),
+        channel: channel.clone(),
+        commit: commit.map(str::to_string),
+    };
+    let answers = channels.ask(&[
+        ask(&flume, &stable, None),
+        ask(
+            &flume,
+            &stable,
+            Some("5b1f0a2e3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f"),
+        ),
+        ask(&schemas(), &branch, Some(BEHIND)),
+        ask(&schemas(), &branch, Some(BEHIND)),
+    ]);
+    assert_eq!(channels.timber.calls.get(), 1);
+    assert_eq!(
+        recorded.ran(),
+        vec![
+            "gh api repos/boomdrivedev/schemas/branches/stable".to_string(),
+            format!("gh api repos/boomdrivedev/schemas/compare/stable...{BEHIND}"),
+        ]
+    );
+    let held = ChannelHeld {
+        head: Some("0.31.2".into()),
+        versions: vec!["0.31.0".into(), "0.31.2".into()],
+    };
+    assert_eq!(
+        answers.answer(&flume, &stable, None),
+        ChannelAnswer::Held(held.clone())
+    );
+    assert_eq!(
+        answers.answer(&flume, &stable, Some("5b1f0a2e")),
+        ChannelAnswer::Held(held)
+    );
+    assert_eq!(answers.head(&flume, &stable), Ok(Some("0.31.2".into())));
+    assert_eq!(
+        answers.answer(&schemas(), &branch, Some(BEHIND)),
+        ChannelAnswer::OnLine(OnLine {
+            head: SCHEMAS_HEAD.into(),
+            commit: BEHIND.into(),
+            on_line: true,
+        })
+    );
+    assert_eq!(
+        answers.head(&schemas(), &branch),
+        Ok(Some(SCHEMAS_HEAD.into()))
+    );
 }
 
 fn npm_query(name: &str) -> Query {

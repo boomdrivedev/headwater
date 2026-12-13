@@ -1,13 +1,10 @@
 # headwater as a nix package, for `nix profile install github:boomdrivedev/headwater`
 # and for a host's or Boomdrive's flake to pin by its tag, as timber's and
 # sluice's are. The development shell is devenv's (devenv.nix). Rust is the
-# version .prototools names, so the release is built by the compiler the
-# checks ran with. The package's version is the tree's, Cargo.toml's
-# [workspace.package], and nothing else: 0.0.0 on main, and the release's at
-# a release's tag, which names the release commit that wrote it
-# (set-version.sh, release-commit.sh). The binary says that version beside
-# the revision it was built from, which this gives it, and the build that
-# made it.
+# version .prototools names, so the package is built by the compiler the
+# checks ran with. The package names no version: the binary names the
+# revision it was built from, which this gives it, and the build that made
+# it, and timber names the version.
 {
   description = "headwater: every release newer than what a repository pins, with upstream's notes";
 
@@ -44,7 +41,6 @@
           )
         );
       rustVersion = (builtins.fromTOML (builtins.readFile ./.prototools)).rust;
-      workspace = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).workspace.package;
       revision = self.rev or self.dirtyRev or "unknown";
     in
     {
@@ -59,8 +55,7 @@
         in
         rec {
           headwater = platform.buildRustPackage {
-            pname = "headwater";
-            inherit (workspace) version;
+            name = "headwater";
             env.HEADWATER_REVISION = revision;
             src = self;
             # The family's shared crates come from weir by the revision
@@ -69,16 +64,21 @@
               lockFile = ./Cargo.lock;
               allowBuiltinFetchGit = true;
             };
-            # bindgen's libclang and C headers from nixpkgs, on Linux alone.
             # LiveStore's crates, which the drive's store takes, turn on
             # rusqlite's `session` feature, which turns on libsqlite3-sys's
             # `buildtime_bindgen`, so bindgen builds SQLite's bindings at
-            # each build. In the sandbox on Linux it finds no libclang
-            # without the hook. On macOS the package builds as it did, as
+            # each build. They read `sqlite3.h`, which pkg-config finds in
+            # nixpkgs' SQLite on every platform, and the binary links the
+            # library beside it. In the sandbox on Linux bindgen finds no
+            # libclang without the hook; on macOS it builds without it, as
             # timber's and sluice's flakes build their own.
-            nativeBuildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+            nativeBuildInputs = [
+              pkgs.pkg-config
+            ]
+            ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
               platform.bindgenHook
             ];
+            buildInputs = [ pkgs.sqlite ];
             cargoBuildFlags = [
               "-p"
               "headwater"

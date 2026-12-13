@@ -18,6 +18,9 @@ use proptest::prelude::*;
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
 
+/// The revision of headwater that the fixtures' findings name.
+const REVISION: &str = "9c1786a960ddfa50f30e8739c1130313336b0c18";
+
 /// A release as a run's findings keep it.
 fn found(version: &str) -> FoundRelease {
     FoundRelease {
@@ -79,7 +82,7 @@ fn findings(began: &str, dependencies: Vec<Found>) -> Recorded {
         began: began.into(),
         commit: Some("4f2e9c1".into()),
         uncommitted: false,
-        headwater: "0.0.0".into(),
+        headwater: REVISION.into(),
         tiers: vec![],
         dependencies,
     })
@@ -302,6 +305,7 @@ fn reading(config: &str, identities: &[&str]) -> Reading {
         upstream: None,
         registry: None,
         tool: None,
+        revision: None,
     };
     Reading {
         state: RepositoryState {
@@ -579,7 +583,7 @@ fn findings_of(reading: &Reading, answers: &BTreeMap<Identity, Vec<Answered>>) -
         answers,
         &BTreeMap::new(),
         "2026-12-10T09:00:00Z",
-        "0.0.0",
+        REVISION,
     )
 }
 
@@ -661,6 +665,18 @@ fn c6_a_scan_keeps_no_notes() {
     let written = serde_json::to_string(&kept).unwrap();
     assert!(!written.contains("a line of upstream's notes"), "{written}");
     assert!(written.len() < 4096, "{} bytes", written.len());
+}
+
+/// Findings made by headwater at the fixtures' revision give that
+/// revision as their `headwater`, and no version.
+#[test]
+fn thirty_one_a_scans_event_names_the_revision_that_made_it() {
+    let lodash = "pkg:npm/lodash";
+    let r = pinned(lodash, Pin::Known("4.17.20".into()));
+    let kept = findings_of(&r, &npm_listing(lodash, &["4.17.21"], None));
+    assert_eq!(kept.headwater, REVISION);
+    let event = serde_json::to_value(&kept).unwrap();
+    assert_eq!(event["headwater"], serde_json::json!(REVISION), "{event}");
 }
 
 /// What npm answered of lodash at the pin `pin`, listing `versions`, in a
