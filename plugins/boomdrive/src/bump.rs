@@ -579,8 +579,10 @@ pub fn run(plan: &Plan, checkout: &Path, out: &mut dyn Write) -> Ended {
     Ended::Ran(outcomes)
 }
 
-/// Runs each move, holds the dependency's pin to be its release or newer,
-/// and commits the tracked files the moves changed; or says why not.
+/// Runs each move, holds the dependency's pin, read through the reading of
+/// the checkout after the moves, to be its release or newer, and commits
+/// the tracked files the moves changed; or says why not. A dependency on a
+/// branch stands only where its locks record the release itself.
 fn carry(
     planned: &Planned,
     moves: &[String],
@@ -615,10 +617,13 @@ fn carry(
         .iter()
         .find(|d| d.identity == planned.identity)
         .ok_or("its moves left it declared nowhere in the checkout")?;
-    match dependency.pin() {
+    match reading.pin(dependency) {
         Pin::Unknown(why) => return Err(format!("its pin is unknown after its moves: {why}")),
-        Pin::Known(now) => match dependency.rules().order(&now, &planned.version) {
+        Pin::Known(now) => match reading.rules(dependency).order(&now, &planned.version) {
             Order::Newer | Order::Same => {}
+            Order::Older | Order::Undecided if reading.on_branch(dependency) => {
+                return Err(format!("its locks record {now}, not {}", planned.version))
+            }
             Order::Older | Order::Undecided => {
                 return Err(format!("its pin {now} is short of {}", planned.version))
             }

@@ -224,3 +224,117 @@ fn bump_run_refuses_a_checkout_with_changes() {
     assert!(!path.join("ran").exists());
     assert_eq!(commits(path), "1");
 }
+
+const SCHEMAS_AT: &str = "3713d3138a934704e357f70c646e2c693f96c8ba";
+const STABLE_HEAD: &str = "1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9";
+const LATER_HEAD: &str = "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00";
+
+/// `devenv.lock` locking the schema sets at `commit`, its input naming
+/// that revision.
+fn devenv_lock(commit: &str) -> String {
+    format!(
+        r#"{{"nodes": {{
+  "schemas": {{"locked": {{"type": "github", "owner": "boomdrivedev", "repo": "schemas", "rev": "{commit}"}},
+               "original": {{"type": "github", "owner": "boomdrivedev", "repo": "schemas", "rev": "{commit}"}}}},
+  "root": {{"inputs": {{"schemas": "schemas"}}}}}},
+  "root": "root", "version": 7}}
+"#
+    )
+}
+
+/// A scratch repository whose one commit holds `devenv.yaml` and
+/// `devenv.lock` naming the schema sets at `3713d313…`, and a `[[git]]`
+/// entry holding them to `stable`; and, untracked beside them, a lock
+/// prepared at `prepared`, which the plan's move copies in.
+fn schemas_checkout(prepared: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    git(path, &["init", "-q"]);
+    git(path, &["config", "user.name", "headwater's tests"]);
+    git(path, &["config", "user.email", "tests@headwater.invalid"]);
+    git(path, &["config", "commit.gpgsign", "false"]);
+    std::fs::write(
+        path.join("devenv.yaml"),
+        format!("inputs:\n  schemas:\n    url: github:boomdrivedev/schemas/{SCHEMAS_AT}\n    flake: false\n"),
+    )
+    .unwrap();
+    std::fs::write(path.join("devenv.lock"), devenv_lock(SCHEMAS_AT)).unwrap();
+    std::fs::create_dir_all(path.join(".config")).unwrap();
+    std::fs::write(
+        path.join(".config/headwater.toml"),
+        "[[git]]\nidentities = [\"pkg:github/boomdrivedev/schemas\"]\nbranch = \"stable\"\n",
+    )
+    .unwrap();
+    git(
+        path,
+        &[
+            "add",
+            "devenv.yaml",
+            "devenv.lock",
+            ".config/headwater.toml",
+        ],
+    );
+    git(path, &["commit", "-q", "-m", "chore: schemas at 3713d313"]);
+    std::fs::write(path.join("prepared.lock"), devenv_lock(prepared)).unwrap();
+    dir
+}
+
+/// The plan that moves the schema sets from `3713d313…` to `stable`'s head
+/// by copying in the prepared lock.
+fn schemas_plan() -> Plan {
+    let identity = Identity::parse("pkg:github/boomdrivedev/schemas").unwrap();
+    Plan {
+        planned: vec![Planned {
+            name: "schemas".into(),
+            identity,
+            pin: Some(SCHEMAS_AT.into()),
+            version: STABLE_HEAD.into(),
+            rules: Rules::None,
+            steps: Steps::None,
+            verdict: Verdict::Move(vec!["cp prepared.lock devenv.lock".into()]),
+        }],
+    }
+}
+
+/// The lock records the release after the move: the move is one commit.
+#[test]
+fn branch_pin_run_a_lock_at_the_release_is_committed() {
+    let dir = schemas_checkout(STABLE_HEAD);
+    let path = dir.path();
+    let ended = run(&schemas_plan(), path, &mut Vec::new());
+    assert_eq!(
+        ends(&ended),
+        vec![&End::Moved(vec!["cp prepared.lock devenv.lock".into()])]
+    );
+    assert_eq!(commits(path), "2");
+    assert_eq!(
+        git(path, &["log", "-1", "--format=%s"]).trim_end(),
+        format!("chore(deps): bump schemas from {SCHEMAS_AT} to {STABLE_HEAD}")
+    );
+    assert_eq!(
+        git(path, &["show", "--name-only", "--format=", "HEAD"]),
+        "devenv.lock\n"
+    );
+}
+
+/// The branch moved during the bump, and the lock records a later head:
+/// schemas is not moved, naming the commit its lock records and the
+/// release, and `devenv.lock` is as the last commit holds it.
+#[test]
+fn branch_pin_run_a_lock_at_another_commit_is_not_moved() {
+    let dir = schemas_checkout(LATER_HEAD);
+    let path = dir.path();
+    let ended = run(&schemas_plan(), path, &mut Vec::new());
+    assert_eq!(
+        ends(&ended),
+        vec![&End::NotMoved(format!(
+            "its locks record {LATER_HEAD}, not {STABLE_HEAD}"
+        ))]
+    );
+    assert_eq!(commits(path), "1");
+    assert_eq!(tracked_changes(path), "");
+    assert_eq!(
+        std::fs::read_to_string(path.join("devenv.lock")).unwrap(),
+        devenv_lock(SCHEMAS_AT)
+    );
+}
