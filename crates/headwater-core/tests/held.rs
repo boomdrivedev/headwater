@@ -737,3 +737,44 @@ fn sixty_three_a_kept_answer_of_a_later_pin_leaves_the_tier_due() {
     r.deps.dependencies[0].declarations[0].pin = Pin::Known("4.17.21".into());
     assert!(!tiers(&r, &held, "2026-12-08T10:00:00Z")["favorites"].due);
 }
+
+/// The schema sets on their branch `stable`, in a tier of their own.
+const SCHEMAS_ON_STABLE: &str = "[tiers.schemas]\ncadence = \"1d\"\nidentities = [\"pkg:github/boomdrivedev/schemas\"]\n\n[[git]]\nidentities = [\"pkg:github/boomdrivedev/schemas\"]\nbranch = \"stable\"\n";
+
+/// The branch lookup's kept answer of the schema sets was asked at the
+/// commit `3713d313…` and lists `stable`'s head `1a77e0c4…`: it stands
+/// while the lock records `3713d313…`, and once the lock moves to another
+/// commit it no longer stands, so the tier is due again.
+#[test]
+fn branch_pin_held_a_kept_answer_at_another_commit_does_not_stand() {
+    const AT: &str = "3713d3138a934704e357f70c646e2c693f96c8ba";
+    const HEAD: &str = "1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9";
+    let schemas = "pkg:github/boomdrivedev/schemas";
+    let mut held = Held::default();
+    held.apply(&findings(
+        "2026-12-08T09:00:00Z",
+        vec![dependency(
+            schemas,
+            true,
+            vec![FoundLookup {
+                pin: Some(AT.into()),
+                ..lookup("2026-12-08T09:00:00Z", "branch", Ok(vec![HEAD]))
+            }],
+        )],
+    ));
+    let mut r = reading(SCHEMAS_ON_STABLE, &[schemas]);
+    let declared = &mut r.deps.dependencies[0].declarations[0];
+    declared.pin = Pin::Unknown(format!("the input names the revision {AT}, not a tag"));
+    declared.revision = Some(AT.into());
+    assert_eq!(r.pin(&r.deps.dependencies[0]), Pin::Known(AT.into()));
+    assert!(!tiers(&r, &held, "2026-12-08T10:00:00Z")["schemas"].due);
+    let answers = held.answers(&r);
+    let branch = &answers[&Identity::parse(schemas).unwrap()][0];
+    assert_eq!(branch.listing, Listing::Listed(vec![release(HEAD)]));
+
+    // The lock moves to another commit: the kept answer no longer stands.
+    r.deps.dependencies[0].declarations[0].revision = Some(HEAD.into());
+    let due = &tiers(&r, &held, "2026-12-08T10:00:00Z")["schemas"];
+    assert!(due.due, "{due:?}");
+    assert!(held.answers(&r).is_empty());
+}

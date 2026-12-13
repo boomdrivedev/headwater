@@ -40,6 +40,36 @@ and versions headwater asks about, and nothing else of the repository
 
 <Batches>Forty-seven dependencies from five kinds of declaration, three lookups. A dependency whose source does not answer comes home unread, with the reason.</Batches>
 
+Each kind of file is read by its dependency description: `nix-flake`,
+`devenv`, `npm`, `python`, `cargo`, `go`, `mise`, `github-actions`,
+`container-images` and `watch-list`. A binding names the descriptions it
+binds in `[binding] dependency_descriptions`; with none named, each
+description that recognises a file the checkout tracks reads it. The
+`devenv` description reads `devenv.lock` as `nix-flake` reads
+`flake.lock`, each input of its root one declaration, and takes its
+claims from the lines of `devenv.yaml` that give the input's URL. It
+evaluates no Nix. weir's `devenv.yaml` gives the schema sets' URL on
+line 15:
+
+```yaml
+  schemas:
+    url: github:boomdrivedev/schemas/3713d3138a934704e357f70c646e2c693f96c8ba
+    flake: false
+```
+
+and its `devenv.lock` holds the input's node:
+
+```json
+"schemas": {
+  "locked": {"owner": "boomdrivedev", "repo": "schemas", "rev": "3713d3138a934704e357f70c646e2c693f96c8ba", "type": "github"},
+  "original": {"owner": "boomdrivedev", "repo": "schemas", "rev": "3713d3138a934704e357f70c646e2c693f96c8ba", "type": "github"}
+}
+```
+
+So headwater declares `pkg:github/boomdrivedev/schemas` at
+`devenv.lock#/nodes/schemas`, under the label `schemas`, with the claim
+`devenv.yaml:15`.
+
 ## The pin decides what is new
 
 A release is newer than a pin only by the dependency's own version order:
@@ -203,6 +233,29 @@ published package's own diff between the pin and the release
 (`npm diff`), so a README or CHANGELOG change shows as upstream shipped
 it.
 
+A flake input pinned at a tag moves by an edit of each line of
+`flake.nix` that claims it, from the ref its lock records to the
+release's tag, then `nix flake lock`: sluice, claimed at `flake.nix:42`,
+moves from `v0.97.2` to 0.97.5 by
+
+```sh
+sed -i.orig -E -e '42s#([/=])v0\.97\.2([^A-Za-z0-9._@+-]|$)#\1v0.97.5\2#' flake.nix && rm flake.nix.orig && nix flake lock
+```
+
+An input on a branch moves to the branch's head, a commit. Where it
+names a revision, the same edit carries its claims from that revision
+to the commit, then the description locks the one input: schemas,
+named in weir's `devenv.yaml:15` at `3713d313…`, moves to `stable`'s
+head by
+
+```sh
+sed -i.orig -E -e '15s#([/=])3713d3138a934704e357f70c646e2c693f96c8ba([^A-Za-z0-9._@+-]|$)#\11a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9\2#' devenv.yaml && rm devenv.yaml.orig && devenv update schemas
+```
+
+Where it names the branch itself, or no ref, its claims stay as they
+are, and `nix flake update schemas` or `devenv update schemas` locks the
+one input anew at the branch's head.
+
 The fixer, a coding agent or a person, decides whether to make the
 change, and the repository's own gate decides whether it lands.
 
@@ -235,8 +288,30 @@ timber's `stable`, and lodash, which no entry names, to no channel. A
 file in which two entries name one identity outright, or give one
 prefix, is refused, naming it, and so is a `[[git]]` entry that gives no
 `branch`. A scan asks timber alone about a dependency on a timber
-channel, and no release lookup about one on a branch, which it reports
-as known to no lookup.
+channel, and the branch lookup alone about one on a branch, while the
+binding binds it.
+
+A dependency on a branch is pinned at the commit its locks record,
+where each lock records one and they agree; where two record different
+commits, its pin is unknown, naming both. The branch lookup lists the
+branch's head as its one release, read from GitHub's one answer for the
+branch through your own `gh` sign-in: at the head's commit, dated by
+its committer date, its notes the commit's message. A commit has no
+parts and no order but its branch's, so the head, where it is not the
+pin, is the one newer release, at level undecided; where the pin is the
+head, nothing is newer. weir pins schemas at a commit behind `stable`'s
+head:
+
+```text
+$ headwater scan
+  schemas  pkg:github/boomdrivedev/schemas  pins 3713d3138a934704e357f70c646e2c693f96c8ba  1 newer
+    1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9 undecided  2026-12-11  https://github.com/boomdrivedev/schemas/commit/1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9
+      | control-plane-v1.9.0 (archive sha256:dba0c4f8e1b27a93d5c6e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5)
+```
+
+A binding that names its release lookups without `branch` asks no
+release lookup about a dependency on a branch, which it reports as known
+to no lookup.
 
 `headwater bump` moves a dependency that has a dependency channel only
 to the channel's head. Before it moves one, it asks the channel's head,
@@ -249,6 +324,23 @@ no channel:
 not moved pkg:github/boomdrivedev/sluice 0.98.0: its dependency channel, timber stable, has its head at 0.97.5, not 0.98.0
 headwater bump: 0 moved, 0 met, 1 not moved, 0 with a step by hand
 ```
+
+A dependency on a branch is met where its locks record the release's
+commit, and otherwise moved to that commit, once `stable`'s head is
+that commit. After the moves, every lock must record the release
+itself: where the branch moved on meanwhile and a lock records a later
+head, the bump names the dependency not moved, with the commit its lock
+records, restores its files, and the next scan offers the later head.
+The capture of `stable`'s head moves weir's schemas there:
+
+```text
+$ headwater bump params.json
+$ sed -i.orig -E -e '15s#([/=])3713d3138a934704e357f70c646e2c693f96c8ba([^A-Za-z0-9._@+-]|$)#\11a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9\2#' devenv.yaml && rm devenv.yaml.orig && devenv update schemas
+moved pkg:github/boomdrivedev/schemas from 3713d3138a934704e357f70c646e2c693f96c8ba to 1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9: sed -i.orig -E -e '15s#([/=])3713d3138a934704e357f70c646e2c693f96c8ba([^A-Za-z0-9._@+-]|$)#\11a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9\2#' devenv.yaml && rm devenv.yaml.orig && devenv update schemas
+headwater bump: 1 moved, 0 met, 0 not moved, 0 with a step by hand
+```
+
+Its commit is `chore(deps): bump schemas from 3713d3138a934704e357f70c646e2c693f96c8ba to 1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9`.
 
 `headwater check` holds each pin of each dependency that has a
 dependency channel to that channel. A timber channel held a version its

@@ -609,3 +609,112 @@ fn dependency_channel_a_met_dependency_gives_no_move_to_ask_about() {
     assert_eq!(planned.planned[0].verdict, Verdict::Met);
     assert!(asks(&planned, &reading).is_empty());
 }
+
+const SCHEMAS_AT: &str = "3713d3138a934704e357f70c646e2c693f96c8ba";
+const STABLE_HEAD: &str = "1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9";
+
+/// The schema sets declared in `devenv.lock`, its lock recording each
+/// commit given and `devenv.yaml:15` naming the input at that revision,
+/// under a binding that holds schemas to its branch `stable`.
+fn schemas_on_stable(commits: &[Option<&str>]) -> Reading {
+    let declarations = commits
+        .iter()
+        .enumerate()
+        .map(|(n, commit)| {
+            let at = commit.unwrap_or(SCHEMAS_AT);
+            Declaration {
+                says: format!("github:boomdrivedev/schemas/{at}"),
+                pin: Pin::Unknown(format!("the input names the revision {at}, not a tag")),
+                claims: vec!["devenv.yaml:15".into()],
+                revision: commit.map(str::to_string),
+                ..declared(
+                    "devenv",
+                    &format!(
+                        "devenv.lock#/nodes/schemas{}",
+                        if n == 0 {
+                            String::new()
+                        } else {
+                            format!("_{n}")
+                        }
+                    ),
+                    at,
+                    "schemas",
+                )
+            }
+        })
+        .collect();
+    let mut reading = reading(vec![("pkg:github/boomdrivedev/schemas", declarations)]);
+    reading.config = Config::parse(
+        "[[git]]\nidentities = [\"pkg:github/boomdrivedev/schemas\"]\nbranch = \"stable\"\n",
+    )
+    .unwrap();
+    reading
+}
+
+fn schemas_at(version: &str) -> Params {
+    params(&format!(
+        r#"[{{"identity": "pkg:github/boomdrivedev/schemas", "version": "{version}", "host-steps": "none"}}]"#
+    ))
+}
+
+/// The lock records schemas at the release: the bump meets it, and asks
+/// no channel about it.
+#[test]
+fn branch_pin_plan_meets_schemas_at_the_release() {
+    let reading = schemas_on_stable(&[Some(STABLE_HEAD)]);
+    let planned = plan(&schemas_at(STABLE_HEAD), &reading);
+    assert_eq!(planned.planned[0].verdict, Verdict::Met);
+    assert_eq!(planned.planned[0].pin.as_deref(), Some(STABLE_HEAD));
+    assert_eq!(planned.planned[0].rules, Rules::None);
+    assert!(asks(&planned, &reading).is_empty());
+    let met = Ended::Ran(vec![Outcome {
+        planned: planned.planned[0].clone(),
+        end: End::Met,
+    }]);
+    assert_eq!(
+        met.lines()[0],
+        format!("met pkg:github/boomdrivedev/schemas: the checkout pins {STABLE_HEAD}")
+    );
+}
+
+/// The lock records schemas behind the release: the bump moves it by its
+/// devenv move to that commit, asking no order, and asks `stable`'s head.
+#[test]
+fn branch_pin_plan_moves_schemas_by_its_devenv_move() {
+    let reading = schemas_on_stable(&[Some(SCHEMAS_AT)]);
+    let planned = plan(&schemas_at(STABLE_HEAD), &reading);
+    assert_eq!(planned.planned[0].pin.as_deref(), Some(SCHEMAS_AT));
+    assert_eq!(
+        planned.planned[0].verdict,
+        Verdict::Move(vec![format!(
+            r"sed -i.orig -E -e '15s#([/=]){SCHEMAS_AT}([^A-Za-z0-9._@+-]|$)#\1{STABLE_HEAD}\2#' devenv.yaml && rm devenv.yaml.orig && devenv update schemas"
+        )])
+    );
+    let asked = asks(&planned, &reading);
+    assert_eq!(asked.len(), 1);
+    assert_eq!(
+        asked[0].channel,
+        DependencyChannel::Git {
+            branch: "stable".into()
+        }
+    );
+}
+
+/// Two locks at two commits, or one that records none, leave the pin
+/// unknown, and the bump cannot move schemas.
+#[test]
+fn branch_pin_plan_an_unknown_commit_is_not_moved() {
+    for commits in [
+        &[Some(SCHEMAS_AT), Some(STABLE_HEAD)][..],
+        &[Some(SCHEMAS_AT), None][..],
+    ] {
+        let reading = schemas_on_stable(commits);
+        let planned = plan(&schemas_at(STABLE_HEAD), &reading);
+        assert!(
+            matches!(&planned.planned[0].verdict, Verdict::Cannot(why) if why.starts_with("its pin is unknown")),
+            "{:?}",
+            planned.planned[0].verdict
+        );
+        assert!(asks(&planned, &reading).is_empty());
+    }
+}

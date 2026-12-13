@@ -4,8 +4,35 @@
   "name": "stable",
   "commit": {
    "sha": "1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9",
+   "node_id": "C_kwDOMSchemasNoDeAHeadOfStable",
+   "commit": {
+    "author": {
+     "name": "boomdrive-cloud",
+     "email": "cloud@boomdrive.invalid",
+     "date": "2026-12-11T18:04:00Z"
+    },
+    "committer": {
+     "name": "boomdrive-cloud",
+     "email": "cloud@boomdrive.invalid",
+     "date": "2026-12-11T18:04:00Z"
+    },
+    "message": "control-plane-v1.9.0 (archive sha256:dba0c4f8e1b27a93d5c6e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5)",
+    "tree": {
+     "sha": "5e2b8c1d0f3a4b6c7d8e9f0a1b2c3d4e5f6a7b8c",
+     "url": "https://api.github.com/repos/boomdrivedev/schemas/git/trees/5e2b8c1d0f3a4b6c7d8e9f0a1b2c3d4e5f6a7b8c"
+    },
+    "url": "https://api.github.com/repos/boomdrivedev/schemas/git/commits/1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9",
+    "comment_count": 0
+   },
    "url": "https://api.github.com/repos/boomdrivedev/schemas/commits/1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9",
-   "html_url": "https://github.com/boomdrivedev/schemas/commit/1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9"
+   "html_url": "https://github.com/boomdrivedev/schemas/commit/1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9",
+   "parents": [
+    {
+     "sha": "3713d3138a934704e357f70c646e2c693f96c8ba",
+     "url": "https://api.github.com/repos/boomdrivedev/schemas/commits/3713d3138a934704e357f70c646e2c693f96c8ba",
+     "html_url": "https://github.com/boomdrivedev/schemas/commit/3713d3138a934704e357f70c646e2c693f96c8ba"
+    }
+   ]
   },
   "_links": {
    "self": "https://api.github.com/repos/boomdrivedev/schemas/branches/stable",
