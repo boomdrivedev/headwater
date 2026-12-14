@@ -218,7 +218,7 @@ if toml cliff.toml "$scratch/cliff.json"; then
 fi
 
 [ "$status" -ne 0 ] || {
-  named=$(printf '%s\n' "$reads" | sed '/^$/d' | paste -s -d ' ' -)
+  named=$(printf '%s\n' "$reads" | sed '/^$/d' | awk 'NR > 1 { printf ", " } { printf "%s", $0 }')
   echo "release: $policy declares headwater as one component that packs no output, with the prefix v and cliff.toml's bump, over the $(printf '%s' "$members" | jq length) members of the workspace, its manifest and lock, the flake and its lock, and what flake.nix reads: ${named:-nothing}"
 }
 exit $status

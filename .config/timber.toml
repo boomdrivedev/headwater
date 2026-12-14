@@ -1,0 +1,49 @@
+# timber's policy for headwater, which timber reads at a landed revision
+# of main (`the-policy-is-read-from-a-landed-revision`). timber's publish
+# names, tags and records each version of headwater from this policy, and
+# nothing of the tree or its workflows does
+# (`no-file-of-a-tree-carries-a-version`): each landing of main that
+# changes what headwater's package is built from is a version, which
+# git-cliff names under the version rule below and renders the notes of
+# under cliff.toml, and timber tags the landed commit `v<x.y.z>`
+# (`a-versions-tag-names-the-commit-that-main-landed`). Main's job, which
+# publishes each landing and then follows it
+# (`mains-ci-job-runs-timber-follow-after-its-publish`), adds the signer
+# that signs each version, the acceptance that counts it and any
+# installation; until that job runs, nothing publishes headwater.
+# root:release (check-release.sh) holds what this file says of the
+# component, its paths and its bump.
+
+# headwater, the one component. It packs no output: each host takes
+# headwater through Boomdrive's flake, which builds it from headwater's
+# flake at the version's tag and copies the Boomdrive plugin from the same
+# tagged tree, so a version is a name and a tag
+# (`the-flakes-set-is-each-tool-at-a-release-tag`;
+# `plugins-come-from-the-tools-flake`). Its paths are what that package
+# is built from: the workspace's manifest and lock, the folders of its
+# members, crates/** and plugins/** (the plugin among them), the flake
+# and its lock, and .prototools, the one file the flake reads besides the
+# lock, which names the Rust it builds with. So a landing of the site,
+# the specs, the records or the checks alone makes no version. Its prefix
+# carries on the tags from v0.1.0.
+[[component]]
+name = "headwater"
+outputs = []
+paths = [
+  ".prototools",
+  "Cargo.lock",
+  "Cargo.toml",
+  "crates/**",
+  "flake.lock",
+  "flake.nix",
+  "plugins/**",
+]
+prefix = "v"
+
+# headwater's bump, which is cliff.toml's [bump], so release-preview names
+# the version that timber's publish names: a feature bumps the minor
+# version, and while the major version is 0, a breaking change does too,
+# where timber's given rule would make headwater 1.0.0.
+[version]
+features_always_bump_minor = true
+breaking_always_bump_major = false

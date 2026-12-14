@@ -35,7 +35,7 @@ says how headwater itself is released, so no page of the site changes.
   `devenv shell -- moon run root:release` fails with the one line
   `release: .config/timber.toml: ...` that says there is none, since the
   policy comes at 1.2.
-- [ ] 1.2 Write `.config/timber.toml` as design decisions 1 to 4 give
+- [x] 1.2 Write `.config/timber.toml` as design decisions 1 to 4 give
   it: one `[[component]]` with `name = "headwater"`, `outputs = []`, the
   seven paths of decision 2 in that order and `prefix = "v"`, with no
   `projections` and no `[build.outputs]`; and `[version]` with
