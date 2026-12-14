@@ -50,3 +50,18 @@ tasks:
     command: 'sh check-toolchain.sh'
     tags: [check-fast]
     options: {runFromWorkspaceRoot: true, cache: false}
+  # timber's policy for headwater, .config/timber.toml, declares one
+  # component, headwater, that packs no output, with the prefix v; its
+  # paths hold each member of the workspace Cargo.toml declares, the
+  # workspace's manifest and lock, the flake and its lock and each file
+  # flake.nix reads, and nothing else; and its [version] gives the bump
+  # cliff.toml's [bump] gives (check-release.sh;
+  # a-version-belongs-to-a-declared-component;
+  # the-flakes-set-is-each-tool-at-a-release-tag). It reads the TOML by the
+  # nix devenv.nix pins, offline against a dummy store, so it needs no
+  # network and no store. Its key names each file it reads.
+  release:
+    command: 'sh check-release.sh'
+    inputs: ['/.config/timber.toml', '/Cargo.toml', '/cliff.toml', '/flake.nix', '/check-release.sh', '/devenv.nix', '/devenv.lock']
+    tags: [check-fast]
+    options: {runFromWorkspaceRoot: true}

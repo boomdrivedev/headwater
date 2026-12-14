@@ -10,7 +10,7 @@ says how headwater itself is released, so no page of the site changes.
 
 ## 1. The policy, its check and its record
 
-- [ ] 1.1 Write `check-release.sh [<root>]`, `<root>` the folder of the
+- [x] 1.1 Write `check-release.sh [<root>]`, `<root>` the folder of the
   script by default, which holds the tree at `<root>` to the spec
   `versioning`'s requirements "timber's policy declares headwater as one
   component", "The component's paths are what headwater's package is
