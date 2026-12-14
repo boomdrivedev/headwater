@@ -93,7 +93,7 @@ says how headwater itself is released, so no page of the site changes.
   exits 0, and `git grep -n "timber's policy" -- CLAUDE.md .moon/workspace.yml`
   prints a line of each; `CLAUDE.md` is read by hand, since no task
   reads Markdown (`no-task-reads-markdown`).
-- [ ] 1.5 `CLAUDE.md`'s "Releases" section adds that
+- [x] 1.5 `CLAUDE.md`'s "Releases" section adds that
   `.config/timber.toml` declares headwater as one component that packs
   no output, over what its package is built from, with the prefix `v`
   and `cliff.toml`'s bump, that `root:release` holds it, and that main's
