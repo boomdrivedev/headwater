@@ -85,7 +85,7 @@ says how headwater itself is released, so no page of the site changes.
   above it that says what it holds. Check:
   `devenv shell -- treefmt --ci check-release-cases.sh` exits 0, and
   `devenv shell -- moon run root:release-cases` passes.
-- [ ] 1.4 `CLAUDE.md`'s `check-fast` row gives the root's tasks as its
+- [x] 1.4 `CLAUDE.md`'s `check-fast` row gives the root's tasks as its
   format (treefmt), crates' licenses (cargo-deny), toolchain, and
   timber's policy for headwater with that check's cases, and the
   `check-fast` lines of `.moon/workspace.yml`'s head comment say the
