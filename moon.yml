@@ -65,3 +65,15 @@ tasks:
     inputs: ['/.config/timber.toml', '/Cargo.toml', '/cliff.toml', '/flake.nix', '/check-release.sh', '/devenv.nix', '/devenv.lock']
     tags: [check-fast]
     options: {runFromWorkspaceRoot: true}
+  # root:release's cases, each a scratch folder of its own that holds a
+  # copy of the tree's .config/timber.toml, Cargo.toml, cliff.toml and
+  # flake.nix with one break of the spec versioning's scenarios planted:
+  # check-release.sh passes the tree's own files and fails over each break,
+  # naming the file and the break (check-release-cases.sh;
+  # wrong-input-is-one-table-of-cases-for-each-input). Its key names the
+  # files it copies and both scripts.
+  release-cases:
+    command: 'sh check-release-cases.sh'
+    inputs: ['/check-release.sh', '/check-release-cases.sh', '/.config/timber.toml', '/Cargo.toml', '/cliff.toml', '/flake.nix', '/devenv.nix', '/devenv.lock']
+    tags: [check-fast]
+    options: {runFromWorkspaceRoot: true}

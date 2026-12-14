@@ -57,7 +57,7 @@ says how headwater itself is released, so no page of the site changes.
   the comments of crew's and Boomdrive's `.config/timber.toml`. Check:
   `devenv shell -- treefmt --ci .config/timber.toml` exits 0, and
   `devenv shell -- moon run root:release` passes.
-- [ ] 1.3 Write `check-release-cases.sh`, which holds
+- [x] 1.3 Write `check-release-cases.sh`, which holds
   `check-release.sh` to each scenario of the three requirements, as
   design decision 6 says [6]. Each case is a scratch folder of its own,
   under `${SLUICE_TMP:-${TMPDIR:-/tmp}}` and removed on exit, holding a
