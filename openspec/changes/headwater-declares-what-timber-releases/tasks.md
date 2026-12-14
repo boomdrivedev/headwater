@@ -101,7 +101,7 @@ says how headwater itself is released, so no page of the site changes.
   `git grep -n 'config/timber.toml' -- CLAUDE.md` prints a line of the
   section, and the section is read by hand, since no task reads
   Markdown.
-- [ ] 1.6 Write
+- [x] 1.6 Write
   `docs/adr/0018-headwater-is-one-timber-component-over-what-its-package-is-built-from.md`,
   a MADR record in the form of record 0017: `number: 18`, the title
   "headwater is one timber component over what its package is built
