@@ -50,7 +50,7 @@ from it`, which kept the tree. So the newest tag that `main` reaches is
 the newest tag of all.
 
 This design's decisions are proposed to Boom as
-`headwater-is-one-timber-component-over-what-its-package-is-built-from`,
+`headwater-is-one-timber-component-over-what-its-package-is-built-from@67563b8b6c30`,
 which waits for the person's accept.
 
 ## Goals / Non-Goals

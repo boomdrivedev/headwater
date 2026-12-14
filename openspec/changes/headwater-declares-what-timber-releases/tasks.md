@@ -109,7 +109,7 @@ says how headwater itself is released, so no page of the site changes.
   change's design and its apply stage [7]. Its status line says that it
   is proposed until the user has seen it as a record, and that it is
   proposed to Boom as the decision
-  `headwater-is-one-timber-component-over-what-its-package-is-built-from`.
+  `headwater-is-one-timber-component-over-what-its-package-is-built-from@67563b8b6c30`.
   Its context cites the claims of proposal.md's Why. Its options and
   outcome are design decisions 1 to 6, each with the paths not taken.
   Check: `head -4 docs/adr/0018-*.md` shows `number: 18`, the title and
