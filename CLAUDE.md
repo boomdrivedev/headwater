@@ -77,7 +77,7 @@ build, runs in a gate (the user, 2026-12-03; record 0004). The layer
 | tag | what | who requires it |
 |---|---|---|
 | `check-static` | each project's format, lint and type check: each crate's rustfmt, clippy and cargo check; the flake's statix and its parse, which evaluates nothing; the site's Biome format and lint and astro check; the root's treefmt and cargo-deny's read of the license of each crate the workspace's build resolves, against `deny.toml` | `main` and every bolt |
-| `check-fast` | each crate's format, lint (clippy), type check and tests against recorded lookups; the flake's lint and type check; the site's format and lint (Biome), type check (astro check) and build; the root's format (treefmt), crates' licenses (cargo-deny) and toolchain | no gate |
+| `check-fast` | each crate's format, lint (clippy), type check and tests against recorded lookups; the flake's lint and type check; the site's format and lint (Biome), type check (astro check) and build; the root's format (treefmt), crates' licenses (cargo-deny), toolchain, and timber's policy for headwater (`root:release`) with that check's cases (`root:release-cases`) | no gate |
 
 `devenv shell -- moon run ':#check-static'` runs what the gate requires,
 `devenv shell -- moon run ':#check-fast'` the fast layer, and
@@ -108,10 +108,30 @@ timber's publish, names the version of each landing that changes
 headwater from its Conventional Commits, and timber tags the commit that
 main landed. headwater's CI (`.github/workflows/ci.yml`) releases
 nothing: it builds the flake, runs the fast layer and checks the
-commits. `cliff.toml` is the notes' template and names no output, so
-headwater takes no release commit. `devenv shell -- release-preview`
-shows what timber's publish would name from here: the next version and
-its notes.
+commits. The workflow `publish` (`.github/workflows/publish.yml`) is
+headwater's release: at each push to `main`, its one job's one step,
+`boomdrivedev/timber-action@v1`, publishes the pushed head and follows
+each version the publish named, to the registry and the drive that the
+organization's variables `TIMBER_REGISTRY` and `TIMBER_DRIVE` name. It
+holds no step of its own that installs timber, writes its settings, or
+runs its publish or its follow. `cliff.toml` is the notes' template and
+names no output, so headwater takes no release commit.
+`devenv shell -- release-preview` shows what timber's publish would name
+from here: the next version and its notes.
+
+`.config/timber.toml` is timber's policy for headwater, read at a landed
+revision of `main`. It declares headwater as one component that packs
+no output, since each host takes headwater through Boomdrive's flake at
+the version's tag. Its paths are what the package is built from: the
+workspace's manifest and lock, `crates/**` and `plugins/**`, the flake
+and its lock, and `.prototools`, so a landing of the site, the specs or
+the records alone makes no version. Its prefix is `v`, and its
+`[version]` is `cliff.toml`'s `[bump]`. `root:release` holds it to this,
+and `root:release-cases` holds that check (record 0018). Its signer
+`main` is the workflow `publish` on `main`, by the job's ID token, for
+provenance and promotion, and its `[acceptance]` requires `main`'s
+provenance; `root:release` holds both, and that the workflow is in the
+tree (record 0019). No installation follows a channel of headwater.
 
 ## License
 

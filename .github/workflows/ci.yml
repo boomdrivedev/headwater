@@ -3,10 +3,11 @@
 # Conventional Commits. headwater's own gate is sluice (.config/sluice.toml);
 # this is the public build.
 #
-# headwater releases nothing itself: no job writes a version, makes a tag
-# or makes a release. git-cliff, in timber's publish, names each version
-# from the Conventional Commits (cliff.toml), and timber tags the commit
-# that main landed.
+# This workflow releases nothing: no job writes a version, makes a tag or
+# makes a release. The workflow publish (publish.yml) runs timber's
+# publish of each landing by timber's action: git-cliff, in timber's
+# publish, names each version from the Conventional Commits (cliff.toml),
+# and timber tags the commit that main landed.
 name: ci
 
 on:

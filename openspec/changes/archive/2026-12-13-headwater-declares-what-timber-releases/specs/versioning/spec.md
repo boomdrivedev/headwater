@@ -1,0 +1,68 @@
+## ADDED Requirements
+
+### Requirement: timber's policy declares headwater as one component
+
+`.config/timber.toml` SHALL declare one component, `headwater`, with no
+output, no projection and no build output, and the prefix `v`.
+`root:release` SHALL fail naming the file and each break
+(`a-version-belongs-to-a-declared-component@599ce9146994`,
+`the-flakes-set-is-each-tool-at-a-release-tag@5abffe35a7d8`).
+
+#### Scenario: The policy as it lands
+
+- **WHEN** `root:release` reads the tree's `.config/timber.toml`
+- **THEN** it passes
+
+#### Scenario: A policy that is not one component of no output
+
+- **WHEN** `root:release-cases` gives, each in a copy of the tree, no `.config/timber.toml`, a file that is not TOML, a second `[[component]]`, the component the name `cli`, `outputs = ["headwater.tar.gz"]`, a `projections` table, a `[build.outputs]` table, and `prefix = "headwater-v"`
+- **THEN** `root:release` fails over each copy, naming `.config/timber.toml` and the break
+
+### Requirement: The component's paths are what headwater's package is built from
+
+Each member of `Cargo.toml`'s `[workspace]`, `Cargo.toml`, `Cargo.lock`,
+`flake.nix`, `flake.lock` and each file that `flake.nix` reads by a path
+relative to it SHALL lie under a path of the component. Each path SHALL
+be one of those files, or `<d>/**` for a top-level folder `<d>` that
+holds a member. `root:release` SHALL fail naming each of them that no
+path holds, and each path of another form
+(`plugins-come-from-the-tools-flake@78305fd0bae0`).
+
+#### Scenario: The paths as they land
+
+- **WHEN** `root:release` reads the tree's `.config/timber.toml`, `Cargo.toml` and `flake.nix`
+- **THEN** each member, each of the four files and `.prototools`, which `flake.nix` reads, lies under a path of the component, and `root:release` passes
+
+#### Scenario: Paths that leave out what the package is built from
+
+- **WHEN** `root:release-cases` gives, each in a copy of the tree, the component's paths with `crates/**` left out, with `plugins/**` left out, with `.prototools` left out, and with `flake.lock` left out
+- **THEN** `root:release` fails over each copy, naming `.config/timber.toml` and the member or the file that no path holds
+
+#### Scenario: A build that reads more than the paths hold
+
+- **WHEN** `root:release-cases` gives, each in a copy of the tree, a `Cargo.toml` whose `[workspace]` names a member `tools/extra`, and a `flake.nix` that reads `./nix/extra.nix`
+- **THEN** `root:release` fails over each copy, naming `tools/extra` or `nix/extra.nix`, which no path holds
+
+#### Scenario: A path that holds what the package is not built from
+
+- **WHEN** `root:release-cases` gives, each in a copy of the tree, the component's paths with `site/**` added, with `openspec/**` added, and with `**` added
+- **THEN** `root:release` fails over each copy, naming `.config/timber.toml` and the path
+
+### Requirement: timber's policy gives headwater's bump
+
+`.config/timber.toml`'s `[version]` and `cliff.toml`'s `[bump]` SHALL
+each give `features_always_bump_minor = true` and
+`breaking_always_bump_major = false`, so `release-preview` names the
+version that timber's publish names. `root:release` SHALL fail naming
+the file, the table and each key that it does not give so
+(`a-version-is-timbers-name-for-a-landing-and-beta-and-stable-share-it@d130dd4a3ec3`).
+
+#### Scenario: The bump as it lands
+
+- **WHEN** `root:release` reads the tree's `.config/timber.toml` and `cliff.toml`
+- **THEN** each gives both keys as this requirement says, so a feature bumps the minor version and a breaking change bumps the minor version while the major version is 0, and `root:release` passes
+
+#### Scenario: Another bump
+
+- **WHEN** `root:release-cases` gives, each in a copy of the tree, a policy with no `[version]`, a policy with `breaking_always_bump_major = true`, a policy with `features_always_bump_minor = false`, and a `cliff.toml` with `breaking_always_bump_major = true`
+- **THEN** `root:release` fails over each copy, naming the file, `[version]` or `[bump]`, and the key
