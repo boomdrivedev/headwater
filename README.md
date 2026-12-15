@@ -15,7 +15,9 @@ change is theirs.
 > claims in `devenv.yaml`. It asks each ecosystem's package manager for each
 > dependency's releases, or deps.dev where none runs, beside GitHub's
 > releases and a timber channel, and reports every newer release with its
-> level and notes; its Boomdrive plugin prints one capture per release, with
+> level and notes; its Boomdrive plugin's `headwater capture` reads each
+> checkout of the drive its configuration names, and prints one capture per
+> release, offered in `offered_to` to each repository that takes it, with
 > the move its ecosystem spells and each step that a host takes by hand,
 > which the notes of any release since the pin name under `Moving a host`,
 > else `none`, or `unread` where some notes could not be read. Beside that
@@ -42,7 +44,7 @@ headwater scan --repo ~/Code/boomdrive        # for a person
 headwater scan --json                          # the one form a program reads
 headwater ack pkg:npm/lodash@4.17.21 --dismiss # a person's word on one release: --dismiss, --skip or --withdraw
 headwater scan --disregard-acknowledgements    # the report the pins alone decide
-headwater capture --raw-dir "$(mktemp -d)"     # millpond's adapter: capture lines
+headwater capture --raw-dir "$(mktemp -d)"     # millpond's adapter: a capture per release, offered to each repository of the drive that takes it
 headwater bump params.json                     # the kind headwater/bump's move: a commit per dependency
 headwater check                                # each pin held to its dependency channel: exit 0, 1, or 2 on a refused input
 ```
@@ -78,6 +80,12 @@ headwater check                                # each pin held to its dependency
   pin its channel never held. A dependency on a branch is pinned at the
   commit its locks record; a scan offers it the branch's head, and
   `headwater bump` moves it there.
+- **Says which packages a repository takes.** `.config/headwater.toml`'s
+  `[updates] ignore` names the packages the repository takes no update
+  of, a Package URL without a version outright or a prefix ending in `/`,
+  as `ignore = ["pkg:npm/left-pad", "pkg:github/acme/"]`. A scan still
+  reports every release of each, marked `ignored`, since the pin alone
+  decides what is new.
 - **Keeps its state in its store for the drive**, outside the repository's
   content and its git directory, shared by every checkout of a repository
   on every host of the drive, and synced through Boomdrive's cloud while an

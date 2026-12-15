@@ -3,7 +3,8 @@
 //! repository the held state is kept for, and where it was not read or not
 //! written, why; each tier's line says whether this run asked
 //! it, when its newest scan began, and that it is due or when it falls
-//! due. Under each dependency, a lookup that failed beside a listing held
+//! due. A dependency's line says where the repository takes no update of
+//! it, its releases given all the same. Under each dependency, a lookup that failed beside a listing held
 //! says whose releases are given; each release's notes are given in the
 //! leading portion asked for, cut at a line's end, with their whole size,
 //! a skipped release marked so, and how many releases its
@@ -104,7 +105,16 @@ fn dependency_text(out: &mut String, dependency: &DependencyReport) {
         (Status::Read, Some(newer)) => format!("{} newer", newer.len()),
         (Status::Read, None) => "no newer releases can be told".to_string(),
     };
-    let _ = writeln!(out, "\n  {label}  {}  {pin}  {state}", dependency.identity);
+    let ignored = if dependency.ignored {
+        "  takes no update ([updates] ignore)"
+    } else {
+        ""
+    };
+    let _ = writeln!(
+        out,
+        "\n  {label}  {}  {pin}  {state}{ignored}",
+        dependency.identity
+    );
     for lookup in &dependency.lookups {
         if let (Some(reason), Some(held)) = (&lookup.reason, &lookup.held) {
             let _ = writeln!(

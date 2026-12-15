@@ -4,7 +4,8 @@
 //! the lookups named, release and advisory; and each producer's dependency
 //! channel, a `[[timber]]` entry's channel, which the timber lookup alone
 //! answers for, or a `[[git]]` entry's branch of the producer's repository
-//! on GitHub, which the branch lookup alone answers for.
+//! on GitHub, which the branch lookup alone answers for; and the identities
+//! the repository takes no update of, `[updates] ignore`.
 //!
 //! ```toml
 //! [default]
@@ -26,11 +27,19 @@
 //! [[git]]
 //! identities = ["pkg:github/boomdrivedev/schemas"]
 //! branch = "stable"
+//!
+//! [updates]
+//! ignore = ["pkg:npm/left-pad", "pkg:github/acme/"]
 //! ```
 //!
 //! An identity's dependency channel is the entry of either kind that names
 //! it outright, else the one whose prefix of it is longest: above, sluice
 //! is held to timber's `stable` and schemas to its branch `stable`.
+//!
+//! An `ignore` entry that is a Package URL without a version names that
+//! identity outright, and one ending in `/` names each identity it begins:
+//! above, the repository takes no update of left-pad or of any of acme's
+//! repositories, and a scan still reports each of their releases.
 //!
 //! A repository with no such file has the default tier alone, with a
 //! cadence of seven days, and binds every profile: each description that
@@ -77,6 +86,49 @@ pub struct Config {
     pub timber: Vec<TimberBinding>,
     #[serde(default)]
     pub git: Vec<GitBinding>,
+    #[serde(default)]
+    pub updates: Updates,
+}
+
+/// The identities the repository takes no update of, each a Package URL
+/// without a version, which names one outright, or a prefix ending in `/`,
+/// which names each identity it begins.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Updates {
+    #[serde(default)]
+    pub ignore: Vec<String>,
+}
+
+impl Updates {
+    /// Whether an entry names `identity`: one that `Identity::parse` spells
+    /// as it, or a prefix it begins with.
+    fn names(&self, identity: &Identity) -> bool {
+        let spelled = identity.to_string();
+        self.ignore.iter().any(|entry| {
+            if entry.ends_with('/') {
+                spelled.starts_with(entry.as_str())
+            } else {
+                Identity::parse(entry).is_some_and(|named| named == *identity)
+            }
+        })
+    }
+}
+
+/// Whether `entry` is a prefix an `ignore` entry may give: `pkg:`, then a
+/// type of letters, digits, `.`, `+` and `-`, then `/`, ending in `/`.
+fn is_ignore_prefix(entry: &str) -> bool {
+    let Some(rest) = entry.strip_prefix("pkg:") else {
+        return false;
+    };
+    let Some((kind, _)) = rest.split_once('/') else {
+        return false;
+    };
+    entry.ends_with('/')
+        && !kind.is_empty()
+        && kind
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '-'))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -385,6 +437,17 @@ impl Config {
                 )));
             }
         }
+        if let Some(entry) = config.updates.ignore.iter().find(|entry| {
+            if entry.ends_with('/') {
+                !is_ignore_prefix(entry)
+            } else {
+                Identity::parse(entry).is_none()
+            }
+        }) {
+            return Err(ConfigError(format!(
+                "the [updates] ignore entry {entry} is neither a Package URL without a version nor a prefix ending in /"
+            )));
+        }
         config.refuse_two_entries_alike()?;
         Ok(config)
     }
@@ -492,6 +555,12 @@ impl Config {
             Entry::Timber(binding) => Some(binding),
             Entry::Git(_) => None,
         }
+    }
+
+    /// Whether `[updates] ignore` names `identity`, outright or by a prefix
+    /// it begins with, so that the repository takes no update of it.
+    pub fn ignores(&self, identity: &Identity) -> bool {
+        self.updates.names(identity)
     }
 
     /// Whether the binding names `lookup` for the release lookups, or
@@ -707,5 +776,35 @@ channel = "stable"
         let config = Config::parse("[binding]\nadvisory_lookups = [\"osv\"]\n").unwrap();
         assert!(config.binds_advisory_lookup("osv"));
         assert!(!config.binds_advisory_lookup("another"));
+    }
+
+    #[test]
+    fn takes_ignore_names_one_package_outright() {
+        let config = Config::parse("[updates]\nignore = [\"pkg:npm/left-pad\"]\n").unwrap();
+        let ignores = |id: &str| config.ignores(&Identity::parse(id).unwrap());
+        assert!(ignores("pkg:npm/left-pad"));
+        assert!(!ignores("pkg:npm/left-pad-plus"));
+        assert!(!ignores("pkg:npm/lodash"));
+    }
+
+    #[test]
+    fn takes_ignore_names_a_prefix() {
+        let config = Config::parse("[updates]\nignore = [\"pkg:github/acme/\"]\n").unwrap();
+        assert!(config.ignores(&Identity::github("acme", "ui")));
+        assert!(config.ignores(&Identity::github("acme", "infra")));
+        assert!(!config.ignores(&Identity::github("acmecorp", "ui")));
+    }
+
+    #[test]
+    fn takes_no_updates_table_takes_every_identity() {
+        let config = Config::parse(TEXT).unwrap();
+        assert_eq!(config.updates, Updates::default());
+        for id in [
+            "pkg:npm/left-pad",
+            "pkg:github/acme/ui",
+            "pkg:github/boomdrivedev/sluice",
+        ] {
+            assert!(!config.ignores(&Identity::parse(id).unwrap()), "{id}");
+        }
     }
 }

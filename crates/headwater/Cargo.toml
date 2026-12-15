@@ -18,12 +18,13 @@ clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 time.workspace = true
+# The failure a capture run names a checkout by, in the capture contract;
+# its tests check an adapter's configuration against its schema with it,
+# as millpond does.
+weir-capture.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
-# The check of an adapter's configuration against its schema, as millpond
-# makes it.
-weir-capture.workspace = true
 # A test's hold on the drive's store, which a command finds held.
 tokio.workspace = true
 tokio-util.workspace = true

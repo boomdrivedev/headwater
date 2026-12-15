@@ -1,0 +1,1 @@
+refused: .config/headwater.toml: unknown field `allow`, expected `ignore`
