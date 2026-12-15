@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 25,
+  "branch": "bolt/headwater-publishes-through-timbers-action",
+  "head": "3eb267d926fcb4c6e4074f6693b3d5a0ca3029d0",
+  "from": {
+    "agent": "change/headwater-declares-what-timber-releases",
+    "worktree": "change/headwater-declares-what-timber-releases",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/change--headwater-declares-what-timber-releases",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-14T03:49:19Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "af85d473d3ab166f729e66d4e2ae4f5dcd0e4cd3",
+    "on": "18e21ff3d4f64eac57e3b5bd69bcccbacb05b729",
+    "submissions": [
+      25
+    ]
+  },
+  "result": "passed",
+  "landed_as": "6e41ba124431ae6f4e51c009159fdd94bb0559bf",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 17000,
+  "span": "00-32daa5b8a68306a6352ef139ddee5d8b-e0ec64b07eefbe97-01"
+}

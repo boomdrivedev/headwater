@@ -1,0 +1,23 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/headwater-publishes-through-timbers-action",
+  "log": "sluice/log@1",
+  "base": "93c71ebc27fec0ff322198c5257911c0654d2a18",
+  "verified": true,
+  "covered_by": {
+    "at": "93c71ebc27fec0ff322198c5257911c0654d2a18",
+    "result": "passed",
+    "ran": 0,
+    "replayed": 2
+  },
+  "window": 4,
+  "next_place": 3,
+  "next_candidate": 3,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "93c71ebc27fec0ff322198c5257911c0654d2a18",
+  "kept": "2026-12-15T20:34:56Z"
+}

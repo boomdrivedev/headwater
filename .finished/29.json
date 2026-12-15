@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 29,
+  "branch": "bolt/headwater-publishes-through-timbers-action",
+  "head": "2d1b190623dbfef837afcd545dd106c20ea41107",
+  "from": {
+    "agent": "chore/headwater-releases-through-timbers-action",
+    "worktree": "chore/headwater-releases-through-timbers-action",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/chore--headwater-releases-through-timbers-action",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-15T20:34:04Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "0e2ee3f52c8932d5da43f54477c4e6fad46b3b83",
+    "on": "6e41ba124431ae6f4e51c009159fdd94bb0559bf",
+    "submissions": [
+      29
+    ]
+  },
+  "result": "passed",
+  "landed_as": "93c71ebc27fec0ff322198c5257911c0654d2a18",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 25000,
+  "span": "00-5f6f14ecbbc4fa5118a0ec3dad176e95-4913b18a30d8bdb4-01"
+}
