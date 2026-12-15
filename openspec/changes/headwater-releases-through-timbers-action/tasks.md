@@ -10,7 +10,7 @@ how headwater itself is released, so no page of the site changes.
 
 ## 1. The workflow, its signer and their check
 
-- [ ] 1.1 Write `.github/workflows/publish.yml` as design decision 1
+- [x] 1.1 Write `.github/workflows/publish.yml` as design decision 1
   gives it: `name: publish`, on a push to `main`, `permissions:
   contents: read`, and one job `publish` on `ubuntu-latest`, granted
   `contents: write`, `id-token: write` and `packages: write`, in the
@@ -26,13 +26,13 @@ how headwater itself is released, so no page of the site changes.
   concurrency say what each is for. Check:
   `devenv shell -- treefmt --ci .github/workflows/publish.yml` exits 0,
   and `grep -c 'uses:' .github/workflows/publish.yml` prints `1`.
-- [ ] 1.2 `.config/timber.toml` adds `[signers.main]` and
+- [x] 1.2 `.config/timber.toml` adds `[signers.main]` and
   `[acceptance]` as design decisions 2 and 3 give them, each with a
   comment above it, and its head comment says that the workflow
   `publish` publishes each landing and then follows it, in place of
   saying that main's job will add the signer [2, 3]. Check:
   `devenv shell -- treefmt --ci .config/timber.toml` exits 0.
-- [ ] 1.3 `check-release.sh` holds the requirement "timber's policy
+- [x] 1.3 `check-release.sh` holds the requirement "timber's policy
   names main's workflow as its signer", as design decision 4 says: it
   fails with one line `release: .config/timber.toml: <what>` for a
   missing `[signers.main]`, an identity other than decision 2's, kinds
@@ -44,7 +44,7 @@ how headwater itself is released, so no page of the site changes.
   `release-cases`, and their comments say so [4]. Check:
   `devenv shell -- treefmt --ci check-release.sh moon.yml` exits 0, and
   `devenv shell -- moon run root:release` passes.
-- [ ] 1.4 `check-release-cases.sh` copies `.github/workflows/publish.yml`
+- [x] 1.4 `check-release-cases.sh` copies `.github/workflows/publish.yml`
   into each case beside the four files, and adds the cases of the
   scenarios "A signer that is not main's workflow" and "An acceptance
   that does not require main's provenance": no `[signers.main]`;
@@ -57,11 +57,11 @@ how headwater itself is released, so no page of the site changes.
 
 ## 2. The pages and the record
 
-- [ ] 2.1 `.github/workflows/ci.yml`'s head comment says that
+- [x] 2.1 `.github/workflows/ci.yml`'s head comment says that
   `publish.yml` runs timber's publish of each landing, and that `ci.yml`
   releases nothing. Check:
   `devenv shell -- treefmt --ci .github/workflows/ci.yml` exits 0.
-- [ ] 2.2 `CLAUDE.md`'s "Releases" section says that the workflow
+- [x] 2.2 `CLAUDE.md`'s "Releases" section says that the workflow
   `publish` publishes each landing of `main` and follows it by the one
   step `boomdrivedev/timber-action@v1`, signed as `main`, which the
   policy lists and `root:release` holds, and no longer says that nothing
@@ -69,7 +69,7 @@ how headwater itself is released, so no page of the site changes.
   `git grep -n 'publish.yml' -- CLAUDE.md` prints a line of the
   section, and the section is read by hand, since no task reads
   Markdown (`no-task-reads-markdown`).
-- [ ] 2.3 Write
+- [x] 2.3 Write
   `docs/adr/0019-headwater-publishes-each-landing-by-timbers-action.md`,
   a MADR record in the form of record 0018: `number: 19`, the title
   "headwater publishes each landing by timber's action",
