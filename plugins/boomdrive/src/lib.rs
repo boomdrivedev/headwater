@@ -2,36 +2,43 @@
 //! the bump, the one script of the plugin's kind `headwater/bump`, in
 //! [`bump`]. On each run the adapter prints, in the capture contract the
 //! family's shared crates define in weir-capture, one capture for each
-//! release newer than its dependency's pin, and millpond lands each one
-//! once, by its key.
+//! release newer than the pin of any repository of the drive it read, and
+//! millpond lands each one once, by its key.
 //!
 //! The capture of a release:
-//! - its key is `release/<label>/<version>` where the watch list declares
-//!   its dependency, the key swancloud's release records use, and
-//!   `release/<type>/<namespace>/<name>/<version>`, from its Package URL,
-//!   otherwise;
+//! - its key is `release/<label>/<version>` where a watch list of any
+//!   repository read declares its dependency, the key swancloud's release
+//!   records use, and `release/<type>/<namespace>/<name>/<version>`, from
+//!   its Package URL, otherwise;
 //! - its source is `release`, and its event time the release's date;
-//! - its raw material holds the notes whole, and what the lookups
-//!   answered;
-//! - its facts are the release's own, with the move to it that each
-//!   declaration's ecosystem spells as `move` where any does, the steps
-//!   that a host takes by hand, which the notes of each release from the
-//!   pin up to it name, as `host-steps`, and the facts upstream states
-//!   apart, each under `upstream-`;
+//! - its raw material holds the notes whole, the release as the report its
+//!   facts are stated from gives it, and each repository that uses an older
+//!   version of it, with its pin and the release's level, advisories,
+//!   steps and moves against that pin;
+//! - its facts are the release's own, stated for the repositories it is
+//!   offered to, else for every one that uses it, against the oldest of
+//!   their pins, with the advisories naming the pin of any of them; with
+//!   `offered_to`, each repository it is offered to, where any is; the
+//!   move to it that each declaration's ecosystem spells as `move` where
+//!   any does; the steps that a host takes by hand, which the notes of
+//!   each release from the pin up to it name, as `host-steps`; and the
+//!   facts upstream states apart, each under `upstream-`;
 //! - it is its own excerpt: the notes, asserted by the upstream, of kind
-//!   `ask`, saying that the release is out and what the repository pins,
-//!   and arguing with the declarations a move changes.
+//!   `ask`, saying that the release is out and what each of those
+//!   repositories pins, and arguing with the declarations a move changes,
+//!   each place written under its repository.
 //!
-//! It builds every line from one report of the core's, and computes
-//! nothing of a release itself.
+//! It builds every line from the core's releases of the drive, and
+//! computes nothing of a release itself.
 
 pub mod bump;
 
 use std::path::Path;
 
+use headwater_core::drive::{self, DriveRelease, RepositoryReport, Use};
 use headwater_core::report::{DependencyReport, ReleaseReport, Status};
-use headwater_core::{describe_move, watch, Report};
-use serde_json::{Map, Value};
+use headwater_core::{describe_move, Identity};
+use serde_json::{json, Map, Value};
 use weir_capture::{Completion, Excerpt, Facts, Failure, Key, Line, Nature, Offer};
 
 /// The source every capture names.
@@ -83,54 +90,50 @@ impl Run {
     }
 }
 
-/// The run a report makes: every newer release of every dependency it
-/// holds, whatever its tier.
-pub fn run(report: &Report) -> Run {
-    let mut captures = Vec::new();
-    let mut failed: Vec<Failure> = report
-        .unread_declarations
-        .iter()
-        .map(|u| Failure {
+/// The run the reports of a drive's repositories make: each repository's
+/// failures, its `why` naming the repository first, then one capture of
+/// each release newer than any repository's pin, whatever its tier.
+pub fn run(reports: &[RepositoryReport]) -> Run {
+    let mut failed: Vec<Failure> = Vec::new();
+    for read in reports {
+        let named = |why: &str| format!("{}: {why}", read.repository);
+        failed.extend(read.report.unread_declarations.iter().map(|u| Failure {
             what: u.location.clone(),
-            why: u.reason.clone(),
-        })
-        .collect();
-    let dependencies = report
-        .tiers
-        .iter()
-        .flat_map(|t| t.dependencies.iter())
-        .chain(report.unplaced.iter());
-    for dependency in dependencies {
-        if let Status::Unread { reason } = &dependency.status {
-            failed.push(Failure {
-                what: dependency.identity.to_string(),
-                why: reason.clone(),
-            });
-        }
-        for release in dependency.newer.iter().flatten() {
-            match capture(dependency, release) {
-                Ok(capture) => captures.push(capture),
-                Err(why) => failed.push(Failure {
-                    what: release.release.clone(),
-                    why,
-                }),
+            why: named(&u.reason),
+        }));
+        let dependencies = read
+            .report
+            .tiers
+            .iter()
+            .flat_map(|t| t.dependencies.iter())
+            .chain(read.report.unplaced.iter());
+        for dependency in dependencies {
+            if let Status::Unread { reason } = &dependency.status {
+                failed.push(Failure {
+                    what: dependency.identity.to_string(),
+                    why: named(reason),
+                });
             }
+        }
+    }
+    let mut captures = Vec::new();
+    for release in drive::releases(reports) {
+        match capture(&release) {
+            Ok(capture) => captures.push(capture),
+            Err(why) => failed.push(Failure {
+                what: release.stated.release.release.clone(),
+                why,
+            }),
         }
     }
     Run { captures, failed }
 }
 
 /// The key of a release, by which millpond keeps it once:
-/// `release/<label>/<version>` where the watch list declares its
+/// `release/<label>/<version>` where `label` is a watch list's label of its
 /// dependency, and `release/<type>/<namespace>/<name>/<version>`
 /// otherwise.
-pub fn key(dependency: &DependencyReport, release: &ReleaseReport) -> Result<Key, String> {
-    let identity = &dependency.identity;
-    let label = dependency
-        .declarations
-        .iter()
-        .filter(|d| d.description == watch::PROFILE)
-        .find_map(|d| d.label.as_deref());
+pub fn key(identity: &Identity, label: Option<&str>, version: &str) -> Result<Key, String> {
     let mut segments = vec!["release"];
     match label {
         Some(label) => segments.push(label),
@@ -140,22 +143,24 @@ pub fn key(dependency: &DependencyReport, release: &ReleaseReport) -> Result<Key
             segments.push(identity.name());
         }
     }
-    segments.push(&release.version);
+    segments.push(version);
     let text = segments.join("/");
     Key::parse(&text).map_err(|e| format!("the key {text} breaks the key rule: {e:?}"))
 }
 
-fn capture(dependency: &DependencyReport, release: &ReleaseReport) -> Result<Capture, String> {
-    let key = key(dependency, release)?;
-    let event_at = release
-        .date
-        .clone()
+fn capture(drive: &DriveRelease<'_>) -> Result<Capture, String> {
+    let stated = drive.stated;
+    let release = stated.release;
+    let key = key(drive.identity, drive.label.as_deref(), drive.version)?;
+    let event_at = std::iter::once(&stated)
+        .chain(&drive.uses)
+        .find_map(|u| u.release.date.clone())
         .ok_or("no lookup dated the release, and a capture's event time is its date")?;
-    let label = dependency
-        .labels
-        .first()
-        .cloned()
-        .unwrap_or_else(|| dependency.identity.name().to_string());
+    let label = std::iter::once(&stated)
+        .chain(&drive.uses)
+        .find_map(|u| u.dependency.labels.first().cloned())
+        .or_else(|| drive.label.clone())
+        .unwrap_or_else(|| drive.identity.name().to_string());
     let base = key.as_str().to_string();
     let notes = release
         .notes
@@ -167,16 +172,27 @@ fn capture(dependency: &DependencyReport, release: &ReleaseReport) -> Result<Cap
     }
     let answered = serde_json::to_vec_pretty(release).expect("a release is JSON");
     raw.push((format!("{base}/release.json"), answered));
-    let upstream = match dependency.identity.namespace() {
-        Some(namespace) => format!("{namespace}/{}", dependency.identity.name()),
-        None => dependency.identity.name().to_string(),
+    let repositories: Vec<Value> = drive.uses.iter().map(repository_use).collect();
+    let repositories =
+        serde_json::to_vec_pretty(&repositories).expect("each repository's use is JSON");
+    raw.push((format!("{base}/repositories.json"), repositories));
+    let upstream = match drive.identity.namespace() {
+        Some(namespace) => format!("{namespace}/{}", drive.identity.name()),
+        None => drive.identity.name().to_string(),
     };
-    let pin = dependency.pin.version.clone().unwrap_or_default();
+    let pins: Vec<String> = drive
+        .stated_uses()
+        .map(|u| {
+            let pin = u.dependency.pin.version.as_deref().unwrap_or_default();
+            format!("{} pins {pin}", u.repository)
+        })
+        .collect();
     let mut argues_with: Vec<String> = Vec::new();
-    for declaration in &dependency.declarations {
-        for place in std::iter::once(&declaration.location).chain(declaration.claims.iter()) {
-            if !argues_with.contains(place) {
-                argues_with.push(place.clone());
+    for used in drive.stated_uses() {
+        for place in places(used.dependency) {
+            let place = format!("{}/{place}", used.repository);
+            if !argues_with.contains(&place) {
+                argues_with.push(place);
             }
         }
     }
@@ -185,8 +201,9 @@ fn capture(dependency: &DependencyReport, release: &ReleaseReport) -> Result<Cap
         kind: Nature::Ask,
         asserted_by: upstream,
         assertion: format!(
-            "{label} {} is released; the repository pins {pin}.",
-            release.version
+            "{label} {} is released; {}.",
+            drive.version,
+            pins.join(", ")
         ),
         subjects: vec!["release".to_string(), label.clone()],
         argues_with,
@@ -197,13 +214,44 @@ fn capture(dependency: &DependencyReport, release: &ReleaseReport) -> Result<Cap
             key,
             source: SOURCE.to_string(),
             event_at,
-            title: Some(format!("{label} {}", release.version)),
+            title: Some(format!("{label} {}", drive.version)),
             url: Some(release.link.clone()),
             raw: raw.iter().map(|(path, _)| path.clone()).collect(),
             excerpt,
-            facts: facts(dependency, release)?,
+            facts: facts(drive)?,
         },
         raw,
+    })
+}
+
+/// The places of a dependency's declarations in its repository: each
+/// declaration's location and claims, each once, in order.
+fn places(dependency: &DependencyReport) -> Vec<String> {
+    let mut places: Vec<String> = Vec::new();
+    for declaration in &dependency.declarations {
+        for place in std::iter::once(&declaration.location).chain(declaration.claims.iter()) {
+            if !places.contains(place) {
+                places.push(place.clone());
+            }
+        }
+    }
+    places
+}
+
+/// One repository's use of a release, as `repositories.json` gives it:
+/// whether the release is offered to it, its pin, and the release's level,
+/// advisories, steps by hand and moves against that pin, with the places
+/// of its declarations.
+fn repository_use(used: &Use<'_>) -> Value {
+    json!({
+        "repository": used.repository,
+        "offered": used.offered,
+        "pin": used.dependency.pin.version,
+        "level": used.release.level,
+        "advisories": used.release.facts.get("advisories"),
+        "host_steps": used.release.host_steps.as_ref().map(|s| s.fact()),
+        "moves": moves(used.dependency, used.release),
+        "places": places(used.dependency),
     })
 }
 
@@ -232,13 +280,20 @@ pub fn moves(dependency: &DependencyReport, release: &ReleaseReport) -> Vec<Stri
     moves
 }
 
-/// The release's facts, the move to it as text where any declaration
-/// spells one, the steps that a host takes by hand since the pin, and the
-/// facts upstream states apart, each name under `upstream-`, stated as the
-/// offer's facts through weir, which refuses a fact it cannot state.
-fn facts(dependency: &DependencyReport, release: &ReleaseReport) -> Result<Facts, String> {
-    let mut all: Map<String, Value> = release.facts.clone();
-    let moves = moves(dependency, release);
+/// The release's facts as the core states them for the repositories it
+/// is offered to, `offered_to` where any is, the move to it as text where
+/// any declaration of the stated repository spells one, the steps that a
+/// host takes by hand since its pin, and the facts upstream states apart,
+/// each name under `upstream-`, stated as the offer's facts through weir,
+/// which refuses a fact it cannot state, a list of no values among them.
+fn facts(drive: &DriveRelease<'_>) -> Result<Facts, String> {
+    let stated = drive.stated;
+    let release = stated.release;
+    let mut all: Map<String, Value> = drive.facts.clone();
+    if !drive.offered_to.is_empty() {
+        all.insert("offered_to".to_string(), json!(drive.offered_to));
+    }
+    let moves = moves(stated.dependency, release);
     if !moves.is_empty() {
         all.insert("move".to_string(), Value::String(moves.join("; ")));
     }

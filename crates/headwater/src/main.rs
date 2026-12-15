@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use headwater::{ack, check, render, scan};
+use headwater::{ack, capture, check, render, scan};
 use headwater_boomdrive::bump::{self, Ended, Params};
 use headwater_core::reading::repository;
 use headwater_core::{read_repository, Options};
@@ -95,7 +95,9 @@ enum Command {
         json: bool,
     },
     /// The Boomdrive plugin's adapter: one capture per release newer than
-    /// its pin, in the capture contract, then the completion
+    /// the pin of any checkout of the drive it reads, offered to each
+    /// repository that takes it, in the capture contract, then the
+    /// completion
     Capture {
         /// The raw place a run hands the adapter, empty, for the notes and
         /// the lookups' answers
@@ -105,10 +107,11 @@ enum Command {
         /// pin alone decides what is new
         #[arg(long)]
         cursor: Option<String>,
-        /// The checkout to read; the configuration's `repository`, or the
+        /// A checkout of the drive to read, each flag one; the
+        /// configuration's `repositories`, else its `repository`, else the
         /// current directory
         #[arg(long)]
-        repo: Option<PathBuf>,
+        repo: Vec<PathBuf>,
         /// The drive whose store keeps the held state; the configuration's
         /// `drive`, else HEADWATER_DRIVE, else local
         #[arg(long)]
@@ -168,38 +171,6 @@ fn ack(
     let given = ack::acknowledgement(repo, &named, request, ack::asker(repo).as_deref(), &now())?;
     ack::record(&DriveStore::of_host(drive), &given)?;
     Ok(given)
-}
-
-/// What a capture run reads and where it keeps its held state: the
-/// checkout, the flag, else the configuration file CAPTURE_CONFIG names,
-/// `{"repository": "<path>", "drive": "<drive>"}`, else here; and the
-/// drive, the flag, else the configuration's, each empty one passed over,
-/// else `HEADWATER_DRIVE`, else `local`.
-fn capture_config(
-    repo: Option<PathBuf>,
-    drive: Option<String>,
-) -> Result<(PathBuf, headwater_store::open::DriveId), String> {
-    let config = match std::env::var_os("CAPTURE_CONFIG") {
-        None => serde_json::Value::Null,
-        Some(file) => {
-            let text = std::fs::read_to_string(&file)
-                .map_err(|e| format!("CAPTURE_CONFIG {}: {e}", PathBuf::from(&file).display()))?;
-            serde_json::from_str(&text).map_err(|e| {
-                format!(
-                    "CAPTURE_CONFIG {}: not JSON: {e}",
-                    PathBuf::from(&file).display()
-                )
-            })?
-        }
-    };
-    let text = |key: &str| config.get(key).and_then(|v| v.as_str()).map(str::to_string);
-    let repo = repo
-        .or_else(|| text("repository").map(PathBuf::from))
-        .unwrap_or_else(|| PathBuf::from("."));
-    let named = drive
-        .filter(|d| !d.is_empty())
-        .or_else(|| text("drive").filter(|d| !d.is_empty()));
-    Ok((repo, command_drive(named.as_deref())?))
 }
 
 /// `plan` with each move of a dependency that has a dependency channel
@@ -281,23 +252,20 @@ fn main() -> ExitCode {
             repo,
             drive,
         } => {
-            let (repo, drive) = match capture_config(repo, drive) {
+            let (checkouts, drive) = match capture::configured(repo, drive) {
                 Ok(read) => read,
                 Err(why) => {
                     eprintln!("headwater capture: {why}");
                     return ExitCode::FAILURE;
                 }
             };
-            let named = repository(&repo);
-            let report = scan::scan(
-                &repo,
-                named.as_deref().map_err(String::as_str),
-                scan::Lookups::default(),
+            let run = capture::run(
+                &checkouts,
+                scan::Lookups::default,
                 &DriveStore::of_host(drive),
                 &NotesFolder::of_host(),
                 &options(None, false),
             );
-            let run = headwater_boomdrive::run(&report);
             match run.print(&raw_dir, &mut out) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => {

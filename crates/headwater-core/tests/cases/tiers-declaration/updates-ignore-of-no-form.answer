@@ -1,0 +1,1 @@
+refused: .config/headwater.toml: the [updates] ignore entry left-pad is neither a Package URL without a version nor a prefix ending in /

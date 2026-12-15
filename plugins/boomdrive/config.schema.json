@@ -4,13 +4,20 @@
   "type": "object",
   "properties": {
     "repository": {
-      "description": "The checkout whose releases the run captures; the run's working directory where none is named",
+      "description": "The one checkout of the drive whose releases the run captures; the run's working directory where neither it nor repositories is named",
       "type": "string"
     },
+    "repositories": {
+      "description": "Each checkout of the drive whose releases the run captures, each read as the repository its clone's origin names",
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 1
+    },
     "drive": {
-      "description": "The drive whose store keeps the held state of the checkout's repository; HEADWATER_DRIVE, else local, where none is named",
+      "description": "The drive whose store keeps the held state of each checkout's repository; HEADWATER_DRIVE, else local, where none is named",
       "type": "string"
     }
   },
+  "not": { "required": ["repository", "repositories"] },
   "additionalProperties": false
 }

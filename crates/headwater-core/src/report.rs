@@ -231,6 +231,10 @@ pub struct DependencyReport {
     pub labels: Vec<String>,
     /// Its tier, or none where two tiers name it alike.
     pub tier: Option<String>,
+    /// Whether `[updates] ignore` names it, so that the repository takes no
+    /// update of it; it is reported whole all the same, since the pin
+    /// alone decides what is new.
+    pub ignored: bool,
     #[serde(flatten)]
     pub status: Status,
     pub declarations: Vec<Declaration>,
@@ -589,6 +593,7 @@ fn dependency_report(
         identity: dependency.identity.clone(),
         labels,
         tier: tier.map(str::to_string),
+        ignored: reading.config.ignores(&dependency.identity),
         status,
         declarations: dependency.declarations.clone(),
         pin: match &pin {

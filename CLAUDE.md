@@ -27,7 +27,15 @@ the timber lookup and the branch lookup (`crates/headwater-lookups`,
 such a dependency only to its channel's head. A dependency on a branch is
 pinned at the commit its locks record; a scan asks the branch lookup,
 the release lookup `branch`, which offers it the branch's head, and the
-bump moves it there (records 0013 to 0017). The store's events are
+bump moves it there (records 0013 to 0017). `.config/headwater.toml`'s
+`[updates] ignore` names the packages the repository takes no update
+of, outright or by a prefix ending in `/` (`config.rs`); a scan still
+reports each, marked `ignored` (record 0018). `headwater capture`
+(`crates/headwater/src/capture.rs`) reads each checkout of the drive its
+configuration names, `--repo`, else `repositories`, else `repository`,
+and offers each release once, in `offered_to` to each repository that
+takes it, with the oldest pin's facts among them (`drive.rs` in the core;
+records 0019 to 0021). The store's events are
 `schema/v1/`, whose Rust weir writes into
 `crates/headwater-store/src/events/`. OSV (C.5) is the advisory lookup
 bound: it answers for the Package URL types `npm`, `pypi`, `cargo`,

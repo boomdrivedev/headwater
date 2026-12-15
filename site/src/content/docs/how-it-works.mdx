@@ -218,6 +218,39 @@ $ headwater scan --disregard-acknowledgements
     4.17.21        patch      2021-02-20  https://www.npmjs.com/package/lodash/v/4.17.21
 ```
 
+## Packages the repository takes no update of
+
+A repository says which packages it takes no update of in its own
+`.config/headwater.toml`, under `[updates] ignore`. An entry that is a
+Package URL without a version names that package alone, and an entry
+ending in `/` names each package it begins, as a tier's prefix does. A
+package no entry names is taken, and a file with no `[updates]` table
+takes every package:
+
+```toml
+[updates]
+ignore = ["pkg:npm/left-pad", "pkg:github/acme/"]
+```
+
+Here the repository takes no update of left-pad, nor of any of acme's
+repositories on GitHub; `pkg:npm/left-pad-plus` and
+`pkg:github/acmecorp/ui` are still taken. An entry that is neither, such
+as `left-pad`, or one with a version, refuses the file, naming the entry.
+
+The pin alone decides what is new (9), so a scan still reports every
+release of an ignored package, with its advisories, and marks it
+`ignored` in the JSON form and on its line in the text:
+
+```text
+$ headwater scan
+  left-pad  pkg:npm/left-pad  pins 1.2.0  1 newer  takes no update ([updates] ignore)
+    1.3.0          minor      2026-11-14  https://www.npmjs.com/package/left-pad/v/1.3.0
+```
+
+`ignore` changes only where a release's work is offered: a capture of a
+drive's releases offers left-pad's release to no repository that ignores
+it.
+
 ## A brief for the fixer
 
 For any release a report holds, headwater gives a brief: the release, its

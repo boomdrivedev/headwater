@@ -24,11 +24,60 @@ and submit it to sluice.
 
 In a repository whose work runs through a plan, headwater's Boomdrive plugin
 hands each release to millpond instead. On each run, `headwater capture`
-prints a capture for every release newer than its pin, its notes as the
-excerpt, under a key made from the release's Package URL,
+reads each checkout of the drive its configuration names, and prints one
+capture for every release newer than the pin of any of them, its notes as
+the excerpt, under a key made from the release's Package URL,
 `release/<type>/<namespace>/<name>/<version>`. millpond keeps each key
 once, so a release headwater reports every day lands once. There the fix key hands the release to millpond as well, and
 no agent starts outside the plan.
+
+The inbox's settings for the adapter name every checkout of the drive
+under `repositories`, each read as the repository its clone's `origin`
+names, and the drive whose store keeps their held state:
+
+```json
+{
+  "repositories": ["/home/ada/Code/acme/web-app", "/home/ada/Code/acme/infra"],
+  "drive": "d1"
+}
+```
+
+A drive has one inbox, which keeps each release once, so one capture
+stands for the release in every repository. Its fact `offered_to` names
+each repository whose report holds the release as newer than its pin and
+whose `[updates] ignore` does not name its package, in the order read.
+Where more than one takes it, the capture states the facts of the oldest
+pin among them, so its level is the greatest step any of them takes, and
+its advisories are those naming any of their pins. With web-app on tokio
+1.40.0 and infra on 1.43.0, the capture of 1.43.1 says:
+
+```json
+{
+  "identity": "pkg:cargo/tokio",
+  "pin": "1.40.0",
+  "version": "1.43.1",
+  "level": "minor",
+  "advisories": ["GHSA-rr8g-9fpq-6wmg"],
+  "offered_to": ["acme/web-app", "acme/infra"]
+}
+```
+
+Its excerpt says what each pins, `tokio 1.43.1 is released; acme/web-app
+pins 1.40.0, acme/infra pins 1.43.0.`, and argues with each declaration's
+place under its repository, `acme/web-app/Cargo.lock#/package/tokio`. Its
+raw `repositories.json` gives each repository that uses an older version,
+offered or not, with its pin and the release's level, advisories, steps by
+hand and moves against that pin. A release that no repository takes, as
+one every repository ignores, is captured with no `offered_to`. A checkout
+whose clone names no `origin`, or a second checkout of one repository, is
+read by no run: the completion fails it by its path, and each failure of a
+repository's report names the repository first.
+
+A rule matches the capture whatever `offered_to` holds. headwater's default
+rules below name `repository = "<repository>"`, since weir at headwater's
+pin refuses a rule with a kind and no repository; until weir launches a
+kind with no repository in each repository a release is offered to, a
+drive's rule launches its kind in the one repository it names.
 
 Each capture names, in its fact `host-steps`, every step that a host takes
 by hand which the notes of any release from the pin up to it name under a

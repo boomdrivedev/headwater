@@ -1,0 +1,261 @@
+## ADDED Requirements
+
+### Requirement: Each capture names the repositories it is offered to
+
+Each capture SHALL state, as its fact `offered_to`, each repository the
+run read whose report holds the release as newer than its pin and whose
+`[updates] ignore` does not name its identity, each once, in the order
+the run read them. A release no repository takes SHALL be captured with
+no `offered_to`, since weir refuses a fact of no values (section 9;
+`a-releases-capture-names-each-repository-that-takes-it`).
+
+#### Scenario: Two repositories take one release
+
+- **WHEN** a run reads `acme/web-app` and `acme/infra`, each pinning `pkg:cargo/tokio` at `1.43.0`, and `1.43.1` is newer
+- **THEN** the run offers one capture, `release/cargo/tokio/1.43.1`, whose `offered_to` is `["acme/web-app", "acme/infra"]`, and the pack finds no breach
+
+#### Scenario: A repository that ignores the package
+
+- **WHEN** `acme/web-app` and `acme/infra` each pin tokio at `1.43.0`, `1.43.1` is newer, and `acme/web-app`'s `[updates] ignore` names `pkg:cargo/tokio`
+- **THEN** the capture of `1.43.1` has `offered_to` `["acme/infra"]`
+
+#### Scenario: A repository at the release
+
+- **WHEN** `acme/web-app` pins tokio at `1.43.0`, `acme/infra` at `1.43.1`, and `1.43.1` is the newest
+- **THEN** the capture of `1.43.1` has `offered_to` `["acme/web-app"]`, and no capture is offered to `acme/infra`
+
+#### Scenario: No repository takes the release
+
+- **WHEN** the one repository read, `acme/web-app`, pins tokio at `1.43.0`, `1.43.1` is newer, and its `[updates] ignore` names `pkg:cargo/tokio`
+- **THEN** the run offers `release/cargo/tokio/1.43.1` with no fact `offered_to`, and the pack finds no breach
+
+### Requirement: A release several repositories use states the oldest pin's facts
+
+A capture's facts SHALL be stated for the repositories it is offered
+to, else for every one that uses an older version: the facts, move and
+steps by hand of the one whose pin is oldest, the first read where two
+are alike or undecided, with `advisories` the advisories naming the pin
+of any of them, else `unread` where any of theirs are unread, else that
+one's word (4, 70, 71; section 9;
+`a-releases-capture-names-each-repository-that-takes-it`).
+
+#### Scenario: Two pins of one release
+
+- **WHEN** `acme/web-app` pins tokio at `1.40.0`, `acme/infra` at `1.43.0`, both take it, and `1.43.1` is newer
+- **THEN** the capture of `1.43.1` states the pin `1.40.0` and the level `minor`
+
+#### Scenario: An advisory naming the newer pin alone
+
+- **WHEN** `acme/web-app` pins tokio at `1.40.0`, `acme/infra` at `1.43.0`, both take it, `1.43.1` is newer, and `GHSA-rr8g-9fpq-6wmg` names `1.43.0` alone
+- **THEN** the capture of `1.43.1` states the advisories `["GHSA-rr8g-9fpq-6wmg"]`
+
+#### Scenario: An older pin in a repository that ignores the package
+
+- **WHEN** `acme/web-app` pins tokio at `1.40.0` and ignores it, `acme/infra` pins it at `1.43.0` and takes it, and `1.43.1` is newer
+- **THEN** the capture of `1.43.1` states the pin `1.43.0`, the level `patch` and `offered_to` `["acme/infra"]`
+
+#### Scenario: Steps by hand since the oldest pin
+
+- **WHEN** `boomdrivedev/flume` pins sluice at `0.97.2`, `boomdrivedev/crew` at `0.97.5`, both take it, `0.97.5`'s notes name the step `Move queue.toml to sluice.toml on each host.`, and `0.98.0`'s name none
+- **THEN** the capture of `0.98.0` carries `host-steps` `["Move queue.toml to sluice.toml on each host."]`
+
+### Requirement: The raw material names each repository that uses an older version
+
+Each capture SHALL write under the raw place, at its key,
+`repositories.json`: each repository the run read whose report holds the
+release as newer, in the order read, with whether the release is offered
+to it, its pin, and the release's level, advisories, steps by hand and
+moves against that pin, and the places of its declarations (section 9;
+`a-releases-capture-names-each-repository-that-takes-it`).
+
+#### Scenario: Two repositories in the raw material
+
+- **WHEN** `acme/web-app` pins tokio at `1.40.0` and ignores it, `acme/infra` pins it at `1.43.0` and takes it, and `1.43.1` is newer
+- **THEN** `repositories.json` of `release/cargo/tokio/1.43.1` gives `acme/web-app`, not offered, at `1.40.0`, level `minor`, then `acme/infra`, offered, at `1.43.0`, level `patch`
+
+## MODIFIED Requirements
+
+### Requirement: The adapter's declaration
+
+The plugin SHALL declare its adapter in `plugins/boomdrive/adapter.toml`
+as the command `headwater capture`, the schema of its configuration, an
+object naming at most the `repository` to read or the `repositories` of
+the drive to read, and the `drive` whose store keeps their held state,
+and no secrets, since the lookups use the asker's own sign-ins (38;
+millpond C.1, C.12).
+
+#### Scenario: The declaration read
+
+- **WHEN** millpond reads the plugin's adapter declaration
+- **THEN** it names the command `["headwater", "capture"]`, the schema `config.schema.json` and no secrets
+
+#### Scenario: The configuration's schema
+
+- **WHEN** `config.schema.json` is read
+- **THEN** it admits an object naming `repository`, or `repositories` as a list of one or more checkouts, with or without `drive`, and refuses one naming both, an empty `repositories`, or any other member
+
+### Requirement: A run reads each checkout its configuration names
+
+`headwater capture --raw-dir <dir>` SHALL scan each checkout `--repo`
+names, each flag one, else the `repositories` of the JSON file
+`CAPTURE_CONFIG` names, else its `repository`, else the current
+directory, each as the repository of the drive its clone's `origin`
+names, keeping each one's held state in the store of the drive
+`--drive` names, else the configuration's `drive`, else
+`HEADWATER_DRIVE`, else `local`; and SHALL accept `--cursor` and need
+none (9; millpond C.1).
+
+#### Scenario: The configuration names the checkout
+
+- **WHEN** a run is started with `CAPTURE_CONFIG` naming a file whose `repository` is a checkout
+- **THEN** the run reads that checkout, and writes the held state of that checkout's repository
+
+#### Scenario: The configuration names the drive
+
+- **WHEN** a run is started with `CAPTURE_CONFIG` naming a file whose `drive` is `d1`, and no `--drive`
+- **THEN** the run reads and writes the held state in `headwater_d1`
+
+#### Scenario: The configuration names the drive's checkouts
+
+- **WHEN** a run is started with `CAPTURE_CONFIG` naming a file whose `repositories` are a checkout of `acme/web-app` and a checkout of `acme/infra`
+- **THEN** the run reads both, and writes the held state of each repository
+
+#### Scenario: A checkout that names no repository
+
+- **WHEN** the configuration's `repositories` are a checkout whose clone has no `origin` and a checkout of `acme/web-app`
+- **THEN** the run reads `acme/web-app`, and its completion fails the first checkout by its path, saying the clone names no `origin`
+
+#### Scenario: Two checkouts of one repository
+
+- **WHEN** the configuration's `repositories` are two checkouts of `acme/web-app`
+- **THEN** the run reads the first, and its completion fails the second by its path, saying it is a second checkout of `acme/web-app`
+
+### Requirement: One capture per newer release
+
+A run SHALL offer one capture for each release newer than the pin of
+any repository it reads, in every tier and among the unplaced, each of
+source `release`, its event time the release's date, titled with its
+label and version and linked to the release. A dependency the watch list
+of any repository read labels SHALL be keyed `release/<label>/<version>`,
+by the first such in the order read, and every other
+`release/<type>/<namespace>/<name>/<version>` (10; section 9).
+
+#### Scenario: Two newer releases of sluice
+
+- **WHEN** a flake pins sluice at 0.97.2, and 0.97.5 and 0.98.0 are newer
+- **THEN** the run offers `release/github/boomdrivedev/sluice/0.98.0` and `release/github/boomdrivedev/sluice/0.97.5`, each of source `release`
+
+#### Scenario: The same release on every run
+
+- **WHEN** the same report is captured twice
+- **THEN** both runs give the same keys (S6)
+
+#### Scenario: A watch-list entry's key
+
+- **WHEN** a watch-list entry labelled `mise` pins `pkg:github/jdx/mise` at `2026.10.10` and `2026.11.9` is newer
+- **THEN** the run offers `release/mise/2026.11.9`
+
+#### Scenario: One release two repositories pin
+
+- **WHEN** a run reads `boomdrivedev/flume` and `boomdrivedev/crew`, each pinning sluice at 0.97.2, and 0.97.5 is newer
+- **THEN** the run offers one capture, `release/github/boomdrivedev/sluice/0.97.5`
+
+#### Scenario: A label from a repository at the release
+
+- **WHEN** `acme/tools`'s watch list labels `pkg:github/jdx/mise` `mise` at `2026.11.9`, `acme/web-app` declares it unlabelled at `2026.10.10`, and `2026.11.9` is the newest
+- **THEN** the run offers `release/mise/2026.11.9`, offered to `acme/web-app`
+
+### Requirement: The raw material and the excerpt
+
+Each capture SHALL write under the raw place, at its key, the notes whole
+as `notes.md` where upstream wrote any, and the release as the report its
+facts are stated from gives it as `release.json`. A release with notes
+SHALL be its own excerpt: the notes, asserted by the upstream, of kind
+`ask`, saying the release is out and what each of those repositories
+pins, arguing with their declarations' places, each under its
+repository, and a release with none SHALL carry none (11, 12).
+
+#### Scenario: A patch release's excerpt
+
+- **WHEN** sluice 0.97.5's notes are `## v0.97.5\r\n\r\n- a fix\r\n` and `boomdrivedev/flume` pins 0.97.2
+- **THEN** `notes.md` holds those bytes, and the excerpt is of kind `ask`, asserted by `boomdrivedev/sluice`, saying `sluice 0.97.5 is released; boomdrivedev/flume pins 0.97.2.`, arguing with `boomdrivedev/flume/flake.lock#/nodes/sluice` and `boomdrivedev/flume/flake.nix:42`
+
+#### Scenario: Two repositories in the excerpt
+
+- **WHEN** sluice 0.97.5 has notes, `boomdrivedev/flume` pins 0.97.2 at `flake.nix:42`, and `boomdrivedev/crew` pins 0.97.4 at `flake.nix:30`, both taking it
+- **THEN** the excerpt says `sluice 0.97.5 is released; boomdrivedev/flume pins 0.97.2, boomdrivedev/crew pins 0.97.4.`, arguing with `boomdrivedev/flume/flake.lock#/nodes/sluice`, `boomdrivedev/flume/flake.nix:42`, `boomdrivedev/crew/flake.lock#/nodes/sluice` and `boomdrivedev/crew/flake.nix:30`
+
+### Requirement: The facts travel in the offer
+
+Each capture SHALL carry the release's facts as the report of the
+repository its facts are stated for gives them, and the facts its
+upstream states, each under its name prefixed `upstream-` (71, 72;
+weir C.9).
+
+#### Scenario: A level in the facts
+
+- **WHEN** sluice 0.97.5 is captured against a pin of 0.97.2
+- **THEN** its facts hold the level `patch` and the identity `pkg:github/boomdrivedev/sluice`
+
+#### Scenario: Advisories in the facts
+
+- **WHEN** lodash 4.17.21 is captured against a pin of 4.17.20 that GHSA-35jh-r3h4-6jhm names
+- **THEN** its facts hold the advisories `["GHSA-35jh-r3h4-6jhm"]`, and the pack finds no breach
+
+#### Scenario: No advisory names the pin
+
+- **WHEN** a release is captured whose dependency's advisories were read and name none of its pins
+- **THEN** its facts hold the advisories `none`, never a list of no values, and the pack finds no breach
+
+### Requirement: The completion names what could not be listed
+
+A run SHALL end with one completion counting every capture and failure,
+whose failures name each checkout that names no repository or repeats
+one, by its path; each unread declaration by its location and each
+unread dependency by its identity, its `why` naming its repository
+first; and each release that could not be captured, as one with no
+date; each with why. Its lines SHALL pass weir's conformance pack's
+adapter checks (1; millpond C.1).
+
+#### Scenario: A tarball input and an unreached lookup
+
+- **WHEN** a flake's `rex` input is a tarball and flume's lookup is unreached, beside two newer releases of sluice
+- **THEN** the completion lists four, failing `flake.lock#/nodes/rex` and `pkg:github/boomdrivedev/flume`, and the pack finds no breach
+
+#### Scenario: A repository no lookup is asked about
+
+- **WHEN** the binary captures a checkout whose one input is a tarball
+- **THEN** it prints one line, a completion naming `type tarball`, which passes the pack, and reaches no network
+
+#### Scenario: An unreached advisory lookup
+
+- **WHEN** OSV is unreached for lodash with `HTTP 503`, and its release lookup lists 4.17.21, newer than its pin 4.17.20
+- **THEN** the run captures lodash 4.17.21 with the advisories `unread`, and the completion fails `pkg:npm/lodash` naming `osv: HTTP 503`
+
+#### Scenario: A failure names its repository
+
+- **WHEN** a run reads `boomdrivedev/crew`, whose report holds flume unread with `github-releases: HTTP 502`
+- **THEN** the completion fails `pkg:github/boomdrivedev/flume` with the why `boomdrivedev/crew: github-releases: HTTP 502`
+
+### Requirement: A run offers no release its acknowledgements leave out
+
+A run SHALL offer no capture for a release that every repository's
+report leaves out by an acknowledgement, SHALL name in `offered_to` no
+repository whose report leaves it out, and SHALL offer one for each
+release a report holds, a skipped one held beside a newer release among
+them (21, 33).
+
+#### Scenario: A dismissed release
+
+- **WHEN** lodash is pinned at 4.17.20, npm lists 4.17.21 and 4.17.22, and 4.17.21 was dismissed
+- **THEN** the run offers a capture of 4.17.22 and none of 4.17.21
+
+#### Scenario: A release dismissed in one repository
+
+- **WHEN** `acme/web-app` and `acme/infra` each pin lodash at 4.17.20, npm lists 4.17.21, and `acme/web-app` dismissed 4.17.21
+- **THEN** the run offers a capture of 4.17.21 whose `offered_to` is `["acme/infra"]`
+
+## RENAMED Requirements
+
+- FROM: `### Requirement: A run reads one checkout`
+- TO: `### Requirement: A run reads each checkout its configuration names`

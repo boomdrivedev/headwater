@@ -12,6 +12,7 @@ use headwater::render;
 use headwater::scan::{report, scan, Lookups};
 use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
+use headwater_core::drive::RepositoryReport;
 use headwater_core::held::{Acknowledgement, Held, Recorded as Event, Word};
 use headwater_core::held::{HeldAnswer, TierScans};
 use headwater_core::notes::{MemoryNotes, Notes, NONE_KEPT};
@@ -647,9 +648,10 @@ fn c1_the_binarys_capture_passes_the_pack() {
     );
 }
 
-/// The configuration's schema admits an object naming `repository`,
-/// `drive`, both or neither, and refuses any other member, and a drive
-/// that is not text.
+/// The configuration's schema admits an object naming `repository`, or
+/// `repositories` as a list of one or more checkouts, with or without
+/// `drive`, and refuses one naming both, an empty `repositories`, any
+/// other member, and a drive that is not text.
 #[test]
 fn c1_the_configurations_schema_admits_repository_and_drive() {
     let file = concat!(
@@ -663,10 +665,18 @@ fn c1_the_configurations_schema_admits_repository_and_drive() {
         json!({"repository": "/work/app"}),
         json!({"drive": "d1"}),
         json!({"repository": "/work/app", "drive": "d1"}),
+        json!({"repositories": ["/work/web-app"]}),
+        json!({"repositories": ["/work/web-app", "/work/infra"], "drive": "d1"}),
     ] {
         assert!(check(admitted.clone()).is_ok(), "{admitted}");
     }
-    for refused in [json!({"store": "headwater_d1"}), json!({"drive": 1})] {
+    for refused in [
+        json!({"store": "headwater_d1"}),
+        json!({"drive": 1}),
+        json!({"repository": "/work/app", "repositories": ["/work/infra"]}),
+        json!({"repositories": []}),
+        json!({"repositories": [1]}),
+    ] {
         assert!(check(refused.clone()).is_err(), "{refused}");
     }
 }
@@ -2857,11 +2867,14 @@ fn twenty_one_a_capture_offers_no_dismissed_release() {
         &run,
         &at("2026-12-08T09:00:00Z"),
     );
-    let keys: Vec<String> = headwater_boomdrive::run(&report)
-        .captures
-        .iter()
-        .map(|c| c.offer.key.as_str().to_string())
-        .collect();
+    let keys: Vec<String> = headwater_boomdrive::run(&[RepositoryReport {
+        repository: REPOSITORY.into(),
+        report,
+    }])
+    .captures
+    .iter()
+    .map(|c| c.offer.key.as_str().to_string())
+    .collect();
     assert!(
         keys.iter().any(|k| k.ends_with("lodash/4.17.22")),
         "{keys:?}"
@@ -2877,11 +2890,14 @@ fn s6_a_capture_an_hour_later_asks_nothing_and_offers_the_same_keys() {
     let notes = MemoryNotes::default();
     let reading = github_reading(FAVORITES, &["boomdrivedev/sluice", "max-sixty/worktrunk"]);
     let keys = |report: &Report| -> Vec<String> {
-        headwater_boomdrive::run(report)
-            .captures
-            .iter()
-            .map(|c| c.offer.key.as_str().to_string())
-            .collect()
+        headwater_boomdrive::run(&[RepositoryReport {
+            repository: REPOSITORY.into(),
+            report: report.clone(),
+        }])
+        .captures
+        .iter()
+        .map(|c| c.offer.key.as_str().to_string())
+        .collect()
     };
     let github = OneRelease::default();
     let first = report(
@@ -2903,4 +2919,210 @@ fn s6_a_capture_an_hour_later_asks_nothing_and_offers_the_same_keys() {
     );
     assert_eq!(keys(&first).len(), 2);
     assert_eq!(keys(&later), keys(&first));
+}
+
+/// The text says on the line of a dependency `[updates] ignore` names that
+/// the repository takes no update of it, and gives its releases under it
+/// as it gives every other dependency's.
+#[test]
+fn takes_text_marks_an_ignored_package() {
+    let reading = |config: &str| Reading {
+        state: RepositoryState {
+            path: PathBuf::from("/work/fixture"),
+            commit: Some("4f2e9c1".into()),
+            changes: false,
+        },
+        deps: Deps {
+            dependencies: ["left-pad", "lodash"]
+                .into_iter()
+                .map(|name| Dependency {
+                    identity: Identity::parse(&format!("pkg:npm/{name}")).unwrap(),
+                    declarations: vec![declared(
+                        &format!("package-lock.json#/packages/node_modules~1{name}"),
+                        Pin::Known("1.2.0".into()),
+                    )],
+                })
+                .collect(),
+            unread: vec![],
+        },
+        config: Config::parse(config).unwrap(),
+        descriptions: vec!["fixture".into()],
+    };
+    let listed = |version: &str| Listed {
+        tag: format!("v{version}"),
+        version: version.into(),
+        date: Some("2026-11-14T00:00:00Z".into()),
+        link: format!("https://example.invalid/v{version}"),
+        prerelease: Some(false),
+        withdrawn: false,
+        notes: None,
+        upstream_facts: Default::default(),
+    };
+    let answers: BTreeMap<Identity, Vec<Answered>> = ["left-pad", "lodash"]
+        .into_iter()
+        .map(|name| {
+            (
+                Identity::parse(&format!("pkg:npm/{name}")).unwrap(),
+                vec![Answered {
+                    lookup: "npm".into(),
+                    notes_lookup: None,
+                    listing: Listing::Listed(vec![listed("1.2.0"), listed("1.3.0")]),
+                    asked_at: "2026-12-08T10:00:00Z".into(),
+                    held: None,
+                }],
+            )
+        })
+        .collect();
+    let text = |config: &str| {
+        render::text(&derive(
+            &reading(config),
+            &answers,
+            &BTreeMap::new(),
+            &RunAccount::default(),
+            &options(),
+        ))
+    };
+    let ignored = text("[updates]\nignore = [\"pkg:npm/left-pad\"]\n");
+    let left_pad = under(&ignored, "pkg:npm/left-pad");
+    let line = left_pad.lines().next().unwrap();
+    assert!(
+        line.ends_with("takes no update ([updates] ignore)"),
+        "{left_pad}"
+    );
+    assert!(
+        left_pad
+            .lines()
+            .skip(1)
+            .any(|l| l.trim_start().starts_with("1.3.0 ")),
+        "{left_pad}"
+    );
+    let lodash = under(&ignored, "pkg:npm/lodash");
+    assert!(!lodash.contains("takes no update"), "{lodash}");
+    let taken = text("");
+    assert_eq!(
+        under(&taken, "pkg:npm/left-pad")
+            .lines()
+            .skip(1)
+            .collect::<Vec<_>>(),
+        left_pad.lines().skip(1).collect::<Vec<_>>()
+    );
+    assert!(!taken.contains("takes no update"), "{taken}");
+}
+
+/// A checkout whose one dependency, a container image, no lookup knows,
+/// its clone's `origin` naming `repository` on GitHub, or naming none.
+fn image_checkout_of(dir: &Path, repository: Option<&str>) {
+    tracked(dir, &[("Dockerfile", "FROM node:22.11.0\n")]);
+    if let Some(repository) = repository {
+        let origin = format!("https://github.com/{repository}");
+        git_in(dir, &["remote", "add", "origin", &origin]);
+    }
+}
+
+/// A capture run of the binary whose configuration names `repositories`,
+/// with `home` as the asker's home: its lines, after the pack finds no
+/// breach of them, and the completion's failures, each `what` with its
+/// `why`.
+fn capture_of(home: &Path, repositories: &[&Path]) -> (Vec<String>, Vec<(String, String)>) {
+    let raw = tempfile::tempdir().unwrap();
+    let config = home.join("capture.json");
+    std::fs::write(&config, json!({"repositories": repositories}).to_string()).unwrap();
+    let out = headwater_in(home)
+        .args(["capture", "--raw-dir"])
+        .arg(raw.path())
+        .env("CAPTURE_CONFIG", &config)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = String::from_utf8(out.stdout).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    let breaches = weir_pack::check_lines(&lines, weir_pack::RawPlace::Folder(raw.path()), true);
+    assert!(breaches.is_empty(), "the pack found breaches: {breaches:?}");
+    let weir_capture::Line::Done(done) = weir_capture::read_line(lines.last().unwrap()).unwrap()
+    else {
+        panic!("the last line is no completion");
+    };
+    let failed = done
+        .failed
+        .iter()
+        .map(|f| (f.what.clone(), f.why.clone()))
+        .collect();
+    (lines.into_iter().map(str::to_string).collect(), failed)
+}
+
+/// The held state the run wrote for `repository` in the store of the drive
+/// local under `home`.
+fn held_version(home: &Path, repository: &str) -> Version {
+    DriveStore::new(Some(home.join("state/headwater")), open::local(), None)
+        .read(repository)
+        .unwrap()
+        .1
+}
+
+/// A run whose configuration names a checkout of `acme/web-app` and one of
+/// `acme/infra` reads both, and writes the held state of each repository.
+#[test]
+fn takes_capture_reads_each_checkout_the_configuration_names() {
+    let home = tempfile::tempdir().unwrap();
+    let (web_app, infra) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    image_checkout_of(web_app.path(), Some("acme/web-app"));
+    image_checkout_of(infra.path(), Some("acme/infra"));
+    let (_, failed) = capture_of(home.path(), &[web_app.path(), infra.path()]);
+    assert!(
+        failed
+            .iter()
+            .all(|(what, _)| what != &web_app.path().display().to_string()
+                && what != &infra.path().display().to_string()),
+        "{failed:?}"
+    );
+    assert_eq!(held_version(home.path(), "acme/web-app"), Version(1));
+    assert_eq!(held_version(home.path(), "acme/infra"), Version(1));
+}
+
+/// A checkout whose clone has no `origin`, beside a checkout of
+/// `acme/web-app`: the run reads `acme/web-app`, and its completion fails
+/// the first checkout by its path, saying the clone names no `origin`.
+#[test]
+fn takes_capture_a_checkout_with_no_origin_fails_by_its_path() {
+    let home = tempfile::tempdir().unwrap();
+    let (unnamed, web_app) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    image_checkout_of(unnamed.path(), None);
+    image_checkout_of(web_app.path(), Some("acme/web-app"));
+    let (_, failed) = capture_of(home.path(), &[unnamed.path(), web_app.path()]);
+    assert_eq!(
+        failed[0],
+        (
+            unnamed.path().display().to_string(),
+            "the clone names no `origin`".to_string()
+        )
+    );
+    assert_eq!(held_version(home.path(), "acme/web-app"), Version(1));
+}
+
+/// Two checkouts of `acme/web-app`: the run reads the first, and its
+/// completion fails the second by its path, saying it is a second
+/// checkout of `acme/web-app`.
+#[test]
+fn takes_capture_a_second_checkout_of_one_repository_fails() {
+    let home = tempfile::tempdir().unwrap();
+    let (first, second) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    image_checkout_of(first.path(), Some("acme/web-app"));
+    image_checkout_of(second.path(), Some("acme/web-app"));
+    let (_, failed) = capture_of(home.path(), &[first.path(), second.path()]);
+    assert_eq!(failed[0].0, second.path().display().to_string());
+    assert!(
+        failed[0].1.starts_with("a second checkout of acme/web-app"),
+        "{failed:?}"
+    );
+    assert!(
+        failed
+            .iter()
+            .all(|(what, _)| what != &first.path().display().to_string()),
+        "{failed:?}"
+    );
+    assert_eq!(held_version(home.path(), "acme/web-app"), Version(1));
 }

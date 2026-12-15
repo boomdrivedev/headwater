@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use headwater_boomdrive::run;
 use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin, Unread};
+use headwater_core::drive::RepositoryReport;
 use headwater_core::report::{AdvisoryAnswered, Answered};
 use headwater_core::seams::{Advisories, Advisory, Listed, Listing, NotesAnswer};
 use headwater_core::{derive, Identity, Options, Reading, RepositoryState, RunAccount, TagScheme};
@@ -118,13 +119,22 @@ fn report() -> headwater_core::Report {
     )
 }
 
+/// `report` as the report of `boomdrivedev/flume`, the one repository a
+/// run reads.
+fn flume(report: headwater_core::Report) -> Vec<RepositoryReport> {
+    vec![RepositoryReport {
+        repository: "boomdrivedev/flume".into(),
+        report,
+    }]
+}
+
 /// One capture per newer release, its raw files in the raw place, and
 /// lines the pack's adapter checks pass.
 #[test]
 fn c12_one_capture_per_newer_release_passes_the_pack() {
     let raw = tempfile::tempdir().unwrap();
     let mut out = Vec::new();
-    run(&report()).print(raw.path(), &mut out).unwrap();
+    run(&flume(report())).print(raw.path(), &mut out).unwrap();
     let text = String::from_utf8(out).unwrap();
     let lines: Vec<&str> = text.lines().collect();
     let breaches = check_lines(&lines, RawPlace::Folder(raw.path()), true);
@@ -160,11 +170,14 @@ fn c12_one_capture_per_newer_release_passes_the_pack() {
     assert_eq!(excerpt.asserted_by, "boomdrivedev/sluice");
     assert_eq!(
         excerpt.assertion,
-        "sluice 0.97.5 is released; the repository pins 0.97.2."
+        "sluice 0.97.5 is released; boomdrivedev/flume pins 0.97.2."
     );
     assert_eq!(
         excerpt.argues_with,
-        vec!["flake.lock#/nodes/sluice", "flake.nix:42"]
+        vec![
+            "boomdrivedev/flume/flake.lock#/nodes/sluice",
+            "boomdrivedev/flume/flake.nix:42"
+        ]
     );
     assert_eq!(fix.facts.to_json()["level"], "patch");
     assert_eq!(
@@ -197,12 +210,12 @@ fn c12_one_capture_per_newer_release_passes_the_pack() {
 /// The same report gives the same keys on every run.
 #[test]
 fn s6_the_same_release_keeps_its_key() {
-    let one: Vec<String> = run(&report())
+    let one: Vec<String> = run(&flume(report()))
         .captures
         .iter()
         .map(|c| c.offer.key.as_str().to_string())
         .collect();
-    let two: Vec<String> = run(&report())
+    let two: Vec<String> = run(&flume(report()))
         .captures
         .iter()
         .map(|c| c.offer.key.as_str().to_string())
@@ -255,7 +268,11 @@ fn listed(lookup: &str, releases: Vec<Listed>) -> Vec<Answered> {
 }
 
 fn offers(report: &headwater_core::Report) -> Vec<weir_capture::Offer> {
-    run(report).captures.into_iter().map(|c| c.offer).collect()
+    run(&flume(report.clone()))
+        .captures
+        .into_iter()
+        .map(|c| c.offer)
+        .collect()
 }
 
 /// A release of a dependency the watch list declares is keyed by its
@@ -475,7 +492,7 @@ fn seventy_one_a_captures_facts_name_its_advisories() {
     );
     let raw = tempfile::tempdir().unwrap();
     let mut out = Vec::new();
-    run(&report).print(raw.path(), &mut out).unwrap();
+    run(&flume(report)).print(raw.path(), &mut out).unwrap();
     let text = String::from_utf8(out).unwrap();
     let lines: Vec<&str> = text.lines().collect();
     let breaches = check_lines(&lines, RawPlace::Folder(raw.path()), true);
@@ -542,7 +559,7 @@ fn eighteen_an_unreached_advisory_lookup_fails_its_dependency_and_keeps_its_capt
     );
     let raw = tempfile::tempdir().unwrap();
     let mut out = Vec::new();
-    run(&report).print(raw.path(), &mut out).unwrap();
+    run(&flume(report)).print(raw.path(), &mut out).unwrap();
     let text = String::from_utf8(out).unwrap();
     let lines: Vec<&str> = text.lines().collect();
     let breaches = check_lines(&lines, RawPlace::Folder(raw.path()), true);
@@ -562,7 +579,10 @@ fn eighteen_an_unreached_advisory_lookup_fails_its_dependency_and_keeps_its_capt
         .iter()
         .map(|f| (f.what.as_str(), f.why.as_str()))
         .collect();
-    assert_eq!(failed, vec![("pkg:npm/lodash", "osv: HTTP 503")]);
+    assert_eq!(
+        failed,
+        vec![("pkg:npm/lodash", "boomdrivedev/flume: osv: HTTP 503")]
+    );
     assert_eq!(done.listed, 2);
 }
 
@@ -611,7 +631,7 @@ fn sluice_report(releases: Vec<Listed>) -> headwater_core::Report {
 /// finds no breach of them.
 fn printed(report: &headwater_core::Report, raw: &std::path::Path) -> Vec<String> {
     let mut out = Vec::new();
-    run(report).print(raw, &mut out).unwrap();
+    run(&flume(report.clone())).print(raw, &mut out).unwrap();
     let text = String::from_utf8(out).unwrap();
     let lines: Vec<&str> = text.lines().collect();
     let breaches = check_lines(&lines, RawPlace::Folder(raw), true);
@@ -827,5 +847,316 @@ fn branch_pin_capture_of_the_head_carries_the_move_to_it() {
     assert_eq!(
         offers[0].facts.to_json()["move"],
         r"sed -i.orig -E -e '15s#([/=])3713d3138a934704e357f70c646e2c693f96c8ba([^A-Za-z0-9._@+-]|$)#\11a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9\2#' devenv.yaml && rm devenv.yaml.orig && devenv update schemas"
+    );
+}
+
+/// A reading of a flake that pins sluice at `pin`, claimed at
+/// `flake.nix:<line>`, under the tiers declaration `config`.
+fn sluice_at(pin: &str, line: u32, config: &str) -> Reading {
+    let sluice = reading().deps.dependencies[0].clone();
+    let declaration = Declaration {
+        says: format!("github:boomdrivedev/sluice/v{pin}"),
+        pin: Pin::Known(pin.into()),
+        claims: vec![format!("flake.nix:{line}")],
+        ..sluice.declarations[0].clone()
+    };
+    Reading {
+        config: Config::parse(config).unwrap(),
+        ..reading_of(sluice.identity, vec![declaration])
+    }
+}
+
+/// The reports of each repository of `drive`, each reading's sluice listed
+/// by GitHub as `releases`.
+fn drive_of(drive: Vec<(&str, Reading)>, releases: &[Listed]) -> Vec<RepositoryReport> {
+    drive
+        .into_iter()
+        .map(|(repository, reading)| {
+            let answers = BTreeMap::from([(
+                Identity::github("boomdrivedev", "sluice"),
+                vec![Answered {
+                    lookup: "github-releases".into(),
+                    notes_lookup: Some("github-release".into()),
+                    listing: Listing::Listed(releases.to_vec()),
+                    asked_at: "2026-11-19T12:00:00Z".into(),
+                    held: None,
+                }],
+            )]);
+            RepositoryReport {
+                repository: repository.into(),
+                report: derive(
+                    &reading,
+                    &answers,
+                    &BTreeMap::new(),
+                    &RunAccount::default(),
+                    &options(),
+                ),
+            }
+        })
+        .collect()
+}
+
+/// The run's lines for the reports of a drive, its raw files written under
+/// `raw`, after the pack finds no breach of them.
+fn drive_lines(reports: &[RepositoryReport], raw: &std::path::Path) -> Vec<Line> {
+    let mut out = Vec::new();
+    run(reports).print(raw, &mut out).unwrap();
+    let text = String::from_utf8(out).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    let breaches = check_lines(&lines, RawPlace::Folder(raw), true);
+    assert!(breaches.is_empty(), "the pack found breaches: {breaches:?}");
+    lines.iter().map(|l| read_line(l).unwrap()).collect()
+}
+
+fn drive_offers(lines: &[Line]) -> Vec<&weir_capture::Offer> {
+    lines
+        .iter()
+        .filter_map(|l| match l {
+            Line::Offer(offer) => Some(offer),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Two repositories offer one release: `boomdrivedev/flume` and
+/// `boomdrivedev/crew` each pin sluice at 0.97.2, and 0.97.5 is newer. The
+/// run offers one capture, offered to both in the order read.
+#[test]
+fn takes_capture_two_repositories_offer_one_release() {
+    let reports = drive_of(
+        vec![
+            ("boomdrivedev/flume", sluice_at("0.97.2", 42, "")),
+            ("boomdrivedev/crew", sluice_at("0.97.2", 30, "")),
+        ],
+        &[release("0.97.5", NotesAnswer::Text("- a fix\n".into()))],
+    );
+    let raw = tempfile::tempdir().unwrap();
+    let lines = drive_lines(&reports, raw.path());
+    let offers = drive_offers(&lines);
+    assert_eq!(offers.len(), 1);
+    assert_eq!(
+        offers[0].key.as_str(),
+        "release/github/boomdrivedev/sluice/0.97.5"
+    );
+    assert_eq!(
+        offers[0].facts.to_json()["offered_to"],
+        serde_json::json!(["boomdrivedev/flume", "boomdrivedev/crew"])
+    );
+}
+
+/// No repository takes the release: the one repository read ignores
+/// sluice. The run still offers its capture, with no fact `offered_to`,
+/// and the pack finds no breach.
+#[test]
+fn takes_capture_no_repository_takes_it_carries_no_offered_to() {
+    let reports = drive_of(
+        vec![(
+            "boomdrivedev/flume",
+            sluice_at(
+                "0.97.2",
+                42,
+                "[updates]\nignore = [\"pkg:github/boomdrivedev/sluice\"]\n",
+            ),
+        )],
+        &[release("0.97.5", NotesAnswer::Text("- a fix\n".into()))],
+    );
+    let raw = tempfile::tempdir().unwrap();
+    let lines = drive_lines(&reports, raw.path());
+    let offers = drive_offers(&lines);
+    assert_eq!(offers.len(), 1);
+    assert_eq!(
+        offers[0].key.as_str(),
+        "release/github/boomdrivedev/sluice/0.97.5"
+    );
+    assert!(offers[0].facts.get("offered_to").is_none());
+}
+
+/// Two repositories in the excerpt: `boomdrivedev/flume` pins sluice at
+/// 0.97.2 at `flake.nix:42`, and `boomdrivedev/crew` at 0.97.4 at
+/// `flake.nix:30`, both taking 0.97.5.
+#[test]
+fn takes_capture_two_repositories_in_the_excerpt() {
+    let reports = drive_of(
+        vec![
+            ("boomdrivedev/flume", sluice_at("0.97.2", 42, "")),
+            ("boomdrivedev/crew", sluice_at("0.97.4", 30, "")),
+        ],
+        &[release(
+            "0.97.5",
+            NotesAnswer::Text("## v0.97.5\r\n\r\n- a fix\r\n".into()),
+        )],
+    );
+    let raw = tempfile::tempdir().unwrap();
+    let lines = drive_lines(&reports, raw.path());
+    let offers = drive_offers(&lines);
+    let excerpt = offers[0].excerpt.as_ref().unwrap();
+    assert_eq!(
+        excerpt.assertion,
+        "sluice 0.97.5 is released; boomdrivedev/flume pins 0.97.2, boomdrivedev/crew pins 0.97.4."
+    );
+    assert_eq!(
+        excerpt.argues_with,
+        vec![
+            "boomdrivedev/flume/flake.lock#/nodes/sluice",
+            "boomdrivedev/flume/flake.nix:42",
+            "boomdrivedev/crew/flake.lock#/nodes/sluice",
+            "boomdrivedev/crew/flake.nix:30",
+        ]
+    );
+    assert_eq!(offers[0].facts.to_json()["pin"], "0.97.2");
+}
+
+/// The raw material names each repository: `acme/web-app` pins tokio at
+/// 1.40.0 and ignores it, `acme/infra` pins it at 1.43.0 and takes it, and
+/// 1.43.1 is newer.
+#[test]
+fn takes_capture_repositories_json_names_each_repository() {
+    let tokio = Identity::parse("pkg:cargo/tokio").unwrap();
+    let at = |pin: &str, config: &str| Reading {
+        config: Config::parse(config).unwrap(),
+        ..reading_of(
+            tokio.clone(),
+            vec![Declaration {
+                description: "cargo".into(),
+                location: "Cargo.lock#/package/tokio".into(),
+                says: pin.into(),
+                pin: Pin::Known(pin.into()),
+                label: Some("tokio".into()),
+                tag_scheme: None,
+                range: None,
+                claims: vec![],
+                upstream: None,
+                registry: None,
+                tool: None,
+                revision: None,
+            }],
+        )
+    };
+    let reports: Vec<RepositoryReport> = [
+        (
+            "acme/web-app",
+            at("1.40.0", "[updates]\nignore = [\"pkg:cargo/tokio\"]\n"),
+        ),
+        ("acme/infra", at("1.43.0", "")),
+    ]
+    .into_iter()
+    .map(|(repository, reading)| {
+        let answers = BTreeMap::from([listed_at("pkg:cargo/tokio", "1.43.1")]);
+        RepositoryReport {
+            repository: repository.into(),
+            report: derive(
+                &reading,
+                &answers,
+                &BTreeMap::new(),
+                &RunAccount::default(),
+                &options(),
+            ),
+        }
+    })
+    .collect();
+    let raw = tempfile::tempdir().unwrap();
+    let lines = drive_lines(&reports, raw.path());
+    let offers = drive_offers(&lines);
+    assert_eq!(offers[0].key.as_str(), "release/cargo/tokio/1.43.1");
+    assert!(offers[0]
+        .raw
+        .contains(&"release/cargo/tokio/1.43.1/repositories.json".to_string()));
+    let repositories: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(
+            raw.path()
+                .join("release/cargo/tokio/1.43.1/repositories.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let given: Vec<(&str, bool, &str, &str)> = repositories
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            (
+                r["repository"].as_str().unwrap(),
+                r["offered"].as_bool().unwrap(),
+                r["pin"].as_str().unwrap(),
+                r["level"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        given,
+        vec![
+            ("acme/web-app", false, "1.40.0", "minor"),
+            ("acme/infra", true, "1.43.0", "patch"),
+        ]
+    );
+    assert_eq!(
+        repositories[1]["places"],
+        serde_json::json!(["Cargo.lock#/package/tokio"])
+    );
+    assert_eq!(repositories[1]["host_steps"], "none");
+    assert_eq!(offers[0].facts.to_json()["pin"], "1.43.0");
+    assert_eq!(offers[0].facts.to_json()["offered_to"], "acme/infra");
+}
+
+/// Steps by hand since the oldest pin: `boomdrivedev/flume` pins sluice at
+/// 0.97.2, `boomdrivedev/crew` at 0.97.5, both take it, 0.97.5's notes name
+/// a step and 0.98.0's none. The capture of 0.98.0 carries the step.
+#[test]
+fn takes_capture_steps_since_the_oldest_pin() {
+    let reports = drive_of(
+        vec![
+            ("boomdrivedev/crew", sluice_at("0.97.5", 30, "")),
+            ("boomdrivedev/flume", sluice_at("0.97.2", 42, "")),
+        ],
+        &[
+            release("0.97.5", notes_naming(MOVE_QUEUE)),
+            release("0.98.0", naming_no_step()),
+        ],
+    );
+    let raw = tempfile::tempdir().unwrap();
+    let lines = drive_lines(&reports, raw.path());
+    let offers = drive_offers(&lines);
+    let newest = offers
+        .iter()
+        .find(|o| o.key.as_str() == "release/github/boomdrivedev/sluice/0.98.0")
+        .unwrap();
+    assert_eq!(newest.facts.to_json()["host-steps"], MOVE_QUEUE);
+    assert_eq!(newest.facts.to_json()["pin"], "0.97.2");
+    assert_eq!(
+        newest.facts.to_json()["offered_to"],
+        serde_json::json!(["boomdrivedev/crew", "boomdrivedev/flume"])
+    );
+}
+
+/// A failure names its repository: `boomdrivedev/crew`'s report holds
+/// flume unread, GitHub's lookup answering `HTTP 502`.
+#[test]
+fn takes_capture_a_failure_names_its_repository() {
+    let reports = vec![RepositoryReport {
+        repository: "boomdrivedev/crew".into(),
+        report: report(),
+    }];
+    let raw = tempfile::tempdir().unwrap();
+    let lines = drive_lines(&reports, raw.path());
+    let Some(Line::Done(done)) = lines.last() else {
+        panic!("the last line is no completion");
+    };
+    let failed: Vec<(&str, &str)> = done
+        .failed
+        .iter()
+        .map(|f| (f.what.as_str(), f.why.as_str()))
+        .collect();
+    assert_eq!(
+        failed,
+        vec![
+            (
+                "flake.lock#/nodes/rex",
+                "boomdrivedev/crew: the input rex is of type tarball"
+            ),
+            (
+                "pkg:github/boomdrivedev/flume",
+                "boomdrivedev/crew: github-releases: HTTP 502"
+            ),
+        ]
     );
 }
