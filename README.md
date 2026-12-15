@@ -78,6 +78,12 @@ headwater check                                # each pin held to its dependency
   pin its channel never held. A dependency on a branch is pinned at the
   commit its locks record; a scan offers it the branch's head, and
   `headwater bump` moves it there.
+- **Says which packages a repository takes.** `.config/headwater.toml`'s
+  `[updates] ignore` names the packages the repository takes no update
+  of, a Package URL without a version outright or a prefix ending in `/`,
+  as `ignore = ["pkg:npm/left-pad", "pkg:github/acme/"]`. A scan still
+  reports every release of each, marked `ignored`, since the pin alone
+  decides what is new.
 - **Keeps its state in its store for the drive**, outside the repository's
   content and its git directory, shared by every checkout of a repository
   on every host of the drive, and synced through Boomdrive's cloud while an
