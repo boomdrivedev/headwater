@@ -1,10 +1,12 @@
 #!/bin/sh
 # shellcheck disable=SC2016 # awk's programs name their own $0.
 # root:release's cases: check-release.sh holds the tree to the spec
-# versioning's three requirements of timber's policy for headwater, its
-# one component, its paths and its bump. Each case is a scratch folder of
-# its own that holds a copy of the tree's .config/timber.toml, Cargo.toml,
-# cliff.toml and flake.nix with one break of the spec's scenarios planted,
+# versioning's four requirements of timber's policy for headwater, its
+# one component, its paths, its bump and its signer. Each case is a
+# scratch folder of its own that holds a copy of the tree's
+# .config/timber.toml, Cargo.toml, cliff.toml, flake.nix and
+# .github/workflows/publish.yml with one break of the spec's scenarios
+# planted,
 # and check-release.sh runs over it. The tree's own files pass, and each
 # break fails, naming the file and the break
 # (`wrong-input-is-one-table-of-cases-for-each-input`). A case that plants
@@ -18,6 +20,7 @@ scratch=$(mktemp -d "${SLUICE_TMP:-${TMPDIR:-/tmp}}/headwater-release-cases.XXXX
 trap 'rm -rf "$scratch"' EXIT
 
 policy=.config/timber.toml
+workflow=.github/workflows/publish.yml
 status=0
 cases=0
 fail() {
@@ -26,13 +29,13 @@ fail() {
 }
 
 # A new case, named $1: a scratch folder of its own with a copy of the
-# tree's four files.
+# tree's five files.
 fresh() {
   name=$1
   cases=$((cases + 1))
   case=$scratch/$cases
-  mkdir -p "$case/.config"
-  for file in "$policy" Cargo.toml cliff.toml flake.nix; do
+  mkdir -p "$case/.config" "$case/.github/workflows"
+  for file in "$policy" Cargo.toml cliff.toml flake.nix "$workflow"; do
     cp "$here/$file" "$case/$file"
   done
 }
@@ -165,6 +168,39 @@ expect 1 "$policy" "[version]'s features_always_bump_minor is false, where it is
 fresh "a cliff.toml whose breaking change bumps the major version"
 swap cliff.toml 'breaking_always_bump_major = false' 'breaking_always_bump_major = true'
 expect 1 cliff.toml "[bump]'s breaking_always_bump_major is true, where it is false"
+
+# The signer is main's workflow publish, and only its provenance counts.
+main='https://github.com/boomdrivedev/headwater/.github/workflows/publish.yml@refs/heads/main'
+fresh "a policy with no [signers.main]"
+swap "$policy" '[signers.main]'
+swap "$policy" "workflow = \"$main\""
+swap "$policy" 'kinds = ["provenance", "promotion"]'
+expect 1 "$policy" "there is no [signers.main], where it lists $main"
+
+fresh "main listing ci.yml"
+swap "$policy" "workflow = \"$main\"" 'workflow = "https://github.com/boomdrivedev/headwater/.github/workflows/ci.yml@refs/heads/main"'
+expect 1 "$policy" '[signers.main] lists "https://github.com/boomdrivedev/headwater/.github/workflows/ci.yml@refs/heads/main", where it lists'
+
+fresh "main listing refs/heads/beta"
+swap "$policy" "workflow = \"$main\"" 'workflow = "https://github.com/boomdrivedev/headwater/.github/workflows/publish.yml@refs/heads/beta"'
+expect 1 "$policy" '[signers.main] lists "https://github.com/boomdrivedev/headwater/.github/workflows/publish.yml@refs/heads/beta", where it lists'
+
+fresh "main claiming provenance alone"
+swap "$policy" 'kinds = ["provenance", "promotion"]' 'kinds = ["provenance"]'
+expect 1 "$policy" "[signers.main]'s kinds are [\"provenance\"], where they are"
+
+fresh "no $workflow"
+rm "$case/$workflow"
+expect 1 "$policy" "[signers.main] lists $workflow, which is not in the tree"
+
+fresh "a policy with no [acceptance]"
+swap "$policy" '[acceptance]'
+swap "$policy" 'require = [{ kind = "provenance", signers = ["main"] }]'
+expect 1 "$policy" "[acceptance] requires no provenance that main signed"
+
+fresh "an acceptance of laptop's provenance"
+swap "$policy" 'require = [{ kind = "provenance", signers = ["main"] }]' 'require = [{ kind = "provenance", signers = ["laptop"] }]'
+expect 1 "$policy" "[acceptance] requires no provenance that main signed"
 
 [ "$status" -ne 0 ] || echo "release-cases: check-release.sh passes the tree and fails each break, naming it, in $cases cases"
 exit $status

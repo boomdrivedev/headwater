@@ -1,0 +1,49 @@
+# headwater's release: at each push to main, timber's publish of the
+# pushed commit and then timber's follow of each version it named, by the
+# one step of timber's own action, boomdrivedev/timber-action
+# (mains-ci-job-runs-timber-follow-after-its-publish;
+# timbers-action-is-a-github-marketplace-action). The action installs
+# timber, checks out the repository with its tags, logs in to the
+# registry, writes timber's settings and runs both commands, so the job
+# holds no step of its own. timber refuses a head that sluice did not
+# land, naming it; otherwise it names the version under
+# .config/timber.toml from the Conventional Commits, tags the landed
+# commit v<x.y.z> and records the version in the drive's timber store
+# (a-versions-tag-names-the-commit-that-main-landed). It signs the
+# publish and each move as main, the signer the policy lists by this
+# workflow on main, with the job's ID token
+# (timber-signs-in-a-ci-job-by-its-workflow-identity). The registry and
+# the drive are the organization's variables, which Boomdrive's publish
+# reads too.
+name: publish
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    # One publish at a time, none cancelled, so each version is named from
+    # the one before it. Where GitHub drops a pending publish for a later
+    # push's, the later one names a version from every commit since the
+    # newest tag, so no landing is lost.
+    concurrency:
+      group: timber-publish
+      cancel-in-progress: false
+    # contents: write lets timber push the version's tag with the job's
+    # token; id-token: write lets it reach the drive's store and sign by
+    # the job's identity; packages: write lets the job's token push to
+    # GitHub's registry, which holds timber's store.
+    permissions:
+      contents: write
+      id-token: write
+      packages: write
+    steps:
+      - uses: boomdrivedev/timber-action@v1
+        with:
+          registry: ${{ vars.TIMBER_REGISTRY }}
+          drive: ${{ vars.TIMBER_DRIVE }}
