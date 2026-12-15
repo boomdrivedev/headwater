@@ -14,6 +14,7 @@ use headwater_core::held::{Acknowledgement, Word};
 use headwater_core::report::{AdvisoryAnswered, Answered};
 use headwater_core::seams::{Advisories, Advisory, Listed, Listing, NotesAnswer};
 use headwater_core::{derive, Identity, Options, Reading, RepositoryState, RunAccount, TagScheme};
+use proptest::prelude::*;
 use serde_json::json;
 
 const TOKIO: &str = "pkg:cargo/tokio";
@@ -431,4 +432,59 @@ fn takes_drive_a_label_from_a_repository_at_the_release() {
         release.stated.dependency.declarations[0].description,
         "mise"
     );
+}
+
+proptest! {
+    /// For repositories each pinning tokio at a generated patch of 1.0 and
+    /// ignoring it or not, with every patch up to 1.0.6 listed: each
+    /// release is given where any repository pins an older version, its
+    /// `offered_to` names exactly each that does not ignore it and pins an
+    /// older version, in order, and its stated pin is the oldest of their
+    /// pins, else of every pin older than the release.
+    #[test]
+    fn takes_drive_property_offered_to_and_the_oldest_pin(
+        drive in prop::collection::vec((0u32..6, any::<bool>()), 1..6)
+    ) {
+        let names: Vec<String> = (0..drive.len()).map(|i| format!("acme/r{i}")).collect();
+        let pins: Vec<String> = drive.iter().map(|(patch, _)| format!("1.0.{patch}")).collect();
+        let listing: Vec<String> = (0..=6).map(|patch| format!("1.0.{patch}")).collect();
+        let listing: Vec<&str> = listing.iter().map(String::as_str).collect();
+        let repos = drive
+            .iter()
+            .enumerate()
+            .map(|(i, (_, ignores))| {
+                let repo = Repo::new(&names[i], &pins[i]);
+                if *ignores { repo.ignoring(TOKIO) } else { repo }
+            })
+            .collect();
+        let read = reports(TOKIO, &listing, repos);
+        let given = releases(&read);
+        for release_patch in 0..=6u32 {
+            let version = format!("1.0.{release_patch}");
+            let users: Vec<(usize, u32, bool)> = drive
+                .iter()
+                .enumerate()
+                .filter(|(_, (patch, _))| *patch < release_patch)
+                .map(|(i, (patch, ignores))| (i, *patch, *ignores))
+                .collect();
+            if users.is_empty() {
+                prop_assert!(given.iter().all(|r| r.version != version), "{version} given");
+                continue;
+            }
+            let release = release(&given, &version);
+            let offered: Vec<&(usize, u32, bool)> =
+                users.iter().filter(|(_, _, ignores)| !ignores).collect();
+            prop_assert_eq!(
+                &release.offered_to,
+                &offered.iter().map(|(i, _, _)| names[*i].clone()).collect::<Vec<_>>()
+            );
+            let stated: Vec<u32> = if offered.is_empty() {
+                users.iter().map(|(_, patch, _)| *patch).collect()
+            } else {
+                offered.iter().map(|(_, patch, _)| *patch).collect()
+            };
+            let oldest = stated.iter().min().unwrap();
+            prop_assert_eq!(pin_of(release), format!("1.0.{oldest}"));
+        }
+    }
 }
