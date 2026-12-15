@@ -1,0 +1,23 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/headwater-says-which-packages-each-repository-takes",
+  "log": "sluice/log@1",
+  "base": "544bceed6535b46857e0e49c7195590dc4967f22",
+  "verified": true,
+  "covered_by": {
+    "at": "544bceed6535b46857e0e49c7195590dc4967f22",
+    "result": "passed",
+    "ran": 1,
+    "replayed": 21
+  },
+  "window": 4,
+  "next_place": 2,
+  "next_candidate": 2,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "544bceed6535b46857e0e49c7195590dc4967f22",
+  "kept": "2026-12-15T17:06:33Z"
+}

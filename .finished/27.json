@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 27,
+  "branch": "bolt/headwater-says-which-packages-each-repository-takes",
+  "head": "ef709a3a9497c9ef83f7490378bb134da26dc6df",
+  "from": {
+    "agent": "change/headwater-says-which-packages-a-repository-takes",
+    "worktree": "change/headwater-says-which-packages-a-repository-takes",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/change--headwater-says-which-packages-a-repository-takes",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-15T17:05:50Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "69e8ee8ef7beb1e3d94311019817e773b406d5e6",
+    "on": "30bee28bc5f7440ede4a81f7ef3dc627adb67684",
+    "submissions": [
+      27
+    ]
+  },
+  "result": "passed",
+  "landed_as": "544bceed6535b46857e0e49c7195590dc4967f22",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 29000,
+  "span": "00-c083bbda976304b2977c238322b5929f-966590bd46032ceb-01"
+}
