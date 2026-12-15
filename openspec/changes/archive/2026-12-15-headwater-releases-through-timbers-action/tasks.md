@@ -79,7 +79,7 @@ how headwater itself is released, so no page of the site changes.
   the paths not taken. Check: `head -4 docs/adr/0019-*.md` shows
   `number: 19`, the title and `status: proposed`, and the record is read
   by hand.
-- [ ] 2.4 Validate and archive the change. Check:
+- [x] 2.4 Validate and archive the change. Check:
   `devenv shell -- openspec validate headwater-releases-through-timbers-action --strict`
   exits 0, then `devenv shell -- openspec archive headwater-releases-through-timbers-action --yes`
   folds the delta into `openspec/specs/versioning/spec.md`, and
