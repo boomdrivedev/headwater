@@ -17,6 +17,7 @@ pub mod config;
 pub mod container;
 pub mod declaration;
 pub mod devenv;
+pub mod drive;
 pub mod files;
 pub mod flake;
 pub mod golang;
@@ -40,6 +41,7 @@ pub use config::{
     Updates,
 };
 pub use declaration::{Declaration, Dependency, Pin, Unread};
+pub use drive::{releases, DriveRelease, RepositoryReport, Use};
 pub use files::Files;
 pub use identity::Identity;
 pub use moves::describe_move;
