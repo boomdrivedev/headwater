@@ -648,9 +648,10 @@ fn c1_the_binarys_capture_passes_the_pack() {
     );
 }
 
-/// The configuration's schema admits an object naming `repository`,
-/// `drive`, both or neither, and refuses any other member, and a drive
-/// that is not text.
+/// The configuration's schema admits an object naming `repository`, or
+/// `repositories` as a list of one or more checkouts, with or without
+/// `drive`, and refuses one naming both, an empty `repositories`, any
+/// other member, and a drive that is not text.
 #[test]
 fn c1_the_configurations_schema_admits_repository_and_drive() {
     let file = concat!(
@@ -664,10 +665,18 @@ fn c1_the_configurations_schema_admits_repository_and_drive() {
         json!({"repository": "/work/app"}),
         json!({"drive": "d1"}),
         json!({"repository": "/work/app", "drive": "d1"}),
+        json!({"repositories": ["/work/web-app"]}),
+        json!({"repositories": ["/work/web-app", "/work/infra"], "drive": "d1"}),
     ] {
         assert!(check(admitted.clone()).is_ok(), "{admitted}");
     }
-    for refused in [json!({"store": "headwater_d1"}), json!({"drive": 1})] {
+    for refused in [
+        json!({"store": "headwater_d1"}),
+        json!({"drive": 1}),
+        json!({"repository": "/work/app", "repositories": ["/work/infra"]}),
+        json!({"repositories": []}),
+        json!({"repositories": [1]}),
+    ] {
         assert!(check(refused.clone()).is_err(), "{refused}");
     }
 }
@@ -2998,4 +3007,122 @@ fn takes_text_marks_an_ignored_package() {
         left_pad.lines().skip(1).collect::<Vec<_>>()
     );
     assert!(!taken.contains("takes no update"), "{taken}");
+}
+
+/// A checkout whose one dependency, a container image, no lookup knows,
+/// its clone's `origin` naming `repository` on GitHub, or naming none.
+fn image_checkout_of(dir: &Path, repository: Option<&str>) {
+    tracked(dir, &[("Dockerfile", "FROM node:22.11.0\n")]);
+    if let Some(repository) = repository {
+        let origin = format!("https://github.com/{repository}");
+        git_in(dir, &["remote", "add", "origin", &origin]);
+    }
+}
+
+/// A capture run of the binary whose configuration names `repositories`,
+/// with `home` as the asker's home: its lines, after the pack finds no
+/// breach of them, and the completion's failures, each `what` with its
+/// `why`.
+fn capture_of(home: &Path, repositories: &[&Path]) -> (Vec<String>, Vec<(String, String)>) {
+    let raw = tempfile::tempdir().unwrap();
+    let config = home.join("capture.json");
+    std::fs::write(&config, json!({"repositories": repositories}).to_string()).unwrap();
+    let out = headwater_in(home)
+        .args(["capture", "--raw-dir"])
+        .arg(raw.path())
+        .env("CAPTURE_CONFIG", &config)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = String::from_utf8(out.stdout).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    let breaches = weir_pack::check_lines(&lines, weir_pack::RawPlace::Folder(raw.path()), true);
+    assert!(breaches.is_empty(), "the pack found breaches: {breaches:?}");
+    let weir_capture::Line::Done(done) = weir_capture::read_line(lines.last().unwrap()).unwrap()
+    else {
+        panic!("the last line is no completion");
+    };
+    let failed = done
+        .failed
+        .iter()
+        .map(|f| (f.what.clone(), f.why.clone()))
+        .collect();
+    (lines.into_iter().map(str::to_string).collect(), failed)
+}
+
+/// The held state the run wrote for `repository` in the store of the drive
+/// local under `home`.
+fn held_version(home: &Path, repository: &str) -> Version {
+    DriveStore::new(Some(home.join("state/headwater")), open::local(), None)
+        .read(repository)
+        .unwrap()
+        .1
+}
+
+/// A run whose configuration names a checkout of `acme/web-app` and one of
+/// `acme/infra` reads both, and writes the held state of each repository.
+#[test]
+fn takes_capture_reads_each_checkout_the_configuration_names() {
+    let home = tempfile::tempdir().unwrap();
+    let (web_app, infra) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    image_checkout_of(web_app.path(), Some("acme/web-app"));
+    image_checkout_of(infra.path(), Some("acme/infra"));
+    let (_, failed) = capture_of(home.path(), &[web_app.path(), infra.path()]);
+    assert!(
+        failed
+            .iter()
+            .all(|(what, _)| what != &web_app.path().display().to_string()
+                && what != &infra.path().display().to_string()),
+        "{failed:?}"
+    );
+    assert_eq!(held_version(home.path(), "acme/web-app"), Version(1));
+    assert_eq!(held_version(home.path(), "acme/infra"), Version(1));
+}
+
+/// A checkout whose clone has no `origin`, beside a checkout of
+/// `acme/web-app`: the run reads `acme/web-app`, and its completion fails
+/// the first checkout by its path, saying the clone names no `origin`.
+#[test]
+fn takes_capture_a_checkout_with_no_origin_fails_by_its_path() {
+    let home = tempfile::tempdir().unwrap();
+    let (unnamed, web_app) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    image_checkout_of(unnamed.path(), None);
+    image_checkout_of(web_app.path(), Some("acme/web-app"));
+    let (_, failed) = capture_of(home.path(), &[unnamed.path(), web_app.path()]);
+    assert_eq!(
+        failed[0],
+        (
+            unnamed.path().display().to_string(),
+            "the clone names no `origin`".to_string()
+        )
+    );
+    assert_eq!(held_version(home.path(), "acme/web-app"), Version(1));
+}
+
+/// Two checkouts of `acme/web-app`: the run reads the first, and its
+/// completion fails the second by its path, saying it is a second
+/// checkout of `acme/web-app`.
+#[test]
+fn takes_capture_a_second_checkout_of_one_repository_fails() {
+    let home = tempfile::tempdir().unwrap();
+    let (first, second) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    image_checkout_of(first.path(), Some("acme/web-app"));
+    image_checkout_of(second.path(), Some("acme/web-app"));
+    let (_, failed) = capture_of(home.path(), &[first.path(), second.path()]);
+    assert_eq!(failed[0].0, second.path().display().to_string());
+    assert!(
+        failed[0].1.starts_with("a second checkout of acme/web-app"),
+        "{failed:?}"
+    );
+    assert!(
+        failed
+            .iter()
+            .all(|(what, _)| what != &first.path().display().to_string()),
+        "{failed:?}"
+    );
+    assert_eq!(held_version(home.path(), "acme/web-app"), Version(1));
 }
