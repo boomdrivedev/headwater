@@ -2904,3 +2904,91 @@ fn s6_a_capture_an_hour_later_asks_nothing_and_offers_the_same_keys() {
     assert_eq!(keys(&first).len(), 2);
     assert_eq!(keys(&later), keys(&first));
 }
+
+/// The text says on the line of a dependency `[updates] ignore` names that
+/// the repository takes no update of it, and gives its releases under it
+/// as it gives every other dependency's.
+#[test]
+fn takes_text_marks_an_ignored_package() {
+    let reading = |config: &str| Reading {
+        state: RepositoryState {
+            path: PathBuf::from("/work/fixture"),
+            commit: Some("4f2e9c1".into()),
+            changes: false,
+        },
+        deps: Deps {
+            dependencies: ["left-pad", "lodash"]
+                .into_iter()
+                .map(|name| Dependency {
+                    identity: Identity::parse(&format!("pkg:npm/{name}")).unwrap(),
+                    declarations: vec![declared(
+                        &format!("package-lock.json#/packages/node_modules~1{name}"),
+                        Pin::Known("1.2.0".into()),
+                    )],
+                })
+                .collect(),
+            unread: vec![],
+        },
+        config: Config::parse(config).unwrap(),
+        descriptions: vec!["fixture".into()],
+    };
+    let listed = |version: &str| Listed {
+        tag: format!("v{version}"),
+        version: version.into(),
+        date: Some("2026-11-14T00:00:00Z".into()),
+        link: format!("https://example.invalid/v{version}"),
+        prerelease: Some(false),
+        withdrawn: false,
+        notes: None,
+        upstream_facts: Default::default(),
+    };
+    let answers: BTreeMap<Identity, Vec<Answered>> = ["left-pad", "lodash"]
+        .into_iter()
+        .map(|name| {
+            (
+                Identity::parse(&format!("pkg:npm/{name}")).unwrap(),
+                vec![Answered {
+                    lookup: "npm".into(),
+                    notes_lookup: None,
+                    listing: Listing::Listed(vec![listed("1.2.0"), listed("1.3.0")]),
+                    asked_at: "2026-12-08T10:00:00Z".into(),
+                    held: None,
+                }],
+            )
+        })
+        .collect();
+    let text = |config: &str| {
+        render::text(&derive(
+            &reading(config),
+            &answers,
+            &BTreeMap::new(),
+            &RunAccount::default(),
+            &options(),
+        ))
+    };
+    let ignored = text("[updates]\nignore = [\"pkg:npm/left-pad\"]\n");
+    let left_pad = under(&ignored, "pkg:npm/left-pad");
+    let line = left_pad.lines().next().unwrap();
+    assert!(
+        line.ends_with("takes no update ([updates] ignore)"),
+        "{left_pad}"
+    );
+    assert!(
+        left_pad
+            .lines()
+            .skip(1)
+            .any(|l| l.trim_start().starts_with("1.3.0 ")),
+        "{left_pad}"
+    );
+    let lodash = under(&ignored, "pkg:npm/lodash");
+    assert!(!lodash.contains("takes no update"), "{lodash}");
+    let taken = text("");
+    assert_eq!(
+        under(&taken, "pkg:npm/left-pad")
+            .lines()
+            .skip(1)
+            .collect::<Vec<_>>(),
+        left_pad.lines().skip(1).collect::<Vec<_>>()
+    );
+    assert!(!taken.contains("takes no update"), "{taken}");
+}
