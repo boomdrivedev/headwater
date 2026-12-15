@@ -6,13 +6,12 @@
 # changes what headwater's package is built from is a version, which
 # git-cliff names under the version rule below and renders the notes of
 # under cliff.toml, and timber tags the landed commit `v<x.y.z>`
-# (`a-versions-tag-names-the-commit-that-main-landed`). Main's job, which
-# publishes each landing and then follows it
-# (`mains-ci-job-runs-timber-follow-after-its-publish`), adds the signer
-# that signs each version, the acceptance that counts it and any
-# installation; until that job runs, nothing publishes headwater.
-# root:release (check-release.sh) holds what this file says of the
-# component, its paths and its bump.
+# (`a-versions-tag-names-the-commit-that-main-landed`). The workflow
+# `publish`, .github/workflows/publish.yml, publishes each landing and
+# then follows it by timber's action
+# (`mains-ci-job-runs-timber-follow-after-its-publish`). root:release
+# (check-release.sh) holds what this file says of the component, its
+# paths, its bump, its signer and its acceptance.
 
 # headwater, the one component. It packs no output: each host takes
 # headwater through Boomdrive's flake, which builds it from headwater's
@@ -47,3 +46,16 @@ prefix = "v"
 [version]
 features_always_bump_minor = true
 breaking_always_bump_major = false
+
+# main, the signer of each version's provenance and of each move that the
+# follow makes: the workflow `publish` on main, by the job's ID token
+# (`timber-signs-in-a-ci-job-by-its-workflow-identity`). It claims a
+# promotion too, or the follow's move would be refused.
+[signers.main]
+workflow = "https://github.com/boomdrivedev/headwater/.github/workflows/publish.yml@refs/heads/main"
+kinds = ["provenance", "promotion"]
+
+# A version of headwater counts only with a provenance that main signed,
+# so a version published by hand or from another host counts for nothing.
+[acceptance]
+require = [{ kind = "provenance", signers = ["main"] }]
