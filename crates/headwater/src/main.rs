@@ -297,7 +297,10 @@ fn main() -> ExitCode {
                 &NotesFolder::of_host(),
                 &options(None, false),
             );
-            let run = headwater_boomdrive::run(&report);
+            let run = headwater_boomdrive::run(&[headwater_core::drive::RepositoryReport {
+                repository: named.unwrap_or_default(),
+                report,
+            }]);
             match run.print(&raw_dir, &mut out) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => {

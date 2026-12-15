@@ -12,6 +12,7 @@ use headwater::render;
 use headwater::scan::{report, scan, Lookups};
 use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
+use headwater_core::drive::RepositoryReport;
 use headwater_core::held::{Acknowledgement, Held, Recorded as Event, Word};
 use headwater_core::held::{HeldAnswer, TierScans};
 use headwater_core::notes::{MemoryNotes, Notes, NONE_KEPT};
@@ -2857,11 +2858,14 @@ fn twenty_one_a_capture_offers_no_dismissed_release() {
         &run,
         &at("2026-12-08T09:00:00Z"),
     );
-    let keys: Vec<String> = headwater_boomdrive::run(&report)
-        .captures
-        .iter()
-        .map(|c| c.offer.key.as_str().to_string())
-        .collect();
+    let keys: Vec<String> = headwater_boomdrive::run(&[RepositoryReport {
+        repository: REPOSITORY.into(),
+        report,
+    }])
+    .captures
+    .iter()
+    .map(|c| c.offer.key.as_str().to_string())
+    .collect();
     assert!(
         keys.iter().any(|k| k.ends_with("lodash/4.17.22")),
         "{keys:?}"
@@ -2877,11 +2881,14 @@ fn s6_a_capture_an_hour_later_asks_nothing_and_offers_the_same_keys() {
     let notes = MemoryNotes::default();
     let reading = github_reading(FAVORITES, &["boomdrivedev/sluice", "max-sixty/worktrunk"]);
     let keys = |report: &Report| -> Vec<String> {
-        headwater_boomdrive::run(report)
-            .captures
-            .iter()
-            .map(|c| c.offer.key.as_str().to_string())
-            .collect()
+        headwater_boomdrive::run(&[RepositoryReport {
+            repository: REPOSITORY.into(),
+            report: report.clone(),
+        }])
+        .captures
+        .iter()
+        .map(|c| c.offer.key.as_str().to_string())
+        .collect()
     };
     let github = OneRelease::default();
     let first = report(
