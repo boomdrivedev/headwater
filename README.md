@@ -15,7 +15,9 @@ change is theirs.
 > claims in `devenv.yaml`. It asks each ecosystem's package manager for each
 > dependency's releases, or deps.dev where none runs, beside GitHub's
 > releases and a timber channel, and reports every newer release with its
-> level and notes; its Boomdrive plugin prints one capture per release, with
+> level and notes; its Boomdrive plugin's `headwater capture` reads each
+> checkout of the drive its configuration names, and prints one capture per
+> release, offered in `offered_to` to each repository that takes it, with
 > the move its ecosystem spells and each step that a host takes by hand,
 > which the notes of any release since the pin name under `Moving a host`,
 > else `none`, or `unread` where some notes could not be read. Beside that
@@ -42,7 +44,7 @@ headwater scan --repo ~/Code/boomdrive        # for a person
 headwater scan --json                          # the one form a program reads
 headwater ack pkg:npm/lodash@4.17.21 --dismiss # a person's word on one release: --dismiss, --skip or --withdraw
 headwater scan --disregard-acknowledgements    # the report the pins alone decide
-headwater capture --raw-dir "$(mktemp -d)"     # millpond's adapter: capture lines
+headwater capture --raw-dir "$(mktemp -d)"     # millpond's adapter: a capture per release, offered to each repository of the drive that takes it
 headwater bump params.json                     # the kind headwater/bump's move: a commit per dependency
 headwater check                                # each pin held to its dependency channel: exit 0, 1, or 2 on a refused input
 ```
