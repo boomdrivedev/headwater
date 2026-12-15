@@ -37,6 +37,7 @@ pub mod watch;
 
 pub use config::{
     Binding, Config, ConfigError, DependencyChannel, GitBinding, TierDeclaration, TimberBinding,
+    Updates,
 };
 pub use declaration::{Declaration, Dependency, Pin, Unread};
 pub use files::Files;
