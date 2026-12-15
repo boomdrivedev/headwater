@@ -1,0 +1,1 @@
+refused: .config/headwater.toml: the [updates] ignore entry pkg:npm/left-pad@1.3.0 is neither a Package URL without a version nor a prefix ending in /
