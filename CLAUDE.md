@@ -100,10 +100,16 @@ timber's publish, names the version of each landing that changes
 headwater from its Conventional Commits, and timber tags the commit that
 main landed. headwater's CI (`.github/workflows/ci.yml`) releases
 nothing: it builds the flake, runs the fast layer and checks the
-commits. `cliff.toml` is the notes' template and names no output, so
-headwater takes no release commit. `devenv shell -- release-preview`
-shows what timber's publish would name from here: the next version and
-its notes.
+commits. The workflow `publish` (`.github/workflows/publish.yml`) is
+headwater's release: at each push to `main`, its one job's one step,
+`boomdrivedev/timber-action@v1`, publishes the pushed head and follows
+each version the publish named, to the registry and the drive that the
+organization's variables `TIMBER_REGISTRY` and `TIMBER_DRIVE` name. It
+holds no step of its own that installs timber, writes its settings, or
+runs its publish or its follow. `cliff.toml` is the notes' template and
+names no output, so headwater takes no release commit.
+`devenv shell -- release-preview` shows what timber's publish would name
+from here: the next version and its notes.
 
 `.config/timber.toml` is timber's policy for headwater, read at a landed
 revision of `main`. It declares headwater as one component that packs
@@ -113,10 +119,11 @@ workspace's manifest and lock, `crates/**` and `plugins/**`, the flake
 and its lock, and `.prototools`, so a landing of the site, the specs or
 the records alone makes no version. Its prefix is `v`, and its
 `[version]` is `cliff.toml`'s `[bump]`. `root:release` holds it to this,
-and `root:release-cases` holds that check (record 0018). Main's job,
-which runs `timber publish` and then `timber follow`, adds its signer,
-its acceptance and any installation; until that job runs, nothing
-publishes headwater.
+and `root:release-cases` holds that check (record 0018). Its signer
+`main` is the workflow `publish` on `main`, by the job's ID token, for
+provenance and promotion, and its `[acceptance]` requires `main`'s
+provenance; `root:release` holds both, and that the workflow is in the
+tree (record 0019). No installation follows a channel of headwater.
 
 ## License
 
