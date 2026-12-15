@@ -2101,3 +2101,83 @@ fn branch_pin_report_two_commits_give_null() {
     );
     assert_eq!(schemas.newer, None);
 }
+
+/// left-pad, pinned at 1.2.0 with 1.3.0 listed, as the repository's
+/// `[updates] ignore` sees it, with lodash beside it.
+fn left_pad_report(config: &str) -> Report {
+    let r = reading(
+        vec![
+            dependency_of(
+                "pkg:npm/left-pad",
+                vec![declared(
+                    "package-lock.json#/packages/node_modules~1left-pad",
+                    Pin::Known("1.2.0".into()),
+                    "left-pad",
+                    None,
+                )],
+            ),
+            lodash(),
+        ],
+        config,
+    );
+    let mut answers = BTreeMap::new();
+    answers.insert(
+        Identity::parse("pkg:npm/left-pad").unwrap(),
+        listed(vec![
+            release("1.2.0", false, text("the pin's own")),
+            release("1.3.0", false, text("a feature")),
+        ]),
+    );
+    answers.insert(
+        Identity::parse("pkg:npm/lodash").unwrap(),
+        listed(lodash_releases()),
+    );
+    derive(
+        &r,
+        &answers,
+        &BTreeMap::new(),
+        &RunAccount::default(),
+        &options(None),
+    )
+}
+
+/// A dependency `[updates] ignore` names is marked, and keeps its tier, its
+/// lookups and every newer release, since the pin alone decides what is new.
+#[test]
+fn takes_report_an_ignored_package_is_reported_whole() {
+    let report = left_pad_report("[updates]\nignore = [\"pkg:npm/left-pad\"]\n");
+    let left_pad = find(&report, "pkg:npm/left-pad");
+    assert!(left_pad.ignored);
+    assert_eq!(left_pad.tier.as_deref(), Some("default"));
+    assert_eq!(left_pad.status, Status::Read);
+    assert_eq!(
+        newer(&report, "pkg:npm/left-pad"),
+        vec![("1.3.0".to_string(), Level::Minor)]
+    );
+    let json = serde_json::to_value(&report).unwrap();
+    let dependencies = json["tiers"][0]["dependencies"].as_array().unwrap();
+    let marked = dependencies
+        .iter()
+        .find(|d| d["identity"] == "pkg:npm/left-pad")
+        .unwrap();
+    assert_eq!(marked["ignored"], true);
+    let unignored = left_pad_report("");
+    let mut whole = find(&unignored, "pkg:npm/left-pad").clone();
+    whole.ignored = true;
+    assert_eq!(&whole, left_pad);
+}
+
+/// A dependency no entry names is taken.
+#[test]
+fn takes_report_a_package_no_entry_names_is_taken() {
+    let report = left_pad_report("[updates]\nignore = [\"pkg:npm/left-pad\"]\n");
+    let lodash = find(&report, "pkg:npm/lodash");
+    assert!(!lodash.ignored);
+    let json = serde_json::to_value(&report).unwrap();
+    let dependencies = json["tiers"][0]["dependencies"].as_array().unwrap();
+    let taken = dependencies
+        .iter()
+        .find(|d| d["identity"] == "pkg:npm/lodash")
+        .unwrap();
+    assert_eq!(taken["ignored"], false);
+}
