@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 31,
+  "branch": "bolt/headwaters-checks-outside-the-gate-run-without-nix",
+  "head": "8d452094473d2464a2db270ded7d8a2e7ab8d754",
+  "from": {
+    "agent": "change/headwaters-pages-and-checks-get-their-tools-without-nix",
+    "worktree": "change/headwaters-pages-and-checks-get-their-tools-without-nix",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/change--headwaters-pages-and-checks-get-their-tools-without-nix",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-16T10:35:08Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "65fff1ed216b88f133de14aa2a5499d11c251129",
+    "on": "8a5171d6583095e713a89a6a2321df6ebfc027a0",
+    "submissions": [
+      31
+    ]
+  },
+  "result": "passed",
+  "landed_as": "671e2e436932dceaa812c4c55d967a84b7c875f6",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 22000,
+  "span": "00-1256e04858c5555a076c1946370c45c5-f7e94d4037b4c349-01"
+}

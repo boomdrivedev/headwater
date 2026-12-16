@@ -1,0 +1,24 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/headwaters-checks-outside-the-gate-run-without-nix",
+  "log": "sluice/log@1",
+  "base": "13bea1061f623f3647b03a1c7871b7400ffddf2b",
+  "verified": true,
+  "covered_by": {
+    "at": "13bea1061f623f3647b03a1c7871b7400ffddf2b",
+    "result": "passed",
+    "ran": 1,
+    "replayed": 23
+  },
+  "window": 4,
+  "next_place": 3,
+  "next_candidate": 3,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "13bea1061f623f3647b03a1c7871b7400ffddf2b",
+  "made_from": "main",
+  "kept": "2026-12-16T11:58:03Z"
+}
