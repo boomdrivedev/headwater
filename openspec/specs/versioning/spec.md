@@ -62,7 +62,7 @@ output for git-cliff to write, so headwater takes no release commit.
 #### Scenario: A push to main
 
 - **WHEN** `.github/workflows/ci.yml` runs on a push to main
-- **THEN** it builds the flake on each platform, runs the fast layer and checks the Conventional Commits since the newest `v*` tag, and makes no commit, no tag and no GitHub release
+- **THEN** it builds the flake on each platform, runs the fast checks of the crates, the plugin and the site on each platform, and checks the Conventional Commits since the newest `v*` tag, and makes no commit, no tag and no GitHub release
 
 #### Scenario: The notes' template
 

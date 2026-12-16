@@ -1,7 +1,9 @@
-# headwater on GitHub: the flake builds on macOS and Linux, the fast layer
-# runs in the devenv shell a session uses, and the commits are held to
-# Conventional Commits. headwater's own gate is sluice (.config/sluice.toml);
-# this is the public build.
+# headwater on GitHub. The flake builds on macOS and Linux in the job build,
+# the one job of headwater's workflows that installs Nix. The job fast runs
+# the fast checks of the crates, the plugin and the site, with each tool from
+# that tool's own setup. The job conventional holds the commits to
+# Conventional Commits with convco's own release. headwater's own gate is
+# sluice (.config/sluice.toml); this is the public build.
 #
 # This workflow releases nothing: no job writes a version, makes a tag or
 # makes a release. The workflow publish (publish.yml) runs timber's
@@ -27,6 +29,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
+      # The job installs Nix because it builds the flake's package, a Nix
+      # package
+      # (`nix-is-installed-on-a-github-hosted-runner-only-to-build-nix-packages`).
       - uses: cachix/install-nix-action@v31
       # The binary names the commit it was built from and the build that
       # made it, and no version.
@@ -55,11 +60,25 @@ jobs:
           fetch-depth: 0
       - if: github.event_name == 'pull_request'
         run: git branch main origin/main
-      - uses: cachix/install-nix-action@v31
-      - uses: cachix/cachix-action@v16
+      # Rust as rust-toolchain.toml names it, with clippy and rustfmt, by
+      # the runner's rustup. It comes before proto: proto's Rust plugin
+      # otherwise finds the toolchain listed but empty, and installs nothing.
+      - run: rustup toolchain install
+      # proto by its own setup, at the version that .moon/toolchains.yml
+      # names, and then the pins of .prototools by `proto install`: moon and
+      # Rust. The workflow writes no version of proto, moon or Rust.
+      - uses: moonrepo/setup-toolchain@v0
         with:
-          name: devenv
-      - run: nix profile add nixpkgs#devenv
+          auto-install: true
+      # bun by bun's own action, at the devenv shell's version.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      # Biome by Biome's own action, at the devenv shell's version. The
+      # action checks the download's digest.
+      - uses: biomejs/setup-biome@v2
+        with:
+          version: 2.5.13
       - uses: actions/cache@v4
         with:
           path: |
@@ -68,7 +87,15 @@ jobs:
             ~/.cargo/git
           key: fast-${{ runner.os }}-${{ hashFiles('Cargo.lock', '.prototools') }}
           restore-keys: fast-${{ runner.os }}-
-      - run: devenv shell -- moon run ':#check-fast'
+      # The fast checks of the crates, the plugin and the site, which need no
+      # Nix. The flake's (nix) and the root's (root) are not in the list:
+      # each needs Nix, or a tool that only the devenv shell gives, and runs
+      # on a host, at the gate or by hand
+      # (`nix-is-installed-on-a-github-hosted-runner-only-to-build-nix-packages`).
+      # moon filters by a list of projects, and by no exclusion of one, so a
+      # project added to .moon/workspace.yml whose checks need no Nix goes
+      # into this list.
+      - run: moon run ':#check-fast' --query 'project=[core,lookups,store,cli,plugin-boomdrive,site]'
 
   # The commits since the newest v* tag by version are conventional
   # (.versionrc): a session can skip the commit-msg hook, and git-cliff, in
@@ -81,7 +108,19 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: cachix/install-nix-action@v31
+      # convco 0.7.2, the convco that this job ran from the nixpkgs of
+      # flake.lock, from convco's own release for Linux, so the job installs
+      # no Nix
+      # (`nix-is-installed-on-a-github-hosted-runner-only-to-build-nix-packages`).
+      # The workflow writes the archive's digest, because the release's own
+      # .sha256 file comes from the same place as the archive and proves
+      # nothing against a changed release.
+      - run: |
+          cd "$RUNNER_TEMP"
+          archive=convco-v0.7.2-x86_64-unknown-linux-musl.tar.gz
+          curl -fsSL -o "$archive" "https://github.com/convco/convco/releases/download/v0.7.2/$archive"
+          echo "a34797bb6867d3444cce9466c96d49abea4cecd02cac12dce218b637570fd0d4  $archive" | sha256sum -c
+          tar -xzf "$archive"
       - run: |
           last="$(git for-each-ref --count=1 --sort=-v:refname --format='%(refname:short)' 'refs/tags/v*')"
-          nix shell --inputs-from . nixpkgs#convco -c convco check ${last:+"$last..HEAD"}
+          "$RUNNER_TEMP/convco-v0.7.2-x86_64-unknown-linux-musl/convco" check ${last:+"$last..HEAD"}
