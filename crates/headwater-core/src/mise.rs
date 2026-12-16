@@ -12,10 +12,16 @@ use crate::declaration::{Declaration, Dependency, Deps, Pin, Unread};
 use crate::files::{self, Files};
 use crate::identity::Identity;
 use crate::python;
+use crate::reading::Types;
 use crate::version::{Rules, TagScheme};
 
 /// The profile's name in a binding and a report.
 pub const PROFILE: &str = "mise";
+
+/// The Package URL types of the identities it can declare: a core tool's or
+/// a `github:` or `ubi:` tool's repository on GitHub, and a `cargo:`,
+/// `npm:`, `pipx:` or `go:` tool's package of its registry.
+pub const TYPES: Types = Types::Of(&["github", "cargo", "npm", "pypi", "golang"]);
 
 const MISE_TOML: &str = "mise.toml";
 const TOOL_VERSIONS: &str = ".tool-versions";

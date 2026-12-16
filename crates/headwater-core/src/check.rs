@@ -5,8 +5,11 @@
 //! one where the commit the lock records is on its line. A pin that gives
 //! nothing to ask about is refused, and one whose channel was not reached
 //! is unreached; either fails the check. A dependency no entry names is
-//! asked about by no channel and counted, and a declaration that could not
-//! be read is named and fails nothing.
+//! asked about by no channel and counted. A declaration that could not be
+//! read is unread and fails the check where its description can declare a
+//! dependency the binding names, by the Package URL types it can declare
+//! and the `[[timber]]` and `[[git]]` entries, or where it is of no
+//! description; any other is named and fails nothing.
 //!
 //! The judgement reaches no lookup and writes nothing: it reads one
 //! reading and the answers its channels gave.
@@ -16,7 +19,7 @@ use serde::Serialize;
 use crate::config::DependencyChannel;
 use crate::declaration::{Declaration, Dependency, Pin, Unread};
 use crate::identity::Identity;
-use crate::reading::{Reading, RepositoryState};
+use crate::reading::{self, Reading, RepositoryState};
 use crate::seams::{ChannelAnswer, ChannelAnswers};
 use crate::version::Order;
 
@@ -55,32 +58,52 @@ pub struct PinCheck {
     pub verdict: Verdict,
 }
 
-/// How many pins were held, refused and unreached, and how many
-/// dependencies have no dependency channel.
+/// One declaration that could not be read: its description, location and
+/// why, and whether it fails the check, being in its scope.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct UnreadCheck {
+    pub description: String,
+    pub location: String,
+    pub reason: String,
+    pub fails: bool,
+}
+
+/// How many pins were held, refused and unreached, how many declarations
+/// are unread and fail the check, and how many dependencies have no
+/// dependency channel.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Counts {
     pub held: usize,
     pub refused: usize,
     pub unreached: usize,
+    pub unread: usize,
     pub no_channel: usize,
 }
 
-/// The check of one reading: each pin held to its channel, the
-/// declarations that could not be read, and the counts.
+/// The check of one reading: each pin held to its channel, each
+/// declaration that could not be read, and the counts.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Check {
     pub state: RepositoryState,
     pub pins: Vec<PinCheck>,
-    pub unread: Vec<Unread>,
+    pub unread: Vec<UnreadCheck>,
     pub counts: Counts,
 }
 
 impl Check {
     /// Whether every pin held to a channel is held, none among them
-    /// included.
+    /// included, and no declaration in the check's scope is unread.
     pub fn passed(&self) -> bool {
-        self.counts.refused == 0 && self.counts.unreached == 0
+        self.counts.refused == 0 && self.counts.unreached == 0 && self.counts.unread == 0
     }
+}
+
+/// Whether `unread` is in the check's scope, and so fails it: its
+/// description can declare a dependency of a type the binding names, or it
+/// is of no description, so the check cannot show it outside its scope.
+fn fails(reading: &Reading, unread: &Unread) -> bool {
+    reading::types_of(&unread.description)
+        .is_none_or(|types| reading.config.names_dependency_of(types))
 }
 
 /// Each dependency of `reading` with its dependency channel, where it has
@@ -148,10 +171,22 @@ pub fn judge(reading: &Reading, answers: &ChannelAnswers) -> Check {
             });
         }
     }
+    let unread = reading
+        .deps
+        .unread
+        .iter()
+        .map(|unread| UnreadCheck {
+            description: unread.description.clone(),
+            location: unread.location.clone(),
+            reason: unread.reason.clone(),
+            fails: fails(reading, unread),
+        })
+        .collect::<Vec<_>>();
+    counts.unread = unread.iter().filter(|unread| unread.fails).count();
     Check {
         state: reading.state.clone(),
         pins,
-        unread: reading.deps.unread.clone(),
+        unread,
         counts,
     }
 }

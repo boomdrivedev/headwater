@@ -25,10 +25,15 @@ use serde::Deserialize;
 use crate::declaration::{Declaration, Dependency, Deps, Pin, Unread};
 use crate::files::Files;
 use crate::identity::Identity;
+use crate::reading::Types;
 use crate::version::{Rules, TagScheme};
 
 /// The profile's name in a binding and a report.
 pub const PROFILE: &str = "watch-list";
+
+/// The Package URL types of the identities it can declare: every type,
+/// since an entry names any Package URL outright.
+pub const TYPES: Types = Types::Every;
 
 /// Where the file stands in a repository state.
 pub const PATH: &str = ".config/headwater-watch.toml";

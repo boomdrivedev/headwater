@@ -17,10 +17,15 @@ use pep508_rs::{Requirement, VersionOrUrl};
 use crate::declaration::{Declaration, Dependency, Deps, Pin, Unread};
 use crate::files::{self, Files};
 use crate::identity::{on_github, Identity};
+use crate::reading::Types;
 use crate::version::{Rules, TagScheme};
 
 /// The profile's name in a binding and a report.
 pub const PROFILE: &str = "python";
+
+/// The Package URL types of the identities it can declare: a requirement of
+/// PyPI, and a git requirement on GitHub.
+pub const TYPES: Types = Types::Of(&["pypi", "github"]);
 
 const PYPROJECT: &str = "pyproject.toml";
 

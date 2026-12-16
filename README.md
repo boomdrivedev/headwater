@@ -77,9 +77,11 @@ headwater check                                # each pin held to its dependency
 - **Holds each pin to its dependency channel.** `.config/headwater.toml`
   names a timber channel or a branch for each producer of the family, and
   `headwater check`, a required check of a consumer's main gate, refuses a
-  pin its channel never held. A dependency on a branch is pinned at the
-  commit its locks record; a scan offers it the branch's head, and
-  `headwater bump` moves it there.
+  pin its channel never held. A declaration it cannot read fails the
+  check where its description can declare a dependency the binding
+  names, and is named and fails nothing otherwise. A dependency on a
+  branch is pinned at the commit its locks record; a scan offers it the
+  branch's head, and `headwater bump` moves it there.
 - **Says which packages a repository takes.** `.config/headwater.toml`'s
   `[updates] ignore` names the packages the repository takes no update
   of, a Package URL without a version outright or a prefix ending in `/`,

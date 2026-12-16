@@ -391,14 +391,38 @@ nothing, and asks every channel on every run:
 $ headwater check
 flume 0.32.0 at flake.lock#/nodes/flume, timber stable: refused: flume's stable never held 0.32.0; its head is 0.31.2
 schemas commit 3713d3138a934704e357f70c646e2c693f96c8ba at flake.lock#/nodes/schemas, branch stable: held
-1 held, 1 refused, 0 unreached; 41 dependencies with no dependency channel
+1 held, 1 refused, 0 unreached, 0 unread; 41 dependencies with no dependency channel
 $ echo $?
 1
 ```
 
-It exits 0 where every pin is held, 1 where one is refused or
-unreached, and 2 where it refuses its input, a binding it cannot read
-among them; `--json` gives the same as one document. It is a required
+A declaration the check could not read, as a `Cargo.lock` that does not
+parse, is in its scope where its dependency description can declare a
+dependency the binding names: where a `[[timber]]` or `[[git]]` entry
+names an identity of a Package URL type the description can declare, or
+gives a prefix such an identity can begin. One in its scope is unread
+and fails the check; any other is named, with that it can declare no
+dependency the binding names, and fails nothing. Under the prefix
+`pkg:github/boomdrivedev/`, a `Cargo.lock` that does not parse fails the
+check, since a Cargo dependency can be a git repository on GitHub, and a
+`go.mod` that does not parse fails nothing, since a Go requirement is a
+Go module's:
+
+```text
+$ headwater check
+schemas commit 3713d3138a934704e357f70c646e2c693f96c8ba at flake.lock#/nodes/schemas, branch stable: held
+Cargo.toml#/dependencies/serde (cargo): unread: the lock Cargo.lock does not parse: …
+go.mod (go): unread, and can declare no dependency the binding names: go.mod does not parse: …
+1 held, 0 refused, 0 unreached, 1 unread; 41 dependencies with no dependency channel
+$ echo $?
+1
+```
+
+It exits 0 where every pin is held and every declaration in its scope
+was read, 1 where a pin is refused or unreached or a declaration in its
+scope is unread, and 2 where it refuses its input, a binding it cannot
+read among them; `--json` gives the same as one document, marking each
+unread declaration with whether it fails the check. It is a required
 check of the consumer's main gate alone, a moon task `headwater:check`
 that runs `headwater check`, so a bolt may pin a beta artifact to test
 against staging, and main takes only what each channel held:

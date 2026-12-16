@@ -7,9 +7,13 @@
 use crate::declaration::{Declaration, Dependency, Deps, Pin, Unread};
 use crate::files::{self, Files};
 use crate::identity::Identity;
+use crate::reading::Types;
 
 /// The profile's name in a binding and a report.
 pub const PROFILE: &str = "container-images";
+
+/// The Package URL types of the identities it can declare: an image.
+pub const TYPES: Types = Types::Of(&["docker"]);
 
 /// Whether a file's name is a Dockerfile's.
 fn is_dockerfile(name: &str) -> bool {

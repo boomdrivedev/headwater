@@ -11,9 +11,14 @@
 use crate::declaration::{Declaration, Deps};
 use crate::files::Files;
 use crate::flake::NixLock;
+use crate::reading::Types;
 
 /// The profile's name in a binding and a report.
 pub const PROFILE: &str = "devenv";
+
+/// The Package URL types of the identities it can declare: an input's
+/// repository on GitHub.
+pub const TYPES: Types = Types::Of(&["github"]);
 
 /// The devenv profile: `devenv.lock`, its claims in `devenv.yaml`, locked
 /// input by input with `devenv update <input>`.
