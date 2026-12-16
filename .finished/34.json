@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 34,
+  "branch": "bolt/headwater-moves-a-tools-archives-with-its-source",
+  "head": "5ecfc66a271000c5b27e4caea85dfca77d6148bb",
+  "from": {
+    "agent": "change/headwater-moves-a-tools-archive-inputs-with-its-source",
+    "worktree": "change/headwater-moves-a-tools-archive-inputs-with-its-source",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/change--headwater-moves-a-tools-archive-inputs-with-its-source",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-16T20:35:00Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "d6c6118a119a52c7c44fe82ed41b8eb3a64373ff",
+    "on": "4898ca05c6c1232e965965f3852c5093af9bfbab",
+    "submissions": [
+      34
+    ]
+  },
+  "result": "passed",
+  "landed_as": "aaeac0c83efc7c4f724bfb5fc82197e5fe6e3c36",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 28000,
+  "span": "00-06015335c6c88443ae70bc509a2f6b90-ecb2e65353fdd670-01"
+}

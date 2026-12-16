@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 36,
+  "branch": "bolt/headwater-moves-a-tools-archives-with-its-source",
+  "head": "cebaff0f1b2d3bdfbc483175bd833432d5f07dfd",
+  "from": {
+    "agent": "fix/headwater-moves-a-tools-archives-with-its-source--an-archive-named-for-its-component-reads-as-a-pin",
+    "worktree": "fix/headwater-moves-a-tools-archives-with-its-source--an-archive-named-for-its-component-reads-as-a-pin",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/fix--headwater-moves-a-tools-archives-with-its-source--an-archive-named-for-its-component-reads-as-a-pin",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-16T21:11:58Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "2c02fa9c6d7d10b9ed602503c1f5a56d38db7e94",
+    "on": "aaeac0c83efc7c4f724bfb5fc82197e5fe6e3c36",
+    "submissions": [
+      36
+    ]
+  },
+  "result": "passed",
+  "landed_as": "71dafbfff0cd6b1c0fe02f9842885589bf55d602",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 62000,
+  "span": "00-9481099c90c1fb53c0651e8517b18940-843c912dd53f2f5c-01"
+}
