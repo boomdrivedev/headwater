@@ -76,8 +76,8 @@ build, runs in a gate (the user, 2026-12-03; record 0004). The layer
 
 | tag | what | who requires it |
 |---|---|---|
-| `check-static` | each project's format, lint and type check: each crate's rustfmt, clippy and cargo check; the flake's statix and its parse, which evaluates nothing; the site's Biome format and lint and astro check; the root's treefmt and cargo-deny's read of the license of each crate the workspace's build resolves, against `deny.toml` | `main` and every bolt |
-| `check-fast` | each crate's format, lint (clippy), type check and tests against recorded lookups; the flake's lint and type check; the site's format and lint (Biome), type check (astro check) and build; the root's format (treefmt), crates' licenses (cargo-deny), toolchain, and timber's policy for headwater (`root:release`) with that check's cases (`root:release-cases`) | no gate |
+| `check-static` | each project's format, lint and type check: each crate's rustfmt, clippy and cargo check; the flake's statix and its parse, which evaluates nothing; the site's Biome format and lint and astro check; the root's treefmt, cargo-deny's read of the license of each crate the workspace's build resolves, against `deny.toml`, the commit hook's convco over the commits since the newest release tag (`root:commits`), and the workflows' bun and Biome against the versions `devenv.nix` asserts (`root:workflow-tools`) | `main` and every bolt |
+| `check-fast` | each crate's format, lint (clippy), type check and tests against recorded lookups; the flake's lint and type check; the site's format and lint (Biome), type check (astro check) and build; the root's format (treefmt), crates' licenses (cargo-deny), toolchain, commits (`root:commits`) and the workflows' tools (`root:workflow-tools`), each with its cases (`root:commits-cases`, `root:workflow-tools-cases`), and timber's policy for headwater (`root:release`) with that check's cases (`root:release-cases`) | no gate |
 
 CI's job `fast` (`.github/workflows/ci.yml`) runs the `check-fast` tasks
 of `core`, `lookups`, `store`, `cli`, `plugin-boomdrive` and `site`. The
@@ -115,8 +115,8 @@ headwater from its Conventional Commits, and timber tags the commit that
 main landed. headwater's CI (`.github/workflows/ci.yml`) releases
 nothing: it builds the flake in its one job that installs Nix, runs the
 fast checks of the crates, the plugin and the site with tools that it
-gets without Nix, and checks the commits with convco's own release. The
-workflow `publish` (`.github/workflows/publish.yml`) is
+gets without Nix, and checks no commit: `root:commits` checks them at
+the gate, with the commit hook's convco. The workflow `publish` (`.github/workflows/publish.yml`) is
 headwater's release: at each push to `main`, its one job's one step,
 `boomdrivedev/timber-action@v1`, publishes the pushed head and follows
 each version the publish named, to the registry and the drive that the
