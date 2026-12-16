@@ -1,9 +1,10 @@
 # headwater on GitHub. The flake builds on macOS and Linux in the job build,
 # the one job of headwater's workflows that installs Nix. The job fast runs
 # the fast checks of the crates, the plugin and the site, with each tool from
-# that tool's own setup. The job conventional holds the commits to
-# Conventional Commits with convco's own release. headwater's own gate is
-# sluice (.config/sluice.toml); this is the public build.
+# that tool's own setup. headwater's own gate is sluice
+# (.config/sluice.toml), whose root:commits holds the commits to
+# Conventional Commits with the commit hook's convco; this is the public
+# build.
 #
 # This workflow releases nothing: no job writes a version, makes a tag or
 # makes a release. The workflow publish (publish.yml) runs timber's
@@ -70,12 +71,14 @@ jobs:
       - uses: moonrepo/setup-toolchain@v0
         with:
           auto-install: true
-      # bun by bun's own action, at the devenv shell's version.
+      # bun by bun's own action, at the version devenv.nix asserts, which
+      # root:workflow-tools holds it to.
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.2
-      # Biome by Biome's own action, at the devenv shell's version. The
-      # action checks the download's digest.
+      # Biome by Biome's own action, at the version devenv.nix asserts, which
+      # root:workflow-tools holds it to. The action checks the download's
+      # digest.
       - uses: biomejs/setup-biome@v2
         with:
           version: 2.5.13
@@ -96,31 +99,3 @@ jobs:
       # project added to .moon/workspace.yml whose checks need no Nix goes
       # into this list.
       - run: moon run ':#check-fast' --query 'project=[core,lookups,store,cli,plugin-boomdrive,site]'
-
-  # The commits since the newest v* tag by version are conventional
-  # (.versionrc): a session can skip the commit-msg hook, and git-cliff, in
-  # timber's publish, names each version from them. Merge commits are not
-  # checked. The older tags name release commits off main whose parents are
-  # main's, so the range still holds what main took since.
-  conventional:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-      # convco 0.7.2, the convco that this job ran from the nixpkgs of
-      # flake.lock, from convco's own release for Linux, so the job installs
-      # no Nix
-      # (`nix-is-installed-on-a-github-hosted-runner-only-to-build-nix-packages`).
-      # The workflow writes the archive's digest, because the release's own
-      # .sha256 file comes from the same place as the archive and proves
-      # nothing against a changed release.
-      - run: |
-          cd "$RUNNER_TEMP"
-          archive=convco-v0.7.2-x86_64-unknown-linux-musl.tar.gz
-          curl -fsSL -o "$archive" "https://github.com/convco/convco/releases/download/v0.7.2/$archive"
-          echo "a34797bb6867d3444cce9466c96d49abea4cecd02cac12dce218b637570fd0d4  $archive" | sha256sum -c
-          tar -xzf "$archive"
-      - run: |
-          last="$(git for-each-ref --count=1 --sort=-v:refname --format='%(refname:short)' 'refs/tags/v*')"
-          "$RUNNER_TEMP/convco-v0.7.2-x86_64-unknown-linux-musl/convco" check ${last:+"$last..HEAD"}
