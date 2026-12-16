@@ -1,7 +1,8 @@
 //! `headwater check` over a checkout on disk: through the library, with
 //! timber's status of flume and GitHub's recorded answers for schemas,
-//! the text and the JSON it gives, the binding it refuses, and that it
-//! writes nothing; and through the binary, its exit.
+//! the text and the JSON it gives, the declarations it could not read, the
+//! binding it refuses, and that it writes nothing; and through the binary,
+//! its exit.
 
 use std::path::Path;
 use std::process::Command;
@@ -40,9 +41,16 @@ branch = "stable"
 
 /// A checkout whose git tracks `flake.lock` and the binding given.
 fn checkout(binding: &str) -> tempfile::TempDir {
+    checkout_of(&[("flake.lock", &lock())], binding)
+}
+
+/// A checkout whose git tracks the files given and the binding given.
+fn checkout_of(files: &[(&str, &str)], binding: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path();
-    std::fs::write(path.join("flake.lock"), lock()).unwrap();
+    for (name, text) in files {
+        std::fs::write(path.join(name), text).unwrap();
+    }
     std::fs::create_dir_all(path.join(".config")).unwrap();
     std::fs::write(path.join(".config/headwater.toml"), binding).unwrap();
     for args in [&["init", "-q"][..], &["add", "."][..]] {
@@ -106,7 +114,7 @@ fn dependency_channel_check_text_gives_each_pin_and_the_counts() {
         format!(
             "flume 0.32.0 at flake.lock#/nodes/flume, timber stable: refused: flume's stable never held 0.32.0; its head is 0.31.2\n\
              schemas commit {BEHIND} at flake.lock#/nodes/schemas, branch stable: held\n\
-             1 held, 1 refused, 0 unreached; 1 dependency with no dependency channel\n"
+             1 held, 1 refused, 0 unreached, 0 unread; 1 dependency with no dependency channel\n"
         )
     );
     assert!(!checked.passed());
@@ -145,7 +153,7 @@ fn dependency_channel_check_json_holds_what_the_text_gives() {
     assert_eq!(document["unread"], serde_json::json!([]));
     assert_eq!(
         document["counts"],
-        serde_json::json!({"held": 1, "refused": 1, "unreached": 0, "no_channel": 1})
+        serde_json::json!({"held": 1, "refused": 1, "unreached": 0, "unread": 0, "no_channel": 1})
     );
 }
 
@@ -310,6 +318,172 @@ fn check_binary_passes_a_checkout_with_no_dependency_channel() {
     );
     assert_eq!(
         stdout,
-        "0 held, 0 refused, 0 unreached; 3 dependencies with no dependency channel\n"
+        "0 held, 0 refused, 0 unreached, 0 unread; 3 dependencies with no dependency channel\n"
+    );
+}
+
+/// schemas on its branch `stable` at a commit the branch's head descends
+/// from, and nixpkgs, on no dependency channel.
+fn schemas_lock() -> String {
+    format!(
+        r#"{{"nodes": {{
+  "schemas": {{"locked": {{"type": "github", "owner": "boomdrivedev", "repo": "schemas", "rev": "{BEHIND}"}},
+               "original": {{"type": "github", "owner": "boomdrivedev", "repo": "schemas", "ref": "stable"}}}},
+  "nixpkgs": {{"original": {{"type": "github", "owner": "NixOS", "repo": "nixpkgs", "ref": "nixos-unstable"}}}},
+  "root": {{"inputs": {{"schemas": "schemas", "nixpkgs": "nixpkgs"}}}}}},
+  "root": "root", "version": 7}}"#
+    )
+}
+
+/// The branch `stable` of each of boomdrivedev's repositories.
+const BOOMDRIVEDEV_ON_STABLE: &str = r#"[[git]]
+prefixes = ["pkg:github/boomdrivedev/"]
+branch = "stable"
+"#;
+
+/// timber's `stable` for each of boomdrivedev's repositories.
+const BOOMDRIVEDEV_ON_TIMBER: &str = r#"[[timber]]
+prefixes = ["pkg:github/boomdrivedev/"]
+channel = "stable"
+"#;
+
+const CARGO_TOML: &str =
+    "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nserde = \"1\"\n";
+
+/// A `Cargo.lock` that does not parse.
+const BROKEN_CARGO_LOCK: &str = "version = 4\n\n[[package]]\nname\n";
+
+/// A `go.mod` that does not parse.
+const BROKEN_GO_MOD: &str = "module example.com/m\n\nrequire\n";
+
+const SERDE_UNREAD: &str =
+    "Cargo.toml#/dependencies/serde (cargo): unread: the lock Cargo.lock does not parse: ";
+
+#[test]
+fn unread_scope_check_text_names_an_unread_cargo_declaration() {
+    let dir = checkout_of(
+        &[
+            ("flake.lock", &schemas_lock()),
+            ("Cargo.toml", CARGO_TOML),
+            ("Cargo.lock", BROKEN_CARGO_LOCK),
+        ],
+        BOOMDRIVEDEV_ON_STABLE,
+    );
+    let recorded = answers();
+    let checked = check(
+        dir.path(),
+        Lookups {
+            timber: NoTimber,
+            run: &recorded,
+        },
+    )
+    .unwrap();
+    let text = text(&checked);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 3, "{text}");
+    assert_eq!(
+        lines[0],
+        format!("schemas commit {BEHIND} at flake.lock#/nodes/schemas, branch stable: held")
+    );
+    assert!(lines[1].starts_with(SERDE_UNREAD), "{text}");
+    assert!(lines[1].len() > SERDE_UNREAD.len(), "{text}");
+    assert_eq!(
+        lines[2],
+        "1 held, 0 refused, 0 unreached, 1 unread; 1 dependency with no dependency channel"
+    );
+    assert!(!checked.passed());
+}
+
+#[test]
+fn unread_scope_check_json_marks_whether_each_unread_fails() {
+    let dir = checkout_of(
+        &[
+            ("flake.lock", &schemas_lock()),
+            ("Cargo.toml", CARGO_TOML),
+            ("Cargo.lock", BROKEN_CARGO_LOCK),
+            ("go.mod", BROKEN_GO_MOD),
+        ],
+        BOOMDRIVEDEV_ON_STABLE,
+    );
+    let recorded = answers();
+    let checked = check(
+        dir.path(),
+        Lookups {
+            timber: NoTimber,
+            run: &recorded,
+        },
+    )
+    .unwrap();
+    let document: Value = serde_json::from_str(&json(&checked)).unwrap();
+    let unread = document["unread"].as_array().unwrap();
+    assert_eq!(unread.len(), 2, "{unread:?}");
+    assert_eq!(unread[0]["description"], "cargo");
+    assert_eq!(unread[0]["location"], "Cargo.toml#/dependencies/serde");
+    assert!(unread[0]["reason"]
+        .as_str()
+        .unwrap()
+        .starts_with("the lock Cargo.lock does not parse: "));
+    assert_eq!(unread[0]["fails"], true);
+    assert_eq!(unread[1]["description"], "go");
+    assert_eq!(unread[1]["location"], "go.mod");
+    assert!(unread[1]["reason"]
+        .as_str()
+        .unwrap()
+        .starts_with("go.mod does not parse: "));
+    assert_eq!(unread[1]["fails"], false);
+    assert_eq!(
+        document["counts"],
+        serde_json::json!({"held": 1, "refused": 0, "unreached": 0, "unread": 1, "no_channel": 1})
+    );
+}
+
+#[test]
+fn unread_scope_check_binary_exits_1_on_an_unread_declaration_in_its_scope() {
+    let dir = checkout_of(
+        &[
+            ("Cargo.toml", CARGO_TOML),
+            ("Cargo.lock", BROKEN_CARGO_LOCK),
+        ],
+        BOOMDRIVEDEV_ON_TIMBER,
+    );
+    let out = binary(dir.path());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "{stdout}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(lines.len(), 2, "{stdout}");
+    assert!(lines[0].starts_with(SERDE_UNREAD), "{stdout}");
+    assert_eq!(
+        lines[1],
+        "0 held, 0 refused, 0 unreached, 1 unread; 0 dependencies with no dependency channel"
+    );
+}
+
+#[test]
+fn unread_scope_check_binary_exits_0_on_one_outside_it() {
+    let dir = checkout_of(&[("go.mod", BROKEN_GO_MOD)], BOOMDRIVEDEV_ON_TIMBER);
+    let out = binary(dir.path());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{stdout}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(lines.len(), 2, "{stdout}");
+    assert!(
+        lines[0].starts_with(
+            "go.mod (go): unread, and can declare no dependency the binding names: go.mod does not parse: "
+        ),
+        "{stdout}"
+    );
+    assert_eq!(
+        lines[1],
+        "0 held, 0 refused, 0 unreached, 0 unread; 0 dependencies with no dependency channel"
     );
 }

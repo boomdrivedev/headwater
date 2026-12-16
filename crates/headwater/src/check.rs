@@ -1,7 +1,9 @@
 //! `headwater check`: the checkout and its binding read, refusing a
 //! binding it cannot read with nothing asked; each dependency channel of
 //! its pins asked once, through the timber lookup or the branch lookup;
-//! each pin judged; and the check rendered as text for a person or as one
+//! each pin judged, and each declaration it could not read judged unread,
+//! failing the check, where its description can declare a dependency the
+//! binding names; and the check rendered as text for a person or as one
 //! JSON document for a program. It writes nothing: it opens no store,
 //! keeps no notes and changes no file, and asks every channel on every
 //! run, whatever a scan holds.
@@ -63,8 +65,9 @@ fn pin_of(pin: &PinCheck) -> String {
 }
 
 /// The check for a person: a line for each pin held to a channel, a line
-/// for each declaration that could not be read, and a last line of the
-/// counts.
+/// for each declaration that could not be read, `unread` where it fails
+/// the check and otherwise naming that it can declare no dependency the
+/// binding names, and a last line of the counts.
 pub fn text(check: &Check) -> String {
     let mut out = String::new();
     for pin in &check.pins {
@@ -86,19 +89,25 @@ pub fn text(check: &Check) -> String {
         );
     }
     for unread in &check.unread {
+        let verdict = if unread.fails {
+            "unread"
+        } else {
+            "unread, and can declare no dependency the binding names"
+        };
         let _ = writeln!(
             out,
-            "not read: {} ({}): {}",
+            "{} ({}): {verdict}: {}",
             unread.location, unread.description, unread.reason
         );
     }
     let counts = check.counts;
     let _ = writeln!(
         out,
-        "{} held, {} refused, {} unreached; {} {} with no dependency channel",
+        "{} held, {} refused, {} unreached, {} unread; {} {} with no dependency channel",
         counts.held,
         counts.refused,
         counts.unreached,
+        counts.unread,
         counts.no_channel,
         if counts.no_channel == 1 {
             "dependency"
