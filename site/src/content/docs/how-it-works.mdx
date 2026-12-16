@@ -259,8 +259,8 @@ the pin each gives, so a fixer can move every one (26). The brief names
 the ecosystem's own command for the move: `npm update` or
 `npm install <name>@<version>`, `uv lock --upgrade-package`,
 `cargo update -p`, `go get`, `mise use`, and for a flake input pinned
-at a tag, an edit of the input's ref in `flake.nix`, then
-`nix flake lock`. Whoever makes the change runs it, and headwater never
+at a tag, an edit of the input's ref, or of an archive's tag, in
+`flake.nix`, then `nix flake lock`. Whoever makes the change runs it, and headwater never
 does. Beside the notes, a brief can carry the
 published package's own diff between the pin and the release
 (`npm diff`), so a README or CHANGELOG change shows as upstream shipped
@@ -274,6 +274,48 @@ moves from `v0.97.2` to 0.97.5 by
 ```sh
 sed -i.orig -E -e '42s#([/=])v0\.97\.2([^A-Za-z0-9._@+-]|$)#\1v0.97.5\2#' flake.nix && rm flake.nix.orig && nix flake lock
 ```
+
+A tool's archive input on timber's registry is a pin of the tool.
+Boomdrive's flake takes flume's command line for `aarch64-darwin` as
+the archive flume's merge checks built, its address on line 44 of
+`flake.nix`:
+
+```nix
+    flume-aarch64-darwin = {
+      url = "https://registry.timber.dev/boomdrive/boomdrive/boomdrivedev/flume/v0.56.0/flume-aarch64-darwin.tar.gz";
+      flake = false;
+    };
+```
+
+and its `flake.lock` holds the input's node:
+
+```json
+"flume-aarch64-darwin": {
+  "flake": false,
+  "locked": {"narHash": "sha256-…", "type": "tarball", "url": "https://registry.timber.dev/boomdrive/boomdrive/boomdrivedev/flume/v0.56.0/flume-aarch64-darwin.tar.gz"},
+  "original": {"type": "tarball", "url": "https://registry.timber.dev/boomdrive/boomdrive/boomdrivedev/flume/v0.56.0/flume-aarch64-darwin.tar.gz"}
+}
+```
+
+An input the lock records as `flake: false`, of type `tarball` or
+`file`, at an `https` address whose path ends
+`/<owner>/<repo>/<tag>/<repo>-…`, its tag spelling a version, is a
+declaration of `pkg:github/<owner>/<repo>`. So headwater declares
+`pkg:github/boomdrivedev/flume` at
+`flake.lock#/nodes/flume-aarch64-darwin`, pinned at `0.56.0`, under the
+label `flume-aarch64-darwin`, with the claim `flake.nix:44` and no
+revision. flume's input on GitHub and its archive for each system are
+one dependency, whose pin is the oldest of theirs, so each takes
+flume's dependency channel. The archive moves as an input at a tag
+moves, from its address's tag: to `v0.57.0` by
+
+```sh
+sed -i.orig -E -e '44s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock
+```
+
+Any other input not on GitHub, a GitHub release's file among them, is
+unread, naming its type, and the `devenv` description reads no archive
+input.
 
 An input on a branch moves to the branch's head, a commit. Where it
 names a revision, the same edit carries its claims from that revision
@@ -357,6 +399,32 @@ no channel:
 not moved pkg:github/boomdrivedev/sluice 0.98.0: its dependency channel, timber stable, has its head at 0.97.5, not 0.98.0
 headwater bump: 0 moved, 0 met, 1 not moved, 0 with a step by hand
 ```
+
+For a dependency on a timber channel, the bump spells each move at the
+tag the dependency's tag scheme spells for the release, the tag the
+timber lookup lists the channel's head at, so a flake input pinned at a
+tag moves there, and a tool's archive inputs with it. Boomdrive's
+`flake.nix` takes flume's source on line 40 and its archives for
+`aarch64-darwin`, `aarch64-linux` and `x86_64-linux` on lines 44, 48
+and 52, each at `v0.56.0`. Once `stable`'s head is 0.57.0, the capture
+of that head moves all four, in the lock's order:
+
+```text
+$ headwater bump params.json
+$ sed -i.orig -E -e '40s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock
+$ sed -i.orig -E -e '44s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock
+$ sed -i.orig -E -e '48s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock
+$ sed -i.orig -E -e '52s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock
+moved pkg:github/boomdrivedev/flume from 0.56.0 to 0.57.0: sed -i.orig -E -e '40s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock; sed -i.orig -E -e '44s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock; sed -i.orig -E -e '48s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock; sed -i.orig -E -e '52s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock
+headwater bump: 1 moved, 0 met, 0 not moved, 0 with a step by hand
+```
+
+Its commit, of `flake.nix` and `flake.lock`, is
+`chore(deps): bump flume from 0.56.0 to 0.57.0`. Where a lock leaves
+one input behind, flume's pin, the oldest of its inputs', is short of
+the release: the bump names flume not moved and restores its files. A
+flake input pinned at a tag on no timber channel spells no move in the
+bump, since nothing it asks attests the tag.
 
 A dependency on a branch is met where its locks record the release's
 commit, and otherwise moved to that commit, once `stable`'s head is

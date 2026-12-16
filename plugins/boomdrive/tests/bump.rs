@@ -718,3 +718,182 @@ fn branch_pin_plan_an_unknown_commit_is_not_moved() {
         assert!(asks(&planned, &reading).is_empty());
     }
 }
+
+/// `flake.nix` holding each of `lines`' text on its line, and blank lines
+/// between.
+fn nix_with(lines: &[(usize, String)]) -> String {
+    let last = lines.iter().map(|(n, _)| *n).max().unwrap_or(0);
+    (1..=last)
+        .map(|n| {
+            lines
+                .iter()
+                .find(|(at, _)| *at == n)
+                .map_or_else(|| "\n".to_string(), |(_, text)| format!("{text}\n"))
+        })
+        .collect()
+}
+
+/// A `flake.lock` whose root names each of `inputs`, each at the node of
+/// its name.
+fn lock_of(inputs: &[(&str, serde_json::Value)]) -> String {
+    let mut nodes = serde_json::Map::new();
+    let mut root = serde_json::Map::new();
+    for (name, node) in inputs {
+        nodes.insert((*name).to_string(), node.clone());
+        root.insert(
+            (*name).to_string(),
+            serde_json::Value::String((*name).to_string()),
+        );
+    }
+    nodes.insert("root".to_string(), serde_json::json!({"inputs": root}));
+    serde_json::json!({"nodes": nodes, "root": "root", "version": 7}).to_string()
+}
+
+/// The node of an input on GitHub at `owner/repo`, at the ref `reference`.
+fn on_github(owner: &str, repo: &str, reference: &str) -> serde_json::Value {
+    serde_json::json!({
+        "locked": {"type": "github", "owner": owner, "repo": repo, "rev": "f16039c0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6"},
+        "original": {"type": "github", "owner": owner, "repo": repo, "ref": reference}
+    })
+}
+
+/// The node of a `flake = false` input at the archive `url`.
+fn archive(url: &str) -> serde_json::Value {
+    serde_json::json!({
+        "flake": false,
+        "locked": {"narHash": "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "type": "tarball", "url": url},
+        "original": {"type": "tarball", "url": url}
+    })
+}
+
+/// The address on timber's registry of flume's archive for `system` at
+/// `tag`.
+fn flume_archive(tag: &str, system: &str) -> String {
+    format!("https://registry.timber.dev/boomdrive/boomdrive/boomdrivedev/flume/{tag}/flume-{system}.tar.gz")
+}
+
+/// The reading of a checkout whose `flake.lock` and `flake.nix` are
+/// `lock` and `nix`, under the binding `binding`.
+fn flake_reading(lock: &str, nix: &str, binding: &str) -> Reading {
+    let deps = headwater_core::flake::read(&headwater_core::Files::inline([
+        ("flake.lock", lock),
+        ("flake.nix", nix),
+    ]))
+    .unwrap();
+    assert!(deps.unread.is_empty(), "{:?}", deps.unread);
+    let mut reading = reading(vec![]);
+    reading.deps = deps;
+    reading.config = Config::parse(binding).unwrap();
+    reading.descriptions = vec!["nix-flake".into()];
+    reading
+}
+
+/// sluice at `v0.97.2`, its URL on line 42 of `flake.nix`, held to
+/// `stable`: the bump attests the tag `stable`'s head spells, `v0.97.5`,
+/// and asks `stable` about sluice.
+#[test]
+fn archive_input_plan_moves_a_flake_input_at_a_tag_on_stable() {
+    let reading = flake_reading(
+        &lock_of(&[("sluice", on_github("boomdrivedev", "sluice", "v0.97.2"))]),
+        &nix_with(&[(
+            42,
+            "    sluice.url = \"github:boomdrivedev/sluice/v0.97.2\";".into(),
+        )]),
+        SLUICE_ON_STABLE,
+    );
+    let planned = plan(
+        &params(
+            r#"[{"identity": "pkg:github/boomdrivedev/sluice", "version": "0.97.5", "host-steps": "none"}]"#,
+        ),
+        &reading,
+    );
+    assert_eq!(
+        planned.planned[0].verdict,
+        Verdict::Move(vec![
+            r"sed -i.orig -E -e '42s#([/=])v0\.97\.2([^A-Za-z0-9._@+-]|$)#\1v0.97.5\2#' flake.nix && rm flake.nix.orig && nix flake lock".into()
+        ])
+    );
+    let asked = asks(&planned, &reading);
+    assert_eq!(asked.len(), 1);
+    assert_eq!(
+        asked[0].identity,
+        identity("pkg:github/boomdrivedev/sluice")
+    );
+    assert_eq!(asked[0].channel, stable());
+}
+
+/// cli at `v1.2.3`, claimed at `flake.nix:4`, on no channel: no tag is
+/// attested, so its input spells no move, and no channel is asked.
+#[test]
+fn archive_input_plan_a_flake_input_on_no_channel_spells_no_move() {
+    let reading = flake_reading(
+        &lock_of(&[("cli", on_github("acme", "cli", "v1.2.3"))]),
+        &nix_with(&[(4, "    cli.url = \"github:acme/cli/v1.2.3\";".into())]),
+        SLUICE_ON_STABLE,
+    );
+    assert_eq!(
+        reading
+            .config
+            .dependency_channel(&identity("pkg:github/acme/cli")),
+        None
+    );
+    let planned = plan(
+        &params(
+            r#"[{"identity": "pkg:github/acme/cli", "version": "1.3.0", "host-steps": "none"}]"#,
+        ),
+        &reading,
+    );
+    assert_eq!(
+        planned.planned[0].verdict,
+        Verdict::Cannot("its declaration flake.lock#/nodes/cli spells no move".into())
+    );
+    assert!(asks(&planned, &reading).is_empty());
+}
+
+/// flume's source at `v0.56.0` on line 40 and its archives for three
+/// systems on lines 44, 48 and 52, held to `stable` by the family's
+/// prefix: the bump moves each input from `v0.56.0` to `v0.57.0`, in the
+/// lock's order.
+#[test]
+fn archive_input_plan_moves_flumes_source_and_archives_in_the_locks_order() {
+    let systems = [
+        (44, "aarch64-darwin"),
+        (48, "aarch64-linux"),
+        (52, "x86_64-linux"),
+    ];
+    let names: Vec<String> = systems.iter().map(|(_, s)| format!("flume-{s}")).collect();
+    let mut inputs = vec![("flume", on_github("boomdrivedev", "flume", "v0.56.0"))];
+    let mut lines = vec![(
+        40,
+        "    flume.url = \"github:boomdrivedev/flume/v0.56.0\";".to_string(),
+    )];
+    for (name, (line, system)) in names.iter().zip(systems) {
+        let url = flume_archive("v0.56.0", system);
+        inputs.push((name.as_str(), archive(&url)));
+        lines.push((line, format!("      url = \"{url}\";")));
+    }
+    let reading = flake_reading(
+        &lock_of(&inputs),
+        &nix_with(&lines),
+        "[[timber]]\nprefixes = [\"pkg:github/boomdrivedev/\"]\nchannel = \"stable\"\n",
+    );
+    let planned = plan(
+        &params(
+            r#"[{"identity": "pkg:github/boomdrivedev/flume", "version": "0.57.0", "host-steps": "none"}]"#,
+        ),
+        &reading,
+    );
+    let moves: Vec<String> = [40, 44, 48, 52]
+        .iter()
+        .map(|line| {
+            format!(
+                r"sed -i.orig -E -e '{line}s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock"
+            )
+        })
+        .collect();
+    assert_eq!(planned.planned[0].pin.as_deref(), Some("0.56.0"));
+    assert_eq!(planned.planned[0].verdict, Verdict::Move(moves));
+    let asked = asks(&planned, &reading);
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].channel, stable());
+}
