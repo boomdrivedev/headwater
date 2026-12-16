@@ -132,17 +132,12 @@ unread, and SHALL fail nothing.
 ### Requirement: The text gives each pin and the counts
 
 Without `--json`, the check SHALL print a line for each pin it holds to
-a channel: the dependency's label or identity, the pin, its location,
-its channel, and `held`, `refused` or `unreached` with why. It SHALL
-print a line for each declaration it could not read: its location, its
-description, its scope and why it could not be read. A declaration in
-the scope SHALL read `unread`, with its type, its address and the
-repository the address names, or with its type, its address and that
-the address cannot be parsed, or with no address where it gives none.
-A declaration outside the scope SHALL read `outside the check's scope`,
-with its type, its address and that the address names no repository
-that the binding names. The last line SHALL count pins held, refused
-and unreached, declarations unread, and dependencies with no dependency
+a channel: its label or identity, pin, location, channel, and `held`,
+`refused` or `unreached` with why; a line for each declaration it could
+not read: its location, description, `unread` or `outside the check's
+scope`, its type, address and what the address names where it gives
+one, and why; and a last line counting pins held, refused and
+unreached, declarations unread, and dependencies with no dependency
 channel.
 
 #### Scenario: One pin refused
@@ -154,6 +149,16 @@ channel.
 
 - **WHEN** schemas' pin is held, and `Cargo.toml#/dependencies/serde` is unread since `Cargo.lock` does not parse, while the binding names the prefix `pkg:github/boomdrivedev/`
 - **THEN** the text gives schemas' line with `held`, a line for `Cargo.toml#/dependencies/serde` with `cargo` and `unread` with why, and a last line counting one held and one unread
+
+#### Scenario: A tool's archive in the scope
+
+- **WHEN** the root input `boomdrive-aarch64-darwin` of `flake.lock` is a tarball whose address names `boomdrivedev/boomdrive-cloud`, and the binding names the prefix `pkg:github/boomdrivedev/`
+- **THEN** the text gives `flake.lock#/nodes/boomdrive-aarch64-darwin (nix-flake): unread: tarball <address> names boomdrivedev/boomdrive-cloud: <why>`
+
+#### Scenario: An address that cannot be parsed in the text
+
+- **WHEN** the root input `odd` of `flake.lock` is a tarball at the URL `odd-archive`
+- **THEN** the text gives `flake.lock#/nodes/odd (nix-flake): unread: tarball odd-archive cannot be parsed: <why>`
 
 #### Scenario: A tarball outside the scope
 
