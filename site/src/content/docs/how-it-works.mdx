@@ -400,6 +400,32 @@ not moved pkg:github/boomdrivedev/sluice 0.98.0: its dependency channel, timber 
 headwater bump: 0 moved, 0 met, 1 not moved, 0 with a step by hand
 ```
 
+For a dependency on a timber channel, the bump spells each move at the
+tag the dependency's tag scheme spells for the release, the tag the
+timber lookup lists the channel's head at, so a flake input pinned at a
+tag moves there, and a tool's archive inputs with it. Boomdrive's
+`flake.nix` takes flume's source on line 40 and its archives for
+`aarch64-darwin`, `aarch64-linux` and `x86_64-linux` on lines 44, 48
+and 52, each at `v0.56.0`. Once `stable`'s head is 0.57.0, the capture
+of that head moves all four, in the lock's order:
+
+```text
+$ headwater bump params.json
+$ sed -i.orig -E -e '40s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock
+$ sed -i.orig -E -e '44s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock
+$ sed -i.orig -E -e '48s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock
+$ sed -i.orig -E -e '52s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock
+moved pkg:github/boomdrivedev/flume from 0.56.0 to 0.57.0: sed -i.orig -E -e '40s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock; sed -i.orig -E -e '44s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock; sed -i.orig -E -e '48s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock; sed -i.orig -E -e '52s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock
+headwater bump: 1 moved, 0 met, 0 not moved, 0 with a step by hand
+```
+
+Its commit, of `flake.nix` and `flake.lock`, is
+`chore(deps): bump flume from 0.56.0 to 0.57.0`. Where a lock leaves
+one input behind, flume's pin, the oldest of its inputs', is short of
+the release: the bump names flume not moved and restores its files. A
+flake input pinned at a tag on no timber channel spells no move in the
+bump, since nothing it asks attests the tag.
+
 A dependency on a branch is met where its locks record the release's
 commit, and otherwise moved to that commit, once `stable`'s head is
 that commit. After the moves, every lock must record the release

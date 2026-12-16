@@ -27,7 +27,9 @@ pin of each dependency that has a dependency channel, a `[[timber]]`
 entry's channel or a `[[git]]` entry's branch, to that channel, through
 the timber lookup and the branch lookup (`crates/headwater-lookups`,
 `git.rs` and `channels.rs`), and writes nothing; `headwater bump` moves
-such a dependency only to its channel's head. A dependency on a branch is
+such a dependency only to its channel's head, and, where the channel is
+a timber channel, moves a flake input pinned at a tag to the tag of the
+head, and a tool's archive inputs with it, in one commit (record 0023). A dependency on a branch is
 pinned at the commit its locks record; a scan asks the branch lookup,
 the release lookup `branch`, which offers it the branch's head, and the
 bump moves it there (records 0013 to 0017). `.config/headwater.toml`'s
