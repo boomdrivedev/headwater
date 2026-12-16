@@ -1,13 +1,16 @@
 //! The devenv dependency description: each input of the root of
 //! `devenv.lock`, a lock of `flake.lock`'s form, read as the flake
 //! description reads its lock, its claims the lines of `devenv.yaml` that
-//! give the input's URL. It reads the lock alone and evaluates no Nix.
+//! give the input's URL; a tool's archive input, which the flake
+//! description reads as a declaration of the tool, it reports unread,
+//! naming its type. It reads the lock alone and evaluates no Nix.
 //!
 //! The move of an input pinned at a tag, or at a revision moved to a
 //! commit, edits its claims' lines as a flake input's move does, then
 //! locks the one input with `devenv update <input>`; an input on a ref
 //! moves to a commit by `devenv update <input>` alone.
 
+use crate::config::Config;
 use crate::declaration::{Declaration, Deps};
 use crate::files::Files;
 use crate::flake::NixLock;
@@ -23,6 +26,7 @@ pub const DEVENV: NixLock = NixLock {
     claims: "devenv.yaml",
     relock: devenv_update,
     update: devenv_update,
+    archives: false,
 };
 
 fn devenv_update(input: &str) -> String {
@@ -30,9 +34,10 @@ fn devenv_update(input: &str) -> String {
 }
 
 /// What the profile reads of a repository state from its tracked
-/// `devenv.lock` and `devenv.yaml`; none where it tracks no lock.
+/// `devenv.lock` and `devenv.yaml`; none where it tracks no lock. It reads
+/// no archive input, so no binding changes what it reads.
 pub fn read(files: &Files) -> Option<Deps> {
-    DEVENV.read(files)
+    DEVENV.read(files, &Config::default())
 }
 
 /// The move of a devenv input to `version`, a release attested at `tags`.
@@ -250,6 +255,43 @@ mod tests {
         assert_eq!(rootless.unread[0].location, "devenv.lock");
         // A checkout that tracks no lock does not bind the description.
         assert!(read(&Files::inline([("devenv.yaml", YAML)])).is_none());
+    }
+
+    #[test]
+    fn archive_input_devenv_reads_no_archive_input() {
+        let url = "https://registry.timber.dev/boomdrive/boomdrive/boomdrivedev/flume/v0.56.0/flume-aarch64-darwin.tar.gz";
+        let lock = format!(
+            r#"{{
+  "nodes": {{
+    "flume-aarch64-darwin": {{
+      "flake": false,
+      "locked": {{"narHash": "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "type": "tarball", "url": "{url}"}},
+      "original": {{"type": "tarball", "url": "{url}"}}
+    }},
+    "root": {{"inputs": {{"flume-aarch64-darwin": "flume-aarch64-darwin"}}}}
+  }},
+  "root": "root",
+  "version": 7
+}}"#
+        );
+        let yaml = format!("inputs:\n  flume-aarch64-darwin:\n    url: {url}\n    flake: false\n");
+        let deps = read(&Files::inline([
+            ("devenv.lock", lock.as_str()),
+            ("devenv.yaml", yaml.as_str()),
+        ]))
+        .unwrap();
+        assert!(deps.dependencies.is_empty(), "{:?}", deps.dependencies);
+        assert_eq!(deps.unread.len(), 1);
+        assert_eq!(deps.unread[0].description, "devenv");
+        assert_eq!(
+            deps.unread[0].location,
+            "devenv.lock#/nodes/flume-aarch64-darwin"
+        );
+        assert!(
+            deps.unread[0].reason.contains("type tarball"),
+            "{}",
+            deps.unread[0].reason
+        );
     }
 
     const HEAD: &str = "1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9";

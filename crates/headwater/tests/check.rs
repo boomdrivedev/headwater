@@ -419,6 +419,12 @@ const BOOMDRIVE_ARCHIVE: &str = "https://registry.timber.dev/boomdrive/boomdrive
 /// The line the reason of a flake input of type `tarball` named `name`
 /// ends with.
 fn tarball_reason(name: &str) -> String {
+    format!("the input {name} is of type tarball, and only an input the lock records on GitHub, or a tool's archive at its release's address, has an identity (C.2)")
+}
+
+/// The line the reason of a devenv input of type `tarball` named `name`
+/// ends with: devenv reads no tool's archive.
+fn devenv_tarball_reason(name: &str) -> String {
     format!("the input {name} is of type tarball, and only an input the lock records on GitHub has an identity (C.2)")
 }
 
@@ -549,7 +555,7 @@ fn repository_scope_check_binary_exits_0_on_third_parties_tarballs() {
         vec![
             format!("flake.lock#/nodes/pendingyou (nix-flake): outside the check's scope: tarball {PENDINGYOU} names no repository the binding names: {}", tarball_reason("pendingyou")),
             format!("flake.lock#/nodes/rex (nix-flake): outside the check's scope: tarball {REX_PREVIEW} names no repository the binding names: {}", tarball_reason("rex")),
-            format!("devenv.lock#/nodes/rex (devenv): outside the check's scope: tarball {REX_STABLE} names no repository the binding names: {}", tarball_reason("rex")),
+            format!("devenv.lock#/nodes/rex (devenv): outside the check's scope: tarball {REX_STABLE} names no repository the binding names: {}", devenv_tarball_reason("rex")),
             "0 held, 0 refused, 0 unreached, 0 unread; 0 dependencies with no dependency channel".to_string(),
         ]
     );
