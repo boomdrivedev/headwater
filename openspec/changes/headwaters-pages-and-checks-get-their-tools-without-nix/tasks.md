@@ -57,7 +57,7 @@ read by hand.
 
 ## 2. The job conventional runs convco's own release
 
-- [ ] 2.1 Rewrite the job `conventional` of `.github/workflows/ci.yml`
+- [x] 2.1 Rewrite the job `conventional` of `.github/workflows/ci.yml`
   as design decision 4 gives it. Keep the checkout with
   `fetch-depth: 0`. Remove the step that installs Nix. One step
   downloads
