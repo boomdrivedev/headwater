@@ -55,7 +55,9 @@ headwater check                                # each pin held to its dependency
   lock, npm, Python, Cargo, Go, mise, GitHub Actions, container images, and
   a watch list for tools no manifest names. A flake's archive input on
   timber's registry, a `flake = false` input at
-  `https://<registry>/<owner>/<repo>/<tag>/<repo>-…`, is a pin of the tool
+  `https://<registry>/<owner>/<repo>/<tag>/<repo>-…`, or at
+  `…/<tag>/<component>-…` where the `[[timber]]` entry that names the
+  repository names that `component`, is a pin of the tool
   `pkg:github/<owner>/<repo>` at the version its tag spells, one
   dependency with the tool's input on GitHub.
 - **Asks each package manager first**, read-only from the checkout in the
