@@ -90,7 +90,7 @@ read by hand.
   Its steps stay as they are [5]. Check:
   `devenv shell -- treefmt --ci .github/workflows/ci.yml` exits 0, and
   `grep -c 'install-nix-action' .github/workflows/ci.yml` prints `1`.
-- [ ] 3.2 Edit the comment above the bun step of
+- [x] 3.2 Edit the comment above the bun step of
   `.github/workflows/pages.yml`. bun's own action gives the build the
   bun of the devenv shell, so the build installs no Nix
   (`nix-is-installed-on-a-github-hosted-runner-only-to-build-nix-packages`).
