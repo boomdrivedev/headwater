@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 40,
+  "branch": "bolt/headwaters-pin-check-fails-what-it-cannot-read",
+  "head": "0639d9e307e6f1d14f5dbd0ee1c51920b5e2f6fe",
+  "from": {
+    "agent": "fix/headwaters-pin-check-fails-what-it-cannot-read-1",
+    "worktree": "fix/headwaters-pin-check-fails-what-it-cannot-read-1",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/fix--headwaters-pin-check-fails-what-it-cannot-read-1",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-16T21:50:09Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "7fb76ec74eb96d600493d8365f053b6e83d8c415",
+    "on": "1ab74d5e522be4b6167e093ddf5ce0f7bb40fa74",
+    "submissions": [
+      40
+    ]
+  },
+  "result": "passed",
+  "landed_as": "1c7ebe32122460d56adac15d585a469db7f7f2ad",
+  "drive": "local",
+  "under_test_ms": 66000,
+  "span": "00-d1226736268ae0eb580dbb8d8a274503-91a89638c0d123e5-01"
+}

@@ -1,0 +1,24 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/headwaters-pin-check-fails-what-it-cannot-read",
+  "log": "sluice/log@1",
+  "base": "1c7ebe32122460d56adac15d585a469db7f7f2ad",
+  "verified": true,
+  "covered_by": {
+    "at": "1c7ebe32122460d56adac15d585a469db7f7f2ad",
+    "result": "passed",
+    "ran": 19,
+    "replayed": 0
+  },
+  "window": 4,
+  "next_place": 4,
+  "next_candidate": 4,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "1c7ebe32122460d56adac15d585a469db7f7f2ad",
+  "made_from": "main",
+  "kept": "2026-12-16T21:51:43Z"
+}

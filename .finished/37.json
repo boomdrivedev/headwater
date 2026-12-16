@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 37,
+  "branch": "bolt/headwaters-pin-check-fails-what-it-cannot-read",
+  "head": "83ba3fc2064901fc75141ac2e1227ce42bdd21c5",
+  "from": {
+    "agent": "fix/headwaters-pin-check-fails-what-it-cannot-read--the-check-scopes-by-the-repositories-the-binding-names",
+    "worktree": "fix/headwaters-pin-check-fails-what-it-cannot-read--the-check-scopes-by-the-repositories-the-binding-names",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/fix--headwaters-pin-check-fails-what-it-cannot-read--the-check-scopes-by-the-repositories-the-binding-names",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-16T21:25:37Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "2159b0b925033551e7506a7ed5218b5e830e410f",
+    "on": "82e12986798a59a2e601783c808d29fe6d0c1474",
+    "submissions": [
+      37
+    ]
+  },
+  "result": "passed",
+  "landed_as": "1ab74d5e522be4b6167e093ddf5ce0f7bb40fa74",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 75000,
+  "span": "00-ff7563c311a89a1fe4a6b884071804f2-a022b70ccda04952-01"
+}

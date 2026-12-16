@@ -1,0 +1,31 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 39,
+  "branch": "bolt/headwaters-pin-check-fails-what-it-cannot-read",
+  "head": "9eec6ff00547414cd6c94545a8808ba259a29375",
+  "from": {
+    "agent": "main",
+    "worktree": "main",
+    "head": "main",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-16T21:27:35Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "conflict",
+  "conflict": {
+    "paths": [
+      "README.md",
+      "crates/headwater-core/src/flake.rs",
+      "crates/headwater-core/tests/check.rs",
+      "openspec/specs/pin-check/spec.md"
+    ],
+    "with": []
+  },
+  "span": "00-cc1deb8d317462ed0a5add18d306f132-94331212beb3ec04-01",
+  "sent_back": {
+    "name": "conflicting",
+    "at": "2026-12-16T21:27:54Z"
+  }
+}
