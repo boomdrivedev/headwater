@@ -817,6 +817,26 @@ mod tests {
         deps.unread[0].reason.clone()
     }
 
+    /// `flake.nix` holding each of `lines`' text on its line, and blank
+    /// lines between.
+    fn nix_with(lines: &[(usize, String)]) -> String {
+        let last = lines.iter().map(|(n, _)| *n).max().unwrap_or(0);
+        (1..=last)
+            .map(|n| {
+                lines
+                    .iter()
+                    .find(|(at, _)| *at == n)
+                    .map_or_else(|| "\n".to_string(), |(_, text)| format!("{text}\n"))
+            })
+            .collect()
+    }
+
+    /// The line of `flake.nix` that gives `url`, as a `flake = false`
+    /// input's attribute set writes it.
+    fn url_line(url: &str) -> String {
+        format!("      url = \"{url}\";")
+    }
+
     #[test]
     fn archive_input_flumes_archive_is_a_declaration_of_flume() {
         let url = flume_archive("v0.56.0", "aarch64-darwin");
@@ -880,6 +900,28 @@ mod tests {
             archive_node(&flume_archive("latest", "aarch64-darwin")),
         );
         assert!(reason.contains("type tarball"), "{reason}");
+    }
+
+    #[test]
+    fn archive_input_claims_are_the_lines_of_its_address() {
+        let darwin = flume_archive("v0.56.0", "aarch64-darwin");
+        let linux = flume_archive("v0.56.0", "x86_64-linux");
+        let nix = nix_with(&[(44, url_line(&darwin)), (52, url_line(&linux))]);
+        let deps = read_lock(
+            &lock_of(&[
+                ("flume-aarch64-darwin", archive_node(&darwin)),
+                ("flume-x86_64-linux", archive_node(&linux)),
+            ]),
+            &nix,
+        );
+        assert_eq!(
+            declared(&deps, "flume-aarch64-darwin").claims,
+            ["flake.nix:44"]
+        );
+        assert_eq!(
+            declared(&deps, "flume-x86_64-linux").claims,
+            ["flake.nix:52"]
+        );
     }
 
     #[test]
