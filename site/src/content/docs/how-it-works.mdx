@@ -507,8 +507,10 @@ names, outright or by a prefix, is unread and fails the check; so does
 one that gives no address, as a `Cargo.lock` that does not parse, or an
 address the check cannot parse. Any other is listed outside the check's
 scope with its type and address, and fails nothing. Under the prefix
-`pkg:github/boomdrivedev/`, a third party's tarball passes, and a tool's
-archive on timber's registry, whose path names its repository, fails:
+`pkg:github/boomdrivedev/`, which names no component, a third party's
+tarball passes, and the closed binary's archive, whose file is named for
+neither its repository nor a component the binding names, fails, since
+its path names its repository:
 
 ```text
 $ headwater check
