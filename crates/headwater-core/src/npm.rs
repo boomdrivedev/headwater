@@ -20,10 +20,15 @@ use serde_json::Value;
 use crate::declaration::{Declaration, Dependency, Deps, Pin, Unread};
 use crate::files::{self, Files};
 use crate::identity::{on_github, Identity};
+use crate::reading::Types;
 use crate::version::{Rules, TagScheme};
 
 /// The profile's name in a binding and a report.
 pub const PROFILE: &str = "npm";
+
+/// The Package URL types of the identities it can declare: a registry
+/// package, and a `github:` or git dependency on GitHub.
+pub const TYPES: Types = Types::Of(&["npm", "github"]);
 
 const MANIFEST: &str = "package.json";
 

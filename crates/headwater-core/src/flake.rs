@@ -22,10 +22,15 @@ use serde_json::Value;
 use crate::declaration::{Declaration, Dependency, Deps, Pin, Unread};
 use crate::files::Files;
 use crate::identity::Identity;
+use crate::reading::Types;
 use crate::version::TagScheme;
 
 /// The profile's name in a binding and a report.
 pub const PROFILE: &str = "nix-flake";
+
+/// The Package URL types of the identities it can declare: an input's
+/// repository on GitHub.
+pub const TYPES: Types = Types::Of(&["github"]);
 
 /// A dependency description over a Nix lock: its profile's name, the lock
 /// it reads, the file its claims are lines of, and how it locks an input

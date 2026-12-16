@@ -7,10 +7,14 @@
 use crate::declaration::{Declaration, Dependency, Deps, Pin, Unread};
 use crate::files::Files;
 use crate::identity::Identity;
+use crate::reading::Types;
 use crate::version::Rules;
 
 /// The profile's name in a binding and a report.
 pub const PROFILE: &str = "go";
+
+/// The Package URL types of the identities it can declare: a Go module.
+pub const TYPES: Types = Types::Of(&["golang"]);
 
 const MANIFEST: &str = "go.mod";
 

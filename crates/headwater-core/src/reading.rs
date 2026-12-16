@@ -21,20 +21,48 @@ use crate::{actions, cargo, container, devenv, flake, golang, mise, npm, python,
 /// tracks, none where it recognises none.
 pub type Description = fn(&Files) -> Option<Deps>;
 
-/// Every dependency description headwater has, by its profile's name, in
-/// the order a reading names them.
-pub const DESCRIPTIONS: [(&str, Description); 10] = [
-    (flake::PROFILE, flake::read),
-    (devenv::PROFILE, devenv::read),
-    (npm::PROFILE, npm::read),
-    (python::PROFILE, python::read),
-    (cargo::PROFILE, cargo::read),
-    (golang::PROFILE, golang::read),
-    (mise::PROFILE, mise::read),
-    (actions::PROFILE, actions::read),
-    (container::PROFILE, container::read),
-    (watch::PROFILE, watch::read),
+/// The Package URL types of the identities a dependency description can
+/// declare: these alone, or every type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Types {
+    Of(&'static [&'static str]),
+    Every,
+}
+
+impl Types {
+    /// Whether it holds the Package URL type `kind`, as `github`.
+    pub fn holds(&self, kind: &str) -> bool {
+        match self {
+            Types::Of(types) => types.contains(&kind),
+            Types::Every => true,
+        }
+    }
+}
+
+/// Every dependency description headwater has, by its profile's name, with
+/// the Package URL types of the identities it can declare, in the order a
+/// reading names them.
+pub const DESCRIPTIONS: [(&str, Types, Description); 10] = [
+    (flake::PROFILE, flake::TYPES, flake::read),
+    (devenv::PROFILE, devenv::TYPES, devenv::read),
+    (npm::PROFILE, npm::TYPES, npm::read),
+    (python::PROFILE, python::TYPES, python::read),
+    (cargo::PROFILE, cargo::TYPES, cargo::read),
+    (golang::PROFILE, golang::TYPES, golang::read),
+    (mise::PROFILE, mise::TYPES, mise::read),
+    (actions::PROFILE, actions::TYPES, actions::read),
+    (container::PROFILE, container::TYPES, container::read),
+    (watch::PROFILE, watch::TYPES, watch::read),
 ];
+
+/// The Package URL types the description of the profile's name `profile`
+/// can declare; none where no description is so named.
+pub fn types_of(profile: &str) -> Option<Types> {
+    DESCRIPTIONS
+        .iter()
+        .find(|(name, _, _)| *name == profile)
+        .map(|(_, types, _)| *types)
+}
 
 /// The repository state a report is of: its commit and whether it holds
 /// uncommitted changes, which every report names.
@@ -119,7 +147,7 @@ pub fn read_repository(path: &Path) -> Reading {
     let mut descriptions = Vec::new();
     let mut parts = Vec::new();
     let files = Files::tracked(path);
-    for (profile, read) in DESCRIPTIONS {
+    for (profile, _, read) in DESCRIPTIONS {
         if named.is_some_and(|named| !named.iter().any(|n| n == profile)) {
             continue;
         }

@@ -380,7 +380,7 @@ impl Config {
             toml::from_str(text).map_err(|e| ConfigError(e.message().to_string()))?;
         let descriptions: Vec<&str> = crate::reading::DESCRIPTIONS
             .iter()
-            .map(|(name, _)| *name)
+            .map(|(name, _, _)| *name)
             .collect();
         let seams = [
             (
