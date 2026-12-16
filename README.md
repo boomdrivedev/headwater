@@ -53,7 +53,13 @@ headwater check                                # each pin held to its dependency
 
 - **Reads declarations** a repository already has: a Nix flake, a devenv
   lock, npm, Python, Cargo, Go, mise, GitHub Actions, container images, and
-  a watch list for tools no manifest names.
+  a watch list for tools no manifest names. A flake's archive input on
+  timber's registry, a `flake = false` input at
+  `https://<registry>/<owner>/<repo>/<tag>/<repo>-…`, or at
+  `…/<tag>/<component>-…` where the `[[timber]]` entry that names the
+  repository names that `component`, is a pin of the tool
+  `pkg:github/<owner>/<repo>` at the version its tag spells, one
+  dependency with the tool's input on GitHub.
 - **Asks each package manager first**, read-only from the checkout in the
   asker's environment, so private registries answer too: `npm view`,
   `go list -m -versions`, `mise ls-remote`, and the configured registry's
@@ -69,8 +75,9 @@ headwater check                                # each pin held to its dependency
 - **Gives a brief for each release**, naming the ecosystem's own command for
   the move (`npm update`, `uv lock --upgrade-package`, `cargo update -p`,
   `go get`, `mise use`, and for a flake input pinned at a tag, an edit of the
-  input's ref in `flake.nix`, then `nix flake lock`), which whoever makes the
-  change runs; headwater never does.
+  input's ref, or of an archive's tag, in `flake.nix`, then
+  `nix flake lock`), which whoever makes the change runs; headwater never
+  does.
 - **Scans what matters most more often.** A repository names tiers of its
   dependencies, each with a cadence; a scan reaches the sources of the tiers
   that are due.
@@ -80,9 +87,12 @@ headwater check                                # each pin held to its dependency
   pin its channel never held. A declaration it cannot read fails the
   check where its address names a repository the binding names, or where
   it gives no address the check can parse; any other, as a third party's
-  tarball, is listed outside the check's scope and fails nothing. A dependency on a
-  branch is pinned at the commit its locks record; a scan offers it the
-  branch's head, and `headwater bump` moves it there.
+  tarball, is listed outside the check's scope and fails nothing. A
+  dependency on a branch is pinned at the commit its locks record; a scan
+  offers it the branch's head, and `headwater bump` moves it there. Where
+  the channel is a timber channel, the bump moves a flake input pinned at
+  a tag to the tag of the channel's head, and a tool's archive inputs with
+  it, in one commit.
 - **Says which packages a repository takes.** `.config/headwater.toml`'s
   `[updates] ignore` names the packages the repository takes no update
   of, a Package URL without a version outright or a prefix ending in `/`,

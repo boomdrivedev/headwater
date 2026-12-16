@@ -18,22 +18,28 @@ use crate::version::Rules;
 use crate::{actions, cargo, container, devenv, flake, golang, mise, npm, python, watch};
 
 /// A dependency description: what it reads of the files the checkout
-/// tracks, none where it recognises none.
-pub type Description = fn(&Files) -> Option<Deps>;
+/// tracks under the repository's binding, none where it recognises none.
+pub type Description = fn(&Files, &Config) -> Option<Deps>;
 
 /// Every dependency description headwater has, by its profile's name, in
-/// the order a reading names them.
+/// the order a reading names them. The two Nix locks read under the
+/// binding, which names the component of a tool's archive; every other
+/// description reads the files alone.
 pub const DESCRIPTIONS: [(&str, Description); 10] = [
-    (flake::PROFILE, flake::read),
-    (devenv::PROFILE, devenv::read),
-    (npm::PROFILE, npm::read),
-    (python::PROFILE, python::read),
-    (cargo::PROFILE, cargo::read),
-    (golang::PROFILE, golang::read),
-    (mise::PROFILE, mise::read),
-    (actions::PROFILE, actions::read),
-    (container::PROFILE, container::read),
-    (watch::PROFILE, watch::read),
+    (flake::PROFILE, |files, binding| {
+        flake::FLAKE.read(files, binding)
+    }),
+    (devenv::PROFILE, |files, binding| {
+        devenv::DEVENV.read(files, binding)
+    }),
+    (npm::PROFILE, |files, _| npm::read(files)),
+    (python::PROFILE, |files, _| python::read(files)),
+    (cargo::PROFILE, |files, _| cargo::read(files)),
+    (golang::PROFILE, |files, _| golang::read(files)),
+    (mise::PROFILE, |files, _| mise::read(files)),
+    (actions::PROFILE, |files, _| actions::read(files)),
+    (container::PROFILE, |files, _| container::read(files)),
+    (watch::PROFILE, |files, _| watch::read(files)),
 ];
 
 /// The repository state a report is of: its commit and whether it holds
@@ -124,7 +130,7 @@ pub fn read_repository(path: &Path) -> Reading {
         if named.is_some_and(|named| !named.iter().any(|n| n == profile)) {
             continue;
         }
-        let deps = read(&files);
+        let deps = read(&files, &config);
         // A description the binding names reads the checkout whether or
         // not it finds a file; with none named, one that recognises none
         // is not bound.
