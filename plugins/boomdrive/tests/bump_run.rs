@@ -338,3 +338,137 @@ fn branch_pin_run_a_lock_at_another_commit_is_not_moved() {
         devenv_lock(SCHEMAS_AT)
     );
 }
+
+const SYSTEMS: [&str; 3] = ["aarch64-darwin", "aarch64-linux", "x86_64-linux"];
+
+/// The commit flume's source input is locked at.
+const FLUME_AT: &str = "5b1f0a2e3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f";
+
+/// `flake.nix` and `flake.lock` pinning flume's source by the input
+/// `flume` at `source`, and its archive inputs for each of `SYSTEMS` at
+/// the tags of `archives`, each on timber's registry.
+fn flume_flake(source: &str, archives: [&str; 3]) -> (String, String) {
+    let mut nix =
+        format!("{{\n  inputs = {{\n    flume.url = \"github:boomdrivedev/flume/{source}\";\n");
+    let mut nodes = format!(
+        r#"{{"nodes": {{
+  "flume": {{"locked": {{"type": "github", "owner": "boomdrivedev", "repo": "flume", "rev": "{FLUME_AT}"}},
+             "original": {{"type": "github", "owner": "boomdrivedev", "repo": "flume", "ref": "{source}"}}}},
+"#
+    );
+    let mut root = String::from(r#""flume": "flume""#);
+    for (system, tag) in SYSTEMS.into_iter().zip(archives) {
+        let url = format!(
+            "https://registry.timber.dev/boomdrive/boomdrive/boomdrivedev/flume/{tag}/flume-{system}.tar.gz"
+        );
+        nix.push_str(&format!(
+            "    flume-{system} = {{\n      url = \"{url}\";\n      flake = false;\n    }};\n"
+        ));
+        nodes.push_str(&format!(
+            r#"  "flume-{system}": {{"flake": false,
+             "locked": {{"narHash": "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "type": "tarball", "url": "{url}"}},
+             "original": {{"type": "tarball", "url": "{url}"}}}},
+"#
+        ));
+        root.push_str(&format!(r#", "flume-{system}": "flume-{system}""#));
+    }
+    nix.push_str("  };\n}\n");
+    let lock = format!("{nodes}  \"root\": {{\"inputs\": {{{root}}}}}}},\n  \"root\": \"root\", \"version\": 7}}\n");
+    (nix, lock)
+}
+
+/// A scratch repository whose one commit holds `flake.nix` and
+/// `flake.lock` pinning flume's source and its three archive inputs at
+/// `v0.56.0`, and a `[[timber]]` entry holding flume to `stable`; and,
+/// untracked beside them, `flake.nix` and `flake.lock` prepared with
+/// flume's source at `v0.57.0` and its archives at the tags of `prepared`,
+/// which the plan's move copies in.
+fn flume_checkout(prepared: [&str; 3]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    git(path, &["init", "-q"]);
+    git(path, &["config", "user.name", "headwater's tests"]);
+    git(path, &["config", "user.email", "tests@headwater.invalid"]);
+    git(path, &["config", "commit.gpgsign", "false"]);
+    let (nix, lock) = flume_flake("v0.56.0", ["v0.56.0"; 3]);
+    std::fs::write(path.join("flake.nix"), nix).unwrap();
+    std::fs::write(path.join("flake.lock"), lock).unwrap();
+    std::fs::create_dir_all(path.join(".config")).unwrap();
+    std::fs::write(
+        path.join(".config/headwater.toml"),
+        "[[timber]]\nidentities = [\"pkg:github/boomdrivedev/flume\"]\nchannel = \"stable\"\n",
+    )
+    .unwrap();
+    git(
+        path,
+        &["add", "flake.nix", "flake.lock", ".config/headwater.toml"],
+    );
+    git(path, &["commit", "-q", "-m", "chore: flume at v0.56.0"]);
+    let (nix, lock) = flume_flake("v0.57.0", prepared);
+    std::fs::write(path.join("prepared.nix"), nix).unwrap();
+    std::fs::write(path.join("prepared.lock"), lock).unwrap();
+    dir
+}
+
+const FLUME_MOVE: &str = "cp prepared.nix flake.nix && cp prepared.lock flake.lock";
+
+/// The plan that moves flume's source and its archives from 0.56.0 to
+/// `stable`'s head, 0.57.0, by copying in the prepared files.
+fn flume_plan() -> Plan {
+    Plan {
+        planned: vec![Planned {
+            name: "flume".into(),
+            ..planned(
+                "pkg:github/boomdrivedev/flume",
+                "0.56.0",
+                "0.57.0",
+                vec![FLUME_MOVE.into()],
+            )
+        }],
+    }
+}
+
+/// Every input of flume reaches the release: the move is one commit of
+/// `flake.lock` and `flake.nix`.
+#[test]
+fn archive_input_run_every_input_at_the_release_is_one_commit() {
+    let dir = flume_checkout(["v0.57.0"; 3]);
+    let path = dir.path();
+    let ended = run(&flume_plan(), path, &mut Vec::new());
+    assert_eq!(ends(&ended), vec![&End::Moved(vec![FLUME_MOVE.into()])]);
+    assert_eq!(commits(path), "2");
+    assert_eq!(
+        git(path, &["log", "-1", "--format=%s"]).trim_end(),
+        "chore(deps): bump flume from 0.56.0 to 0.57.0"
+    );
+    assert_eq!(
+        git(path, &["show", "--name-only", "--format=", "HEAD"]),
+        "flake.lock\nflake.nix\n"
+    );
+    assert_eq!(tracked_changes(path), "");
+}
+
+/// `flume-aarch64-linux` is left at `v0.56.0`: flume is not moved, its pin
+/// short of the release, and `flake.nix` and `flake.lock` are as the last
+/// commit holds them.
+#[test]
+fn archive_input_run_an_archive_left_behind_is_not_moved() {
+    let dir = flume_checkout(["v0.57.0", "v0.56.0", "v0.57.0"]);
+    let path = dir.path();
+    let ended = run(&flume_plan(), path, &mut Vec::new());
+    assert_eq!(
+        ends(&ended),
+        vec![&End::NotMoved("its pin 0.56.0 is short of 0.57.0".into())]
+    );
+    assert_eq!(commits(path), "1");
+    assert_eq!(tracked_changes(path), "");
+    let (nix, lock) = flume_flake("v0.56.0", ["v0.56.0"; 3]);
+    assert_eq!(
+        std::fs::read_to_string(path.join("flake.nix")).unwrap(),
+        nix
+    );
+    assert_eq!(
+        std::fs::read_to_string(path.join("flake.lock")).unwrap(),
+        lock
+    );
+}
