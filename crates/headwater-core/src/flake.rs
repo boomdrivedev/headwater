@@ -273,10 +273,10 @@ impl NixLock {
 
     /// The move of `declaration`'s input to `version`, a release attested
     /// at `tags`. Pinned at a tag: an edit of each claim's line from the
-    /// ref the lock records to the release's tag, then the profile's lock;
-    /// none where the input has no claim, or no attested tag spells a
-    /// version as a pin's ref does. Otherwise, see
-    /// [`NixLock::move_to_commit`].
+    /// ref the lock records, or an archive input's address's tag, to the
+    /// release's tag, then the profile's lock; none where the input has no
+    /// claim, or no attested tag spells a version as a pin's ref does.
+    /// Otherwise, see [`NixLock::move_to_commit`].
     pub fn describe_move(
         &self,
         declaration: &Declaration,
@@ -288,9 +288,15 @@ impl NixLock {
         }
         let scheme = declaration.tag_scheme.as_ref()?;
         let tag = tag(scheme, version, tags)?;
-        // A known pin's ref holds no `/`, so it is the text after the last one.
-        let reference = declaration.says.rsplit('/').next()?;
-        self.edit_and_relock(declaration, reference, &tag)
+        let reference = if declaration.says.starts_with("github:") {
+            // A known pin's ref holds no `/`, so it is the text after the
+            // last one.
+            declaration.says.rsplit('/').next()?.to_string()
+        } else {
+            // An archive input says its address.
+            Archive::of(&declaration.says)?.tag
+        };
+        self.edit_and_relock(declaration, &reference, &tag)
     }
 
     /// The move of an input not pinned at a tag, whose lock records a
@@ -983,6 +989,46 @@ mod tests {
             Pin::Known("0.56.0".into())
         );
         assert_eq!(flume.pin(), Pin::Known("0.56.0".into()));
+    }
+
+    /// The declaration of `flume-aarch64-darwin` at `v0.56.0`, read beside
+    /// `nix` as `flake.nix`.
+    fn flume_darwin(nix: &str) -> Declaration {
+        let url = flume_archive("v0.56.0", "aarch64-darwin");
+        let deps = read_lock(
+            &lock_of(&[("flume-aarch64-darwin", archive_node(&url))]),
+            nix,
+        );
+        declared(&deps, "flume-aarch64-darwin").clone()
+    }
+
+    #[test]
+    fn archive_input_move_to_a_tag_attested() {
+        let url = flume_archive("v0.56.0", "aarch64-darwin");
+        let darwin = flume_darwin(&nix_with(&[(44, url_line(&url))]));
+        assert_eq!(darwin.claims, ["flake.nix:44"]);
+        assert_eq!(
+            describe_move(&darwin, "0.57.0", &tags(&["v0.57.0"])).as_deref(),
+            Some(
+                r"sed -i.orig -E -e '44s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock"
+            )
+        );
+    }
+
+    #[test]
+    fn archive_input_move_with_no_tag_attested_is_none() {
+        let url = flume_archive("v0.56.0", "aarch64-darwin");
+        let darwin = flume_darwin(&nix_with(&[(44, url_line(&url))]));
+        assert_eq!(darwin.claims, ["flake.nix:44"]);
+        assert_eq!(describe_move(&darwin, "0.57.0", &[]), None);
+    }
+
+    #[test]
+    fn archive_input_move_named_on_no_line_is_none() {
+        let other = flume_archive("v0.56.0", "x86_64-linux");
+        let darwin = flume_darwin(&nix_with(&[(52, url_line(&other))]));
+        assert!(darwin.claims.is_empty(), "{:?}", darwin.claims);
+        assert_eq!(describe_move(&darwin, "0.57.0", &tags(&["v0.57.0"])), None);
     }
 
     #[test]
