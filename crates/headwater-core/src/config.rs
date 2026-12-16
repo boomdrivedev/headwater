@@ -52,6 +52,7 @@ use serde::{Deserialize, Serialize};
 use time::Duration;
 
 use crate::identity::Identity;
+use crate::reading::Types;
 
 /// Where the file stands in a repository state.
 pub const PATH: &str = ".config/headwater.toml";
@@ -312,6 +313,20 @@ impl Entry<'_> {
             .max()
     }
 
+    /// Whether it names a dependency of the Package URL type `kind`, by its
+    /// spelling as `closeness` reads it: an identity of that type, or a
+    /// prefix that `pkg:<kind>/` begins, or that begins `pkg:<kind>/`.
+    fn names_type(&self, kind: &str) -> bool {
+        let start = format!("pkg:{kind}/");
+        self.identities()
+            .iter()
+            .any(|named| Identity::parse(named).is_some_and(|named| named.kind() == kind))
+            || self
+                .prefixes()
+                .iter()
+                .any(|prefix| start.starts_with(prefix.as_str()) || prefix.starts_with(&start))
+    }
+
     fn channel(&self) -> DependencyChannel {
         match self {
             Entry::Timber(t) => DependencyChannel::Timber {
@@ -546,6 +561,27 @@ impl Config {
     /// entry that names it closest, and none where no entry names it.
     pub fn dependency_channel(&self, identity: &Identity) -> Option<DependencyChannel> {
         self.closest(identity).map(|entry| entry.channel())
+    }
+
+    /// Whether a `[[timber]]` or `[[git]]` entry names a dependency of one
+    /// of `types`: an identity of one of them, or a prefix that such an
+    /// identity can begin; for every type, any entry that names an identity
+    /// or gives a prefix. `[tiers]` and `[updates] ignore` name no
+    /// dependency channel, and none of them is read.
+    pub fn names_dependency_of(&self, types: Types) -> bool {
+        let mut entries = self
+            .timber
+            .iter()
+            .map(Entry::Timber)
+            .chain(self.git.iter().map(Entry::Git));
+        match types {
+            Types::Every => {
+                entries.any(|entry| !entry.identities().is_empty() || !entry.prefixes().is_empty())
+            }
+            Types::Of(kinds) => {
+                entries.any(|entry| kinds.iter().any(|kind| entry.names_type(kind)))
+            }
+        }
     }
 
     /// The timber binding that answers for `identity`, where its dependency
@@ -806,5 +842,86 @@ channel = "stable"
         ] {
             assert!(!config.ignores(&Identity::parse(id).unwrap()), "{id}");
         }
+    }
+
+    /// Each Package URL type a description can declare, alone.
+    const TYPES: [&[&str]; 6] = [
+        &["github"],
+        &["docker"],
+        &["cargo"],
+        &["npm"],
+        &["pypi"],
+        &["golang"],
+    ];
+
+    /// The types of `TYPES` that an entry of `config` names, each asked
+    /// alone.
+    fn named(config: &Config) -> Vec<&'static str> {
+        TYPES
+            .into_iter()
+            .filter(|kinds| config.names_dependency_of(Types::Of(kinds)))
+            .map(|kinds| kinds[0])
+            .collect()
+    }
+
+    #[test]
+    fn unread_scope_an_identity_names_its_type() {
+        let config = Config::parse(
+            "[[git]]\nidentities = [\"pkg:github/boomdrivedev/schemas\"]\nbranch = \"stable\"\n",
+        )
+        .unwrap();
+        assert_eq!(named(&config), vec!["github"]);
+        assert!(config.names_dependency_of(Types::Of(&["cargo", "github"])));
+        let config =
+            Config::parse("[[timber]]\nidentities = [\"pkg:cargo/weir\"]\nchannel = \"stable\"\n")
+                .unwrap();
+        assert_eq!(named(&config), vec!["cargo"]);
+    }
+
+    #[test]
+    fn unread_scope_a_prefix_names_the_type_it_begins() {
+        let config = Config::parse(TEXT).unwrap();
+        assert_eq!(named(&config), vec!["github"]);
+        assert!(config.names_dependency_of(Types::Of(&["golang", "github"])));
+        assert!(!config.names_dependency_of(Types::Of(&["golang", "docker"])));
+    }
+
+    #[test]
+    fn unread_scope_a_prefix_shorter_than_a_type_names_every_type() {
+        let config =
+            Config::parse("[[timber]]\nprefixes = [\"pkg:\"]\nchannel = \"stable\"\n").unwrap();
+        assert_eq!(named(&config), TYPES.map(|kinds| kinds[0]).to_vec());
+        // `pkg:go` begins `pkg:golang/`, and not `pkg:github/`.
+        let config =
+            Config::parse("[[timber]]\nprefixes = [\"pkg:go\"]\nchannel = \"stable\"\n").unwrap();
+        assert_eq!(named(&config), vec!["golang"]);
+    }
+
+    #[test]
+    fn unread_scope_tiers_and_ignore_name_no_type() {
+        let config = Config::parse(
+            "[tiers.family]\nprefixes = [\"pkg:github/boomdrivedev/\"]\n\n[tiers.favorites]\nidentities = [\"pkg:cargo/weir\"]\n\n[updates]\nignore = [\"pkg:npm/left-pad\", \"pkg:github/acme/\"]\n",
+        )
+        .unwrap();
+        assert!(named(&config).is_empty());
+        assert!(!config.names_dependency_of(Types::Every));
+    }
+
+    #[test]
+    fn unread_scope_every_is_named_by_any_entry() {
+        for text in [
+            "[[timber]]\nidentities = [\"pkg:cargo/weir\"]\nchannel = \"stable\"\n",
+            "[[git]]\nprefixes = [\"pkg:github/boomdrivedev/\"]\nbranch = \"stable\"\n",
+        ] {
+            let config = Config::parse(text).unwrap();
+            assert!(config.names_dependency_of(Types::Every), "{text}");
+        }
+    }
+
+    #[test]
+    fn unread_scope_no_entry_names_no_type() {
+        let config = Config::default();
+        assert!(named(&config).is_empty());
+        assert!(!config.names_dependency_of(Types::Every));
     }
 }
