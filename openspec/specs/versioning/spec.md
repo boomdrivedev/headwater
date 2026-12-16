@@ -62,7 +62,7 @@ output for git-cliff to write, so headwater takes no release commit.
 #### Scenario: A push to main
 
 - **WHEN** `.github/workflows/ci.yml` runs on a push to main
-- **THEN** it builds the flake on each platform, runs the fast checks of the crates, the plugin and the site on each platform, and checks the Conventional Commits since the newest `v*` tag, and makes no commit, no tag and no GitHub release
+- **THEN** it builds the flake on each platform, runs the fast checks of the crates, the plugin and the site on each platform, and makes no commit, no tag and no GitHub release
 
 #### Scenario: The notes' template
 
@@ -186,3 +186,48 @@ be in the tree, and `[acceptance]` SHALL require a provenance that
 
 - **WHEN** `root:release-cases` gives, each in a copy of the tree, a policy with no `[acceptance]`, and one whose `[acceptance]` requires a provenance by `laptop`
 - **THEN** `root:release` fails over each copy, naming `.config/timber.toml` and `[acceptance]`
+
+### Requirement: The commit hook and the shell take one asserted convco
+
+`devenv.nix` SHALL name the version of convco, SHALL assert it on
+nixpkgs' package, and SHALL give that package to the commit-msg hook and
+to the shell's `PATH` (`tools-at-their-pinned-versions@274efe1244ff`).
+
+#### Scenario: The shell's convco
+
+- **WHEN** the devenv shell is entered
+- **THEN** `convco --version` prints 0.6.3, and the commit-msg hook runs the same convco
+
+### Requirement: root:commits checks each commit with the commit hook's convco
+
+The task `root:commits` SHALL run the shell's convco with the hook's
+flags, `--config .versionrc` and no other, over the commits since the
+newest tag `v<major>.<minor>.<patch>` by version, or over every commit
+where there is none, merge commits left out. It SHALL be tagged
+`check-static`, so each branch's gate runs it, and SHALL never replay a
+cached run.
+
+#### Scenario: The tree as it lands
+
+- **WHEN** `root:commits` runs over the tree
+- **THEN** convco 0.6.3 finds every commit since the newest release tag conventional by `.versionrc`, and the task passes
+
+#### Scenario: A commit that is not conventional since the newest tag
+
+- **WHEN** a commit since the newest release tag is not a Conventional Commit by `.versionrc`
+- **THEN** `root:commits` fails and names the commit
+
+#### Scenario: A commit that is not conventional before the newest tag
+
+- **WHEN** a commit that the newest release tag reaches is not a Conventional Commit
+- **THEN** `root:commits` passes
+
+#### Scenario: No release tag
+
+- **WHEN** the history holds no tag `v<major>.<minor>.<patch>`
+- **THEN** `root:commits` checks every commit
+
+#### Scenario: The hook and the task agree
+
+- **WHEN** the commit-msg hook refuses a message
+- **THEN** `root:commits` fails a commit with that message, since both run the same convco with `--config .versionrc`
