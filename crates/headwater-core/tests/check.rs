@@ -1,14 +1,18 @@
 //! `headwater check`'s judgement over readings built here and the answers
 //! their dependency channels gave: each pin of each declaration of every
 //! dependency that has a dependency channel is held, refused or
-//! unreached, and a dependency with none is counted and asked nothing.
+//! unreached, a dependency with none is counted and asked nothing, and a
+//! declaration that could not be read fails the check where an address it
+//! gives names a repository the binding names, or where it gives none the
+//! check can parse, and is listed outside the check's scope otherwise.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use headwater_core::check::{asks, judge, Asked, Check, Verdict};
+use headwater_core::check::{asks, judge, Asked, Check, Scope, UnreadCheck, Verdict};
 use headwater_core::config::DependencyChannel;
-use headwater_core::declaration::{Declaration, Dependency, Deps, Pin, Unread};
+use headwater_core::declaration::{Declaration, Dependency, Deps, Input, Pin, Unread};
+use headwater_core::reading::DESCRIPTIONS;
 use headwater_core::seams::{BranchAnswer, ChannelAnswered, ChannelAnswers, ChannelHeld};
 use headwater_core::{Config, Identity, Reading, RepositoryState, TagScheme};
 
@@ -54,7 +58,7 @@ fn on_github(repo: &str, declarations: Vec<Declaration>) -> Dependency {
     }
 }
 
-fn reading(dependencies: Vec<Dependency>, unread: Vec<Unread>) -> Reading {
+fn reading(binding: &str, dependencies: Vec<Dependency>, unread: Vec<Unread>) -> Reading {
     Reading {
         state: RepositoryState {
             path: PathBuf::from("/work/consumer"),
@@ -65,7 +69,7 @@ fn reading(dependencies: Vec<Dependency>, unread: Vec<Unread>) -> Reading {
             dependencies,
             unread,
         },
-        config: Config::parse(BINDING).unwrap(),
+        config: Config::parse(binding).unwrap(),
         descriptions: vec!["fixture".into()],
     }
 }
@@ -116,6 +120,7 @@ fn only(check: &Check) -> &Verdict {
 #[test]
 fn dependency_channel_a_version_only_beta_held_is_refused_naming_the_head() {
     let reading = reading(
+        BINDING,
         vec![on_github(
             "flume",
             vec![declared(
@@ -139,6 +144,7 @@ fn dependency_channel_a_version_only_beta_held_is_refused_naming_the_head() {
 #[test]
 fn dependency_channel_a_version_the_channel_left_is_held() {
     let reading = reading(
+        BINDING,
         vec![on_github(
             "flume",
             vec![declared(
@@ -158,6 +164,7 @@ fn dependency_channel_a_version_the_channel_left_is_held() {
 #[test]
 fn dependency_channel_a_commit_behind_the_head_is_held() {
     let reading = reading(
+        BINDING,
         vec![on_github(
             "schemas",
             vec![declared(
@@ -184,6 +191,7 @@ fn dependency_channel_a_commit_behind_the_head_is_held() {
 #[test]
 fn dependency_channel_a_commit_off_the_line_is_refused() {
     let reading = reading(
+        BINDING,
         vec![on_github(
             "schemas",
             vec![declared(
@@ -210,6 +218,7 @@ fn dependency_channel_a_commit_off_the_line_is_refused() {
 #[test]
 fn dependency_channel_an_unknown_pin_on_a_timber_channel_is_refused() {
     let reading = reading(
+        BINDING,
         vec![on_github(
             "sluice",
             vec![declared(
@@ -233,6 +242,7 @@ fn dependency_channel_an_unknown_pin_on_a_timber_channel_is_refused() {
 #[test]
 fn dependency_channel_a_commit_not_recorded_is_refused() {
     let reading = reading(
+        BINDING,
         vec![on_github(
             "schemas",
             vec![declared(
@@ -255,6 +265,7 @@ fn dependency_channel_a_commit_not_recorded_is_refused() {
 #[test]
 fn dependency_channel_an_unreached_channel_fails_the_pin() {
     let reading = reading(
+        BINDING,
         vec![on_github(
             "flume",
             vec![declared(
@@ -279,16 +290,11 @@ fn dependency_channel_an_unreached_channel_fails_the_pin() {
     assert_eq!(check.counts.unreached, 1);
 }
 
-/// lodash, which no entry names, is asked of no channel and counted; an
-/// unread declaration is named and fails nothing.
+/// lodash, which no entry names, is asked of no channel and counted.
 #[test]
 fn dependency_channel_a_dependency_with_no_channel_is_counted_and_not_asked() {
-    let unread = Unread {
-        description: "npm".into(),
-        location: "apps/package-lock.json".into(),
-        reason: "it does not parse".into(),
-    };
     let reading = reading(
+        BINDING,
         vec![Dependency {
             identity: Identity::parse("pkg:npm/lodash").unwrap(),
             declarations: vec![declared(
@@ -298,13 +304,12 @@ fn dependency_channel_a_dependency_with_no_channel_is_counted_and_not_asked() {
                 None,
             )],
         }],
-        vec![unread.clone()],
+        vec![],
     );
     assert!(asks(&reading).is_empty());
     let check = judge(&reading, &ChannelAnswers::default());
     assert!(check.pins.is_empty());
     assert_eq!(check.counts.no_channel, 1);
-    assert_eq!(check.unread, vec![unread]);
     assert!(check.passed());
 }
 
@@ -313,6 +318,7 @@ fn dependency_channel_a_dependency_with_no_channel_is_counted_and_not_asked() {
 #[test]
 fn dependency_channel_each_declaration_is_its_own_pin() {
     let reading = reading(
+        BINDING,
         vec![on_github(
             "flume",
             vec![
@@ -337,6 +343,302 @@ fn dependency_channel_each_declaration_is_its_own_pin() {
         ]
     );
     assert_eq!(check.counts.held, 2);
+}
+
+/// timber's `stable` for each of boomdrivedev's repositories.
+const BOOMDRIVEDEV: &str = r#"
+[[timber]]
+prefixes = ["pkg:github/boomdrivedev/"]
+channel = "stable"
+"#;
+
+/// boomdrive-cloud's closed binary for one system: an archive on timber's
+/// registry, which the flake description reads as an input of type
+/// `tarball`.
+const BOOMDRIVE_ARCHIVE: &str = "https://registry.timber.dev/boomdrive/boomdrive/boomdrivedev/boomdrive-cloud/v1.4.0/boomdrive-aarch64-darwin.tar.gz";
+
+fn unread(description: &str, location: &str, reason: &str, input: Option<Input>) -> Unread {
+    Unread {
+        description: description.into(),
+        location: location.into(),
+        reason: reason.into(),
+        input,
+    }
+}
+
+/// The root input `name` of `flake.lock`, of type `tarball` at `url`.
+fn tarball(name: &str, url: &str) -> Unread {
+    unread(
+        "nix-flake",
+        &format!("flake.lock#/nodes/{name}"),
+        &format!("the input {name} is of type tarball, and only an input the lock records on GitHub, or a tool's archive at its release's address, has an identity (C.2)"),
+        Some(Input::new("tarball", url)),
+    )
+}
+
+/// `Cargo.toml#/dependencies/serde`, unread since `Cargo.lock` does not
+/// parse, which gives no input.
+fn serde_unread() -> Unread {
+    unread(
+        "cargo",
+        "Cargo.toml#/dependencies/serde",
+        "the lock Cargo.lock does not parse: expected `=`, found newline",
+        None,
+    )
+}
+
+/// flume at 0.31.0, which its `stable` held.
+fn flume_held() -> Dependency {
+    on_github(
+        "flume",
+        vec![declared(
+            "flake.lock#/nodes/flume",
+            "flume",
+            known("0.31.0"),
+            None,
+        )],
+    )
+}
+
+/// The scope of each unread declaration of `check`, by its location.
+fn scopes(check: &Check) -> Vec<(&str, &Scope)> {
+    check
+        .unread
+        .iter()
+        .map(|unread| (unread.location.as_str(), &unread.scope))
+        .collect()
+}
+
+fn bound(repository: &str) -> Scope {
+    Scope::Bound {
+        repository: repository.into(),
+    }
+}
+
+#[test]
+fn repository_scope_an_archive_whose_address_names_a_bound_repository_fails() {
+    let reading = reading(
+        BOOMDRIVEDEV,
+        vec![flume_held()],
+        vec![tarball("boomdrive-aarch64-darwin", BOOMDRIVE_ARCHIVE)],
+    );
+    let check = judge(&reading, &answers());
+    assert_eq!(
+        check.unread,
+        vec![UnreadCheck {
+            description: "nix-flake".into(),
+            location: "flake.lock#/nodes/boomdrive-aarch64-darwin".into(),
+            reason: "the input boomdrive-aarch64-darwin is of type tarball, and only an input the lock records on GitHub, or a tool's archive at its release's address, has an identity (C.2)".into(),
+            input: Some(Input::new("tarball", BOOMDRIVE_ARCHIVE)),
+            scope: bound("boomdrivedev/boomdrive-cloud"),
+            fails: true,
+        }]
+    );
+    assert_eq!(check.counts.held, 1);
+    assert_eq!(check.counts.unread, 1);
+    assert!(!check.passed());
+}
+
+#[test]
+fn repository_scope_an_archive_outside_the_binding_passes() {
+    let binding =
+        "[[timber]]\nidentities = [\"pkg:github/boomdrivedev/flume\"]\nchannel = \"stable\"\n";
+    let reading = reading(
+        binding,
+        vec![flume_held()],
+        vec![tarball("boomdrive-aarch64-darwin", BOOMDRIVE_ARCHIVE)],
+    );
+    let check = judge(&reading, &answers());
+    assert_eq!(
+        scopes(&check),
+        vec![(
+            "flake.lock#/nodes/boomdrive-aarch64-darwin",
+            &Scope::Outside
+        )]
+    );
+    assert!(!check.unread[0].fails);
+    assert_eq!(check.counts.unread, 0);
+    assert!(check.passed());
+}
+
+/// crew's `pendingyou` and Boomdrive's `rex` in `flake.lock`, and flume's
+/// `rex` in `devenv.lock`, as their locks record them.
+#[test]
+fn repository_scope_third_parties_tarballs_are_outside_and_pass() {
+    let mut rex_in_devenv = tarball(
+        "rex",
+        "https://pkgs.superlogical.com/rex/nix/stable/1.0.1.tar.gz",
+    );
+    rex_in_devenv.description = "devenv".into();
+    rex_in_devenv.location = "devenv.lock#/nodes/rex".into();
+    rex_in_devenv.reason = "the input rex is of type tarball, and only an input the lock records on GitHub has an identity (C.2)".into();
+    let reading = reading(
+        BOOMDRIVEDEV,
+        vec![flume_held()],
+        vec![
+            tarball(
+                "pendingyou",
+                "https://registry.npmjs.org/pendingyou/-/pendingyou-0.41.0.tgz",
+            ),
+            tarball(
+                "rex",
+                "https://pkgs.superlogical.com/rex/nix/preview/0.1.0-preview.14.tar.gz",
+            ),
+            rex_in_devenv,
+        ],
+    );
+    let check = judge(&reading, &answers());
+    assert_eq!(
+        scopes(&check),
+        vec![
+            ("flake.lock#/nodes/pendingyou", &Scope::Outside),
+            ("flake.lock#/nodes/rex", &Scope::Outside),
+            ("devenv.lock#/nodes/rex", &Scope::Outside),
+        ]
+    );
+    assert!(check.unread.iter().all(|unread| !unread.fails));
+    assert!(check
+        .unread
+        .iter()
+        .all(|unread| unread.input.as_ref().is_some_and(|i| i.kind == "tarball")));
+    assert_eq!(check.counts.unread, 0);
+    assert!(check.passed());
+}
+
+#[test]
+fn repository_scope_an_address_that_cannot_be_parsed_fails() {
+    let reading = reading(
+        BOOMDRIVEDEV,
+        vec![flume_held()],
+        vec![tarball("odd", "odd-archive")],
+    );
+    let check = judge(&reading, &answers());
+    assert_eq!(
+        scopes(&check),
+        vec![("flake.lock#/nodes/odd", &Scope::Unparsed)]
+    );
+    assert!(check.unread[0].fails);
+    assert_eq!(check.counts.unread, 1);
+    assert!(!check.passed());
+}
+
+#[test]
+fn repository_scope_an_indirect_input_resolved_to_a_bound_repository_fails() {
+    let binding =
+        "[[git]]\nidentities = [\"pkg:github/boomdrivedev/schemas\"]\nbranch = \"stable\"\n";
+    let reading = reading(
+        binding,
+        vec![],
+        vec![unread(
+            "nix-flake",
+            "flake.lock#/nodes/schemas",
+            "the input schemas is of type indirect, and only an input the lock records on GitHub, or a tool's archive at its release's address, has an identity (C.2)",
+            Some(Input {
+                kind: "indirect".into(),
+                address: "flake:schemas".into(),
+                locked: Some(format!("github:boomdrivedev/schemas/{BEHIND}")),
+            }),
+        )],
+    );
+    let check = judge(&reading, &ChannelAnswers::default());
+    assert_eq!(
+        scopes(&check),
+        vec![("flake.lock#/nodes/schemas", &bound("boomdrivedev/schemas"))]
+    );
+    assert!(!check.passed());
+}
+
+#[test]
+fn repository_scope_a_git_dependency_on_another_host_is_outside() {
+    let reading = reading(
+        BOOMDRIVEDEV,
+        vec![],
+        vec![unread(
+            "cargo",
+            "Cargo.toml#/dependencies/a",
+            "a names the git repository https://gitlab.com/acme/a.git on gitlab.com, and only one on GitHub has an identity (C.2)",
+            Some(Input::new("git", "https://gitlab.com/acme/a.git")),
+        )],
+    );
+    let check = judge(&reading, &ChannelAnswers::default());
+    assert_eq!(
+        scopes(&check),
+        vec![("Cargo.toml#/dependencies/a", &Scope::Outside)]
+    );
+    assert!(check.passed());
+}
+
+/// A file of each description that does not parse, and the tiers
+/// declaration's, give no address, so each fails, whatever the binding
+/// names.
+#[test]
+fn repository_scope_an_unread_with_no_address_fails() {
+    let mut unreads: Vec<Unread> = DESCRIPTIONS
+        .iter()
+        .map(|(profile, _)| unread(profile, profile, "it does not parse", None))
+        .collect();
+    unreads.push(unread(
+        "tiers declaration",
+        ".config/headwater.toml",
+        "it does not parse",
+        None,
+    ));
+    unreads.push(serde_unread());
+    for binding in [BOOMDRIVEDEV, ""] {
+        let reading = reading(binding, vec![], unreads.clone());
+        let check = judge(&reading, &ChannelAnswers::default());
+        assert!(
+            check
+                .unread
+                .iter()
+                .all(|unread| unread.fails && unread.scope == Scope::Unparsed),
+            "{:?}",
+            check.unread
+        );
+        assert_eq!(check.counts.unread, DESCRIPTIONS.len() + 2);
+        assert!(!check.passed());
+    }
+}
+
+/// A `[[timber]]` entry of a crate names no repository, so an archive's
+/// address names none the binding names.
+#[test]
+fn repository_scope_a_crate_binding_names_no_repository() {
+    let binding = "[[timber]]\nidentities = [\"pkg:cargo/weir\"]\nchannel = \"stable\"\n";
+    let reading = reading(
+        binding,
+        vec![],
+        vec![tarball("boomdrive-aarch64-darwin", BOOMDRIVE_ARCHIVE)],
+    );
+    let check = judge(&reading, &ChannelAnswers::default());
+    assert_eq!(
+        scopes(&check),
+        vec![(
+            "flake.lock#/nodes/boomdrive-aarch64-darwin",
+            &Scope::Outside
+        )]
+    );
+    assert!(check.passed());
+}
+
+#[test]
+fn repository_scope_every_pin_held_and_a_file_with_no_address_fails() {
+    let reading = reading(
+        BOOMDRIVEDEV,
+        vec![flume_held()],
+        vec![unread(
+            "npm",
+            "package.json",
+            "package.json does not parse: expected value at line 1 column 1",
+            None,
+        )],
+    );
+    let check = judge(&reading, &answers());
+    assert_eq!(only(&check), &Verdict::Held);
+    assert_eq!(scopes(&check), vec![("package.json", &Scope::Unparsed)]);
+    assert_eq!(check.counts.held, 1);
+    assert_eq!(check.counts.unread, 1);
+    assert!(!check.passed());
 }
 
 /// The address on timber's registry of flume's archive for `system` at
@@ -382,7 +684,7 @@ fn flume_and_its_archives(archives: [&str; 3]) -> Reading {
     ]))
     .unwrap();
     assert!(deps.unread.is_empty(), "{:?}", deps.unread);
-    reading(deps.dependencies, deps.unread)
+    reading(BINDING, deps.dependencies, deps.unread)
 }
 
 /// flume's `stable`, promoted to 0.56.0, its head.

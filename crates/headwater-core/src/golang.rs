@@ -40,6 +40,7 @@ pub fn read(files: &Files) -> Option<Deps> {
                 description: PROFILE.to_string(),
                 location: path.to_string(),
                 reason: format!("{path} does not parse: {reason}"),
+                input: None,
             }),
             Ok(required) => {
                 for one in required {
@@ -49,6 +50,7 @@ pub fn read(files: &Files) -> Option<Deps> {
                             description: PROFILE.to_string(),
                             location: format!("{path}:{}", one.line),
                             reason: format!("{} is no module path", one.module),
+                            input: None,
                         });
                         continue;
                     };

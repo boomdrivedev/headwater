@@ -490,14 +490,45 @@ nothing, and asks every channel on every run:
 $ headwater check
 flume 0.32.0 at flake.lock#/nodes/flume, timber stable: refused: flume's stable never held 0.32.0; its head is 0.31.2
 schemas commit 3713d3138a934704e357f70c646e2c693f96c8ba at flake.lock#/nodes/schemas, branch stable: held
-1 held, 1 refused, 0 unreached; 41 dependencies with no dependency channel
+1 held, 1 refused, 0 unreached, 0 unread; 41 dependencies with no dependency channel
 $ echo $?
 1
 ```
 
-It exits 0 where every pin is held, 1 where one is refused or
-unreached, and 2 where it refuses its input, a binding it cannot read
-among them; `--json` gives the same as one document. It is a required
+A declaration the check could not read is in its scope where it may
+hold a pin the check judges. Its dependency description gives the input
+it fetches, where it read one: a flake input's type and address, a
+Cargo git dependency's URL, an npm or Python address off its registry
+and GitHub, a mise tool on a backend headwater does not read. An address
+names the repository `<owner>/<repo>` as `github:<owner>/<repo>`, or as
+two segments of its path that stand one after the other. A declaration
+whose address names a repository a `[[timber]]` or `[[git]]` entry
+names, outright or by a prefix, is unread and fails the check; so does
+one that gives no address, as a `Cargo.lock` that does not parse, or an
+address the check cannot parse. Any other is listed outside the check's
+scope with its type and address, and fails nothing. Under the prefix
+`pkg:github/boomdrivedev/`, which names no component, a third party's
+tarball passes, and the closed binary's archive, whose file is named for
+neither its repository nor a component the binding names, fails, since
+its path names its repository:
+
+```text
+$ headwater check
+schemas commit 3713d3138a934704e357f70c646e2c693f96c8ba at flake.lock#/nodes/schemas, branch stable: held
+flake.lock#/nodes/rex (nix-flake): outside the check's scope: tarball https://pkgs.superlogical.com/rex/nix/preview/0.1.0-preview.14.tar.gz names no repository the binding names: the input rex is of type tarball, …
+flake.lock#/nodes/boomdrive-aarch64-darwin (nix-flake): unread: tarball https://registry.timber.dev/boomdrive/boomdrive/boomdrivedev/boomdrive-cloud/v1.4.0/boomdrive-aarch64-darwin.tar.gz names boomdrivedev/boomdrive-cloud: the input boomdrive-aarch64-darwin is of type tarball, …
+Cargo.toml#/dependencies/serde (cargo): unread: the lock Cargo.lock does not parse: …
+1 held, 0 refused, 0 unreached, 2 unread; 41 dependencies with no dependency channel
+$ echo $?
+1
+```
+
+It exits 0 where every pin is held and every declaration in its scope
+was read, 1 where a pin is refused or unreached or a declaration in its
+scope is unread, and 2 where it refuses its input, a binding it cannot
+read among them; `--json` gives the same as one document, giving each
+unread declaration's type, address, scope (`bound`, `outside` or
+`unparsed`) and whether it fails the check. It is a required
 check of the consumer's main gate alone, a moon task `headwater:check`
 that runs `headwater check`, so a bolt may pin a beta artifact to test
 against staging, and main takes only what each channel held:

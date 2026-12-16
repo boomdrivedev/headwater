@@ -8,7 +8,7 @@
 //! unread: its backend is the registry's, and a description's answer never
 //! depends on the host.
 
-use crate::declaration::{Declaration, Dependency, Deps, Pin, Unread};
+use crate::declaration::{Declaration, Dependency, Deps, Input, Pin, Unread, Unreadable};
 use crate::files::{self, Files};
 use crate::identity::Identity;
 use crate::python;
@@ -78,7 +78,9 @@ pub fn read(files: &Files) -> Option<Deps> {
                     identity,
                     declarations: vec![declaration],
                 }),
-                Err(reason) => deps.unread.push(unread(&one.location, reason)),
+                Err(unreadable) => deps
+                    .unread
+                    .push(Unread::of(PROFILE, &one.location, unreadable)),
             }
         }
     }
@@ -86,11 +88,7 @@ pub fn read(files: &Files) -> Option<Deps> {
 }
 
 fn unread(location: &str, reason: String) -> Unread {
-    Unread {
-        description: PROFILE.to_string(),
-        location: location.to_string(),
-        reason,
-    }
+    Unread::of(PROFILE, location, reason.into())
 }
 
 /// The tools of `[tools]`: a version, a list of them, or a table with a
@@ -156,7 +154,7 @@ const CORE_WITH_NO_UPSTREAM: [&str; 1] = ["java"];
 /// The identity of a tool as written, and its tag scheme where headwater's
 /// table of core tools gives one. A core tool is written bare or on its
 /// `core:` backend.
-fn identity(tool: &str) -> Result<(Identity, Option<TagScheme>), String> {
+fn identity(tool: &str) -> Result<(Identity, Option<TagScheme>), Unreadable> {
     let core = tool.strip_prefix("core:").unwrap_or(tool);
     if let Some((_, owner, repo, prefix)) = CORE.iter().find(|(name, ..)| *name == core) {
         let scheme = TagScheme {
@@ -166,27 +164,40 @@ fn identity(tool: &str) -> Result<(Identity, Option<TagScheme>), String> {
         return Ok((Identity::github(owner, repo), Some(scheme)));
     }
     if CORE_WITH_NO_UPSTREAM.contains(&core) {
-        return Err(format!(
-            "{tool} is a core tool of mise that names no one upstream repository, and so has no identity (design D3)"
+        return Err(Unreadable::fetching(
+            Input::new("core", &format!("core:{core}")),
+            format!(
+                "{tool} is a core tool of mise that names no one upstream repository, and so has no identity (design D3)"
+            ),
         ));
     }
     if core != tool {
-        return Err(format!("{tool} names no core tool of mise"));
+        return Err(Unreadable::fetching(
+            Input::by_scheme(tool),
+            format!("{tool} names no core tool of mise"),
+        ));
     }
     let Some((backend, name)) = tool.split_once(':') else {
         return Err(format!(
             "{tool} is a short name of mise's registry, which gives its backend; a backend written in mise.toml, as github:, ubi:, cargo:, npm:, pipx: or go:, lets headwater read it"
-        ));
+        )
+        .into());
     };
     // A tool's options, `ubi:owner/repo[exe=x]`, are not its name.
     let name = name.split('[').next().unwrap_or(name);
+    let fetching = |reason: String| {
+        Err(Unreadable::fetching(
+            Input::new(backend, &format!("{backend}:{name}")),
+            reason,
+        ))
+    };
     let parsed = match backend {
         "github" | "ubi" => name
             .split_once('/')
             .filter(|(owner, repo)| !owner.is_empty() && !repo.is_empty() && !repo.contains('/'))
             .map(|(owner, repo)| Identity::github(owner, repo)),
         "cargo" if !crate_name(name) => {
-            return Err(format!(
+            return fetching(format!(
                 "{tool} names {name}, no crate of a registry, as mise's cargo backend builds one from a git repository"
             ))
         }
@@ -196,21 +207,21 @@ fn identity(tool: &str) -> Result<(Identity, Option<TagScheme>), String> {
             None => Identity::parse(&format!("pkg:npm/{name}")),
         },
         "pipx" if !pypi_name(name) => {
-            return Err(format!(
+            return fetching(format!(
                 "{tool} names {name}, no package of PyPI, as mise's pipx backend installs one from a repository"
             ))
         }
         "pipx" => Identity::parse(&format!("pkg:pypi/{}", python::normalise(name))),
         "go" => Identity::parse(&format!("pkg:golang/{name}")),
         _ => {
-            return Err(format!(
-            "{tool} is on mise's {backend} backend, which is not stated in a form headwater reads"
-        ))
+            return fetching(format!(
+                "{tool} is on mise's {backend} backend, which is not stated in a form headwater reads"
+            ))
         }
     };
     parsed
         .map(|identity| (identity, None))
-        .ok_or_else(|| format!("{tool} names no package of its {backend} backend"))
+        .ok_or_else(|| format!("{tool} names no package of its {backend} backend").into())
 }
 
 /// Whether `name` is a crate's name: letters, digits, `-` and `_`.
@@ -232,7 +243,7 @@ fn pypi_name(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
 }
 
-fn declaration(named: &Named) -> Result<(Identity, Declaration), String> {
+fn declaration(named: &Named) -> Result<(Identity, Declaration), Unreadable> {
     let (identity, tag_scheme) = identity(&named.tool)?;
     let rules = Rules::of(&identity, &tag_scheme.clone().unwrap_or_default());
     let version = named.version.trim();
@@ -538,6 +549,37 @@ mod tests {
         assert_eq!(node.declarations.len(), 2);
         assert_eq!(node.declarations[1].location, ".tool-versions:3");
         assert_eq!(deps.unread[0].location, ".tool-versions:2");
+    }
+
+    #[test]
+    fn repository_scope_a_mise_backend_gives_the_tool_as_written() {
+        let deps = read_files(&[(
+            "mise.toml",
+            "[tools]\n\"aqua:BurntSushi/ripgrep\" = \"14.1.1\"\n\"cargo:https://github.com/acme/tool\" = \"1.0.0\"\njava = \"21.0.2\"\nshellcheck = \"0.10.0\"\n",
+        )]);
+        let inputs: Vec<_> = deps
+            .unread
+            .iter()
+            .map(|u| (u.location.as_str(), u.input.clone()))
+            .collect();
+        assert_eq!(
+            inputs,
+            vec![
+                (
+                    "mise.toml#/tools/aqua:BurntSushi/ripgrep",
+                    Some(Input::new("aqua", "aqua:BurntSushi/ripgrep"))
+                ),
+                (
+                    "mise.toml#/tools/cargo:https://github.com/acme/tool",
+                    Some(Input::new("cargo", "cargo:https://github.com/acme/tool"))
+                ),
+                (
+                    "mise.toml#/tools/java",
+                    Some(Input::new("core", "core:java"))
+                ),
+                ("mise.toml#/tools/shellcheck", None),
+            ]
+        );
     }
 
     #[test]

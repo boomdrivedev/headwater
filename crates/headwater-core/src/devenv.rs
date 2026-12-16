@@ -190,6 +190,19 @@ mod tests {
     }
 
     #[test]
+    fn repository_scope_a_devenv_tarball_gives_its_type_and_address() {
+        let url = "https://pkgs.superlogical.com/rex/nix/stable/1.0.1.tar.gz";
+        let lock = LOCK.replace(
+            r#""original": {"owner": "numtide", "repo": "treefmt-nix", "type": "github"}"#,
+            &format!(r#""original": {{"type": "tarball", "url": "{url}"}}"#),
+        );
+        let deps = read(&Files::inline([("devenv.lock", lock.as_str())])).unwrap();
+        let input = deps.unread[0].input.as_ref().unwrap();
+        assert_eq!(input.kind, "tarball");
+        assert_eq!(input.address, url);
+    }
+
+    #[test]
     fn branch_pin_devenv_carries_the_locked_revision() {
         let deps = weir();
         let schemas = &dependency(&deps, "pkg:github/boomdrivedev/schemas").declarations[0];

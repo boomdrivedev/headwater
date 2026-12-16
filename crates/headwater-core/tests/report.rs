@@ -106,6 +106,7 @@ fn reading(dependencies: Vec<Dependency>, config: &str) -> Reading {
                 description: "nix-flake".into(),
                 location: "flake.lock#/nodes/rex".into(),
                 reason: "the input rex is of type tarball".into(),
+                input: None,
             }],
         },
         config: Config::parse(config).unwrap(),

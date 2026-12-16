@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use crate::declaration::{Declaration, Dependency, Deps, Pin, Unread};
+use crate::declaration::{Declaration, Dependency, Deps, Input, Pin, Unread, Unreadable};
 use crate::files::{self, Files};
 use crate::identity::{on_github, Identity};
 use crate::version::{Rules, TagScheme};
@@ -119,7 +119,7 @@ pub fn read(files: &Files) -> Option<Deps> {
                         declarations: vec![declaration],
                     }),
                     Ok(None) => {}
-                    Err(reason) => deps.unread.push(unread(&location, reason)),
+                    Err(unreadable) => deps.unread.push(Unread::of(PROFILE, &location, unreadable)),
                 }
             }
         }
@@ -128,11 +128,7 @@ pub fn read(files: &Files) -> Option<Deps> {
 }
 
 fn unread(location: &str, reason: String) -> Unread {
-    Unread {
-        description: PROFILE.to_string(),
-        location: location.to_string(),
-        reason,
-    }
+    Unread::of(PROFILE, location, reason.into())
 }
 
 /// What a `package.json` entry names: none where it is the repository's
@@ -144,7 +140,7 @@ fn declaration(
     location: &str,
     dir: &str,
     lock: Option<(&str, &Result<Lock, String>)>,
-) -> Result<Option<(Identity, Declaration)>, String> {
+) -> Result<Option<(Identity, Declaration)>, Unreadable> {
     // A path written bare is one npm reads as `file:`.
     if ["workspace:", "file:", "link:", "./", "../", "/", "~/"]
         .iter()
@@ -184,8 +180,11 @@ fn declaration(
         None => (name.to_string(), says),
     };
     if range.contains("://") || range.contains(':') {
-        return Err(format!(
-            "{name} names {says}, neither a version of npm's registry nor a repository on GitHub"
+        return Err(Unreadable::fetching(
+            Input::by_scheme(says),
+            format!(
+                "{name} names {says}, neither a version of npm's registry nor a repository on GitHub"
+            ),
         ));
     }
     let identity = identity(&package).ok_or_else(|| format!("{package} is no npm package name"))?;
@@ -439,6 +438,25 @@ mod tests {
         assert!(deps.unread[1]
             .reason
             .contains("github.example.com/acme/b.git"));
+    }
+
+    #[test]
+    fn repository_scope_an_npm_url_gives_its_scheme_and_address() {
+        let deps = read_files(&[(
+            "package.json",
+            r#"{"dependencies": {"a": "git+https://notgithub.com/acme/a.git", "b": "https://example.org/b-1.0.0.tgz"}}"#,
+        )]);
+        let inputs: Vec<_> = deps.unread.iter().map(|u| u.input.clone()).collect();
+        assert_eq!(
+            inputs,
+            vec![
+                Some(Input::new(
+                    "git+https",
+                    "git+https://notgithub.com/acme/a.git"
+                )),
+                Some(Input::new("https", "https://example.org/b-1.0.0.tgz")),
+            ]
+        );
     }
 
     #[test]

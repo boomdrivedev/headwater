@@ -105,6 +105,7 @@ fn unread(location: &str, reason: String) -> Unread {
         description: PROFILE.to_string(),
         location: location.to_string(),
         reason,
+        input: None,
     }
 }
 

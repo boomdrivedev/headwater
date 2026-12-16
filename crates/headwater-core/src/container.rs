@@ -76,6 +76,7 @@ pub fn read(files: &Files) -> Option<Deps> {
                     description: PROFILE.to_string(),
                     location,
                     reason,
+                    input: None,
                 }),
             }
         }

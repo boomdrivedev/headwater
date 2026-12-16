@@ -117,6 +117,7 @@ pub fn read_repository(path: &Path) -> Reading {
                 description: "tiers declaration".to_string(),
                 location: config::PATH.to_string(),
                 reason: format!("{error}; read as no file, the default tier alone"),
+                input: None,
             });
             Config::default()
         }

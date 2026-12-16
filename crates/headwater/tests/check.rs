@@ -1,7 +1,8 @@
 //! `headwater check` over a checkout on disk: through the library, with
 //! timber's status of flume and GitHub's recorded answers for schemas,
-//! the text and the JSON it gives, the binding it refuses, and that it
-//! writes nothing; and through the binary, its exit.
+//! the text and the JSON it gives, the declarations it could not read, the
+//! binding it refuses, and that it writes nothing; and through the binary,
+//! its exit.
 
 use std::path::Path;
 use std::process::Command;
@@ -40,9 +41,16 @@ branch = "stable"
 
 /// A checkout whose git tracks `flake.lock` and the binding given.
 fn checkout(binding: &str) -> tempfile::TempDir {
+    checkout_of(&[("flake.lock", &lock())], binding)
+}
+
+/// A checkout whose git tracks the files given and the binding given.
+fn checkout_of(files: &[(&str, &str)], binding: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path();
-    std::fs::write(path.join("flake.lock"), lock()).unwrap();
+    for (name, text) in files {
+        std::fs::write(path.join(name), text).unwrap();
+    }
     std::fs::create_dir_all(path.join(".config")).unwrap();
     std::fs::write(path.join(".config/headwater.toml"), binding).unwrap();
     for args in [&["init", "-q"][..], &["add", "."][..]] {
@@ -106,7 +114,7 @@ fn dependency_channel_check_text_gives_each_pin_and_the_counts() {
         format!(
             "flume 0.32.0 at flake.lock#/nodes/flume, timber stable: refused: flume's stable never held 0.32.0; its head is 0.31.2\n\
              schemas commit {BEHIND} at flake.lock#/nodes/schemas, branch stable: held\n\
-             1 held, 1 refused, 0 unreached; 1 dependency with no dependency channel\n"
+             1 held, 1 refused, 0 unreached, 0 unread; 1 dependency with no dependency channel\n"
         )
     );
     assert!(!checked.passed());
@@ -145,7 +153,7 @@ fn dependency_channel_check_json_holds_what_the_text_gives() {
     assert_eq!(document["unread"], serde_json::json!([]));
     assert_eq!(
         document["counts"],
-        serde_json::json!({"held": 1, "refused": 1, "unreached": 0, "no_channel": 1})
+        serde_json::json!({"held": 1, "refused": 1, "unreached": 0, "unread": 0, "no_channel": 1})
     );
 }
 
@@ -310,6 +318,296 @@ fn check_binary_passes_a_checkout_with_no_dependency_channel() {
     );
     assert_eq!(
         stdout,
-        "0 held, 0 refused, 0 unreached; 3 dependencies with no dependency channel\n"
+        "0 held, 0 refused, 0 unreached, 0 unread; 3 dependencies with no dependency channel\n"
+    );
+}
+
+/// schemas on its branch `stable` at a commit the branch's head descends
+/// from, and nixpkgs, on no dependency channel.
+fn schemas_lock() -> String {
+    format!(
+        r#"{{"nodes": {{
+  "schemas": {{"locked": {{"type": "github", "owner": "boomdrivedev", "repo": "schemas", "rev": "{BEHIND}"}},
+               "original": {{"type": "github", "owner": "boomdrivedev", "repo": "schemas", "ref": "stable"}}}},
+  "nixpkgs": {{"original": {{"type": "github", "owner": "NixOS", "repo": "nixpkgs", "ref": "nixos-unstable"}}}},
+  "root": {{"inputs": {{"schemas": "schemas", "nixpkgs": "nixpkgs"}}}}}},
+  "root": "root", "version": 7}}"#
+    )
+}
+
+/// The branch `stable` of each of boomdrivedev's repositories.
+const BOOMDRIVEDEV_ON_STABLE: &str = r#"[[git]]
+prefixes = ["pkg:github/boomdrivedev/"]
+branch = "stable"
+"#;
+
+/// timber's `stable` for each of boomdrivedev's repositories.
+const BOOMDRIVEDEV_ON_TIMBER: &str = r#"[[timber]]
+prefixes = ["pkg:github/boomdrivedev/"]
+channel = "stable"
+"#;
+
+const CARGO_TOML: &str =
+    "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nserde = \"1\"\n";
+
+/// A `Cargo.lock` that does not parse.
+const BROKEN_CARGO_LOCK: &str = "version = 4\n\n[[package]]\nname\n";
+
+const SERDE_UNREAD: &str =
+    "Cargo.toml#/dependencies/serde (cargo): unread: the lock Cargo.lock does not parse: ";
+
+#[test]
+fn unread_scope_check_text_names_an_unread_cargo_declaration() {
+    let dir = checkout_of(
+        &[
+            ("flake.lock", &schemas_lock()),
+            ("Cargo.toml", CARGO_TOML),
+            ("Cargo.lock", BROKEN_CARGO_LOCK),
+        ],
+        BOOMDRIVEDEV_ON_STABLE,
+    );
+    let recorded = answers();
+    let checked = check(
+        dir.path(),
+        Lookups {
+            timber: NoTimber,
+            run: &recorded,
+        },
+    )
+    .unwrap();
+    let text = text(&checked);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 3, "{text}");
+    assert_eq!(
+        lines[0],
+        format!("schemas commit {BEHIND} at flake.lock#/nodes/schemas, branch stable: held")
+    );
+    assert!(lines[1].starts_with(SERDE_UNREAD), "{text}");
+    assert!(lines[1].len() > SERDE_UNREAD.len(), "{text}");
+    assert_eq!(
+        lines[2],
+        "1 held, 0 refused, 0 unreached, 1 unread; 1 dependency with no dependency channel"
+    );
+    assert!(!checked.passed());
+}
+
+/// A Nix lock whose root holds each input given, of type `tarball` at
+/// its address, as Nix records an input with `flake = false`.
+fn tarballs(inputs: &[(&str, &str)]) -> String {
+    let mut nodes = serde_json::Map::new();
+    let mut root = serde_json::Map::new();
+    for (name, url) in inputs {
+        nodes.insert(
+            name.to_string(),
+            serde_json::json!({
+                "flake": false,
+                "locked": {"type": "tarball", "url": url, "narHash": "sha256-AAAA"},
+                "original": {"type": "tarball", "url": url}
+            }),
+        );
+        root.insert(name.to_string(), Value::String(name.to_string()));
+    }
+    nodes.insert("root".into(), serde_json::json!({"inputs": root}));
+    serde_json::json!({"nodes": nodes, "root": "root", "version": 7}).to_string()
+}
+
+const PENDINGYOU: &str = "https://registry.npmjs.org/pendingyou/-/pendingyou-0.41.0.tgz";
+const REX_PREVIEW: &str = "https://pkgs.superlogical.com/rex/nix/preview/0.1.0-preview.14.tar.gz";
+const REX_STABLE: &str = "https://pkgs.superlogical.com/rex/nix/stable/1.0.1.tar.gz";
+const BOOMDRIVE_ARCHIVE: &str = "https://registry.timber.dev/boomdrive/boomdrive/boomdrivedev/boomdrive-cloud/v1.4.0/boomdrive-aarch64-darwin.tar.gz";
+
+/// The line the reason of a flake input of type `tarball` named `name`
+/// ends with.
+fn tarball_reason(name: &str) -> String {
+    format!("the input {name} is of type tarball, and only an input the lock records on GitHub, or a tool's archive at its release's address, has an identity (C.2)")
+}
+
+/// The line the reason of a devenv input of type `tarball` named `name`
+/// ends with: devenv reads no tool's archive.
+fn devenv_tarball_reason(name: &str) -> String {
+    format!("the input {name} is of type tarball, and only an input the lock records on GitHub has an identity (C.2)")
+}
+
+#[test]
+fn repository_scope_check_text_lists_a_tarball_outside() {
+    let dir = checkout_of(
+        &[("flake.lock", &tarballs(&[("rex", REX_PREVIEW)]))],
+        BOOMDRIVEDEV_ON_TIMBER,
+    );
+    let checked = check(
+        dir.path(),
+        Lookups {
+            timber: NoTimber,
+            run: &answers(),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        text(&checked),
+        format!(
+            "flake.lock#/nodes/rex (nix-flake): outside the check's scope: tarball {REX_PREVIEW} names no repository the binding names: {}\n\
+             0 held, 0 refused, 0 unreached, 0 unread; 0 dependencies with no dependency channel\n",
+            tarball_reason("rex")
+        )
+    );
+    assert!(checked.passed());
+}
+
+#[test]
+fn repository_scope_check_json_gives_each_unreads_input_and_scope() {
+    let dir = checkout_of(
+        &[
+            ("flake.lock", &tarballs(&[("rex", REX_PREVIEW)])),
+            ("Cargo.toml", CARGO_TOML),
+            ("Cargo.lock", BROKEN_CARGO_LOCK),
+        ],
+        BOOMDRIVEDEV_ON_STABLE,
+    );
+    let checked = check(
+        dir.path(),
+        Lookups {
+            timber: NoTimber,
+            run: &answers(),
+        },
+    )
+    .unwrap();
+    let document: Value = serde_json::from_str(&json(&checked)).unwrap();
+    let unread = document["unread"].as_array().unwrap();
+    assert_eq!(unread.len(), 2, "{unread:?}");
+    assert_eq!(
+        unread[0],
+        serde_json::json!({
+            "description": "nix-flake",
+            "location": "flake.lock#/nodes/rex",
+            "reason": tarball_reason("rex"),
+            "type": "tarball",
+            "address": REX_PREVIEW,
+            "scope": "outside",
+            "fails": false
+        })
+    );
+    assert_eq!(unread[1]["description"], "cargo");
+    assert_eq!(unread[1]["location"], "Cargo.toml#/dependencies/serde");
+    assert!(unread[1]["reason"]
+        .as_str()
+        .unwrap()
+        .starts_with("the lock Cargo.lock does not parse: "));
+    assert_eq!(unread[1]["scope"], "unparsed");
+    assert_eq!(unread[1]["fails"], true);
+    assert!(unread[1].get("address").is_none(), "{unread:?}");
+    assert_eq!(
+        document["counts"],
+        serde_json::json!({"held": 0, "refused": 0, "unreached": 0, "unread": 1, "no_channel": 0})
+    );
+}
+
+#[test]
+fn unread_scope_check_binary_exits_1_on_an_unread_declaration_in_its_scope() {
+    let dir = checkout_of(
+        &[
+            ("Cargo.toml", CARGO_TOML),
+            ("Cargo.lock", BROKEN_CARGO_LOCK),
+        ],
+        BOOMDRIVEDEV_ON_TIMBER,
+    );
+    let out = binary(dir.path());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "{stdout}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(lines.len(), 2, "{stdout}");
+    assert!(lines[0].starts_with(SERDE_UNREAD), "{stdout}");
+    assert_eq!(
+        lines[1],
+        "0 held, 0 refused, 0 unreached, 1 unread; 0 dependencies with no dependency channel"
+    );
+}
+
+/// crew's `pendingyou` and Boomdrive's `rex` in `flake.lock`, and flume's
+/// `rex` in `devenv.lock`, each outside the check's scope.
+#[test]
+fn repository_scope_check_binary_exits_0_on_third_parties_tarballs() {
+    let dir = checkout_of(
+        &[
+            (
+                "flake.lock",
+                &tarballs(&[("pendingyou", PENDINGYOU), ("rex", REX_PREVIEW)]),
+            ),
+            ("devenv.lock", &tarballs(&[("rex", REX_STABLE)])),
+        ],
+        BOOMDRIVEDEV_ON_TIMBER,
+    );
+    let out = binary(dir.path());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{stdout}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(
+        lines,
+        vec![
+            format!("flake.lock#/nodes/pendingyou (nix-flake): outside the check's scope: tarball {PENDINGYOU} names no repository the binding names: {}", tarball_reason("pendingyou")),
+            format!("flake.lock#/nodes/rex (nix-flake): outside the check's scope: tarball {REX_PREVIEW} names no repository the binding names: {}", tarball_reason("rex")),
+            format!("devenv.lock#/nodes/rex (devenv): outside the check's scope: tarball {REX_STABLE} names no repository the binding names: {}", devenv_tarball_reason("rex")),
+            "0 held, 0 refused, 0 unreached, 0 unread; 0 dependencies with no dependency channel".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn repository_scope_check_binary_exits_1_on_a_bound_archive() {
+    let dir = checkout_of(
+        &[(
+            "flake.lock",
+            &tarballs(&[("boomdrive-aarch64-darwin", BOOMDRIVE_ARCHIVE)]),
+        )],
+        BOOMDRIVEDEV_ON_TIMBER,
+    );
+    let out = binary(dir.path());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "{stdout}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        stdout,
+        format!(
+            "flake.lock#/nodes/boomdrive-aarch64-darwin (nix-flake): unread: tarball {BOOMDRIVE_ARCHIVE} names boomdrivedev/boomdrive-cloud: {}\n\
+             0 held, 0 refused, 0 unreached, 1 unread; 0 dependencies with no dependency channel\n",
+            tarball_reason("boomdrive-aarch64-darwin")
+        )
+    );
+}
+
+#[test]
+fn repository_scope_check_binary_exits_1_on_an_address_it_cannot_parse() {
+    let dir = checkout_of(
+        &[("flake.lock", &tarballs(&[("odd", "odd-archive")]))],
+        BOOMDRIVEDEV_ON_TIMBER,
+    );
+    let out = binary(dir.path());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "{stdout}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        stdout,
+        format!(
+            "flake.lock#/nodes/odd (nix-flake): unread: tarball odd-archive cannot be parsed: {}\n\
+             0 held, 0 refused, 0 unreached, 1 unread; 0 dependencies with no dependency channel\n",
+            tarball_reason("odd")
+        )
     );
 }
