@@ -79,7 +79,7 @@ read by hand.
 
 ## 3. The build, the pages and the record
 
-- [ ] 3.1 Edit the head comment of `.github/workflows/ci.yml`. The
+- [x] 3.1 Edit the head comment of `.github/workflows/ci.yml`. The
   flake builds on macOS and on Linux in the job `build`, the one job of
   headwater's workflows that installs Nix. The job `fast` runs the fast
   checks of the crates, the plugin and the site, with each tool from

@@ -1,7 +1,9 @@
-# headwater on GitHub: the flake builds on macOS and Linux, the fast layer
-# runs in the devenv shell a session uses, and the commits are held to
-# Conventional Commits. headwater's own gate is sluice (.config/sluice.toml);
-# this is the public build.
+# headwater on GitHub. The flake builds on macOS and Linux in the job build,
+# the one job of headwater's workflows that installs Nix. The job fast runs
+# the fast checks of the crates, the plugin and the site, with each tool from
+# that tool's own setup. The job conventional holds the commits to
+# Conventional Commits with convco's own release. headwater's own gate is
+# sluice (.config/sluice.toml); this is the public build.
 #
 # This workflow releases nothing: no job writes a version, makes a tag or
 # makes a release. The workflow publish (publish.yml) runs timber's
@@ -27,6 +29,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
+      # The job installs Nix because it builds the flake's package, a Nix
+      # package
+      # (`nix-is-installed-on-a-github-hosted-runner-only-to-build-nix-packages`).
       - uses: cachix/install-nix-action@v31
       # The binary names the commit it was built from and the build that
       # made it, and no version.
