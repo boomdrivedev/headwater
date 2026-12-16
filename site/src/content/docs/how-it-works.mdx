@@ -259,8 +259,8 @@ the pin each gives, so a fixer can move every one (26). The brief names
 the ecosystem's own command for the move: `npm update` or
 `npm install <name>@<version>`, `uv lock --upgrade-package`,
 `cargo update -p`, `go get`, `mise use`, and for a flake input pinned
-at a tag, an edit of the input's ref in `flake.nix`, then
-`nix flake lock`. Whoever makes the change runs it, and headwater never
+at a tag, an edit of the input's ref, or of an archive's tag, in
+`flake.nix`, then `nix flake lock`. Whoever makes the change runs it, and headwater never
 does. Beside the notes, a brief can carry the
 published package's own diff between the pin and the release
 (`npm diff`), so a README or CHANGELOG change shows as upstream shipped
@@ -274,6 +274,48 @@ moves from `v0.97.2` to 0.97.5 by
 ```sh
 sed -i.orig -E -e '42s#([/=])v0\.97\.2([^A-Za-z0-9._@+-]|$)#\1v0.97.5\2#' flake.nix && rm flake.nix.orig && nix flake lock
 ```
+
+A tool's archive input on timber's registry is a pin of the tool.
+Boomdrive's flake takes flume's command line for `aarch64-darwin` as
+the archive flume's merge checks built, its address on line 44 of
+`flake.nix`:
+
+```nix
+    flume-aarch64-darwin = {
+      url = "https://registry.timber.dev/boomdrive/boomdrive/boomdrivedev/flume/v0.56.0/flume-aarch64-darwin.tar.gz";
+      flake = false;
+    };
+```
+
+and its `flake.lock` holds the input's node:
+
+```json
+"flume-aarch64-darwin": {
+  "flake": false,
+  "locked": {"narHash": "sha256-…", "type": "tarball", "url": "https://registry.timber.dev/boomdrive/boomdrive/boomdrivedev/flume/v0.56.0/flume-aarch64-darwin.tar.gz"},
+  "original": {"type": "tarball", "url": "https://registry.timber.dev/boomdrive/boomdrive/boomdrivedev/flume/v0.56.0/flume-aarch64-darwin.tar.gz"}
+}
+```
+
+An input the lock records as `flake: false`, of type `tarball` or
+`file`, at an `https` address whose path ends
+`/<owner>/<repo>/<tag>/<repo>-…`, its tag spelling a version, is a
+declaration of `pkg:github/<owner>/<repo>`. So headwater declares
+`pkg:github/boomdrivedev/flume` at
+`flake.lock#/nodes/flume-aarch64-darwin`, pinned at `0.56.0`, under the
+label `flume-aarch64-darwin`, with the claim `flake.nix:44` and no
+revision. flume's input on GitHub and its archive for each system are
+one dependency, whose pin is the oldest of theirs, so each takes
+flume's dependency channel. The archive moves as an input at a tag
+moves, from its address's tag: to `v0.57.0` by
+
+```sh
+sed -i.orig -E -e '44s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock
+```
+
+Any other input not on GitHub, a GitHub release's file among them, is
+unread, naming its type, and the `devenv` description reads no archive
+input.
 
 An input on a branch moves to the branch's head, a commit. Where it
 names a revision, the same edit carries its claims from that revision

@@ -53,7 +53,11 @@ headwater check                                # each pin held to its dependency
 
 - **Reads declarations** a repository already has: a Nix flake, a devenv
   lock, npm, Python, Cargo, Go, mise, GitHub Actions, container images, and
-  a watch list for tools no manifest names.
+  a watch list for tools no manifest names. A flake's archive input on
+  timber's registry, a `flake = false` input at
+  `https://<registry>/<owner>/<repo>/<tag>/<repo>-…`, is a pin of the tool
+  `pkg:github/<owner>/<repo>` at the version its tag spells, one
+  dependency with the tool's input on GitHub.
 - **Asks each package manager first**, read-only from the checkout in the
   asker's environment, so private registries answer too: `npm view`,
   `go list -m -versions`, `mise ls-remote`, and the configured registry's
@@ -69,8 +73,9 @@ headwater check                                # each pin held to its dependency
 - **Gives a brief for each release**, naming the ecosystem's own command for
   the move (`npm update`, `uv lock --upgrade-package`, `cargo update -p`,
   `go get`, `mise use`, and for a flake input pinned at a tag, an edit of the
-  input's ref in `flake.nix`, then `nix flake lock`), which whoever makes the
-  change runs; headwater never does.
+  input's ref, or of an archive's tag, in `flake.nix`, then
+  `nix flake lock`), which whoever makes the change runs; headwater never
+  does.
 - **Scans what matters most more often.** A repository names tiers of its
   dependencies, each with a cadence; a scan reaches the sources of the tiers
   that are due.
