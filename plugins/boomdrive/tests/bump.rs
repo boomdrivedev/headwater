@@ -773,17 +773,20 @@ fn flume_archive(tag: &str, system: &str) -> String {
 }
 
 /// The reading of a checkout whose `flake.lock` and `flake.nix` are
-/// `lock` and `nix`, under the binding `binding`.
+/// `lock` and `nix`, under the binding `binding`, as `read_repository`
+/// reads them.
 fn flake_reading(lock: &str, nix: &str, binding: &str) -> Reading {
-    let deps = headwater_core::flake::read(&headwater_core::Files::inline([
-        ("flake.lock", lock),
-        ("flake.nix", nix),
-    ]))
-    .unwrap();
+    let config = Config::parse(binding).unwrap();
+    let deps = headwater_core::flake::FLAKE
+        .read(
+            &headwater_core::Files::inline([("flake.lock", lock), ("flake.nix", nix)]),
+            &config,
+        )
+        .unwrap();
     assert!(deps.unread.is_empty(), "{:?}", deps.unread);
     let mut reading = reading(vec![]);
     reading.deps = deps;
-    reading.config = Config::parse(binding).unwrap();
+    reading.config = config;
     reading.descriptions = vec!["nix-flake".into()];
     reading
 }
@@ -895,5 +898,112 @@ fn archive_input_plan_moves_flumes_source_and_archives_in_the_locks_order() {
     assert_eq!(planned.planned[0].verdict, Verdict::Move(moves));
     let asked = asks(&planned, &reading);
     assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].channel, stable());
+}
+
+/// The address on timber's registry of the closed `boomdrive` binary for
+/// `aarch64-darwin` at `tag`: a file of boomdrive-cloud's component
+/// `boomdrive`, named for the component, not the repository.
+fn closed_binary(tag: &str) -> String {
+    format!("https://registry.timber.dev/boomdrive/boomdrive/boomdrivedev/boomdrive-cloud/{tag}/boomdrive-aarch64-darwin.tar.gz")
+}
+
+/// The closed binary at `boomdrive-v1.4.0`, claimed at `flake.nix:60`,
+/// held to `stable` of boomdrive-cloud's component `boomdrive`: the bump
+/// attests the tag `stable`'s head spells, `boomdrive-v1.5.0`, and asks
+/// `stable` of `boomdrive` about boomdrive-cloud.
+#[test]
+fn component_archive_plan_moves_the_closed_binary_on_stable() {
+    let url = closed_binary("boomdrive-v1.4.0");
+    let reading = flake_reading(
+        &lock_of(&[("boomdrive-aarch64-darwin", archive(&url))]),
+        &nix_with(&[(60, format!("      url = \"{url}\";"))]),
+        "[[timber]]\nidentities = [\"pkg:github/boomdrivedev/boomdrive-cloud\"]\nchannel = \"stable\"\ncomponent = \"boomdrive\"\n",
+    );
+    let planned = plan(
+        &params(
+            r#"[{"identity": "pkg:github/boomdrivedev/boomdrive-cloud", "version": "1.5.0", "host-steps": "none"}]"#,
+        ),
+        &reading,
+    );
+    assert_eq!(planned.planned[0].pin.as_deref(), Some("1.4.0"));
+    assert_eq!(
+        planned.planned[0].verdict,
+        Verdict::Move(vec![
+            r"sed -i.orig -E -e '60s#([/=])boomdrive-v1\.4\.0([^A-Za-z0-9._@+-]|$)#\1boomdrive-v1.5.0\2#' flake.nix && rm flake.nix.orig && nix flake lock".into()
+        ])
+    );
+    let asked = asks(&planned, &reading);
+    assert_eq!(asked.len(), 1);
+    assert_eq!(
+        asked[0].identity,
+        identity("pkg:github/boomdrivedev/boomdrive-cloud")
+    );
+    assert_eq!(
+        asked[0].channel,
+        DependencyChannel::Timber {
+            channel: "stable".into(),
+            component: Some("boomdrive".into()),
+        }
+    );
+}
+
+/// flume's source on line 40 and its archive for `aarch64-darwin` on line
+/// 44, held to `stable` by the family's prefix, beside a third party,
+/// `pkg:github/acme/cli` at `v1.2.3` on line 4, which no entry names: the
+/// bump moves flume's two lines alone, names cli not moved, and asks
+/// `stable` about flume alone.
+#[test]
+fn component_archive_plan_a_third_partys_input_at_a_tag_is_not_moved() {
+    let url = flume_archive("v0.56.0", "aarch64-darwin");
+    let reading = flake_reading(
+        &lock_of(&[
+            ("cli", on_github("acme", "cli", "v1.2.3")),
+            ("flume", on_github("boomdrivedev", "flume", "v0.56.0")),
+            ("flume-aarch64-darwin", archive(&url)),
+        ]),
+        &nix_with(&[
+            (4, "    cli.url = \"github:acme/cli/v1.2.3\";".into()),
+            (
+                40,
+                "    flume.url = \"github:boomdrivedev/flume/v0.56.0\";".into(),
+            ),
+            (44, format!("      url = \"{url}\";")),
+        ]),
+        "[[timber]]\nprefixes = [\"pkg:github/boomdrivedev/\"]\nchannel = \"stable\"\n",
+    );
+    let planned = plan(
+        &params(
+            r#"[{"identity": "pkg:github/boomdrivedev/flume", "version": "0.57.0", "host-steps": "none"},
+                {"identity": "pkg:github/acme/cli", "version": "1.3.0", "host-steps": "none"}]"#,
+        ),
+        &reading,
+    );
+    let flume_moves: Vec<String> = [40, 44]
+        .iter()
+        .map(|line| {
+            format!(
+                r"sed -i.orig -E -e '{line}s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock"
+            )
+        })
+        .collect();
+    assert_eq!(
+        summary(&planned.planned),
+        vec![
+            (
+                "pkg:github/boomdrivedev/flume".to_string(),
+                "0.57.0",
+                &Verdict::Move(flume_moves)
+            ),
+            (
+                "pkg:github/acme/cli".to_string(),
+                "1.3.0",
+                &Verdict::Cannot("its declaration flake.lock#/nodes/cli spells no move".into())
+            ),
+        ]
+    );
+    let asked = asks(&planned, &reading);
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].identity, identity("pkg:github/boomdrivedev/flume"));
     assert_eq!(asked[0].channel, stable());
 }

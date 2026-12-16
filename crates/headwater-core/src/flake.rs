@@ -10,9 +10,12 @@
 //! The flake description also reads a tool's archive input: an input the
 //! lock records as `flake: false`, of type `tarball` or `file`, at an
 //! `https` address with no query or fragment whose path ends
-//! `/<owner>/<repo>/<tag>/<file>`, its tag spelling a version as a ref does
-//! and its file named `<repo>-…`, as timber's registry serves a release's
-//! archive. It is a declaration of the tool, `pkg:github/<owner>/<repo>`,
+//! `/<owner>/<repo>/<tag>/<file>`, its tag spelling a version as a ref does,
+//! as timber's registry serves a release's archive. Its file is named
+//! `<repo>-…`, or `<component>-…` where the repository's binding names the
+//! component in the `[[timber]]` entry that names the tool closest, as a
+//! repository that publishes more than one component names its files. It
+//! is a declaration of the tool, `pkg:github/<owner>/<repo>`,
 //! pinned at the version its tag spells, with no revision, and its claims
 //! the lines that hold the address's last four parts, so it is one
 //! dependency with the tool's input on GitHub. Every other input not on
@@ -30,6 +33,7 @@
 
 use serde_json::Value;
 
+use crate::config::Config;
 use crate::declaration::{Declaration, Dependency, Deps, Pin, Unread};
 use crate::files::Files;
 use crate::identity::Identity;
@@ -79,9 +83,11 @@ fn nix_flake_update(input: &str) -> String {
     format!("nix flake update {input}")
 }
 
-/// What the flake profile reads of a repository state.
+/// What the flake profile reads of a repository state under no binding,
+/// so it reads an archive input only where its file is named for its
+/// repository.
 pub fn read(files: &Files) -> Option<Deps> {
-    FLAKE.read(files)
+    FLAKE.read(files, &Config::default())
 }
 
 /// The move of a flake input to `version`, a release attested at `tags`.
@@ -91,10 +97,11 @@ pub fn describe_move(declaration: &Declaration, version: &str, tags: &[String]) 
 
 impl NixLock {
     /// What the profile reads of a repository state from its tracked lock
-    /// and claims file, as they stand; none where it tracks no lock, so
-    /// that a repository that binds no description binds this one only
-    /// where it tracks a lock.
-    pub fn read(&self, files: &Files) -> Option<Deps> {
+    /// and claims file, as they stand, under the repository's `binding`,
+    /// which names the component of a tool's archive; none where it tracks
+    /// no lock, so that a repository that binds no description binds this
+    /// one only where it tracks a lock.
+    pub fn read(&self, files: &Files, binding: &Config) -> Option<Deps> {
         let lock = files.text(self.lock)?;
         let claims = files.text(self.claims);
         let claims = claims.as_deref();
@@ -130,7 +137,7 @@ impl NixLock {
                 ));
                 continue;
             };
-            match self.declaration(input, node, &location, claims) {
+            match self.declaration(input, node, &location, claims, binding) {
                 Ok((identity, declaration)) => deps.dependencies.push(Dependency {
                     identity,
                     declarations: vec![declaration],
@@ -162,13 +169,14 @@ impl NixLock {
         node: &Value,
         location: &str,
         claims: Option<&str>,
+        binding: &Config,
     ) -> Result<(Identity, Declaration), String> {
         let original = node
             .get("original")
             .ok_or_else(|| format!("the input {input} records no original reference"))?;
         let kind = text(original, "type").unwrap_or("unknown");
         if kind != "github" {
-            if let Some(archive) = self.archive(node, original, kind) {
+            if let Some(archive) = self.archive(node, original, kind, binding) {
                 return Ok(self.archive_declaration(input, location, claims, &archive));
             }
             let read = if self.archives {
@@ -230,15 +238,33 @@ impl NixLock {
 
     /// The archive input `node` records, where the profile reads archive
     /// inputs, the node records `flake: false` and its original, of type
-    /// `kind`, is a `tarball` or `file` at a release's archive's address.
-    fn archive(&self, node: &Value, original: &Value, kind: &str) -> Option<Archive> {
+    /// `kind`, is a `tarball` or `file` at a release's archive's address,
+    /// its file named for its repository or for the component that
+    /// `binding` names for it.
+    fn archive(
+        &self,
+        node: &Value,
+        original: &Value,
+        kind: &str,
+        binding: &Config,
+    ) -> Option<Archive> {
         if !self.archives
             || node.get("flake") != Some(&Value::Bool(false))
             || !matches!(kind, "tarball" | "file")
         {
             return None;
         }
-        Archive::of(text(original, "url")?)
+        let archive = Archive::of(text(original, "url")?)?;
+        // The component is the one the timber lookup reads to find the
+        // channel, so a file of a component reads where its channel can be
+        // found. A GitHub release's file names the repository `download`,
+        // which no entry names, so no component of it is ever read.
+        let component = binding
+            .timber_for(&Identity::github(&archive.owner, &archive.repo))
+            .and_then(|timber| timber.component.as_deref());
+        let named = archive.named_for(&archive.repo)
+            || component.is_some_and(|component| archive.named_for(component));
+        named.then_some(archive)
     }
 
     /// The declaration of the tool an archive input is a file of, pinned at
@@ -408,6 +434,8 @@ struct Archive {
     scheme: TagScheme,
     /// The version the tag spells.
     version: String,
+    /// The file the address names, its last part.
+    file: String,
     /// The address's last four parts, `/<owner>/<repo>/<tag>/<file>`.
     tail: String,
 }
@@ -415,9 +443,8 @@ struct Archive {
 impl Archive {
     /// The archive `address` names: an `https` address with no query or
     /// fragment whose path ends `/<owner>/<repo>/<tag>/<file>`, its tag
-    /// spelling a version as a ref does and its file named `<repo>-…`;
-    /// none for any other address, as a GitHub release's file's, whose
-    /// file is named for no repository its path gives.
+    /// spelling a version as a ref does; none for any other address. Whom
+    /// its file is named for is [`Archive::named_for`]'s to judge.
     fn of(address: &str) -> Option<Archive> {
         let rest = address.strip_prefix("https://")?;
         if rest.contains(['?', '#']) {
@@ -432,7 +459,6 @@ impl Archive {
         if [owner, repo, tag, file].iter().any(|part| part.is_empty()) {
             return None;
         }
-        file.strip_prefix(repo)?.strip_prefix('-')?;
         let (scheme, version) = TagScheme::of_ref(tag)?;
         Some(Archive {
             address: address.to_string(),
@@ -441,8 +467,17 @@ impl Archive {
             tag: tag.to_string(),
             scheme,
             version,
+            file: file.to_string(),
             tail: format!("/{owner}/{repo}/{tag}/{file}"),
         })
+    }
+
+    /// Whether the file is named for `name`, a repository or a component:
+    /// `<name>-…`.
+    fn named_for(&self, name: &str) -> bool {
+        self.file
+            .strip_prefix(name)
+            .is_some_and(|rest| rest.starts_with('-'))
     }
 }
 
@@ -527,7 +562,7 @@ mod tests {
         }});
         let location = format!("{LOCK}#/nodes/{name}");
         FLAKE
-            .declaration(name, &node, &location, Some(nix))
+            .declaration(name, &node, &location, Some(nix), &Config::default())
             .unwrap()
             .1
     }
@@ -626,7 +661,7 @@ mod tests {
         });
         let location = format!("{LOCK}#/nodes/{name}");
         FLAKE
-            .declaration(name, &node, &location, Some(nix))
+            .declaration(name, &node, &location, Some(nix), &Config::default())
             .unwrap()
             .1
     }
@@ -705,7 +740,10 @@ mod tests {
             "original": {"type": "github", "owner": "boomdrivedev", "repo": name, "ref": reference}
         });
         let location = format!("{LOCK}#/nodes/{name}");
-        FLAKE.declaration(name, &node, &location, None).unwrap().1
+        FLAKE
+            .declaration(name, &node, &location, None, &Config::default())
+            .unwrap()
+            .1
     }
 
     #[test]
@@ -1037,5 +1075,136 @@ mod tests {
         node.as_object_mut().unwrap().remove("flake");
         let reason = unread_reason("flume-aarch64-darwin", node);
         assert!(reason.contains("type tarball"), "{reason}");
+    }
+
+    /// The address on timber's registry of the closed `boomdrive` binary
+    /// for `aarch64-darwin` at `tag`: a file of boomdrive-cloud's component
+    /// `boomdrive`, named for the component, not the repository.
+    fn closed_binary(tag: &str) -> String {
+        format!("https://registry.timber.dev/boomdrive/boomdrive/boomdrivedev/boomdrive-cloud/{tag}/boomdrive-aarch64-darwin.tar.gz")
+    }
+
+    /// The binding that names boomdrive-cloud for timber's `stable` of the
+    /// component `boomdrive`.
+    const CLOUD_ON_STABLE: &str = "[[timber]]\nidentities = [\"pkg:github/boomdrivedev/boomdrive-cloud\"]\nchannel = \"stable\"\ncomponent = \"boomdrive\"\n";
+
+    /// What the flake description reads of `lock` beside `nix` under the
+    /// binding `binding`, the text of `.config/headwater.toml`.
+    fn read_bound(lock: &str, nix: &str, binding: &str) -> Deps {
+        FLAKE
+            .read(
+                &Files::inline([(LOCK, lock), (NIX, nix)]),
+                &Config::parse(binding).unwrap(),
+            )
+            .unwrap()
+    }
+
+    #[test]
+    fn component_archive_the_closed_binary_is_a_pin_of_boomdrive_cloud() {
+        let url = closed_binary("boomdrive-v1.4.0");
+        let deps = read_bound(
+            &lock_of(&[("boomdrive-aarch64-darwin", archive_node(&url))]),
+            "",
+            CLOUD_ON_STABLE,
+        );
+        assert!(deps.unread.is_empty(), "{:?}", deps.unread);
+        assert_eq!(deps.dependencies.len(), 1);
+        let cloud = &deps.dependencies[0];
+        assert_eq!(
+            cloud.identity.to_string(),
+            "pkg:github/boomdrivedev/boomdrive-cloud"
+        );
+        let declaration = &cloud.declarations[0];
+        assert_eq!(
+            declaration.location,
+            "flake.lock#/nodes/boomdrive-aarch64-darwin"
+        );
+        assert_eq!(
+            declaration.label.as_deref(),
+            Some("boomdrive-aarch64-darwin")
+        );
+        assert_eq!(declaration.says, url);
+        assert_eq!(declaration.pin, Pin::Known("1.4.0".into()));
+        assert_eq!(
+            declaration.tag_scheme.as_ref().unwrap().prefix,
+            "boomdrive-v"
+        );
+        assert_eq!(declaration.revision, None);
+    }
+
+    /// Each binding that names no component `boomdrive` for
+    /// boomdrive-cloud leaves the closed binary unread, naming its type.
+    #[test]
+    fn component_archive_a_component_the_binding_does_not_name_is_unread() {
+        let cases = [
+            ("no entry", ""),
+            (
+                "a [[timber]] entry with no component",
+                "[[timber]]\nidentities = [\"pkg:github/boomdrivedev/boomdrive-cloud\"]\nchannel = \"stable\"\n",
+            ),
+            (
+                "a [[timber]] entry of another component",
+                "[[timber]]\nidentities = [\"pkg:github/boomdrivedev/boomdrive-cloud\"]\nchannel = \"stable\"\ncomponent = \"control-plane\"\n",
+            ),
+            (
+                "a [[git]] entry",
+                "[[git]]\nidentities = [\"pkg:github/boomdrivedev/boomdrive-cloud\"]\nbranch = \"main\"\n",
+            ),
+        ];
+        let url = closed_binary("boomdrive-v1.4.0");
+        let lock = lock_of(&[("boomdrive-aarch64-darwin", archive_node(&url))]);
+        for (case, binding) in cases {
+            let deps = read_bound(&lock, "", binding);
+            assert!(
+                deps.dependencies.is_empty(),
+                "{case}: {:?}",
+                deps.dependencies
+            );
+            let reasons: Vec<&str> = deps.unread.iter().map(|u| u.reason.as_str()).collect();
+            assert_eq!(
+                reasons,
+                ["the input boomdrive-aarch64-darwin is of type tarball, and only an input the lock records on GitHub, or a tool's archive at its release's address, has an identity (C.2)"],
+                "{case}"
+            );
+        }
+    }
+
+    /// A GitHub release's file names the repository `download`, which no
+    /// entry names, so it stays unread even where the binding names the
+    /// release's repository and the component its file is named for.
+    #[test]
+    fn component_archive_a_github_release_file_stays_unread() {
+        let binding = "[[timber]]\nidentities = [\"pkg:github/acme/cli\", \"pkg:github/acme/tools\"]\nchannel = \"stable\"\ncomponent = \"cli\"\n";
+        for url in [
+            "https://github.com/acme/cli/releases/download/v1.2.3/cli-x86_64-linux.tar.gz",
+            "https://github.com/acme/tools/releases/download/cli-v1.2.3/cli-x86_64-linux.tar.gz",
+        ] {
+            let deps = read_bound(&lock_of(&[("cli", archive_node(url))]), "", binding);
+            assert!(
+                deps.dependencies.is_empty(),
+                "{url}: {:?}",
+                deps.dependencies
+            );
+            assert_eq!(deps.unread.len(), 1, "{url}");
+            assert!(deps.unread[0].reason.contains("type tarball"), "{url}");
+        }
+    }
+
+    #[test]
+    fn component_archive_moves_from_its_tag() {
+        let url = closed_binary("boomdrive-v1.4.0");
+        let deps = read_bound(
+            &lock_of(&[("boomdrive-aarch64-darwin", archive_node(&url))]),
+            &nix_with(&[(60, url_line(&url))]),
+            CLOUD_ON_STABLE,
+        );
+        let closed = declared(&deps, "boomdrive-aarch64-darwin");
+        assert_eq!(closed.claims, ["flake.nix:60"]);
+        assert_eq!(
+            describe_move(closed, "1.5.0", &tags(&["boomdrive-v1.5.0"])).as_deref(),
+            Some(
+                r"sed -i.orig -E -e '60s#([/=])boomdrive-v1\.4\.0([^A-Za-z0-9._@+-]|$)#\1boomdrive-v1.5.0\2#' flake.nix && rm flake.nix.orig && nix flake lock"
+            )
+        );
     }
 }

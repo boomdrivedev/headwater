@@ -313,9 +313,40 @@ moves, from its address's tag: to `v0.57.0` by
 sed -i.orig -E -e '44s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock
 ```
 
-Any other input not on GitHub, a GitHub release's file among them, is
-unread, naming its type, and the `devenv` description reads no archive
-input.
+A repository that publishes more than one component names each
+component's files for the component. Boomdrive's closed `boomdrive`
+binary is a file of boomdrive-cloud's component `boomdrive`:
+
+```nix
+    boomdrive-aarch64-darwin = {
+      url = "https://registry.timber.dev/boomdrive/boomdrive/boomdrivedev/boomdrive-cloud/boomdrive-v1.4.0/boomdrive-aarch64-darwin.tar.gz";
+      flake = false;
+    };
+```
+
+Its file, `boomdrive-…`, is named for the component, not the repository.
+headwater reads it where the binding's `[[timber]]` entry that names the
+repository names that component, the entry the timber lookup reads to
+find the component's channel:
+
+```toml
+[[timber]]
+identities = ["pkg:github/boomdrivedev/boomdrive-cloud"]
+channel = "stable"
+component = "boomdrive"
+```
+
+So headwater declares `pkg:github/boomdrivedev/boomdrive-cloud` at
+`flake.lock#/nodes/boomdrive-aarch64-darwin`, pinned at `1.4.0` under
+the tag scheme `boomdrive-v`, held to `stable` of `boomdrive`. Under a
+binding that names no such component, the input is unread.
+
+Any other input not on GitHub is unread, naming its type, and the
+`devenv` description reads no archive input. A GitHub release's file,
+`https://github.com/acme/cli/releases/download/v1.2.3/cli-x86_64-linux.tar.gz`,
+is among them: its last four parts name the repository `download`,
+which no entry names, and its file is named for no repository or
+component of it.
 
 An input on a branch moves to the branch's head, a commit. Where it
 names a revision, the same edit carries its claims from that revision

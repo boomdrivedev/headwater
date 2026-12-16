@@ -6,6 +6,9 @@ date: 2026-12-16
 decision-makers:
 - the change headwater-moves-a-tools-archive-inputs-with-its-source's design
 - its apply stage, which wrote it into `headwater_core::flake`
+- boomdrive-design's ruling on Boom's batch 266, that the reading takes a
+  file named for its component, written by the change
+  an-archive-named-for-its-component-reads-as-a-pin
 ---
 
 # A tool's archive input is a pin of the tool at the tag its address names
@@ -19,7 +22,13 @@ pin the channel never held is the accepted decision
 `dependency-channels-are-named-in-headwater-and-checked-in-the-merge-gate`.
 How the flake description reads, claims and moves such an input is the
 change's design's own (D1 to D4), made on the rules written, so cheap
-to change. It is proposed to Boom as the decision
+to change. That the reading also takes a file named for its component,
+where the binding names that repository, so that Boomdrive's closed
+`boomdrive` binary reads as boomdrive-cloud's pin, and that a GitHub
+release's file stays unread, is boomdrive-design's ruling on Boom's
+batch 266; how the reading knows the component is the change
+an-archive-named-for-its-component-reads-as-a-pin's own (its D1 and
+D2). It is proposed to Boom as the decision
 `a-tools-archive-input-is-a-pin-of-the-tool-at-the-tag-its-address-names`.
 
 ## Context and problem statement
@@ -54,29 +63,59 @@ Each decision below lists its options, the one taken first.
 records `"flake": false`, whose original is of type `tarball` or `file`,
 and whose `url` is `https://<host>/<root…>/<owner>/<repo>/<tag>/<file>`
 with no query or fragment: `<tag>` is read by `TagScheme::of_ref`, and
-`<file>` begins with `<repo>-`. The parts before the last four are the
-registry's host and root, which timber names `<host>/<root>`. Every
-other input not on GitHub is unread, its reason naming its type.
-`NixLock::archives` says whether a lock's description reads archive
-inputs: `FLAKE`'s does, `DEVENV`'s does not.
+`<file>` begins with `<repo>-`, or with `<component>-` where the
+`[[timber]]` entry of the binding that names `pkg:github/<owner>/<repo>`
+closest (`Config::timber_for`, record 0009) names `<component>`. The
+parts before the last four are the registry's host and root, which
+timber names `<host>/<root>`. Every other input not on GitHub is
+unread, its reason naming its type. `NixLock::archives` says whether a
+lock's description reads archive inputs: `FLAKE`'s does, `DEVENV`'s
+does not.
 
 Each family tool's policy names its archives `<tool>-<system>.tar.gz`
 (sluice's `.config/timber.toml`), so the file named for the repository
-holds for each.
+holds for each. A repository that publishes more than one component
+names each component's files for the component: Boomdrive's closed
+`boomdrive` binary is boomdrive-cloud's component `boomdrive`, its file
+`boomdrive-<system>.tar.gz` at a tag such as `boomdrive-v1.4.0`. The
+timber lookup finds that component's channel only where the binding's
+entry names the component, so the reading takes the component from that
+same entry:
+
+```toml
+[[timber]]
+identities = ["pkg:github/boomdrivedev/boomdrive-cloud"]
+channel = "stable"
+component = "boomdrive"
+```
+
+So `reading::Description` is `fn(&Files, &Config)`: `read_repository`
+passes each description the binding that it read, the two Nix locks'
+read it, and every other description reads the files alone.
 
 - Not taken: a `[[timber]]` entry names the registry's host and root. A
-  dependency description reads the files alone (`reading::Description`
-  is `fn(&Files)`), so the binding would reach every description's
-  signature, and a registry that moves would need every consumer's
-  binding changed.
+  registry that moves would need every consumer's binding changed.
+- Not taken: the component that the tag's prefix names, as `boomdrive`
+  of the tag `boomdrive-v1.4.0`. A GitHub release of a repository that
+  tags each component,
+  `https://github.com/acme/tools/releases/download/cli-v1.2.3/cli-x86_64-linux.tar.gz`,
+  would read as `pkg:github/releases/download`.
+- Not taken: any file, where an entry names `pkg:github/<owner>/<repo>`.
+  The file would name no component, and a file of another component of
+  the repository would read as the binding's.
+- Not taken: the flake description parses `.config/headwater.toml` from
+  the files itself. The binding would be read twice, and a file that
+  does not parse would be refused in one reading and not the other.
 - Not taken: the host `registry.timber.dev` alone. A timber registry is
   any `<host>/<root>` (timber's `[store] registry`), so another drive's
   registry would go unread.
 - Not taken: any `tarball` or `file` input whose address holds a
   version. A GitHub release's file,
   `https://github.com/acme/cli/releases/download/v1.2.3/cli-x86_64-linux.tar.gz`,
-  would be read as `pkg:github/releases/download`; the file named for
-  the repository keeps it out.
+  would be read as `pkg:github/releases/download`. Its file is named for
+  neither the repository `download` nor a component that an entry names
+  for it, since no entry names `pkg:github/releases/download`, so it
+  stays out.
 - Not taken: an archive input only where the lock also holds the tool's
   source on GitHub. A tool with no modules or plugins in the flake would
   have no source input, and its archives would go unread.
@@ -144,8 +183,11 @@ changed.
 - Bad: headwater reads one form of timber's address, which timber does
   not serve yet. Once timber's code serves it, the reading is taken from
   timber's code (`a-rule-two-tools-apply-has-one-owner`).
-- Bad: a tool's archive named otherwise than `<repo>-…`, as Boomdrive's
-  closed `boomdrive` binary, stays unread, and no pin of it is checked
-  or moved.
+- Good: Boomdrive's closed `boomdrive` binary reads as boomdrive-cloud's
+  pin at the tag its address names, held to the channel of its component
+  and moved to its head as any archive input.
+- Bad: a binding that names boomdrive-cloud with no `component` leaves
+  the closed binary unread, naming its type; the timber lookup could not
+  find that component's channel either.
 - Bad: a tool of four inputs runs `nix flake lock` four times in a bump;
   each run is short and fetches one input.
