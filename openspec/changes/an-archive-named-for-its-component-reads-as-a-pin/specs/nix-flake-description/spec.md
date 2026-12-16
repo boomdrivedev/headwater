@@ -45,5 +45,5 @@ as any input is, that says its address (2, C.2;
 
 #### Scenario: A checkout's reading under its binding
 
-- **WHEN** a checkout tracks `.config/headwater.toml`, which names `pkg:github/boomdrivedev/boomdrive-cloud` for timber's `stable` of the component `boomdrive`, and a `flake.lock` whose root names `boomdrive-aarch64-darwin` at the closed binary's address
+- **WHEN** a checkout holds `.config/headwater.toml`, which names `pkg:github/boomdrivedev/boomdrive-cloud` for timber's `stable` of the component `boomdrive`, and a `flake.lock` whose root names `boomdrive-aarch64-darwin` at the closed binary's address
 - **THEN** the reading of the checkout holds `pkg:github/boomdrivedev/boomdrive-cloud`, pinned at `1.4.0`, and no unread declaration

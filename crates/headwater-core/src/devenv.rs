@@ -10,6 +10,7 @@
 //! locks the one input with `devenv update <input>`; an input on a ref
 //! moves to a commit by `devenv update <input>` alone.
 
+use crate::config::Config;
 use crate::declaration::{Declaration, Deps};
 use crate::files::Files;
 use crate::flake::NixLock;
@@ -33,9 +34,10 @@ fn devenv_update(input: &str) -> String {
 }
 
 /// What the profile reads of a repository state from its tracked
-/// `devenv.lock` and `devenv.yaml`; none where it tracks no lock.
+/// `devenv.lock` and `devenv.yaml`; none where it tracks no lock. It reads
+/// no archive input, so no binding changes what it reads.
 pub fn read(files: &Files) -> Option<Deps> {
-    DEVENV.read(files)
+    DEVENV.read(files, &Config::default())
 }
 
 /// The move of a devenv input to `version`, a release attested at `tags`.

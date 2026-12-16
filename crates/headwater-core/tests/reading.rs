@@ -364,3 +364,37 @@ fn branch_pin_reading_binds_devenv_alone_where_named() {
     );
     assert!(reading.deps.unread.is_empty(), "{:?}", reading.deps.unread);
 }
+
+/// A checkout's reading reads its flake under its binding: the closed
+/// `boomdrive` binary, a file of boomdrive-cloud's component `boomdrive`,
+/// is boomdrive-cloud's pin where `.config/headwater.toml` names that
+/// component.
+#[test]
+fn component_archive_a_checkouts_reading_takes_its_binding() {
+    let url = "https://registry.timber.dev/boomdrive/boomdrive/boomdrivedev/boomdrive-cloud/boomdrive-v1.4.0/boomdrive-aarch64-darwin.tar.gz";
+    let lock = format!(
+        r#"{{"nodes": {{
+  "boomdrive-aarch64-darwin": {{"flake": false,
+    "locked": {{"narHash": "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "type": "tarball", "url": "{url}"}},
+    "original": {{"type": "tarball", "url": "{url}"}}}},
+  "root": {{"inputs": {{"boomdrive-aarch64-darwin": "boomdrive-aarch64-darwin"}}}}}},
+  "root": "root", "version": 7}}"#
+    );
+    let nix = format!("{{\n  inputs.boomdrive-aarch64-darwin = {{\n    url = \"{url}\";\n    flake = false;\n  }};\n}}\n");
+    let dir = tracked(
+        &[("flake.lock", &lock), ("flake.nix", &nix)],
+        Some("[[timber]]\nidentities = [\"pkg:github/boomdrivedev/boomdrive-cloud\"]\nchannel = \"stable\"\ncomponent = \"boomdrive\"\n"),
+    );
+    let reading = read_repository(dir.path());
+    assert!(reading.deps.unread.is_empty(), "{:?}", reading.deps.unread);
+    assert_eq!(
+        identities(&reading),
+        vec!["pkg:github/boomdrivedev/boomdrive-cloud"]
+    );
+    let closed = &reading.deps.dependencies[0];
+    assert_eq!(closed.pin(), Pin::Known("1.4.0".into()));
+    assert_eq!(
+        closed.declarations[0].claims,
+        vec!["flake.nix:3".to_string()]
+    );
+}
