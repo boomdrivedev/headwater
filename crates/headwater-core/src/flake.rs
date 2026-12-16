@@ -7,15 +7,26 @@
 //! where that ref spells no version, as a branch does, or the input names a
 //! revision or no ref. It reads the lock alone and evaluates no Nix.
 //!
+//! The flake description also reads a tool's archive input: an input the
+//! lock records as `flake: false`, of type `tarball` or `file`, at an
+//! `https` address with no query or fragment whose path ends
+//! `/<owner>/<repo>/<tag>/<file>`, its tag spelling a version as a ref does
+//! and its file named `<repo>-…`, as timber's registry serves a release's
+//! archive. It is a declaration of the tool, `pkg:github/<owner>/<repo>`,
+//! pinned at the version its tag spells, with no revision, and its claims
+//! the lines that hold the address's last four parts, so it is one
+//! dependency with the tool's input on GitHub. Every other input not on
+//! GitHub is unread, naming its type.
+//!
 //! The move of an input pinned at a tag to a release is one shell command:
 //! a `sed` edit of each line that claims the input, from the ref the lock
-//! records to the release's tag, then the profile's lock, which locks the
-//! changed input alone: `nix flake lock` for a flake. The move of an input
-//! not pinned at a tag, whose lock records a revision, to a commit is the
-//! same edit from the revision the input names to the commit, then the
-//! profile's lock; or, where the input names a ref or none, the profile's
-//! update of the one input, which locks it anew: `nix flake update
-//! <input>` for a flake.
+//! records, or an archive's address's tag, to the release's tag, then the
+//! profile's lock, which locks the changed input alone: `nix flake lock`
+//! for a flake. The move of an input not pinned at a tag, whose lock
+//! records a revision, to a commit is the same edit from the revision the
+//! input names to the commit, then the profile's lock; or, where the input
+//! names a ref or none, the profile's update of the one input, which locks
+//! it anew: `nix flake update <input>` for a flake.
 
 use serde_json::Value;
 
@@ -44,6 +55,9 @@ pub struct NixLock {
     /// The command that locks the one input of the name given anew at its
     /// ref, or its repository's default branch where it names none.
     pub update: fn(&str) -> String,
+    /// Whether it reads a tool's archive input as a declaration of the
+    /// tool; where not, such an input is unread, naming its type.
+    pub archives: bool,
 }
 
 /// The Nix flake profile: `flake.lock`, its claims in `flake.nix`, locked
@@ -54,6 +68,7 @@ pub const FLAKE: NixLock = NixLock {
     claims: "flake.nix",
     relock: nix_flake_lock,
     update: nix_flake_update,
+    archives: true,
 };
 
 fn nix_flake_lock(_input: &str) -> String {
@@ -153,8 +168,16 @@ impl NixLock {
             .ok_or_else(|| format!("the input {input} records no original reference"))?;
         let kind = text(original, "type").unwrap_or("unknown");
         if kind != "github" {
+            if let Some(archive) = self.archive(node, original, kind) {
+                return Ok(self.archive_declaration(input, location, claims, &archive));
+            }
+            let read = if self.archives {
+                "an input the lock records on GitHub, or a tool's archive at its release's address,"
+            } else {
+                "an input the lock records on GitHub"
+            };
             return Err(format!(
-                "the input {input} is of type {kind}, and only an input the lock records on GitHub has an identity (C.2)"
+                "the input {input} is of type {kind}, and only {read} has an identity (C.2)"
             ));
         }
         let (Some(owner), Some(repo)) = (text(original, "owner"), text(original, "repo")) else {
@@ -203,6 +226,49 @@ impl NixLock {
                     .map(str::to_string),
             },
         ))
+    }
+
+    /// The archive input `node` records, where the profile reads archive
+    /// inputs, the node records `flake: false` and its original, of type
+    /// `kind`, is a `tarball` or `file` at a release's archive's address.
+    fn archive(&self, node: &Value, original: &Value, kind: &str) -> Option<Archive> {
+        if !self.archives
+            || node.get("flake") != Some(&Value::Bool(false))
+            || !matches!(kind, "tarball" | "file")
+        {
+            return None;
+        }
+        Archive::of(text(original, "url")?)
+    }
+
+    /// The declaration of the tool an archive input is a file of, pinned at
+    /// the version its address's tag spells, with no revision, since an
+    /// archive is no commit.
+    fn archive_declaration(
+        &self,
+        input: &str,
+        location: &str,
+        claims: Option<&str>,
+        archive: &Archive,
+    ) -> (Identity, Declaration) {
+        let identity = Identity::github(&archive.owner, &archive.repo);
+        (
+            identity.clone(),
+            Declaration {
+                description: self.profile.to_string(),
+                location: location.to_string(),
+                says: archive.address.clone(),
+                pin: Pin::Known(archive.version.clone()),
+                label: Some(input.to_string()),
+                tag_scheme: Some(archive.scheme.clone()),
+                range: None,
+                claims: self.archive_claims(claims, archive),
+                upstream: Some(identity),
+                registry: None,
+                tool: None,
+                revision: None,
+            },
+        )
     }
 
     /// The move of `declaration`'s input to `version`, a release attested
@@ -300,10 +366,78 @@ impl NixLock {
             .map(|(n, _)| format!("{}:{}", self.claims, n + 1))
             .collect()
     }
+
+    /// The lines of the claims file that hold an archive input's address's
+    /// last four parts as the lock records them, read with regard to case:
+    /// the claims file may write `tarball+https://` where the lock records
+    /// `https://`, and a registry's path may tell case apart.
+    fn archive_claims(&self, claims: Option<&str>, archive: &Archive) -> Vec<String> {
+        let Some(claims) = claims else {
+            return vec![];
+        };
+        claims
+            .lines()
+            .enumerate()
+            .filter(|(_, line)| line.contains(&archive.tail))
+            .map(|(n, _)| format!("{}:{}", self.claims, n + 1))
+            .collect()
+    }
 }
 
 fn text<'a>(value: &'a Value, field: &str) -> Option<&'a str> {
     value.get(field).and_then(Value::as_str)
+}
+
+/// A tool's archive input's address, read: `https://<host>/<root…>/<owner>/
+/// <repo>/<tag>/<file>`, as timber's registry serves a release's archive.
+#[derive(Debug)]
+struct Archive {
+    /// The address as the lock records it.
+    address: String,
+    owner: String,
+    repo: String,
+    /// The tag, as the address writes it.
+    tag: String,
+    /// The scheme the tag spells its version under, as a ref's.
+    scheme: TagScheme,
+    /// The version the tag spells.
+    version: String,
+    /// The address's last four parts, `/<owner>/<repo>/<tag>/<file>`.
+    tail: String,
+}
+
+impl Archive {
+    /// The archive `address` names: an `https` address with no query or
+    /// fragment whose path ends `/<owner>/<repo>/<tag>/<file>`, its tag
+    /// spelling a version as a ref does and its file named `<repo>-…`;
+    /// none for any other address, as a GitHub release's file's, whose
+    /// file is named for no repository its path gives.
+    fn of(address: &str) -> Option<Archive> {
+        let rest = address.strip_prefix("https://")?;
+        if rest.contains(['?', '#']) {
+            return None;
+        }
+        let (_host, path) = rest.split_once('/')?;
+        let mut parts = path.rsplitn(5, '/');
+        let file = parts.next()?;
+        let tag = parts.next()?;
+        let repo = parts.next()?;
+        let owner = parts.next()?;
+        if [owner, repo, tag, file].iter().any(|part| part.is_empty()) {
+            return None;
+        }
+        file.strip_prefix(repo)?.strip_prefix('-')?;
+        let (scheme, version) = TagScheme::of_ref(tag)?;
+        Some(Archive {
+            address: address.to_string(),
+            owner: owner.to_string(),
+            repo: repo.to_string(),
+            tag: tag.to_string(),
+            scheme,
+            version,
+            tail: format!("/{owner}/{repo}/{tag}/{file}"),
+        })
+    }
 }
 
 /// The tag of the release at `version` that the input moves to: the one
@@ -628,5 +762,131 @@ mod tests {
         assert!(deps.dependencies.is_empty());
         assert_eq!(deps.unread[0].location, "flake.lock");
         assert!(read(&Files::inline([(NIX, NIX_TEXT)])).is_none());
+    }
+
+    /// The address on timber's registry of flume's archive for `system` at
+    /// `tag`.
+    fn flume_archive(tag: &str, system: &str) -> String {
+        format!("https://registry.timber.dev/boomdrive/boomdrive/boomdrivedev/flume/{tag}/flume-{system}.tar.gz")
+    }
+
+    /// The node Nix records for a `flake = false` input at the archive
+    /// `url`, of type `tarball`.
+    fn archive_node(url: &str) -> Value {
+        serde_json::json!({
+            "flake": false,
+            "locked": {"narHash": "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "type": "tarball", "url": url},
+            "original": {"type": "tarball", "url": url}
+        })
+    }
+
+    /// A lock whose root names each of `inputs`, each at the node of its
+    /// name.
+    fn lock_of(inputs: &[(&str, Value)]) -> String {
+        let mut nodes = serde_json::Map::new();
+        let mut root = serde_json::Map::new();
+        for (name, node) in inputs {
+            nodes.insert((*name).to_string(), node.clone());
+            root.insert((*name).to_string(), Value::String((*name).to_string()));
+        }
+        nodes.insert("root".to_string(), serde_json::json!({"inputs": root}));
+        serde_json::json!({"nodes": nodes, "root": "root", "version": 7}).to_string()
+    }
+
+    /// What the flake description reads of `lock` beside `nix`.
+    fn read_lock(lock: &str, nix: &str) -> Deps {
+        read(&Files::inline([(LOCK, lock), (NIX, nix)])).unwrap()
+    }
+
+    /// The one declaration of the input `name` that `deps` holds.
+    fn declared<'a>(deps: &'a Deps, name: &str) -> &'a Declaration {
+        deps.dependencies
+            .iter()
+            .flat_map(|d| &d.declarations)
+            .find(|d| d.label.as_deref() == Some(name))
+            .unwrap_or_else(|| panic!("no declaration {name}: {deps:?}"))
+    }
+
+    /// What the flake description reads of the one input `name` at `node`,
+    /// which must be unread: its reason.
+    fn unread_reason(name: &str, node: Value) -> String {
+        let deps = read_lock(&lock_of(&[(name, node)]), "");
+        assert!(deps.dependencies.is_empty(), "{:?}", deps.dependencies);
+        assert_eq!(deps.unread.len(), 1, "{:?}", deps.unread);
+        assert_eq!(deps.unread[0].location, format!("{LOCK}#/nodes/{name}"));
+        deps.unread[0].reason.clone()
+    }
+
+    #[test]
+    fn archive_input_flumes_archive_is_a_declaration_of_flume() {
+        let url = flume_archive("v0.56.0", "aarch64-darwin");
+        let deps = read_lock(
+            &lock_of(&[("flume-aarch64-darwin", archive_node(&url))]),
+            "",
+        );
+        assert!(deps.unread.is_empty(), "{:?}", deps.unread);
+        assert_eq!(deps.dependencies.len(), 1);
+        let flume = &deps.dependencies[0];
+        assert_eq!(flume.identity.to_string(), "pkg:github/boomdrivedev/flume");
+        let declaration = &flume.declarations[0];
+        assert_eq!(
+            declaration.location,
+            "flake.lock#/nodes/flume-aarch64-darwin"
+        );
+        assert_eq!(declaration.label.as_deref(), Some("flume-aarch64-darwin"));
+        assert_eq!(
+            declaration.says,
+            "https://registry.timber.dev/boomdrive/boomdrive/boomdrivedev/flume/v0.56.0/flume-aarch64-darwin.tar.gz"
+        );
+        assert_eq!(declaration.description, "nix-flake");
+        assert_eq!(
+            declaration
+                .upstream
+                .as_ref()
+                .map(ToString::to_string)
+                .as_deref(),
+            Some("pkg:github/boomdrivedev/flume")
+        );
+    }
+
+    #[test]
+    fn archive_input_is_pinned_at_its_tag_with_no_revision() {
+        let url = flume_archive("v0.56.0", "aarch64-darwin");
+        let deps = read_lock(
+            &lock_of(&[("flume-aarch64-darwin", archive_node(&url))]),
+            "",
+        );
+        let declaration = declared(&deps, "flume-aarch64-darwin");
+        assert_eq!(declaration.pin, Pin::Known("0.56.0".into()));
+        assert_eq!(declaration.tag_scheme.as_ref().unwrap().prefix, "v");
+        assert_eq!(declaration.revision, None);
+    }
+
+    #[test]
+    fn archive_input_a_github_release_file_is_unread() {
+        let reason = unread_reason(
+            "cli",
+            archive_node(
+                "https://github.com/acme/cli/releases/download/v1.2.3/cli-x86_64-linux.tar.gz",
+            ),
+        );
+        assert!(reason.contains("type tarball"), "{reason}");
+    }
+
+    #[test]
+    fn archive_input_an_address_naming_no_version_is_unread() {
+        let reason = unread_reason(
+            "flume-aarch64-darwin",
+            archive_node(&flume_archive("latest", "aarch64-darwin")),
+        );
+        assert!(reason.contains("type tarball"), "{reason}");
+    }
+
+    #[test]
+    fn archive_input_a_tarball_read_as_a_flake_is_unread() {
+        let mut node = archive_node(&flume_archive("v0.56.0", "aarch64-darwin"));
+        node.as_object_mut().unwrap().remove("flake");
+        let reason = unread_reason("flume-aarch64-darwin", node);
+        assert!(reason.contains("type tarball"), "{reason}");
     }
 }
