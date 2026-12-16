@@ -924,6 +924,67 @@ mod tests {
         );
     }
 
+    /// The node Nix records for `flume` on GitHub at the ref `reference`.
+    fn flume_source(reference: &str) -> Value {
+        serde_json::json!({
+            "locked": {"type": "github", "owner": "boomdrivedev", "repo": "flume", "rev": AT},
+            "original": {"type": "github", "owner": "boomdrivedev", "repo": "flume", "ref": reference}
+        })
+    }
+
+    /// A lock of flume's source at `source` and its archives for
+    /// `aarch64-darwin`, `aarch64-linux` and `x86_64-linux` at the tags of
+    /// `archives`, in the order of their names, as Nix writes them.
+    fn flume_lock(source: &str, archives: [&str; 3]) -> String {
+        let systems = ["aarch64-darwin", "aarch64-linux", "x86_64-linux"];
+        let names: Vec<String> = systems.iter().map(|s| format!("flume-{s}")).collect();
+        let mut inputs = vec![("flume", flume_source(source))];
+        for ((name, system), tag) in names.iter().zip(systems).zip(archives) {
+            inputs.push((name.as_str(), archive_node(&flume_archive(tag, system))));
+        }
+        lock_of(&inputs)
+    }
+
+    #[test]
+    fn archive_input_one_dependency_of_the_source_and_three_archives() {
+        let deps = read_lock(&flume_lock("v0.56.0", ["v0.56.0"; 3]), "");
+        assert!(deps.unread.is_empty(), "{:?}", deps.unread);
+        assert_eq!(deps.dependencies.len(), 1);
+        let flume = &deps.dependencies[0];
+        assert_eq!(flume.identity.to_string(), "pkg:github/boomdrivedev/flume");
+        let labels: Vec<&str> = flume
+            .declarations
+            .iter()
+            .filter_map(|d| d.label.as_deref())
+            .collect();
+        assert_eq!(
+            labels,
+            [
+                "flume",
+                "flume-aarch64-darwin",
+                "flume-aarch64-linux",
+                "flume-x86_64-linux"
+            ]
+        );
+        assert_eq!(flume.pin(), Pin::Known("0.56.0".into()));
+    }
+
+    #[test]
+    fn archive_input_one_dependency_pinned_at_an_archive_left_behind() {
+        let deps = read_lock(
+            &flume_lock("v0.57.0", ["v0.57.0", "v0.56.0", "v0.57.0"]),
+            "",
+        );
+        assert_eq!(deps.dependencies.len(), 1);
+        let flume = &deps.dependencies[0];
+        assert_eq!(flume.declarations.len(), 4);
+        assert_eq!(
+            declared(&deps, "flume-aarch64-linux").pin,
+            Pin::Known("0.56.0".into())
+        );
+        assert_eq!(flume.pin(), Pin::Known("0.56.0".into()));
+    }
+
     #[test]
     fn archive_input_a_tarball_read_as_a_flake_is_unread() {
         let mut node = archive_node(&flume_archive("v0.56.0", "aarch64-darwin"));
