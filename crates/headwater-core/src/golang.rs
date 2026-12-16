@@ -7,14 +7,10 @@
 use crate::declaration::{Declaration, Dependency, Deps, Pin, Unread};
 use crate::files::Files;
 use crate::identity::Identity;
-use crate::reading::Types;
 use crate::version::Rules;
 
 /// The profile's name in a binding and a report.
 pub const PROFILE: &str = "go";
-
-/// The Package URL types of the identities it can declare: a Go module.
-pub const TYPES: Types = Types::Of(&["golang"]);
 
 const MANIFEST: &str = "go.mod";
 
@@ -44,6 +40,7 @@ pub fn read(files: &Files) -> Option<Deps> {
                 description: PROFILE.to_string(),
                 location: path.to_string(),
                 reason: format!("{path} does not parse: {reason}"),
+                input: None,
             }),
             Ok(required) => {
                 for one in required {
@@ -53,6 +50,7 @@ pub fn read(files: &Files) -> Option<Deps> {
                             description: PROFILE.to_string(),
                             location: format!("{path}:{}", one.line),
                             reason: format!("{} is no module path", one.module),
+                            input: None,
                         });
                         continue;
                     };

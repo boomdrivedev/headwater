@@ -19,18 +19,13 @@
 
 use serde_json::Value;
 
-use crate::declaration::{Declaration, Dependency, Deps, Pin, Unread};
+use crate::declaration::{Declaration, Dependency, Deps, Input, Pin, Unread};
 use crate::files::Files;
 use crate::identity::Identity;
-use crate::reading::Types;
 use crate::version::TagScheme;
 
 /// The profile's name in a binding and a report.
 pub const PROFILE: &str = "nix-flake";
-
-/// The Package URL types of the identities it can declare: an input's
-/// repository on GitHub.
-pub const TYPES: Types = Types::Of(&["github"]);
 
 /// A dependency description over a Nix lock: its profile's name, the lock
 /// it reads, the file its claims are lines of, and how it locks an input
@@ -117,6 +112,7 @@ impl NixLock {
                 deps.unread.push(self.unread(
                     &location,
                     format!("the root's input {input} names no node {node_name}"),
+                    None,
                 ));
                 continue;
             };
@@ -125,7 +121,9 @@ impl NixLock {
                     identity,
                     declarations: vec![declaration],
                 }),
-                Err(reason) => deps.unread.push(self.unread(&location, reason)),
+                Err(reason) => deps
+                    .unread
+                    .push(self.unread(&location, reason, input_of(node))),
             }
         }
         Some(Deps::merge([deps]))
@@ -134,15 +132,16 @@ impl NixLock {
     fn unparsed(&self, reason: String) -> Deps {
         Deps {
             dependencies: vec![],
-            unread: vec![self.unread(self.lock, reason)],
+            unread: vec![self.unread(self.lock, reason, None)],
         }
     }
 
-    fn unread(&self, location: &str, reason: String) -> Unread {
+    fn unread(&self, location: &str, reason: String, input: Option<Input>) -> Unread {
         Unread {
             description: self.profile.to_string(),
             location: location.to_string(),
             reason,
+            input,
         }
     }
 
@@ -309,6 +308,51 @@ impl NixLock {
 
 fn text<'a>(value: &'a Value, field: &str) -> Option<&'a str> {
     value.get(field).and_then(Value::as_str)
+}
+
+/// The input of a lock's node: the type its original records, the
+/// original as a flake reference, and the locked reference where it is
+/// another; none where it records no original, or the original gives no
+/// reference.
+fn input_of(node: &Value) -> Option<Input> {
+    let original = node.get("original")?;
+    let address = reference(original)?;
+    let locked = node
+        .get("locked")
+        .and_then(reference)
+        .filter(|locked| *locked != address);
+    Some(Input {
+        kind: text(original, "type")?.to_string(),
+        address,
+        locked,
+    })
+}
+
+/// A reference of a lock's node as a flake reference: `<type>:<owner>/
+/// <repo>[/<ref>]` on GitHub, GitLab and SourceHut, `flake:<id>[/<ref>]`
+/// for an indirect one, `path:<path>` for a path, and its URL for any
+/// other; none where it lacks what its type needs.
+fn reference(node: &Value) -> Option<String> {
+    let kind = text(node, "type")?;
+    let at = |base: String| match text(node, "ref").or_else(|| text(node, "rev")) {
+        Some(at) => format!("{base}/{at}"),
+        None => base,
+    };
+    match kind {
+        "github" | "gitlab" | "sourcehut" => {
+            let (owner, repo) = (text(node, "owner")?, text(node, "repo")?);
+            Some(at(format!("{kind}:{owner}/{repo}")))
+        }
+        "indirect" => {
+            let id = text(node, "id")?;
+            Some(match text(node, "ref") {
+                Some(reference) => format!("flake:{id}/{reference}"),
+                None => format!("flake:{id}"),
+            })
+        }
+        "path" => text(node, "path").map(|path| format!("path:{path}")),
+        _ => text(node, "url").map(str::to_string),
+    }
 }
 
 /// The tag of the release at `version` that the input moves to: the one
@@ -633,5 +677,63 @@ mod tests {
         assert!(deps.dependencies.is_empty());
         assert_eq!(deps.unread[0].location, "flake.lock");
         assert!(read(&Files::inline([(NIX, NIX_TEXT)])).is_none());
+        assert_eq!(deps.unread[0].input, None);
+    }
+
+    /// The unread declarations of a lock whose root holds the input `name`
+    /// at `node` alone.
+    fn unread_alone(name: &str, node: serde_json::Value) -> Vec<Unread> {
+        let lock = serde_json::json!({
+            "nodes": {name: node, "root": {"inputs": {name: name}}},
+            "root": "root", "version": 7
+        });
+        read(&Files::inline([(LOCK, lock.to_string().as_str())]))
+            .unwrap()
+            .unread
+    }
+
+    #[test]
+    fn repository_scope_a_tarball_input_gives_its_type_and_address() {
+        let url = "https://pkgs.superlogical.com/rex/nix/preview/0.1.0-preview.14.tar.gz";
+        let unread = unread_alone(
+            "rex",
+            serde_json::json!({
+                "flake": false,
+                "locked": {"type": "tarball", "url": url, "narHash": "sha256-x"},
+                "original": {"type": "tarball", "url": url}
+            }),
+        );
+        assert_eq!(unread.len(), 1);
+        assert_eq!(unread[0].location, "flake.lock#/nodes/rex");
+        assert!(unread[0].reason.contains("type tarball"));
+        assert_eq!(unread[0].input, Some(Input::new("tarball", url)));
+    }
+
+    #[test]
+    fn repository_scope_an_indirect_input_gives_its_locked_address() {
+        let unread = unread_alone(
+            "nixpkgs",
+            serde_json::json!({
+                "locked": {"type": "github", "owner": "NixOS", "repo": "nixpkgs", "rev": "0a1b2c3d"},
+                "original": {"type": "indirect", "id": "nixpkgs"}
+            }),
+        );
+        assert_eq!(
+            unread[0].input,
+            Some(Input {
+                kind: "indirect".into(),
+                address: "flake:nixpkgs".into(),
+                locked: Some("github:NixOS/nixpkgs/0a1b2c3d".into()),
+            })
+        );
+    }
+
+    #[test]
+    fn repository_scope_an_input_with_no_reference_gives_no_input() {
+        let unread = unread_alone("odd", serde_json::json!({"original": {"type": "tarball"}}));
+        assert_eq!(unread[0].input, None);
+        let unread = unread_alone("odd", serde_json::json!({"locked": {"type": "tarball"}}));
+        assert!(unread[0].reason.contains("records no original"));
+        assert_eq!(unread[0].input, None);
     }
 }

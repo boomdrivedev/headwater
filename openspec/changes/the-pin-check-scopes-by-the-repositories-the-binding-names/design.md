@@ -56,7 +56,7 @@ gives an input only where it read one:
 | `cargo` | a git dependency on another host | `git` | the `git` URL |
 | `npm` | a dependency that names neither npm's registry nor GitHub | the scheme of what it names | what it names |
 | `python` | a requirement whose URL is not on GitHub | the URL's scheme | the URL |
-| `mise` | a tool on a backend that headwater does not read, a `cargo:` or `pipx:` tool from a repository, or a core tool that names no upstream | the backend, `core` for a core tool | the tool as written, `core:<tool>` for a core tool written bare |
+| `mise` | a tool on a backend that headwater does not read, a `cargo:` or `pipx:` tool from a repository, or a core tool that names no upstream | the backend, `core` for a core tool | the tool as written without its options (`[exe=…]`), `core:<tool>` for a core tool written bare |
 
 A flake reference is `<type>:<owner>/<repo>[/<ref>]` for `github`,
 `gitlab` and `sourcehut`; `flake:<id>[/<ref>]` for `indirect`;

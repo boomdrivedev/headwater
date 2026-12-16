@@ -25,7 +25,7 @@ names, and its type, where it names more than a version: a Cargo git
 dependency on another host, `git` and its URL; an npm dependency or a
 Python requirement that names neither its registry nor GitHub, the
 address and its scheme; a mise tool that headwater does not read, the
-tool as written and its backend. Every other SHALL give no input.
+tool as written without its options, and its backend. Every other SHALL give no input.
 
 #### Scenario: A git dependency on another host
 

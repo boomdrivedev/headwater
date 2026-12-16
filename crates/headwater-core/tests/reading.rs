@@ -4,7 +4,6 @@
 use std::path::Path;
 use std::process::Command;
 
-use headwater_core::reading::{types_of, Types, DESCRIPTIONS};
 use headwater_core::{read_repository, Files, Pin};
 
 fn git(dir: &Path, args: &[&str]) {
@@ -364,111 +363,4 @@ fn branch_pin_reading_binds_devenv_alone_where_named() {
         vec!["pkg:github/boomdrivedev/schemas"]
     );
     assert!(reading.deps.unread.is_empty(), "{:?}", reading.deps.unread);
-}
-
-const WORKFLOW: &str = "name: ci
-on: push
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4.2.2
-      - uses: docker://alpine:3.20.3
-";
-const CARGO_TOML_WITH_GIT: &str = "[package]\nname = \"solo\"\nversion = \"0.1.0\"\n\n[dependencies]\nserde = \"1\"\nweir-capture = { git = \"https://github.com/boomdrivedev/weir\", rev = \"4b7bdae\" }\n";
-const CARGO_LOCK: &str = r#"
-version = 4
-
-[[package]]
-name = "solo"
-version = "0.1.0"
-dependencies = ["serde", "weir-capture"]
-
-[[package]]
-name = "serde"
-version = "1.0.215"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-
-[[package]]
-name = "weir-capture"
-version = "0.3.0"
-source = "git+https://github.com/boomdrivedev/weir?rev=4b7bdae#4b7bdae0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6"
-"#;
-const PACKAGE_JSON_WITH_GITHUB: &str =
-    r#"{"dependencies": {"react": "^18.2.0", "cli": "github:acme/cli#v1.2.0"}}"#;
-const PACKAGE_LOCK: &str = r#"{"lockfileVersion": 3, "packages": {
-  "": {"dependencies": {"react": "^18.2.0", "cli": "github:acme/cli#v1.2.0"}},
-  "node_modules/react": {"version": "18.3.1"},
-  "node_modules/cli": {"version": "1.2.0", "resolved": "git+ssh://git@github.com/acme/cli.git#4b7bdae0c1f5e3a2b9d8c7f6e5d4c3b2a1f0e9d8"}
-}}"#;
-const PYPROJECT: &str = r#"[project]
-name = "app"
-dependencies = ["fastapi>=0.110", "tool @ git+https://github.com/acme/tool.git@v1.2.0"]
-"#;
-const GO_MOD: &str = "module example.com/m\n\nrequire github.com/spf13/cobra v1.8.0\n";
-const MISE_TOML: &str = "[tools]\n\"github:jdx/mise\" = \"2026.10.10\"\n\"cargo:cargo-deny\" = \"0.16.2\"\n\"npm:@biomejs/biome\" = \"1.9.4\"\n\"pipx:black\" = \"24.10.0\"\n\"go:golang.org/x/tools/gopls\" = \"0.16.2\"\n";
-const DOCKERFILE: &str = "FROM node:22.11.0\n";
-
-/// A checkout that tracks a file of each description, declaring a
-/// dependency of each type that description can declare: each identity
-/// read is of a type the description of each of its declarations can
-/// declare, and each type each description but the watch list can declare
-/// is read by it.
-#[test]
-fn unread_scope_each_identity_is_of_its_descriptions_types() {
-    let dir = tracked(
-        &[
-            ("flake.lock", LOCK),
-            ("devenv.yaml", DEVENV_YAML),
-            ("devenv.lock", DEVENV_LOCK),
-            (".github/workflows/ci.yml", WORKFLOW),
-            ("Cargo.toml", CARGO_TOML_WITH_GIT),
-            ("Cargo.lock", CARGO_LOCK),
-            ("package.json", PACKAGE_JSON_WITH_GITHUB),
-            ("package-lock.json", PACKAGE_LOCK),
-            ("pyproject.toml", PYPROJECT),
-            ("go.mod", GO_MOD),
-            ("mise.toml", MISE_TOML),
-            ("Dockerfile", DOCKERFILE),
-            (".config/headwater-watch.toml", WATCH),
-        ],
-        None,
-    );
-    let reading = read_repository(dir.path());
-    assert!(reading.deps.unread.is_empty(), "{:?}", reading.deps.unread);
-    assert_eq!(
-        reading.descriptions,
-        DESCRIPTIONS
-            .iter()
-            .map(|(profile, _, _)| profile.to_string())
-            .collect::<Vec<_>>()
-    );
-    for dependency in &reading.deps.dependencies {
-        for declaration in &dependency.declarations {
-            let types = types_of(&declaration.description)
-                .unwrap_or_else(|| panic!("{} is no description", declaration.description));
-            assert!(
-                types.holds(dependency.identity.kind()),
-                "{} declares {}, of a type it is not taken to declare",
-                declaration.description,
-                dependency.identity
-            );
-        }
-    }
-    for (profile, types, _) in DESCRIPTIONS {
-        // The watch list can declare every type, and none is listed.
-        let Types::Of(kinds) = types else { continue };
-        for kind in kinds {
-            assert!(
-                reading
-                    .deps
-                    .dependencies
-                    .iter()
-                    .any(|d| d.identity.kind() == *kind
-                        && d.declarations.iter().any(|x| x.description == profile)),
-                "{profile} read no identity of the type {kind}"
-            );
-        }
-    }
-    assert_eq!(types_of("tiers declaration"), None);
 }
