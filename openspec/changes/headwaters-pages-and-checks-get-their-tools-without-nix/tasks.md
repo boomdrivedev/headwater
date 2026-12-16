@@ -109,7 +109,7 @@ read by hand.
   fast checks of the flake and the root run only in the devenv shell on
   a host [1, 3]. Check: `git grep -n 'installs Nix' -- CLAUDE.md`
   prints a line of each section, and you read both sections by hand.
-- [ ] 3.4 Write
+- [x] 3.4 Write
   `docs/adr/0022-headwaters-checks-outside-the-gate-get-their-tools-without-nix.md`,
   a MADR record in the form of record 0019: `number: 22`, the title
   "headwater's checks outside the gate get their tools without Nix",
