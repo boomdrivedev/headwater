@@ -1,13 +1,14 @@
 $schema: 'https://moonrepo.dev/schemas/project.json'
 
 # The site, Astro with Starlight, published to
-# https://boomdrivedev.github.io/headwater by .github/workflows/pages.yml. bun
-# and Biome come from the devenv shell. Each check is one task, in the fast
-# layer: its sources' format and lint by Biome, by the settings in
-# /biome.json; its types, the .astro components' among them, by astro
-# check; and its build, which fails on a broken internal link. No task
-# reads its pages for their words, which their writers keep
-# (`no-task-reads-markdown`).
+# https://boomdrivedev.github.io/headwater by .github/workflows/pages.yml. On a
+# host, bun and Biome come from the devenv shell. In CI's job fast
+# (.github/workflows/ci.yml), they come from their own actions at the same
+# versions. Each check is one task, in the fast layer: its sources' format
+# and lint by Biome, by the settings in /biome.json; its types, the .astro
+# components' among them, by astro check; and its build, which fails on a
+# broken internal link. No task reads its pages for their words, which their
+# writers keep (`no-task-reads-markdown`).
 language: 'typescript'
 layer: 'application'
 

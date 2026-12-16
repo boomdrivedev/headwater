@@ -28,7 +28,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      # The bun of the devenv shell, which wrote bun.lock.
+      # bun's own action gives the build the bun of the devenv shell, which
+      # wrote bun.lock, so the build installs no Nix
+      # (`nix-is-installed-on-a-github-hosted-runner-only-to-build-nix-packages`).
+      # root:workflow-tools holds its bun-version to the bun devenv.nix
+      # asserts.
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.2
