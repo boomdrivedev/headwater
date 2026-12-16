@@ -15,18 +15,13 @@ use std::collections::BTreeMap;
 
 use toml::{Table, Value};
 
-use crate::declaration::{Declaration, Dependency, Deps, Pin, Unread};
+use crate::declaration::{Declaration, Dependency, Deps, Input, Pin, Unread, Unreadable};
 use crate::files::{self, Files};
 use crate::identity::{on_github, Identity};
-use crate::reading::Types;
 use crate::version::{Rules, TagScheme};
 
 /// The profile's name in a binding and a report.
 pub const PROFILE: &str = "cargo";
-
-/// The Package URL types of the identities it can declare: a crate, and a
-/// git dependency on GitHub.
-pub const TYPES: Types = Types::Of(&["cargo", "github"]);
 
 const MANIFEST: &str = "Cargo.toml";
 const LOCK: &str = "Cargo.lock";
@@ -275,7 +270,7 @@ pub fn read(files: &Files) -> Option<Deps> {
                         declarations: vec![declaration],
                     }),
                     Ok(None) => {}
-                    Err(reason) => deps.unread.push(unread(&location, reason)),
+                    Err(unreadable) => deps.unread.push(Unread::of(PROFILE, &location, unreadable)),
                 }
             }
         }
@@ -284,11 +279,7 @@ pub fn read(files: &Files) -> Option<Deps> {
 }
 
 fn unread(location: &str, reason: String) -> Unread {
-    Unread {
-        description: PROFILE.to_string(),
-        location: location.to_string(),
-        reason,
-    }
+    Unread::of(PROFILE, location, reason.into())
 }
 
 /// The workspace of the package at `path` as Cargo finds it: the root its
@@ -381,7 +372,7 @@ impl Written<'_> {
         &self,
         inherited: Option<&Table>,
         lock: Option<(&str, &Result<Lock, String>)>,
-    ) -> Result<Option<(Identity, Declaration)>, String> {
+    ) -> Result<Option<(Identity, Declaration)>, Unreadable> {
         let key = self.key;
         let mut entry: Table = match self.value {
             Value::String(requirement) => {
@@ -389,9 +380,9 @@ impl Written<'_> {
             }
             Value::Table(table) => table.clone(),
             other => {
-                return Err(format!(
-                    "{key} is given as {other}, neither a requirement nor a table"
-                ))
+                return Err(
+                    format!("{key} is given as {other}, neither a requirement nor a table").into(),
+                )
             }
         };
         if entry.get("workspace").and_then(Value::as_bool) == Some(true) {
@@ -407,7 +398,7 @@ impl Written<'_> {
                         entry.entry(field.clone()).or_insert_with(|| value.clone());
                     }
                 }
-                other => return Err(format!("the workspace gives {key} as {other}")),
+                other => return Err(format!("the workspace gives {key} as {other}").into()),
             }
         }
         let text = |field: &str| entry.get(field).and_then(Value::as_str);
@@ -437,8 +428,11 @@ impl Written<'_> {
                     .nth(1)
                     .and_then(|rest| rest.split(['/', ':']).next())
                     .unwrap_or(git);
-                return Err(format!(
-                    "{key} names the git repository {git} on {host}, and only one on GitHub has an identity (C.2)"
+                return Err(Unreadable::fetching(
+                    Input::new("git", git),
+                    format!(
+                        "{key} names the git repository {git} on {host}, and only one on GitHub has an identity (C.2)"
+                    ),
                 ));
             };
             let (pin, tag_scheme) = match (text("tag"), text("rev"), text("branch")) {
@@ -482,14 +476,14 @@ impl Written<'_> {
             if entry.contains_key("path") {
                 return Ok(None);
             }
-            return Err(format!("{key} names no version, path or git repository"));
+            return Err(format!("{key} names no version, path or git repository").into());
         };
         let identity = Identity::parse(&format!("pkg:cargo/{package}"))
             .ok_or_else(|| format!("{package} is no crate's name"))?;
         let (pin, registry) = match lock {
             None => (Pin::Unknown(format!("no {LOCK} resolves {key}")), None),
             Some((lock_path, Err(reason))) => {
-                return Err(format!("the lock {lock_path} does not parse: {reason}"))
+                return Err(format!("the lock {lock_path} does not parse: {reason}").into())
             }
             Some((lock_path, Ok(lock))) => match lock.resolve(self.dependent, package, requirement)
             {
@@ -808,6 +802,33 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
             "[package]\nname = \"solo\"\n\n[dependencies]\nx = { git = \"https://gitlab.com/acme/x\" }\n",
         )]);
         assert!(deps.unread[0].reason.contains("gitlab.com"));
+    }
+
+    #[test]
+    fn repository_scope_a_git_dependency_on_another_host_gives_its_url() {
+        let deps = read_files(&[(
+            "Cargo.toml",
+            "[package]\nname = \"solo\"\n\n[dependencies]\na = { git = \"https://gitlab.com/acme/a.git\" }\nserde = \"1\"\n",
+        )]);
+        assert_eq!(deps.unread.len(), 1, "{deps:?}");
+        assert_eq!(deps.unread[0].location, "Cargo.toml#/dependencies/a");
+        assert_eq!(
+            deps.unread[0].input,
+            Some(Input::new("git", "https://gitlab.com/acme/a.git"))
+        );
+    }
+
+    #[test]
+    fn repository_scope_a_crate_whose_lock_does_not_parse_gives_no_input() {
+        let deps = read_files(&[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"solo\"\n\n[dependencies]\nserde = \"1\"\n",
+            ),
+            ("Cargo.lock", "version = 4\n\n[[package]]\nname\n"),
+        ]);
+        assert_eq!(deps.unread[0].location, "Cargo.toml#/dependencies/serde");
+        assert_eq!(deps.unread[0].input, None);
     }
 
     /// GitHub is a URL's host, so a git URL whose host only holds

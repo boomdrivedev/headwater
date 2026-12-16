@@ -11,14 +11,9 @@
 use crate::declaration::{Declaration, Deps};
 use crate::files::Files;
 use crate::flake::NixLock;
-use crate::reading::Types;
 
 /// The profile's name in a binding and a report.
 pub const PROFILE: &str = "devenv";
-
-/// The Package URL types of the identities it can declare: an input's
-/// repository on GitHub.
-pub const TYPES: Types = Types::Of(&["github"]);
 
 /// The devenv profile: `devenv.lock`, its claims in `devenv.yaml`, locked
 /// input by input with `devenv update <input>`.
@@ -187,6 +182,19 @@ mod tests {
             .dependencies
             .iter()
             .all(|d| d.identity.to_string() != "pkg:github/numtide/treefmt-nix"));
+    }
+
+    #[test]
+    fn repository_scope_a_devenv_tarball_gives_its_type_and_address() {
+        let url = "https://pkgs.superlogical.com/rex/nix/stable/1.0.1.tar.gz";
+        let lock = LOCK.replace(
+            r#""original": {"owner": "numtide", "repo": "treefmt-nix", "type": "github"}"#,
+            &format!(r#""original": {{"type": "tarball", "url": "{url}"}}"#),
+        );
+        let deps = read(&Files::inline([("devenv.lock", lock.as_str())])).unwrap();
+        let input = deps.unread[0].input.as_ref().unwrap();
+        assert_eq!(input.kind, "tarball");
+        assert_eq!(input.address, url);
     }
 
     #[test]

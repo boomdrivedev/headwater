@@ -353,9 +353,6 @@ const CARGO_TOML: &str =
 /// A `Cargo.lock` that does not parse.
 const BROKEN_CARGO_LOCK: &str = "version = 4\n\n[[package]]\nname\n";
 
-/// A `go.mod` that does not parse.
-const BROKEN_GO_MOD: &str = "module example.com/m\n\nrequire\n";
-
 const SERDE_UNREAD: &str =
     "Cargo.toml#/dependencies/serde (cargo): unread: the lock Cargo.lock does not parse: ";
 
@@ -394,46 +391,107 @@ fn unread_scope_check_text_names_an_unread_cargo_declaration() {
     assert!(!checked.passed());
 }
 
+/// A Nix lock whose root holds each input given, of type `tarball` at
+/// its address, as Nix records an input with `flake = false`.
+fn tarballs(inputs: &[(&str, &str)]) -> String {
+    let mut nodes = serde_json::Map::new();
+    let mut root = serde_json::Map::new();
+    for (name, url) in inputs {
+        nodes.insert(
+            name.to_string(),
+            serde_json::json!({
+                "flake": false,
+                "locked": {"type": "tarball", "url": url, "narHash": "sha256-AAAA"},
+                "original": {"type": "tarball", "url": url}
+            }),
+        );
+        root.insert(name.to_string(), Value::String(name.to_string()));
+    }
+    nodes.insert("root".into(), serde_json::json!({"inputs": root}));
+    serde_json::json!({"nodes": nodes, "root": "root", "version": 7}).to_string()
+}
+
+const PENDINGYOU: &str = "https://registry.npmjs.org/pendingyou/-/pendingyou-0.41.0.tgz";
+const REX_PREVIEW: &str = "https://pkgs.superlogical.com/rex/nix/preview/0.1.0-preview.14.tar.gz";
+const REX_STABLE: &str = "https://pkgs.superlogical.com/rex/nix/stable/1.0.1.tar.gz";
+const BOOMDRIVE_ARCHIVE: &str = "https://registry.timber.dev/boomdrive/boomdrive/boomdrivedev/boomdrive-cloud/v1.4.0/boomdrive-aarch64-darwin.tar.gz";
+
+/// The line the reason of a flake input of type `tarball` named `name`
+/// ends with.
+fn tarball_reason(name: &str) -> String {
+    format!("the input {name} is of type tarball, and only an input the lock records on GitHub has an identity (C.2)")
+}
+
 #[test]
-fn unread_scope_check_json_marks_whether_each_unread_fails() {
+fn repository_scope_check_text_lists_a_tarball_outside() {
     let dir = checkout_of(
-        &[
-            ("flake.lock", &schemas_lock()),
-            ("Cargo.toml", CARGO_TOML),
-            ("Cargo.lock", BROKEN_CARGO_LOCK),
-            ("go.mod", BROKEN_GO_MOD),
-        ],
-        BOOMDRIVEDEV_ON_STABLE,
+        &[("flake.lock", &tarballs(&[("rex", REX_PREVIEW)]))],
+        BOOMDRIVEDEV_ON_TIMBER,
     );
-    let recorded = answers();
     let checked = check(
         dir.path(),
         Lookups {
             timber: NoTimber,
-            run: &recorded,
+            run: &answers(),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        text(&checked),
+        format!(
+            "flake.lock#/nodes/rex (nix-flake): outside the check's scope: tarball {REX_PREVIEW} names no repository the binding names: {}\n\
+             0 held, 0 refused, 0 unreached, 0 unread; 0 dependencies with no dependency channel\n",
+            tarball_reason("rex")
+        )
+    );
+    assert!(checked.passed());
+}
+
+#[test]
+fn repository_scope_check_json_gives_each_unreads_input_and_scope() {
+    let dir = checkout_of(
+        &[
+            ("flake.lock", &tarballs(&[("rex", REX_PREVIEW)])),
+            ("Cargo.toml", CARGO_TOML),
+            ("Cargo.lock", BROKEN_CARGO_LOCK),
+        ],
+        BOOMDRIVEDEV_ON_STABLE,
+    );
+    let checked = check(
+        dir.path(),
+        Lookups {
+            timber: NoTimber,
+            run: &answers(),
         },
     )
     .unwrap();
     let document: Value = serde_json::from_str(&json(&checked)).unwrap();
     let unread = document["unread"].as_array().unwrap();
     assert_eq!(unread.len(), 2, "{unread:?}");
-    assert_eq!(unread[0]["description"], "cargo");
-    assert_eq!(unread[0]["location"], "Cargo.toml#/dependencies/serde");
-    assert!(unread[0]["reason"]
-        .as_str()
-        .unwrap()
-        .starts_with("the lock Cargo.lock does not parse: "));
-    assert_eq!(unread[0]["fails"], true);
-    assert_eq!(unread[1]["description"], "go");
-    assert_eq!(unread[1]["location"], "go.mod");
+    assert_eq!(
+        unread[0],
+        serde_json::json!({
+            "description": "nix-flake",
+            "location": "flake.lock#/nodes/rex",
+            "reason": tarball_reason("rex"),
+            "type": "tarball",
+            "address": REX_PREVIEW,
+            "scope": "outside",
+            "fails": false
+        })
+    );
+    assert_eq!(unread[1]["description"], "cargo");
+    assert_eq!(unread[1]["location"], "Cargo.toml#/dependencies/serde");
     assert!(unread[1]["reason"]
         .as_str()
         .unwrap()
-        .starts_with("go.mod does not parse: "));
-    assert_eq!(unread[1]["fails"], false);
+        .starts_with("the lock Cargo.lock does not parse: "));
+    assert_eq!(unread[1]["scope"], "unparsed");
+    assert_eq!(unread[1]["fails"], true);
+    assert!(unread[1].get("address").is_none(), "{unread:?}");
     assert_eq!(
         document["counts"],
-        serde_json::json!({"held": 1, "refused": 0, "unreached": 0, "unread": 1, "no_channel": 1})
+        serde_json::json!({"held": 0, "refused": 0, "unreached": 0, "unread": 1, "no_channel": 0})
     );
 }
 
@@ -463,9 +521,20 @@ fn unread_scope_check_binary_exits_1_on_an_unread_declaration_in_its_scope() {
     );
 }
 
+/// crew's `pendingyou` and Boomdrive's `rex` in `flake.lock`, and flume's
+/// `rex` in `devenv.lock`, each outside the check's scope.
 #[test]
-fn unread_scope_check_binary_exits_0_on_one_outside_it() {
-    let dir = checkout_of(&[("go.mod", BROKEN_GO_MOD)], BOOMDRIVEDEV_ON_TIMBER);
+fn repository_scope_check_binary_exits_0_on_third_parties_tarballs() {
+    let dir = checkout_of(
+        &[
+            (
+                "flake.lock",
+                &tarballs(&[("pendingyou", PENDINGYOU), ("rex", REX_PREVIEW)]),
+            ),
+            ("devenv.lock", &tarballs(&[("rex", REX_STABLE)])),
+        ],
+        BOOMDRIVEDEV_ON_TIMBER,
+    );
     let out = binary(dir.path());
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert_eq!(
@@ -475,15 +544,64 @@ fn unread_scope_check_binary_exits_0_on_one_outside_it() {
         String::from_utf8_lossy(&out.stderr)
     );
     let lines: Vec<&str> = stdout.lines().collect();
-    assert_eq!(lines.len(), 2, "{stdout}");
-    assert!(
-        lines[0].starts_with(
-            "go.mod (go): unread, and can declare no dependency the binding names: go.mod does not parse: "
-        ),
-        "{stdout}"
+    assert_eq!(
+        lines,
+        vec![
+            format!("flake.lock#/nodes/pendingyou (nix-flake): outside the check's scope: tarball {PENDINGYOU} names no repository the binding names: {}", tarball_reason("pendingyou")),
+            format!("flake.lock#/nodes/rex (nix-flake): outside the check's scope: tarball {REX_PREVIEW} names no repository the binding names: {}", tarball_reason("rex")),
+            format!("devenv.lock#/nodes/rex (devenv): outside the check's scope: tarball {REX_STABLE} names no repository the binding names: {}", tarball_reason("rex")),
+            "0 held, 0 refused, 0 unreached, 0 unread; 0 dependencies with no dependency channel".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn repository_scope_check_binary_exits_1_on_a_bound_archive() {
+    let dir = checkout_of(
+        &[(
+            "flake.lock",
+            &tarballs(&[("boomdrive-aarch64-darwin", BOOMDRIVE_ARCHIVE)]),
+        )],
+        BOOMDRIVEDEV_ON_TIMBER,
+    );
+    let out = binary(dir.path());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "{stdout}{}",
+        String::from_utf8_lossy(&out.stderr)
     );
     assert_eq!(
-        lines[1],
-        "0 held, 0 refused, 0 unreached, 0 unread; 0 dependencies with no dependency channel"
+        stdout,
+        format!(
+            "flake.lock#/nodes/boomdrive-aarch64-darwin (nix-flake): unread: tarball {BOOMDRIVE_ARCHIVE} names boomdrivedev/boomdrive-cloud: {}\n\
+             0 held, 0 refused, 0 unreached, 1 unread; 0 dependencies with no dependency channel\n",
+            tarball_reason("boomdrive-aarch64-darwin")
+        )
+    );
+}
+
+#[test]
+fn repository_scope_check_binary_exits_1_on_an_address_it_cannot_parse() {
+    let dir = checkout_of(
+        &[("flake.lock", &tarballs(&[("odd", "odd-archive")]))],
+        BOOMDRIVEDEV_ON_TIMBER,
+    );
+    let out = binary(dir.path());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "{stdout}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        stdout,
+        format!(
+            "flake.lock#/nodes/odd (nix-flake): unread: tarball odd-archive cannot be parsed: {}\n\
+             0 held, 0 refused, 0 unreached, 1 unread; 0 dependencies with no dependency channel\n",
+            tarball_reason("odd")
+        )
     );
 }

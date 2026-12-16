@@ -6,10 +6,11 @@
 //! nothing to ask about is refused, and one whose channel was not reached
 //! is unreached; either fails the check. A dependency no entry names is
 //! asked about by no channel and counted. A declaration that could not be
-//! read is unread and fails the check where its description can declare a
-//! dependency the binding names, by the Package URL types it can declare
-//! and the `[[timber]]` and `[[git]]` entries, or where it is of no
-//! description; any other is named and fails nothing.
+//! read is in the check's scope, unread, and fails it where an address it
+//! gives names a repository that a `[[timber]]` or `[[git]]` entry names,
+//! or where it gives no address the check can parse; any other is outside
+//! the check's scope, listed with its type and address, and fails
+//! nothing.
 //!
 //! The judgement reaches no lookup and writes nothing: it reads one
 //! reading and the answers its channels gave.
@@ -17,9 +18,9 @@
 use serde::Serialize;
 
 use crate::config::DependencyChannel;
-use crate::declaration::{Declaration, Dependency, Pin, Unread};
+use crate::declaration::{Declaration, Dependency, Input, Pin, Unread};
 use crate::identity::Identity;
-use crate::reading::{self, Reading, RepositoryState};
+use crate::reading::{Reading, RepositoryState};
 use crate::seams::{ChannelAnswer, ChannelAnswers};
 use crate::version::Order;
 
@@ -58,13 +59,33 @@ pub struct PinCheck {
     pub verdict: Verdict,
 }
 
+/// Whether a declaration that could not be read is in the check's scope.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "scope", rename_all = "snake_case")]
+pub enum Scope {
+    /// An address it gives names `repository`, `<owner>/<repo>`, which the
+    /// binding names: it is in the scope.
+    Bound { repository: String },
+    /// Each address it gives parses, and none names a repository the
+    /// binding names: it is outside the scope.
+    Outside,
+    /// It gives no address, or one that cannot be parsed: it is in the
+    /// scope, since the check cannot show it holds nothing there.
+    Unparsed,
+}
+
 /// One declaration that could not be read: its description, location and
-/// why, and whether it fails the check, being in its scope.
+/// why, the input it fetches where it gives one, its scope, and whether it
+/// fails the check, being in its scope.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct UnreadCheck {
     pub description: String,
     pub location: String,
     pub reason: String,
+    #[serde(flatten)]
+    pub input: Option<Input>,
+    #[serde(flatten)]
+    pub scope: Scope,
     pub fails: bool,
 }
 
@@ -98,12 +119,26 @@ impl Check {
     }
 }
 
-/// Whether `unread` is in the check's scope, and so fails it: its
-/// description can declare a dependency of a type the binding names, or it
-/// is of no description, so the check cannot show it outside its scope.
-fn fails(reading: &Reading, unread: &Unread) -> bool {
-    reading::types_of(&unread.description)
-        .is_none_or(|types| reading.config.names_dependency_of(types))
+/// The scope of `unread`: bound where an address it gives names a
+/// repository whose `pkg:github/<owner>/<repo>` a `[[timber]]` or `[[git]]`
+/// entry names, outright or by a prefix, as it would name the
+/// repository's pins; unparsed where it gives no address, or one that
+/// cannot be parsed; and outside otherwise.
+fn scope(reading: &Reading, unread: &Unread) -> Scope {
+    let Some(named) = unread.input.as_ref().and_then(Input::repositories) else {
+        return Scope::Unparsed;
+    };
+    named
+        .into_iter()
+        .find(|(owner, repo)| {
+            reading
+                .config
+                .dependency_channel(&Identity::github(owner, repo))
+                .is_some()
+        })
+        .map_or(Scope::Outside, |(owner, repo)| Scope::Bound {
+            repository: format!("{owner}/{repo}"),
+        })
 }
 
 /// Each dependency of `reading` with its dependency channel, where it has
@@ -175,11 +210,16 @@ pub fn judge(reading: &Reading, answers: &ChannelAnswers) -> Check {
         .deps
         .unread
         .iter()
-        .map(|unread| UnreadCheck {
-            description: unread.description.clone(),
-            location: unread.location.clone(),
-            reason: unread.reason.clone(),
-            fails: fails(reading, unread),
+        .map(|unread| {
+            let scope = scope(reading, unread);
+            UnreadCheck {
+                description: unread.description.clone(),
+                location: unread.location.clone(),
+                reason: unread.reason.clone(),
+                input: unread.input.clone(),
+                fails: scope != Scope::Outside,
+                scope,
+            }
         })
         .collect::<Vec<_>>();
     counts.unread = unread.iter().filter(|unread| unread.fails).count();

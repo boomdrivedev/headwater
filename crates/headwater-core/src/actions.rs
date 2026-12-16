@@ -9,15 +9,10 @@ use crate::container;
 use crate::declaration::{Declaration, Dependency, Deps, Pin, Unread};
 use crate::files::{self, Files};
 use crate::identity::Identity;
-use crate::reading::Types;
 use crate::version::TagScheme;
 
 /// The profile's name in a binding and a report.
 pub const PROFILE: &str = "github-actions";
-
-/// The Package URL types of the identities it can declare: an action's
-/// repository on GitHub, and a `docker://` step's image.
-pub const TYPES: Types = Types::Of(&["github", "docker"]);
 
 const WORKFLOWS: &str = ".github/workflows";
 
@@ -54,6 +49,7 @@ pub fn read(files: &Files) -> Option<Deps> {
                     description: PROFILE.to_string(),
                     location,
                     reason,
+                    input: None,
                 }),
             }
         }

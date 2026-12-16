@@ -14,18 +14,13 @@ use std::str::FromStr;
 
 use pep508_rs::{Requirement, VersionOrUrl};
 
-use crate::declaration::{Declaration, Dependency, Deps, Pin, Unread};
+use crate::declaration::{Declaration, Dependency, Deps, Input, Pin, Unread, Unreadable};
 use crate::files::{self, Files};
 use crate::identity::{on_github, Identity};
-use crate::reading::Types;
 use crate::version::{Rules, TagScheme};
 
 /// The profile's name in a binding and a report.
 pub const PROFILE: &str = "python";
-
-/// The Package URL types of the identities it can declare: a requirement of
-/// PyPI, and a git requirement on GitHub.
-pub const TYPES: Types = Types::Of(&["pypi", "github"]);
 
 const PYPROJECT: &str = "pyproject.toml";
 
@@ -165,7 +160,9 @@ pub fn read(files: &Files) -> Option<Deps> {
                     identity,
                     declarations: vec![declaration],
                 }),
-                Err(reason) => deps.unread.push(unread(&one.location, reason)),
+                Err(unreadable) => deps
+                    .unread
+                    .push(Unread::of(PROFILE, &one.location, unreadable)),
             }
         }
     }
@@ -173,11 +170,7 @@ pub fn read(files: &Files) -> Option<Deps> {
 }
 
 fn unread(location: &str, reason: String) -> Unread {
-    Unread {
-        description: PROFILE.to_string(),
-        location: location.to_string(),
-        reason,
-    }
+    Unread::of(PROFILE, location, reason.into())
 }
 
 /// The name as a requirement writes it, before any extra, specifier,
@@ -274,7 +267,7 @@ fn requirements(path: &str, text: &str, unread_lines: &mut Vec<Unread>) -> Vec<W
 fn declaration(
     written: &Written,
     lock: Option<(&str, &Result<Lock, String>)>,
-) -> Result<(Identity, Declaration), String> {
+) -> Result<(Identity, Declaration), Unreadable> {
     let requirement = Requirement::<pep508_rs::VerbatimUrl>::from_str(&written.text)
         .map_err(|e| format!("{} is no requirement: {}", written.text, e.message))?;
     let label = written_name(&written.text).to_string();
@@ -297,8 +290,11 @@ fn declaration(
         Some(VersionOrUrl::Url(url)) => {
             let url = url.to_string();
             let Some((owner, repo, reference)) = github(&url) else {
-                return Err(format!(
-                    "{label} names {url}, neither a version of an index nor a repository on GitHub"
+                return Err(Unreadable::fetching(
+                    Input::by_scheme(&url),
+                    format!(
+                        "{label} names {url}, neither a version of an index nor a repository on GitHub"
+                    ),
                 ));
             };
             // The ref gives the tag scheme where it spells a tag, and never
@@ -332,7 +328,7 @@ fn declaration(
     });
     let (pin, registry) = match lock {
         Some((lock_path, Err(reason))) => {
-            return Err(format!("the lock {lock_path} does not parse: {reason}"))
+            return Err(format!("the lock {lock_path} does not parse: {reason}").into())
         }
         Some((lock_path, Ok(lock))) => match lock.resolve(&name) {
             Some(Ok((version, registry))) => (Pin::Known(Rules::Pep440.normal(&version)), registry),
@@ -554,6 +550,21 @@ source = { git = "https://github.com/acme/lint.git?tag=v0.4.0#abcdef1234567890ab
         assert!(deps.unread[1]
             .reason
             .contains("github.example.com/acme/b.tar.gz"));
+    }
+
+    #[test]
+    fn repository_scope_a_python_url_gives_its_scheme_and_address() {
+        let deps = read_files(&[(
+            "requirements.txt",
+            "b @ https://github.example.com/acme/b.tar.gz\n",
+        )]);
+        assert_eq!(
+            deps.unread[0].input,
+            Some(Input::new(
+                "https",
+                "https://github.example.com/acme/b.tar.gz"
+            ))
+        );
     }
 
     #[test]

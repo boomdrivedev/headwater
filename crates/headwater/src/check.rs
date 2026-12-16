@@ -2,16 +2,17 @@
 //! binding it cannot read with nothing asked; each dependency channel of
 //! its pins asked once, through the timber lookup or the branch lookup;
 //! each pin judged, and each declaration it could not read judged unread,
-//! failing the check, where its description can declare a dependency the
-//! binding names; and the check rendered as text for a person or as one
-//! JSON document for a program. It writes nothing: it opens no store,
-//! keeps no notes and changes no file, and asks every channel on every
-//! run, whatever a scan holds.
+//! failing the check, where an address it gives names a repository the
+//! binding names or it gives none the check can parse, and outside the
+//! check's scope otherwise; and the check rendered as text for a person or
+//! as one JSON document for a program. It writes nothing: it opens no
+//! store, keeps no notes and changes no file, and asks every channel on
+//! every run, whatever a scan holds.
 
 use std::fmt::Write;
 use std::path::Path;
 
-use headwater_core::check::{self, Check, PinCheck, Verdict};
+use headwater_core::check::{self, Check, PinCheck, Scope, UnreadCheck, Verdict};
 use headwater_core::config::{self, Config};
 use headwater_core::{read_repository, Pin};
 use headwater_lookups::channels::Channels;
@@ -64,10 +65,32 @@ fn pin_of(pin: &PinCheck) -> String {
     }
 }
 
+/// How an unread declaration's line gives its scope: `unread` with the
+/// repository its address names, or with its address that cannot be
+/// parsed, or alone where it gives no address; or `outside the check's
+/// scope` with its type and its address.
+fn scope_of(unread: &UnreadCheck) -> String {
+    let input = unread
+        .input
+        .as_ref()
+        .map(|input| format!("{} {}", input.kind, input.address));
+    match (&unread.scope, input) {
+        (Scope::Bound { repository }, Some(input)) => {
+            format!("unread: {input} names {repository}")
+        }
+        (Scope::Bound { repository }, None) => format!("unread: names {repository}"),
+        (Scope::Unparsed, Some(input)) => format!("unread: {input} cannot be parsed"),
+        (Scope::Unparsed, None) => "unread".to_string(),
+        (Scope::Outside, Some(input)) => {
+            format!("outside the check's scope: {input} names no repository the binding names")
+        }
+        (Scope::Outside, None) => "outside the check's scope".to_string(),
+    }
+}
+
 /// The check for a person: a line for each pin held to a channel, a line
-/// for each declaration that could not be read, `unread` where it fails
-/// the check and otherwise naming that it can declare no dependency the
-/// binding names, and a last line of the counts.
+/// for each declaration that could not be read with its scope, and a last
+/// line of the counts.
 pub fn text(check: &Check) -> String {
     let mut out = String::new();
     for pin in &check.pins {
@@ -89,15 +112,13 @@ pub fn text(check: &Check) -> String {
         );
     }
     for unread in &check.unread {
-        let verdict = if unread.fails {
-            "unread"
-        } else {
-            "unread, and can declare no dependency the binding names"
-        };
         let _ = writeln!(
             out,
-            "{} ({}): {verdict}: {}",
-            unread.location, unread.description, unread.reason
+            "{} ({}): {}: {}",
+            unread.location,
+            unread.description,
+            scope_of(unread),
+            unread.reason
         );
     }
     let counts = check.counts;

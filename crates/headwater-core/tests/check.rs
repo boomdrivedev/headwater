@@ -2,15 +2,16 @@
 //! their dependency channels gave: each pin of each declaration of every
 //! dependency that has a dependency channel is held, refused or
 //! unreached, a dependency with none is counted and asked nothing, and a
-//! declaration that could not be read fails the check where its
-//! description can declare a dependency the binding names.
+//! declaration that could not be read fails the check where an address it
+//! gives names a repository the binding names, or where it gives none the
+//! check can parse, and is listed outside the check's scope otherwise.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use headwater_core::check::{asks, judge, Asked, Check, UnreadCheck, Verdict};
+use headwater_core::check::{asks, judge, Asked, Check, Scope, UnreadCheck, Verdict};
 use headwater_core::config::DependencyChannel;
-use headwater_core::declaration::{Declaration, Dependency, Deps, Pin, Unread};
+use headwater_core::declaration::{Declaration, Dependency, Deps, Input, Pin, Unread};
 use headwater_core::reading::DESCRIPTIONS;
 use headwater_core::seams::{BranchAnswer, ChannelAnswered, ChannelAnswers, ChannelHeld};
 use headwater_core::{Config, Identity, Reading, RepositoryState, TagScheme};
@@ -351,30 +352,38 @@ prefixes = ["pkg:github/boomdrivedev/"]
 channel = "stable"
 "#;
 
-fn unread(description: &str, location: &str, reason: &str) -> Unread {
+/// boomdrive-cloud's closed binary for one system: an archive on timber's
+/// registry, which the flake description reads as an input of type
+/// `tarball`.
+const BOOMDRIVE_ARCHIVE: &str = "https://registry.timber.dev/boomdrive/boomdrive/boomdrivedev/boomdrive-cloud/v1.4.0/boomdrive-aarch64-darwin.tar.gz";
+
+fn unread(description: &str, location: &str, reason: &str, input: Option<Input>) -> Unread {
     Unread {
         description: description.into(),
         location: location.into(),
         reason: reason.into(),
+        input,
     }
 }
 
+/// The root input `name` of `flake.lock`, of type `tarball` at `url`.
+fn tarball(name: &str, url: &str) -> Unread {
+    unread(
+        "nix-flake",
+        &format!("flake.lock#/nodes/{name}"),
+        &format!("the input {name} is of type tarball, and only an input the lock records on GitHub has an identity (C.2)"),
+        Some(Input::new("tarball", url)),
+    )
+}
+
 /// `Cargo.toml#/dependencies/serde`, unread since `Cargo.lock` does not
-/// parse.
+/// parse, which gives no input.
 fn serde_unread() -> Unread {
     unread(
         "cargo",
         "Cargo.toml#/dependencies/serde",
         "the lock Cargo.lock does not parse: expected `=`, found newline",
-    )
-}
-
-/// The root input `tools` of `flake.lock`, of type `git`.
-fn tools_unread() -> Unread {
-    unread(
-        "nix-flake",
-        "flake.lock#/nodes/tools",
-        "the input tools is of type git, and only an input the lock records on GitHub has an identity (C.2)",
+        None,
     )
 }
 
@@ -391,46 +400,228 @@ fn flume_held() -> Dependency {
     )
 }
 
-/// Whether each unread declaration of `check` fails it, by its location.
-fn failing(check: &Check) -> Vec<(&str, bool)> {
+/// The scope of each unread declaration of `check`, by its location.
+fn scopes(check: &Check) -> Vec<(&str, &Scope)> {
     check
         .unread
         .iter()
-        .map(|unread| (unread.location.as_str(), unread.fails))
+        .map(|unread| (unread.location.as_str(), &unread.scope))
         .collect()
 }
 
+fn bound(repository: &str) -> Scope {
+    Scope::Bound {
+        repository: repository.into(),
+    }
+}
+
 #[test]
-fn unread_scope_a_cargo_declaration_fails_where_the_binding_names_github() {
-    let reading = reading(BOOMDRIVEDEV, vec![], vec![serde_unread()]);
-    let check = judge(&reading, &ChannelAnswers::default());
+fn repository_scope_an_archive_whose_address_names_a_bound_repository_fails() {
+    let reading = reading(
+        BOOMDRIVEDEV,
+        vec![flume_held()],
+        vec![tarball("boomdrive-aarch64-darwin", BOOMDRIVE_ARCHIVE)],
+    );
+    let check = judge(&reading, &answers());
     assert_eq!(
         check.unread,
         vec![UnreadCheck {
-            description: "cargo".into(),
-            location: "Cargo.toml#/dependencies/serde".into(),
-            reason: "the lock Cargo.lock does not parse: expected `=`, found newline".into(),
+            description: "nix-flake".into(),
+            location: "flake.lock#/nodes/boomdrive-aarch64-darwin".into(),
+            reason: "the input boomdrive-aarch64-darwin is of type tarball, and only an input the lock records on GitHub has an identity (C.2)".into(),
+            input: Some(Input::new("tarball", BOOMDRIVE_ARCHIVE)),
+            scope: bound("boomdrivedev/boomdrive-cloud"),
             fails: true,
         }]
     );
+    assert_eq!(check.counts.held, 1);
     assert_eq!(check.counts.unread, 1);
     assert!(!check.passed());
 }
 
 #[test]
-fn unread_scope_a_flake_input_of_another_type_fails() {
+fn repository_scope_an_archive_outside_the_binding_passes() {
+    let binding =
+        "[[timber]]\nidentities = [\"pkg:github/boomdrivedev/flume\"]\nchannel = \"stable\"\n";
+    let reading = reading(
+        binding,
+        vec![flume_held()],
+        vec![tarball("boomdrive-aarch64-darwin", BOOMDRIVE_ARCHIVE)],
+    );
+    let check = judge(&reading, &answers());
+    assert_eq!(
+        scopes(&check),
+        vec![(
+            "flake.lock#/nodes/boomdrive-aarch64-darwin",
+            &Scope::Outside
+        )]
+    );
+    assert!(!check.unread[0].fails);
+    assert_eq!(check.counts.unread, 0);
+    assert!(check.passed());
+}
+
+/// crew's `pendingyou` and Boomdrive's `rex` in `flake.lock`, and flume's
+/// `rex` in `devenv.lock`, as their locks record them.
+#[test]
+fn repository_scope_third_parties_tarballs_are_outside_and_pass() {
+    let mut rex_in_devenv = tarball(
+        "rex",
+        "https://pkgs.superlogical.com/rex/nix/stable/1.0.1.tar.gz",
+    );
+    rex_in_devenv.description = "devenv".into();
+    rex_in_devenv.location = "devenv.lock#/nodes/rex".into();
+    let reading = reading(
+        BOOMDRIVEDEV,
+        vec![flume_held()],
+        vec![
+            tarball(
+                "pendingyou",
+                "https://registry.npmjs.org/pendingyou/-/pendingyou-0.41.0.tgz",
+            ),
+            tarball(
+                "rex",
+                "https://pkgs.superlogical.com/rex/nix/preview/0.1.0-preview.14.tar.gz",
+            ),
+            rex_in_devenv,
+        ],
+    );
+    let check = judge(&reading, &answers());
+    assert_eq!(
+        scopes(&check),
+        vec![
+            ("flake.lock#/nodes/pendingyou", &Scope::Outside),
+            ("flake.lock#/nodes/rex", &Scope::Outside),
+            ("devenv.lock#/nodes/rex", &Scope::Outside),
+        ]
+    );
+    assert!(check.unread.iter().all(|unread| !unread.fails));
+    assert!(check
+        .unread
+        .iter()
+        .all(|unread| unread.input.as_ref().is_some_and(|i| i.kind == "tarball")));
+    assert_eq!(check.counts.unread, 0);
+    assert!(check.passed());
+}
+
+#[test]
+fn repository_scope_an_address_that_cannot_be_parsed_fails() {
+    let reading = reading(
+        BOOMDRIVEDEV,
+        vec![flume_held()],
+        vec![tarball("odd", "odd-archive")],
+    );
+    let check = judge(&reading, &answers());
+    assert_eq!(
+        scopes(&check),
+        vec![("flake.lock#/nodes/odd", &Scope::Unparsed)]
+    );
+    assert!(check.unread[0].fails);
+    assert_eq!(check.counts.unread, 1);
+    assert!(!check.passed());
+}
+
+#[test]
+fn repository_scope_an_indirect_input_resolved_to_a_bound_repository_fails() {
     let binding =
         "[[git]]\nidentities = [\"pkg:github/boomdrivedev/schemas\"]\nbranch = \"stable\"\n";
-    let reading = reading(binding, vec![], vec![tools_unread()]);
+    let reading = reading(
+        binding,
+        vec![],
+        vec![unread(
+            "nix-flake",
+            "flake.lock#/nodes/schemas",
+            "the input schemas is of type indirect, and only an input the lock records on GitHub has an identity (C.2)",
+            Some(Input {
+                kind: "indirect".into(),
+                address: "flake:schemas".into(),
+                locked: Some(format!("github:boomdrivedev/schemas/{BEHIND}")),
+            }),
+        )],
+    );
     let check = judge(&reading, &ChannelAnswers::default());
-    assert_eq!(failing(&check), vec![("flake.lock#/nodes/tools", true)]);
-    assert!(check.unread[0].reason.contains("of type git"));
-    assert_eq!(check.counts.unread, 1);
+    assert_eq!(
+        scopes(&check),
+        vec![("flake.lock#/nodes/schemas", &bound("boomdrivedev/schemas"))]
+    );
     assert!(!check.passed());
 }
 
 #[test]
-fn unread_scope_every_pin_held_and_one_unread_fails() {
+fn repository_scope_a_git_dependency_on_another_host_is_outside() {
+    let reading = reading(
+        BOOMDRIVEDEV,
+        vec![],
+        vec![unread(
+            "cargo",
+            "Cargo.toml#/dependencies/a",
+            "a names the git repository https://gitlab.com/acme/a.git on gitlab.com, and only one on GitHub has an identity (C.2)",
+            Some(Input::new("git", "https://gitlab.com/acme/a.git")),
+        )],
+    );
+    let check = judge(&reading, &ChannelAnswers::default());
+    assert_eq!(
+        scopes(&check),
+        vec![("Cargo.toml#/dependencies/a", &Scope::Outside)]
+    );
+    assert!(check.passed());
+}
+
+/// A file of each description that does not parse, and the tiers
+/// declaration's, give no address, so each fails, whatever the binding
+/// names.
+#[test]
+fn repository_scope_an_unread_with_no_address_fails() {
+    let mut unreads: Vec<Unread> = DESCRIPTIONS
+        .iter()
+        .map(|(profile, _)| unread(profile, profile, "it does not parse", None))
+        .collect();
+    unreads.push(unread(
+        "tiers declaration",
+        ".config/headwater.toml",
+        "it does not parse",
+        None,
+    ));
+    unreads.push(serde_unread());
+    for binding in [BOOMDRIVEDEV, ""] {
+        let reading = reading(binding, vec![], unreads.clone());
+        let check = judge(&reading, &ChannelAnswers::default());
+        assert!(
+            check
+                .unread
+                .iter()
+                .all(|unread| unread.fails && unread.scope == Scope::Unparsed),
+            "{:?}",
+            check.unread
+        );
+        assert_eq!(check.counts.unread, DESCRIPTIONS.len() + 2);
+        assert!(!check.passed());
+    }
+}
+
+/// A `[[timber]]` entry of a crate names no repository, so an archive's
+/// address names none the binding names.
+#[test]
+fn repository_scope_a_crate_binding_names_no_repository() {
+    let binding = "[[timber]]\nidentities = [\"pkg:cargo/weir\"]\nchannel = \"stable\"\n";
+    let reading = reading(
+        binding,
+        vec![],
+        vec![tarball("boomdrive-aarch64-darwin", BOOMDRIVE_ARCHIVE)],
+    );
+    let check = judge(&reading, &ChannelAnswers::default());
+    assert_eq!(
+        scopes(&check),
+        vec![(
+            "flake.lock#/nodes/boomdrive-aarch64-darwin",
+            &Scope::Outside
+        )]
+    );
+    assert!(check.passed());
+}
+
+#[test]
+fn repository_scope_every_pin_held_and_a_file_with_no_address_fails() {
     let reading = reading(
         BOOMDRIVEDEV,
         vec![flume_held()],
@@ -438,106 +629,13 @@ fn unread_scope_every_pin_held_and_one_unread_fails() {
             "npm",
             "package.json",
             "package.json does not parse: expected value at line 1 column 1",
+            None,
         )],
     );
     let check = judge(&reading, &answers());
     assert_eq!(only(&check), &Verdict::Held);
-    assert_eq!(failing(&check), vec![("package.json", true)]);
+    assert_eq!(scopes(&check), vec![("package.json", &Scope::Unparsed)]);
     assert_eq!(check.counts.held, 1);
-    assert_eq!(check.counts.unread, 1);
-    assert!(!check.passed());
-}
-
-#[test]
-fn unread_scope_a_go_declaration_fails_nothing_where_the_binding_names_github() {
-    let reading = reading(
-        BOOMDRIVEDEV,
-        vec![flume_held()],
-        vec![unread(
-            "go",
-            "go.mod",
-            "go.mod does not parse: line 3: a require names no version",
-        )],
-    );
-    let check = judge(&reading, &answers());
-    assert_eq!(only(&check), &Verdict::Held);
-    assert_eq!(failing(&check), vec![("go.mod", false)]);
-    assert_eq!(check.counts.unread, 0);
-    assert!(check.passed());
-}
-
-#[test]
-fn unread_scope_a_flake_input_fails_nothing_where_the_binding_names_crates_alone() {
-    let binding = "[[timber]]\nidentities = [\"pkg:cargo/weir\"]\nchannel = \"stable\"\n";
-    let reading = reading(binding, vec![], vec![tools_unread()]);
-    let check = judge(&reading, &ChannelAnswers::default());
-    assert_eq!(failing(&check), vec![("flake.lock#/nodes/tools", false)]);
-    assert_eq!(check.counts.unread, 0);
-    assert!(check.passed());
-}
-
-/// An unread declaration of each description, its location the
-/// description's own name.
-fn one_of_each() -> Vec<Unread> {
-    DESCRIPTIONS
-        .iter()
-        .map(|(profile, _, _)| unread(profile, profile, "it does not parse"))
-        .collect()
-}
-
-#[test]
-fn unread_scope_a_github_prefix_reaches_each_description_of_github() {
-    let binding = "[[git]]\nprefixes = [\"pkg:github/boomdrivedev/\"]\nbranch = \"stable\"\n";
-    let reading = reading(binding, vec![], one_of_each());
-    let check = judge(&reading, &ChannelAnswers::default());
-    assert_eq!(
-        failing(&check),
-        vec![
-            ("nix-flake", true),
-            ("devenv", true),
-            ("npm", true),
-            ("python", true),
-            ("cargo", true),
-            ("go", false),
-            ("mise", true),
-            ("github-actions", true),
-            ("container-images", false),
-            ("watch-list", true),
-        ]
-    );
-    assert_eq!(check.counts.unread, 8);
-    assert!(!check.passed());
-}
-
-#[test]
-fn unread_scope_a_prefix_shorter_than_a_type_fails_every_unread() {
-    let binding = "[[timber]]\nprefixes = [\"pkg:\"]\nchannel = \"stable\"\n";
-    let reading = reading(binding, vec![], one_of_each());
-    let check = judge(&reading, &ChannelAnswers::default());
-    assert!(
-        check.unread.iter().all(|unread| unread.fails),
-        "{:?}",
-        check.unread
-    );
-    assert_eq!(check.counts.unread, DESCRIPTIONS.len());
-    assert!(!check.passed());
-}
-
-/// An unread declaration of no description fails, even where the binding
-/// names no dependency channel at all.
-#[test]
-fn unread_scope_an_unread_of_no_description_fails() {
-    let reading = reading(
-        "",
-        vec![],
-        vec![unread(
-            "tiers declaration",
-            ".config/headwater.toml",
-            "it does not parse",
-        )],
-    );
-    let check = judge(&reading, &ChannelAnswers::default());
-    assert_eq!(failing(&check), vec![(".config/headwater.toml", true)]);
     assert_eq!(check.counts.unread, 1);
     assert!(!check.passed());
 }
