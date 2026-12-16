@@ -214,7 +214,8 @@ pub struct Plan {
 /// and no file read. Each dependency moves to the newest of its releases
 /// by its version rules, the later in the list of two they cannot order,
 /// and its moves are spelled from the checkout's declarations, as its
-/// capture spelled them. A dependency's pin and rules are the reading's:
+/// capture spelled them; for one on a timber channel, at the tag its tag
+/// scheme spells for the release. A dependency's pin and rules are the reading's:
 /// one on a branch is at the commit its locks record, under no rules.
 pub fn plan(params: &Params, reading: &Reading) -> Plan {
     let mut identities: Vec<&Identity> = Vec::new();
@@ -271,7 +272,7 @@ fn planned(
             pin,
             &release.version,
             rules,
-            reading.on_branch(dependency),
+            reading.config.dependency_channel(identity).as_ref(),
         ),
     };
     Planned {
@@ -286,16 +287,27 @@ fn planned(
 }
 
 /// What the bump does for `dependency`, pinned at `pin`, to reach
-/// `version` by `rules`. On a branch, it meets a dependency whose commit is
-/// the release, and otherwise moves it to that commit with no order asked,
-/// since its channel's head holds the release before anything runs.
+/// `version` by `rules`, held to `channel`, its dependency channel where it
+/// has one. On a branch, it meets a dependency whose commit is the release,
+/// and otherwise moves it to that commit with no order asked, since its
+/// channel's head holds the release before anything runs.
 fn verdict(
     dependency: &Dependency,
     pin: &str,
     version: &str,
     rules: Rules,
-    on_branch: bool,
+    channel: Option<&DependencyChannel>,
 ) -> Verdict {
+    let on_branch = matches!(channel, Some(DependencyChannel::Git { .. }));
+    // A timber channel attests its head at the tag the dependency's tag
+    // scheme spells for it, and `hold_to_heads` stands a move only once the
+    // head is the release, so the bump takes that tag as attested. It asks
+    // no lookup of any other dependency, so a flake or devenv input pinned
+    // at a tag on no timber channel spells no move here.
+    let tags = match channel {
+        Some(DependencyChannel::Timber { .. }) => vec![dependency.tag_scheme().tag_of(version)],
+        _ => vec![],
+    };
     if on_branch {
         if version == pin {
             return Verdict::Met;
@@ -315,9 +327,7 @@ fn verdict(
             .range
             .as_ref()
             .and_then(|range| rules.inside(&declaration.description, range, version));
-        // The parameters carry no tag a lookup attests, and the bump asks
-        // no lookup, so a flake input pinned at a tag spells no move here.
-        match describe_move(&dependency.identity, declaration, version, &[], inside) {
+        match describe_move(&dependency.identity, declaration, version, &tags, inside) {
             None => {
                 return Verdict::Cannot(format!(
                     "its declaration {} spells no move",
