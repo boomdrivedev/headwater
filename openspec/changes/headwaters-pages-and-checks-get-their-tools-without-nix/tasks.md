@@ -15,7 +15,7 @@ read by hand.
 
 ## 1. The job fast gets its tools without Nix
 
-- [ ] 1.1 Rewrite the job `fast` of `.github/workflows/ci.yml` as design
+- [x] 1.1 Rewrite the job `fast` of `.github/workflows/ci.yml` as design
   decisions 1 and 2 give it. Keep the matrix of `ubuntu-latest` and
   `macos-latest`, the checkout with `fetch-depth: 0`, the step
   `git branch main origin/main` on a pull request, and the
