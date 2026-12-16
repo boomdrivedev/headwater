@@ -16,4 +16,4 @@ given with its own location
 #### Scenario: An archive only beta held
 
 - **WHEN** the address of `flume-aarch64-linux` names the tag `v0.57.0`, which only `beta` held, and `stable`'s head is `0.56.0`
-- **THEN** the pin at `flake.lock#/nodes/flume-aarch64-linux` is refused, saying flume's `stable` never held `0.57.0` and that its head is `0.56.0`, and the check fails
+- **THEN** the pin at `flake.lock#/nodes/flume-aarch64-linux` is refused, naming it by its label: `flume-aarch64-linux's stable never held 0.57.0; its head is 0.56.0`, and the check fails

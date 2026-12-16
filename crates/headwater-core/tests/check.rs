@@ -338,3 +338,110 @@ fn dependency_channel_each_declaration_is_its_own_pin() {
     );
     assert_eq!(check.counts.held, 2);
 }
+
+/// The address on timber's registry of flume's archive for `system` at
+/// `tag`.
+fn flume_archive(tag: &str, system: &str) -> String {
+    format!("https://registry.timber.dev/boomdrive/boomdrive/boomdrivedev/flume/{tag}/flume-{system}.tar.gz")
+}
+
+/// The flake description's reading of a `flake.lock` that pins flume's
+/// source by the input `flume` at `v0.56.0`, and its archive inputs for
+/// `aarch64-darwin`, `aarch64-linux` and `x86_64-linux` at the tags of
+/// `archives`, beside a `flake.nix` that gives each address, under the
+/// binding that names flume for timber's `stable`.
+fn flume_and_its_archives(archives: [&str; 3]) -> Reading {
+    let systems = ["aarch64-darwin", "aarch64-linux", "x86_64-linux"];
+    let mut nodes = serde_json::json!({
+        "flume": {
+            "locked": {"type": "github", "owner": "boomdrivedev", "repo": "flume", "rev": BEHIND},
+            "original": {"type": "github", "owner": "boomdrivedev", "repo": "flume", "ref": "v0.56.0"}
+        },
+        "root": {"inputs": {"flume": "flume"}}
+    });
+    let mut nix =
+        String::from("{\n  inputs = {\n    flume.url = \"github:boomdrivedev/flume/v0.56.0\";\n");
+    for (system, tag) in systems.into_iter().zip(archives) {
+        let name = format!("flume-{system}");
+        let url = flume_archive(tag, system);
+        nodes[&name] = serde_json::json!({
+            "flake": false,
+            "locked": {"narHash": "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "type": "tarball", "url": url},
+            "original": {"type": "tarball", "url": url}
+        });
+        nodes["root"]["inputs"][&name] = serde_json::Value::String(name.clone());
+        nix.push_str(&format!(
+            "    {name} = {{\n      url = \"{url}\";\n      flake = false;\n    }};\n"
+        ));
+    }
+    nix.push_str("  };\n}\n");
+    let lock = serde_json::json!({"nodes": nodes, "root": "root", "version": 7}).to_string();
+    let deps = headwater_core::flake::read(&headwater_core::Files::inline([
+        ("flake.lock", lock.as_str()),
+        ("flake.nix", nix.as_str()),
+    ]))
+    .unwrap();
+    assert!(deps.unread.is_empty(), "{:?}", deps.unread);
+    reading(deps.dependencies, deps.unread)
+}
+
+/// flume's `stable`, promoted to 0.56.0, its head.
+fn stable_at_0_56_0() -> ChannelAnswers {
+    ChannelAnswers {
+        channels: BTreeMap::from([(
+            (Identity::github("boomdrivedev", "flume"), stable()),
+            Ok(ChannelAnswered::Timber(ChannelHeld {
+                head: Some("0.56.0".into()),
+                versions: vec!["0.56.0".into()],
+            })),
+        )]),
+    }
+}
+
+#[test]
+fn archive_input_check_holds_flumes_four_pins_by_stable() {
+    let reading = flume_and_its_archives(["v0.56.0"; 3]);
+    assert_eq!(reading.deps.dependencies.len(), 1);
+    let check = judge(&reading, &stable_at_0_56_0());
+    let pins: Vec<(&str, &Verdict)> = check
+        .pins
+        .iter()
+        .map(|p| (p.location.as_str(), &p.verdict))
+        .collect();
+    assert_eq!(
+        pins,
+        vec![
+            ("flake.lock#/nodes/flume", &Verdict::Held),
+            ("flake.lock#/nodes/flume-aarch64-darwin", &Verdict::Held),
+            ("flake.lock#/nodes/flume-aarch64-linux", &Verdict::Held),
+            ("flake.lock#/nodes/flume-x86_64-linux", &Verdict::Held),
+        ]
+    );
+    assert!(check.pins.iter().all(|p| p.channel == stable()));
+    assert_eq!(check.counts.held, 4);
+    assert!(check.passed());
+}
+
+#[test]
+fn archive_input_check_refuses_an_archive_only_beta_held() {
+    let reading = flume_and_its_archives(["v0.56.0", "v0.57.0", "v0.56.0"]);
+    let check = judge(&reading, &stable_at_0_56_0());
+    let refused: Vec<(&str, &Verdict)> = check
+        .pins
+        .iter()
+        .filter(|p| p.verdict != Verdict::Held)
+        .map(|p| (p.location.as_str(), &p.verdict))
+        .collect();
+    assert_eq!(
+        refused,
+        vec![(
+            "flake.lock#/nodes/flume-aarch64-linux",
+            &Verdict::Refused(
+                "flume-aarch64-linux's stable never held 0.57.0; its head is 0.56.0".into()
+            )
+        )]
+    );
+    assert_eq!(check.counts.held, 3);
+    assert_eq!(check.counts.refused, 1);
+    assert!(!check.passed());
+}
