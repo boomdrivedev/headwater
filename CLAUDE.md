@@ -83,7 +83,7 @@ CI's job `fast` (`.github/workflows/ci.yml`) runs the `check-fast` tasks
 of `core`, `lookups`, `store`, `cli`, `plugin-boomdrive` and `site`. The
 fast checks of the flake and the root run only in the devenv shell on a
 host: each needs Nix or a tool that only that shell gives, and no CI job
-but the build of the flake's package installs Nix (record 0022).
+but the build of the flake's package installs Nix.
 
 `devenv shell -- moon run ':#check-static'` runs what the gate requires,
 `devenv shell -- moon run ':#check-fast'` the fast layer, and
