@@ -71,12 +71,14 @@ jobs:
       - uses: moonrepo/setup-toolchain@v0
         with:
           auto-install: true
-      # bun by bun's own action, at the devenv shell's version.
+      # bun by bun's own action, at the version devenv.nix asserts, which
+      # root:workflow-tools holds it to.
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.2
-      # Biome by Biome's own action, at the devenv shell's version. The
-      # action checks the download's digest.
+      # Biome by Biome's own action, at the version devenv.nix asserts, which
+      # root:workflow-tools holds it to. The action checks the download's
+      # digest.
       - uses: biomejs/setup-biome@v2
         with:
           version: 2.5.13
