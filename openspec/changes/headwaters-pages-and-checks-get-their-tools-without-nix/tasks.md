@@ -43,7 +43,7 @@ read by hand.
   `devenv shell -- moon query tasks 'taskTag=check-fast && project=[core,lookups,store,cli,plugin-boomdrive,site]'`
   lists the `check-fast` tasks of those six projects and no task of
   `nix` or `root`.
-- [ ] 1.2 Edit the head comment of `site/moon.yml`. On a host, bun and
+- [x] 1.2 Edit the head comment of `site/moon.yml`. On a host, bun and
   Biome come from the devenv shell. In CI's job `fast`, they come from
   their own actions at the same versions. Edit the head comment of
   `nix/moon.yml`. Its lint and type check run on a host alone, at the
