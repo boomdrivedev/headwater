@@ -99,7 +99,7 @@ read by hand.
   and
   `grep -v '^ *#' .github/workflows/pages.yml | grep -c -E 'nix|devenv'`
   prints `0`.
-- [ ] 3.3 Edit `CLAUDE.md`. In its "Releases" section, the sentence
+- [x] 3.3 Edit `CLAUDE.md`. In its "Releases" section, the sentence
   about `.github/workflows/ci.yml` says four things: CI builds the
   flake in the one job that installs Nix; it runs the fast checks of
   the crates, the plugin and the site with tools that it gets without
