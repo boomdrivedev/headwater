@@ -42,6 +42,26 @@ tasks:
     inputs: ['/deny.toml', '/Cargo.toml', '/Cargo.lock', '/crates/*/Cargo.toml', '/plugins/*/Cargo.toml', '/devenv.nix', '/devenv.lock']
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
+  # Every commit since the newest release tag is a Conventional Commit by
+  # .versionrc, checked by the commit-msg hook's convco with the hook's
+  # flags, so one convco checks every commit
+  # (check-commits.sh; tools-at-their-pinned-versions). Every branch's gate
+  # runs it, for each candidate: it reads only the commits' messages, a
+  # lint and no test or build. It reads the history, outside any input, so
+  # it never replays, and moon reads it as affected by every file of the
+  # tree.
+  commits:
+    command: 'sh check-commits.sh'
+    tags: [check-fast, check-static]
+    options: {runFromWorkspaceRoot: true, cache: false}
+  # root:commits' cases, each a scratch git repository of its own with the
+  # tree's .versionrc and a planted history (check-commits-cases.sh). They
+  # are tests, and no gate runs a test.
+  commits-cases:
+    command: 'sh check-commits-cases.sh'
+    inputs: ['/check-commits.sh', '/check-commits-cases.sh', '/.versionrc', '/devenv.nix', '/devenv.lock']
+    tags: [check-fast]
+    options: {runFromWorkspaceRoot: true}
   # rustc, cargo, clippy and rustfmt are the build .prototools pins, and
   # cargo-deny the version devenv.nix asserts, on whichever host runs the
   # gate (check-toolchain.sh). It reads the tools it checks from outside

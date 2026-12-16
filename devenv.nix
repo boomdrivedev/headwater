@@ -64,6 +64,28 @@ let
     assert pkgs.cargo-deny.version == "0.20.2";
     pkgs.cargo-deny;
 
+  # convco, which the commit-msg hook holds each message to .versionrc
+  # with, and root:commits each commit since the newest release tag: one
+  # package for both, so one convco checks every commit. nixpkgs' build,
+  # pinned by devenv.lock and asserted to be this version
+  # (tools-at-their-pinned-versions).
+  convco =
+    assert pkgs.convco.version == "0.6.3";
+    pkgs.convco;
+
+  # bun and Biome, which the site's tasks run and the workflows' setup
+  # actions name again: nixpkgs' builds, pinned by devenv.lock and asserted
+  # to be these versions. root:workflow-tools holds each workflow's
+  # bun-version and Biome version to these asserts
+  # (tools-at-their-pinned-versions), and a devenv.lock that moves either
+  # fails here, in the change that moves it.
+  bun =
+    assert pkgs.bun.version == "1.4.2";
+    pkgs.bun;
+  biome =
+    assert pkgs.biome.version == "2.5.13";
+    pkgs.biome;
+
   # treefmt's rustfmt: the pinned toolchain's.
   rustfmt = pkgs.writeShellApplication {
     name = "rustfmt";
@@ -87,6 +109,8 @@ in
     # The license of each crate that the workspace's build resolves
     # (root:licenses; deny.toml).
     cargoDeny
+    # The commit-msg hook's convco, which root:commits runs.
+    convco
     # The nix project's lint and type check (nix/moon.yml).
     pkgs.statix
     pkgs.nix
@@ -94,8 +118,8 @@ in
     # (site:format, site:lint, and treefmt for root:format), and Playwright
     # drives the headless Chromium its screenshots are taken in
     # (site/scripts/shots.mjs).
-    pkgs.bun
-    pkgs.biome
+    bun
+    biome
     pkgs.playwright-test
     # bindgen's libclang and C headers from nixpkgs, on each system: the
     # hook sets LIBCLANG_PATH and BINDGEN_EXTRA_CLANG_ARGS. LiveStore's
@@ -165,9 +189,12 @@ in
 
   # convco refuses a commit message that is not a conventional commit
   # (.versionrc), installed into the common hooks directory on entering the
-  # shell.
+  # shell. Its package is the asserted convco above, which root:commits
+  # runs with the same --config over the commits since the newest release
+  # tag (check-commits.sh).
   git-hooks.hooks.convco = {
     enable = true;
+    package = convco;
     settings.configPath = ".versionrc";
   };
 
