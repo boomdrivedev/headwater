@@ -1,25 +1,28 @@
 $schema: 'https://moonrepo.dev/schemas/project.json'
 
-# The site, Astro with Starlight, published to
-# https://boomdrivedev.github.io/headwater by .github/workflows/pages.yml. On a
-# host, bun and Biome come from the devenv shell. In CI's job fast
-# (.github/workflows/ci.yml), they come from their own actions at the same
-# versions. Each check is one task, in the fast layer: its sources' format
-# and lint by Biome, by the settings in /biome.json; its types, the .astro
-# components' among them, by astro check; and its build, which fails on a
-# broken internal link. No task reads its pages for their words, which their
-# writers keep (`no-task-reads-markdown`).
+# The site, Astro with Starlight, served at https://headwater.boomdrive.dev
+# by the Worker headwater-site: the component site of timber's policy, whose
+# one output, site.tar.gz, the task release makes, and which timber's apply
+# deploys through cloudflare_workers in timber.yml's job
+# (.config/timber.toml;
+# a-site-is-a-component-that-timber-publishes-and-applies@745e48ce99fd). On
+# a host, bun and Biome come from the devenv shell. Each check is one task,
+# in the fast layer: its sources' format and lint by Biome, by the settings
+# in /biome.json; its types, the .astro components' among them, by astro
+# check; and its build, which fails on a broken internal link. No task
+# reads its pages for their words, which their writers keep
+# (`no-task-reads-markdown`).
 language: 'typescript'
 layer: 'application'
 
 tasks:
   format:
     command: 'biome format .'
-    inputs: ['**/*', '!node_modules/**/*', '!dist/**/*', '!.astro/**/*', '/biome.json', '/devenv.nix', '/devenv.lock']
+    inputs: ['**/*', '!node_modules/**/*', '!dist/**/*', '!.astro/**/*', '!site.tar.gz', '/biome.json', '/devenv.nix', '/devenv.lock']
     tags: [check-fast, check-static]
   lint:
     command: 'biome lint .'
-    inputs: ['**/*', '!node_modules/**/*', '!dist/**/*', '!.astro/**/*', '/biome.json', '/devenv.nix', '/devenv.lock']
+    inputs: ['**/*', '!node_modules/**/*', '!dist/**/*', '!.astro/**/*', '!site.tar.gz', '/biome.json', '/devenv.nix', '/devenv.lock']
     tags: [check-fast, check-static]
   # astro's bin starts `#!/usr/bin/env node`, and the devenv holds no node,
   # so bun runs astro's bin itself. astro keeps its telemetry setting in the
@@ -42,6 +45,28 @@ tasks:
     outputs: ['dist']
     deps: ['~:install']
     tags: [check-fast]
+    options: {mutex: 'astro'}
+  # In no layer: main's gate and each bolt's require it by name, on the
+  # pool's linux-x64 alone (.config/sluice.toml), and no host's gate runs
+  # it. The site's archive, site.tar.gz, the output of timber's component
+  # `site`: the packages bun.lock locks for the build alone, never
+  # Wrangler, which timber's apply installs from the same lockfile,
+  # installed frozen with the network on the pool's runner; the build,
+  # astro under bun as build runs it, every internal link checked; and
+  # dist/ packed with the site's root as the archive's. bun is the release
+  # .prototools pins, which the pool's proto installs. The pool's run job
+  # pushes its cache entry, so timber's publish takes it and builds nothing
+  # (a-publish-with-verdicts-asks-the-build-seam-for-nothing). Its inputs
+  # are the component's paths: the site's files and .prototools.
+  release:
+    script: |
+      bun install --frozen-lockfile --production
+      bun ./node_modules/astro/bin/astro.mjs build
+      tar -czf site.tar.gz -C dist .
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+    inputs: ['/site/**/*', '!/site/node_modules/**/*', '!/site/dist/**/*', '!/site/.astro/**/*', '!/site/shots/**/*', '!/site/site.tar.gz', '/.prototools']
+    outputs: ['site.tar.gz']
     options: {mutex: 'astro'}
   # No layer: it checks nothing, and the tasks that need the packages run
   # it first. It installs bun.lock's packages and reaches the registry, so

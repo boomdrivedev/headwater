@@ -2,10 +2,9 @@ $schema: 'https://moonrepo.dev/schemas/project.json'
 
 # The flake: flake.nix and flake.lock at the root, which export headwater's
 # package for a host's or Boomdrive's flake to pin. Its format is
-# root:format's, whose nixfmt and deadnix read flake.nix. Its build is CI's
-# (.github/workflows/ci.yml), which the gate's sandbox, holding no network,
-# cannot run. Its lint and type check run on a host alone, at the gate and by
-# hand: no CI job installs Nix but the build of the flake's package
+# root:format's, whose nixfmt and deadnix read flake.nix. Its lint, type
+# check and build run on a host alone, where Nix is: no workflow installs
+# Nix, and no GitHub-hosted runner of the pool builds a Nix package
 # (`nix-is-installed-on-a-github-hosted-runner-only-to-build-nix-packages`).
 language: 'nix'
 
@@ -22,3 +21,26 @@ tasks:
     inputs: ['/flake.nix', '/flake.lock', '/nix/check.sh', '/devenv.nix', '/devenv.lock']
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
+  # The flake's default package built, and its binary held to the commit
+  # it was built from: `headwater --version` names that revision and its
+  # build, and no version (the spec versioning, "A build of the flake";
+  # a-build-names-its-revision-and-takes-nothing-from-outside-its-tree).
+  # It builds a Nix package, so it is in no layer: main's gate requires it
+  # by the task's name, on deneb, main's system, where Nix is, in the
+  # gate's clean checkout, whose revision the flake names. No workflow runs
+  # it, and no GitHub-hosted runner installs Nix for it
+  # (nix-is-installed-on-a-github-hosted-runner-only-to-build-nix-packages).
+  # It reads the build's whole tree, so it never replays.
+  build:
+    script: |
+      out=$(nix --extra-experimental-features 'nix-command flakes' build .#default --no-link --print-out-paths --print-build-logs) || exit 1
+      said="$("$out/bin/headwater" --version)"
+      case "$said" in
+      "headwater revision $(git rev-parse HEAD), built by "*) echo "$said" ;;
+      *)
+        echo "headwater --version says '$said', built from $(git rev-parse HEAD)" >&2
+        exit 1
+        ;;
+      esac
+    inputs: ['/flake.nix', '/flake.lock', '/Cargo.toml', '/Cargo.lock', '/.prototools', '/crates/**/*', '/plugins/**/*']
+    options: {cache: false, runFromWorkspaceRoot: true}

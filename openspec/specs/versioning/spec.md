@@ -48,32 +48,33 @@ empty, else the commit that the HEAD of the build's checkout names, else
 #### Scenario: A build of the flake
 
 - **WHEN** the flake's package is built from a commit
-- **THEN** its `bin/headwater --version` names that commit as its revision
+- **THEN** its `bin/headwater --version` names that commit as its revision, and `nix:build`, which main's gate requires, fails where it does not
 
 ### Requirement: The tree makes no version, no tag and no release
 
 No script or workflow of headwater's tree SHALL write a version into a
 file, commit one, make a tag or make a GitHub release by a step of its
 own. git-cliff, in timber's publish, names each version under
-`cliff.toml`, and timber, which the workflow `publish` runs by timber's
-action, tags the commit that main landed. `cliff.toml` SHALL name no
-output for git-cliff to write, so headwater takes no release commit.
+`cliff.toml`, and timber, which the workflow `timber` runs by timber's
+action, tags the commit that main landed and makes each GitHub release
+by its installation. `cliff.toml` SHALL name no output for git-cliff to
+write, so headwater takes no release commit.
 
-#### Scenario: A push to main
+#### Scenario: The workflows and the scripts
 
-- **WHEN** `.github/workflows/ci.yml` runs on a push to main
-- **THEN** it builds the flake on each platform, runs the fast checks of the crates, the plugin and the site on each platform, and makes no commit, no tag and no GitHub release
+- **WHEN** the tree's workflows, scripts and moon tasks are read
+- **THEN** none runs git-cliff, `git tag`, a push of `refs/tags/` or `gh release` by a step or a command of its own
 
 #### Scenario: The notes' template
 
 - **WHEN** git-cliff reads `cliff.toml`
 - **THEN** its `[changelog]` names no `output`, and `devenv shell -- release-preview` prints the next version and its notes and writes no file
 
-### Requirement: timber's policy declares headwater as one component
+### Requirement: timber's policy declares headwater and its site
 
-`.config/timber.toml` SHALL declare one component, `headwater`, with no
-output, no projection and no build output, and the prefix `v`.
-`root:release` SHALL fail naming the file and each break
+`.config/timber.toml` SHALL declare two components, `headwater` and
+`site`. `headwater` SHALL pack no output, have no projection and carry
+the prefix `v`. `root:release` SHALL fail naming the file and each break
 (`a-version-belongs-to-a-declared-component@599ce9146994`,
 `the-flakes-set-is-each-tool-at-a-release-tag@5abffe35a7d8`).
 
@@ -82,16 +83,30 @@ output, no projection and no build output, and the prefix `v`.
 - **WHEN** `root:release` reads the tree's `.config/timber.toml`
 - **THEN** it passes
 
-#### Scenario: A policy that is not one component of no output
+#### Scenario: A policy that is not headwater of no output and the site
 
-- **WHEN** `root:release-cases` gives, each in a copy of the tree, no `.config/timber.toml`, a file that is not TOML, a second `[[component]]`, the component the name `cli`, `outputs = ["headwater.tar.gz"]`, a `projections` table, a `[build.outputs]` table, and `prefix = "headwater-v"`
+- **WHEN** `root:release-cases` gives, each in a copy of the tree, no `.config/timber.toml`, a file that is not TOML, a third `[[component]]`, headwater the name `cli`, no component `site`, headwater `outputs = ["headwater.tar.gz"]`, a `projections` table of headwater's, a `[build.outputs]` table of headwater's, and headwater `prefix = "headwater-v"`
 - **THEN** `root:release` fails over each copy, naming `.config/timber.toml` and the break
 
-### Requirement: The component's paths are what headwater's package is built from
+### Requirement: The site's component packs the archive that site:release builds
+
+The component `site` SHALL pack the one output `site.tar.gz`, projected
+as a `file`, carry the prefix `site-v`, and hold `site/**` and
+`.prototools`, what `site:release` reads, among its paths.
+`[build.outputs]` SHALL build `site.tar.gz` by `site:release` and
+nothing else. `root:release` SHALL fail naming the file and each break
+(`a-site-is-a-component-that-timber-publishes-and-applies@745e48ce99fd`).
+
+#### Scenario: A site that is not its archive
+
+- **WHEN** `root:release-cases` gives, each in a copy of the tree, the site `outputs = ["site.zip"]`, the site's archive projected as `npm`, the site `prefix = "v"`, the site's paths without `site/**`, and the site's archive built by `site:build`
+- **THEN** `root:release` fails over each copy, naming `.config/timber.toml` and the break
+
+### Requirement: headwater's paths are what its package is built from
 
 Each member of `Cargo.toml`'s `[workspace]`, `Cargo.toml`, `Cargo.lock`,
 `flake.nix`, `flake.lock` and each file that `flake.nix` reads by a path
-relative to it SHALL lie under a path of the component. Each path SHALL
+relative to it SHALL lie under a path of the component `headwater`. Each path SHALL
 be one of those files, or `<d>/**` for a top-level folder `<d>` that
 holds a member. `root:release` SHALL fail naming each of them that no
 path holds, and each path of another form
@@ -136,56 +151,89 @@ the file, the table and each key that it does not give so
 - **WHEN** `root:release-cases` gives, each in a copy of the tree, a policy with no `[version]`, a policy with `breaking_always_bump_major = true`, a policy with `features_always_bump_minor = false`, and a `cliff.toml` with `breaking_always_bump_major = true`
 - **THEN** `root:release` fails over each copy, naming the file, `[version]` or `[bump]`, and the key
 
-### Requirement: The workflow publish publishes each landing by timber's action
+### Requirement: The workflows are sluice's pool and timber's one workflow
 
-`.github/workflows/publish.yml` SHALL run, on each push to `main`, one
-job whose one step is `boomdrivedev/timber-action@v1`, given the
-registry and the drive by the variables `TIMBER_REGISTRY` and
-`TIMBER_DRIVE`, and granted `contents: write`, `id-token: write` and
-`packages: write`
-(`mains-ci-job-runs-timber-follow-after-its-publish@5271b38ab406`).
+`.github/workflows/` SHALL hold sluice's pool, `sluice.yml` and
+`sluice-pr.yml`, and timber's one workflow, `timber.yml`, and no other
+file. `root:release` SHALL fail naming a fourth workflow and each of the
+three that is missing
+(`every-merge-and-each-deploy-runs-one-timber-workflow@9bd399a55c1e`,
+`sluice-runs-in-a-workflow-by-its-own-action@e0bc9dd12448`).
+
+#### Scenario: The workflows as they land
+
+- **WHEN** `command ls .github/workflows` runs
+- **THEN** it lists `sluice-pr.yml`, `sluice.yml` and `timber.yml`, and `root:release` passes
+
+#### Scenario: A fourth workflow or a missing one
+
+- **WHEN** `root:release-cases` gives, each in a copy of the tree, a workflow `ci.yml` beside the three, and a tree with no `sluice-pr.yml`
+- **THEN** `root:release` fails over each copy, naming the workflow
+
+### Requirement: The workflow timber publishes and applies by timber's action alone
+
+`.github/workflows/timber.yml` SHALL be what `timber init actions` writes
+from the policy at main's landed head, with the one line
+`registry: ${{ vars.TIMBER_REGISTRY }}` that timber-action's current
+major requires. Its one job, `timber`, SHALL hold one step,
+`boomdrivedev/timber-action@v1`, and no step that runs a command.
+`root:release` SHALL fail naming the file where it does not
+(`timber-runs-in-a-ci-job-by-its-own-action@0c68e560ce61`).
 
 #### Scenario: A push to main publishes and follows
 
-- **WHEN** `.github/workflows/publish.yml` runs on a push to main
-- **THEN** its one job runs `boomdrivedev/timber-action@v1` with the registry and the drive, which publishes the pushed head and follows each version that the publish named, signing as `main`
+- **WHEN** `.github/workflows/timber.yml` runs on a push to main, or on the cloud's dispatch
+- **THEN** its one step runs `boomdrivedev/timber-action@v1` with the registry and `vars.TIMBER_DRIVE`, which publishes the pushed head where it changes a component, names and tags its version, follows each version that the publish named, and applies each installation the cloud dispatches, signing as `main`
 
-### Requirement: The publish job holds no step of timber's beside the action
+#### Scenario: A step of the workflow's own
 
-The job `publish` SHALL hold no step but the action's: none installs
-timber, writes timber's settings, or runs `timber publish` or
-`timber follow`. It SHALL run in the concurrency group `timber-publish`,
-cancelling none in progress
-(`timbers-action-is-a-github-marketplace-action@07cf4261eb5d`).
+- **WHEN** `root:release-cases` gives a copy of the tree whose `timber.yml` holds a second step, `run: timber publish`
+- **THEN** `root:release` fails over it, naming `.github/workflows/timber.yml` and its two steps
 
-#### Scenario: The job as it lands
+### Requirement: timber's policy lists timber.yml as main and sluice.yml as forge
 
-- **WHEN** `.github/workflows/publish.yml` is read
-- **THEN** its job `publish` has one step, `uses: boomdrivedev/timber-action@v1`, and the concurrency group `timber-publish` with `cancel-in-progress: false`
-
-### Requirement: timber's policy names main's workflow as its signer
-
-`.config/timber.toml`'s `[signers.main]` SHALL list
-`https://github.com/boomdrivedev/headwater/.github/workflows/publish.yml@refs/heads/main`
-with `kinds = ["provenance", "promotion"]`, the workflow it lists SHALL
-be in the tree, and `[acceptance]` SHALL require a provenance that
-`main` signed. `root:release` SHALL fail naming the file and each break
+`[signers.main]` SHALL list the workflow `timber.yml` on main for
+provenance and promotion, and `[signers.forge]` the workflow
+`sluice.yml` on main for the verdict of `site:release`, each a workflow
+in the tree. `[acceptance]` SHALL require `main`'s provenance and
+`forge`'s verdict of `site:release`. `root:release` SHALL fail naming
+`.config/timber.toml` and each break
 (`timber-signs-in-a-ci-job-by-its-workflow-identity@e93c0bf8dc9e`).
 
-#### Scenario: The signer as it lands
+#### Scenario: The signers as they land
 
-- **WHEN** `root:release` reads the tree's `.config/timber.toml` and finds `.github/workflows/publish.yml`
-- **THEN** it passes
+- **WHEN** `root:release` reads the tree's `.config/timber.toml` and finds `.github/workflows/timber.yml` and `.github/workflows/sluice.yml`
+- **THEN** `main` lists `https://github.com/boomdrivedev/headwater/.github/workflows/timber.yml@refs/heads/main`, `forge` lists `https://github.com/boomdrivedev/headwater/.github/workflows/sluice.yml@refs/heads/main`, and it passes
 
-#### Scenario: A signer that is not main's workflow
+#### Scenario: A signer that is not its workflow
 
-- **WHEN** `root:release-cases` gives, each in a copy of the tree, a policy with no `[signers.main]`, one whose `main` lists `ci.yml`, one whose `main` lists `refs/heads/beta`, one whose `main` has `kinds = ["provenance"]`, and a tree with no `.github/workflows/publish.yml`
+- **WHEN** `root:release-cases` gives, each in a copy of the tree, a policy with no `[signers.main]`, one whose `main` lists `publish.yml`, one whose `main` lists `refs/heads/beta`, one whose `main` has `kinds = ["provenance"]`, one with no `[signers.forge]`, one whose `forge` lists `timber.yml`, one whose `forge`'s checks leave out `site:release`, and trees with no `timber.yml` and with no `sluice.yml`
 - **THEN** `root:release` fails over each copy, naming `.config/timber.toml` and the break
 
-#### Scenario: An acceptance that does not require main's provenance
+#### Scenario: An acceptance that does not require main's provenance and forge's verdict
 
-- **WHEN** `root:release-cases` gives, each in a copy of the tree, a policy with no `[acceptance]`, and one whose `[acceptance]` requires a provenance by `laptop`
+- **WHEN** `root:release-cases` gives, each in a copy of the tree, a policy with no `[acceptance]`, one whose `[acceptance]` requires a provenance by `laptop`, and one that requires no verdict of `site:release`
 - **THEN** `root:release` fails over each copy, naming `.config/timber.toml` and `[acceptance]`
+
+### Requirement: headwater's GitHub release and the site's Worker follow beta
+
+`[installations.headwater.github]`, a `github_release` with no asset,
+and `[installations.site.live]`, a `cloudflare_workers` deploy from
+`site/` to the Worker `headwater-site` at `headwater.boomdrive.dev`,
+SHALL each follow `beta`, applied by `timber.yml`'s job; stable SHALL
+move only by a person's promotion. `root:release` SHALL fail naming the
+file and each break
+(`boomdrives-own-sites-deploy-to-cloudflare-workers-through-timber@239a34727949`).
+
+#### Scenario: A version that beta takes
+
+- **WHEN** a landing changes headwater, the site or both, and beta takes each version it names
+- **THEN** timber.yml's job makes headwater's GitHub release at the version's tag, with its notes as its text, and deploys the site's archive to its Worker
+
+#### Scenario: An installation that does not follow beta
+
+- **WHEN** `root:release-cases` gives, each in a copy of the tree, the GitHub release following `stable`, no `[installations.headwater.github]`, and the Worker deployed from `docs`
+- **THEN** `root:release` fails over each copy, naming `.config/timber.toml` and the installation
 
 ### Requirement: The commit hook and the shell take one asserted convco
 

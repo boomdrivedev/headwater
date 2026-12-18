@@ -1,13 +1,12 @@
 #!/bin/sh
 # shellcheck disable=SC2016 # awk's programs name their own $0.
 # root:release's cases: check-release.sh holds the tree to the spec
-# versioning's four requirements of timber's policy for headwater, its
-# one component, its paths, its bump and its signer. Each case is a
-# scratch folder of its own that holds a copy of the tree's
-# .config/timber.toml, Cargo.toml, cliff.toml, flake.nix and
-# .github/workflows/publish.yml with one break of the spec's scenarios
-# planted,
-# and check-release.sh runs over it. The tree's own files pass, and each
+# versioning's requirements of timber's policy for headwater, its two
+# components, headwater's paths, its bump, its signers and installations,
+# and of the workflows. Each case is a scratch folder of its own that
+# holds a copy of the tree's .config/timber.toml, Cargo.toml, cliff.toml,
+# flake.nix and .github/workflows with one break of the spec's scenarios
+# planted, and check-release.sh runs over it. The tree's own files pass, and each
 # break fails, naming the file and the break
 # (`wrong-input-is-one-table-of-cases-for-each-input`). A case that plants
 # nothing fails too, so a break that no longer matches the tree's files
@@ -20,7 +19,7 @@ scratch=$(mktemp -d "${SLUICE_TMP:-${TMPDIR:-/tmp}}/headwater-release-cases.XXXX
 trap 'rm -rf "$scratch"' EXIT
 
 policy=.config/timber.toml
-workflow=.github/workflows/publish.yml
+workflows=.github/workflows
 status=0
 cases=0
 fail() {
@@ -29,15 +28,16 @@ fail() {
 }
 
 # A new case, named $1: a scratch folder of its own with a copy of the
-# tree's five files.
+# tree's four files and its workflows.
 fresh() {
   name=$1
   cases=$((cases + 1))
   case=$scratch/$cases
-  mkdir -p "$case/.config" "$case/.github/workflows"
-  for file in "$policy" Cargo.toml cliff.toml flake.nix "$workflow"; do
+  mkdir -p "$case/.config" "$case/$workflows"
+  for file in "$policy" Cargo.toml cliff.toml flake.nix; do
     cp "$here/$file" "$case/$file"
   done
+  cp "$here/$workflows"/*.yml "$case/$workflows/"
 }
 
 # The case's file $1 rewritten by the awk program $2, given the line $3
@@ -58,6 +58,11 @@ swap() {
 after() {
   rewrite "$1" '{ print } !done && $0 == line { done = 1; print new }' "$2" "$3"
 }
+# The lines of the case's file $1 from its line $2 up to the first blank
+# line after it taken out: a table, or a component with its comment.
+cut() {
+  rewrite "$1" '!done && $0 == line { skip = 1 } skip && $0 == "" { skip = 0; done = 1 } !skip { print }' "$2"
+}
 
 # check-release.sh over the case: it exits $1, and where that is 1, one of
 # its lines names the file $2 and holds the words $3.
@@ -70,7 +75,7 @@ expect() {
     return
   fi
   if [ "$1" -eq 0 ]; then
-    grep -q "^release: $policy declares headwater as one component" "$case.out" || {
+    grep -q "^release: $policy declares headwater, which packs no output" "$case.out" || {
       fail "check-release.sh passes without saying what holds:"
       sed 's/^/  /' "$case.out" "$case.said" >&2
     }
@@ -86,7 +91,8 @@ expect() {
 fresh "the tree as it lands"
 expect 0
 
-# The policy is one component, headwater, of no output, with the prefix v.
+# The policy is two components: headwater, of no output, with the prefix
+# v, and site, of site.tar.gz by site:release, with the prefix site-v.
 fresh "no $policy"
 rm "$case/$policy"
 expect 1 "$policy" "there is none, so timber would take the whole tree as one component, repository"
@@ -95,29 +101,53 @@ fresh "a policy that is not TOML"
 echo "this is not TOML" >"$case/$policy"
 expect 1 "$policy" "cannot be read as TOML"
 
-fresh "a second [[component]]"
-printf '\n[[component]]\nname = "site"\noutputs = []\npaths = ["site/**"]\nprefix = "site-v"\n' >>"$case/$policy"
-expect 1 "$policy" 'declares 2 components, "headwater", "site"'
+fresh "a third [[component]]"
+printf '\n[[component]]\nname = "docs"\noutputs = []\npaths = ["docs/**"]\nprefix = "docs-v"\n' >>"$case/$policy"
+expect 1 "$policy" 'declares the components "headwater", "site", "docs", where it declares "headwater" and "site"'
 
 fresh "the component named cli"
 swap "$policy" 'name = "headwater"' 'name = "cli"'
-expect 1 "$policy" 'the component is named "cli"'
+expect 1 "$policy" 'declares the components "cli", "site"'
+
+fresh "no component site"
+cut "$policy" '# The site, https://headwater.boomdrive.dev: one archive of the pages'
+expect 1 "$policy" 'declares the components "headwater", where it declares'
 
 fresh "an output, headwater.tar.gz"
 swap "$policy" 'outputs = []' 'outputs = ["headwater.tar.gz"]'
-expect 1 "$policy" 'packs the outputs ["headwater.tar.gz"]'
+expect 1 "$policy" 'the component headwater packs the outputs ["headwater.tar.gz"]'
 
-fresh "a projections table"
+fresh "a projections table of headwater's"
 after "$policy" 'prefix = "v"' 'projections = { "headwater.tar.gz" = "file" }'
-expect 1 "$policy" "the component has projections"
+expect 1 "$policy" "the component headwater has projections"
 
-fresh "a [build.outputs] table"
+fresh "a [build.outputs] table of headwater's"
 printf '\n[build.outputs."headwater.tar.gz"]\ntask = "cli:release"\n' >>"$case/$policy"
 expect 1 "$policy" '[build.outputs] builds {"headwater.tar.gz"'
 
 fresh "the prefix headwater-v"
 swap "$policy" 'prefix = "v"' 'prefix = "headwater-v"'
-expect 1 "$policy" "the component's prefix is \"headwater-v\""
+expect 1 "$policy" "the component headwater's prefix is \"headwater-v\""
+
+fresh "the site packing site.zip"
+swap "$policy" 'outputs = ["site.tar.gz"]' 'outputs = ["site.zip"]'
+expect 1 "$policy" 'the component site packs ["site.zip"], where it packs ["site.tar.gz"] alone'
+
+fresh "the site's archive projected as npm"
+swap "$policy" 'projections = { "site.tar.gz" = "file" }' 'projections = { "site.tar.gz" = "npm" }'
+expect 1 "$policy" 'the component site projects site.tar.gz as "npm"'
+
+fresh "the site's prefix v"
+swap "$policy" 'prefix = "site-v"' 'prefix = "v"'
+expect 1 "$policy" "the component site's prefix is \"v\", not \"site-v\""
+
+fresh "the site's paths without site/**"
+swap "$policy" 'paths = ["site/**", ".moon/**", ".prototools"]' 'paths = [".moon/**", ".prototools"]'
+expect 1 "$policy" "the component site's paths leave out site/**"
+
+fresh "the site's archive built by site:build"
+swap "$policy" 'task = "site:release"' 'task = "site:build"'
+expect 1 "$policy" '[build.outputs] builds {"site.tar.gz":{"task":"site:build"}}, where it builds site.tar.gz by site:release alone'
 
 # The paths are what the package is built from.
 fresh "the paths without crates/**"
@@ -169,38 +199,87 @@ fresh "a cliff.toml whose breaking change bumps the major version"
 swap cliff.toml 'breaking_always_bump_major = false' 'breaking_always_bump_major = true'
 expect 1 cliff.toml "[bump]'s breaking_always_bump_major is true, where it is false"
 
-# The signer is main's workflow publish, and only its provenance counts.
-main='https://github.com/boomdrivedev/headwater/.github/workflows/publish.yml@refs/heads/main'
+# The signers are main's workflow timber and the pool's workflow sluice,
+# and only main's provenance with forge's verdict of the site counts.
+main='https://github.com/boomdrivedev/headwater/.github/workflows/timber.yml@refs/heads/main'
+forge='https://github.com/boomdrivedev/headwater/.github/workflows/sluice.yml@refs/heads/main'
 fresh "a policy with no [signers.main]"
-swap "$policy" '[signers.main]'
-swap "$policy" "workflow = \"$main\""
-swap "$policy" 'kinds = ["provenance", "promotion"]'
+cut "$policy" '[signers.main]'
 expect 1 "$policy" "there is no [signers.main], where it lists $main"
 
-fresh "main listing ci.yml"
-swap "$policy" "workflow = \"$main\"" 'workflow = "https://github.com/boomdrivedev/headwater/.github/workflows/ci.yml@refs/heads/main"'
-expect 1 "$policy" '[signers.main] lists "https://github.com/boomdrivedev/headwater/.github/workflows/ci.yml@refs/heads/main", where it lists'
+fresh "main listing publish.yml"
+swap "$policy" "workflow = \"$main\"" 'workflow = "https://github.com/boomdrivedev/headwater/.github/workflows/publish.yml@refs/heads/main"'
+expect 1 "$policy" '[signers.main] lists "https://github.com/boomdrivedev/headwater/.github/workflows/publish.yml@refs/heads/main", where it lists'
 
 fresh "main listing refs/heads/beta"
-swap "$policy" "workflow = \"$main\"" 'workflow = "https://github.com/boomdrivedev/headwater/.github/workflows/publish.yml@refs/heads/beta"'
-expect 1 "$policy" '[signers.main] lists "https://github.com/boomdrivedev/headwater/.github/workflows/publish.yml@refs/heads/beta", where it lists'
+swap "$policy" "workflow = \"$main\"" 'workflow = "https://github.com/boomdrivedev/headwater/.github/workflows/timber.yml@refs/heads/beta"'
+expect 1 "$policy" '[signers.main] lists "https://github.com/boomdrivedev/headwater/.github/workflows/timber.yml@refs/heads/beta", where it lists'
 
 fresh "main claiming provenance alone"
 swap "$policy" 'kinds = ["provenance", "promotion"]' 'kinds = ["provenance"]'
 expect 1 "$policy" "[signers.main]'s kinds are [\"provenance\"], where they are"
 
-fresh "no $workflow"
-rm "$case/$workflow"
-expect 1 "$policy" "[signers.main] lists $workflow, which is not in the tree"
+fresh "a policy with no [signers.forge]"
+cut "$policy" '[signers.forge]'
+expect 1 "$policy" "there is no [signers.forge], where it lists $forge"
+
+fresh "forge listing timber.yml"
+swap "$policy" "workflow = \"$forge\"" "workflow = \"$main\""
+expect 1 "$policy" "[signers.forge] lists \"$main\", where it lists $forge"
+
+fresh "forge's checks without site:release"
+swap "$policy" 'checks = ["site:release"]' 'checks = ["site:build"]'
+expect 1 "$policy" "[signers.forge]'s checks leave out site:release"
+
+fresh "no $workflows/sluice.yml"
+rm "$case/$workflows/sluice.yml"
+expect 1 "$policy" "[signers.forge] lists $workflows/sluice.yml, which is not in the tree"
 
 fresh "a policy with no [acceptance]"
-swap "$policy" '[acceptance]'
-swap "$policy" 'require = [{ kind = "provenance", signers = ["main"] }]'
+cut "$policy" '[acceptance]'
 expect 1 "$policy" "[acceptance] requires no provenance that main signed"
 
 fresh "an acceptance of laptop's provenance"
-swap "$policy" 'require = [{ kind = "provenance", signers = ["main"] }]' 'require = [{ kind = "provenance", signers = ["laptop"] }]'
+swap "$policy" '    "main",' '    "laptop",'
 expect 1 "$policy" "[acceptance] requires no provenance that main signed"
+
+fresh "an acceptance of no verdict of the site's archive"
+swap "$policy" '  { kind = "verdict", check = "site:release", signers = [' '  { kind = "verdict", check = "site:build", signers = ['
+expect 1 "$policy" "[acceptance] requires no verdict of site:release that forge signed"
+
+# headwater's GitHub release and the site's Worker follow beta.
+fresh "the GitHub release following stable"
+swap "$policy" 'channel = "beta"' 'channel = "stable"'
+expect 1 "$policy" '[installations.headwater.github] follows "stable", where it follows "beta"'
+
+fresh "no GitHub release"
+cut "$policy" '[installations.headwater.github]'
+expect 1 "$policy" "there is no [installations.headwater.github]"
+
+fresh "the Worker deployed from docs"
+swap "$policy" 'folder = "site"' 'folder = "docs"'
+expect 1 "$policy" "[installations.site.live] deploys no cloudflare_workers target from site"
+
+# The workflows are sluice's pool and timber's one workflow alone.
+fresh "a fourth workflow, ci.yml"
+printf 'name: ci\non: push\njobs:\n  fast:\n    runs-on: ubuntu-latest\n    steps:\n      - run: moon run :#check-fast\n' >"$case/$workflows/ci.yml"
+expect 1 "$workflows/ci.yml" "is a workflow beside sluice.yml, sluice-pr.yml and timber.yml"
+
+fresh "no $workflows/timber.yml"
+rm "$case/$workflows/timber.yml"
+expect 1 "$policy" "[signers.main] lists $workflows/timber.yml, which is not in the tree"
+
+fresh "no $workflows/sluice-pr.yml"
+rm "$case/$workflows/sluice-pr.yml"
+expect 1 "$workflows/sluice-pr.yml" "there is none, where headwater's workflows are"
+
+fresh "timber.yml with a step of its own"
+after "$workflows/timber.yml" '    steps:' '      - run: timber publish'
+expect 1 "$workflows/timber.yml" "holds 2 steps, where its one job holds one step"
+
+fresh "a workflow that installs Nix"
+after "$workflows/sluice-pr.yml" '    steps:' '      - uses: cachix/install-nix-action@v31'
+expect 1 "$workflows/sluice-pr.yml" "installs Nix or takes a Nix cache"
 
 [ "$status" -ne 0 ] || echo "release-cases: check-release.sh passes the tree and fails each break, naming it, in $cases cases"
 exit $status

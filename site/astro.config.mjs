@@ -1,12 +1,14 @@
-// The site, built by Astro with Starlight and published to GitHub Pages at
-// https://agentplot.github.io/headwater by .github/workflows/pages.yml.
+// The site, built by Astro with Starlight for the root of its own name,
+// https://headwater.boomdrive.dev, the custom domain of its Worker
+// (each-tools-site-is-served-at-its-own-name-under-boomdrive-dev). timber
+// publishes it as the component site and deploys it there
+// (.config/timber.toml; wrangler.jsonc).
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 import starlightLinksValidator from "starlight-links-validator";
 
 export default defineConfig({
-  site: "https://agentplot.github.io",
-  base: "/headwater",
+  site: "https://headwater.boomdrive.dev",
   integrations: [
     starlight({
       title: "headwater",

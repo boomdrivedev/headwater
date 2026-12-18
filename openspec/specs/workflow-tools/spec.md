@@ -2,76 +2,91 @@
 
 ## Purpose
 The tools that each job of headwater's GitHub workflows gets, and where
-it gets them: Nix only in the job that builds the flake's package, and
-each other tool from its own action or its own release.
+it gets them: each family tool by one step of its own action, Nix in no
+job, and the checks that need Nix or the devenv shell on a host, in the
+gate.
 
 ## Requirements
 
-### Requirement: Only the build of the flake's package installs Nix
+### Requirement: A family tool runs in a workflow only as one step of its own action
 
-Of the jobs of headwater's workflows under `.github/workflows`, only
-the job `build` of `ci.yml`, which builds the flake's package, SHALL
-install Nix. No other job SHALL install Nix, Cachix or devenv, enter a
-shell that Nix builds, or run `nix`
+The job `timber` of `timber.yml` SHALL run timber by its one step,
+`boomdrivedev/timber-action@v1`. The job `run` of `sluice.yml` and the
+job `checks` of `sluice-pr.yml` SHALL each run sluice by one step of
+sluice-action at its release v1.0.0, named by its full hash. No step but
+the sign jobs' SHALL install a family tool
+(`a-tool-runs-in-a-workflow-only-as-one-step-of-its-own-action@f003ba29d660`,
+`a-tools-workflows-run-its-release-or-a-stuck-releases-fix-build@dead0e25f435`).
+
+#### Scenario: The run jobs
+
+- **WHEN** the jobs `timber`, `run` and `checks` are read
+- **THEN** each runs its tool by one step of the tool's own action, sluice's as `boomdrivedev/sluice-action@1d8f0b597d684172bf3a7cf15592889d1210b481`, which installs sluice's fix build `sluice-a70d071`, and the run job's other step, between its two `# sluice:` lines, is timber-action's push
+
+### Requirement: The sign jobs install sluice's fix build, checked by its SHA-256
+
+The jobs `sign` and `sign-head` of `sluice.yml` SHALL install
+`sluice-a70d071` themselves, by `curl` from its GitHub release, checked
+by its SHA-256 before it is extracted, since each keeps its record step
+with the App's id and key from the environment `sluice`: the person,
+2026-12-17, "the sign job keeps today's record step".
+
+#### Scenario: The workflows as they land
+
+- **WHEN** `grep -rnE 'curl|install-nix-action|TIMBER_REGISTRY' .github/workflows` runs
+- **THEN** it finds the `registry` lines of timber-action's step in `timber.yml` and of its push step in `sluice.yml`, the one input timber-action's current major requires, and the `curl` of `sluice-a70d071` in the jobs `sign` and `sign-head`, and nothing else
+
+#### Scenario: A sign job's fix build that is not the one named
+
+- **WHEN** the archive that a sign job downloads has a SHA-256 other than the one the step names
+- **THEN** the step fails, naming the SHA-256 it found and the one it names, and extracts nothing
+
+### Requirement: No workflow installs Nix
+
+No job of headwater's workflows SHALL install Nix, Cachix or devenv,
+enter a shell that Nix builds, or run `nix`: no job builds a Nix
+package
 (`nix-is-installed-on-a-github-hosted-runner-only-to-build-nix-packages@0d6f717edaec`).
+`root:release` SHALL fail naming each workflow with a line, outside a
+comment, that installs Nix or takes a Nix cache.
 
 #### Scenario: The workflows as they land
 
 - **WHEN** each workflow under `.github/workflows` is read
-- **THEN** the job `build` of `ci.yml` is the only job with a step that installs Nix, and no step of another job installs Nix, Cachix or devenv, or runs `nix`, `nix-shell` or `devenv`
+- **THEN** no step installs Nix, Cachix or devenv, or runs `nix`, `nix-shell` or `devenv`
 
-#### Scenario: The build of the flake's package
+#### Scenario: A workflow that installs Nix
 
-- **WHEN** the job `build` of `ci.yml` runs on Linux and on macOS
-- **THEN** it installs Nix, builds the flake's package `.#default`, and fails where `headwater --version` does not name the commit that it built
+- **WHEN** `root:release-cases` gives a copy of the tree whose `sluice-pr.yml` holds a step of `cachix/install-nix-action`
+- **THEN** `root:release` fails over it, naming `.github/workflows/sluice-pr.yml`
 
-### Requirement: The job fast runs the fast checks of the crates, the plugin and the site
+### Requirement: The flake's package builds in main's gate on a host
 
-The job `fast` of `ci.yml` SHALL run each `check-fast` task of the
-projects `core`, `lookups`, `store`, `cli`, `plugin-boomdrive` and
-`site`, on Linux and on macOS. It SHALL run no task of the projects
-`nix` and `root`, whose checks need Nix or a tool that only the devenv
-shell gives.
+The task `nix:build` SHALL build the flake's package `.#default` and
+fail where its `headwater --version` does not name the commit that the
+gate's checkout is at. It SHALL be in no layer, and main's gate SHALL
+require it by name on main's system, `macos-arm64`, which deneb's
+signer claims, where Nix is. It SHALL never replay a cached run.
 
-#### Scenario: A pull request
+#### Scenario: main's gate
 
-- **WHEN** `ci.yml` runs on a pull request
-- **THEN** the job `fast` runs on `ubuntu-latest` and on `macos-latest`, and on each it runs each `check-fast` task of `core`, `lookups`, `store`, `cli`, `plugin-boomdrive` and `site`, and no task of `nix` or `root`
+- **WHEN** sluice gates a candidate onto main
+- **THEN** it runs `nix:build` on deneb, which builds the flake's package and passes where `headwater --version` names the candidate's commit
+
+### Requirement: The gate runs the fast checks on a host
+
+Every branch's gate SHALL require the tasks tagged `check-fast` beside
+those tagged `check-static`, for the projects a candidate affects, in
+headwater's devenv shell on deneb, where the checks of the flake and the
+root find Nix and the tools that only that shell gives. The person,
+2026-12-18: "Agents shouldn't be running by hand. They need to be part
+of the merge sluice gate and then they could run by hand using `sluice
+exec`". No slow tier SHALL be in any gate.
 
 #### Scenario: A failing test
 
-- **WHEN** a test of a crate fails on Linux or on macOS
-- **THEN** the job `fast` fails on that platform
-
-### Requirement: The job fast gets each tool without Nix
-
-The job `fast` SHALL get each tool from that tool's own setup: Rust by
-rustup from `rust-toolchain.toml`, proto by proto's setup at the version
-that `.moon/toolchains.yml` names, moon and Rust by proto at the
-versions that `.prototools` pins, bun by bun's own action, and Biome by
-Biome's own action. bun and Biome SHALL be the versions that the devenv
-shell holds.
-
-#### Scenario: The job's steps
-
-- **WHEN** the job `fast` of `ci.yml` is read
-- **THEN** its steps install the toolchain of `rust-toolchain.toml` by `rustup toolchain install`, proto and the pins of `.prototools` by `moonrepo/setup-toolchain` with `auto-install`, bun 1.4.2 by `oven-sh/setup-bun` and Biome 2.5.13 by `biomejs/setup-biome`, and no step installs Nix, Cachix or devenv
-
-#### Scenario: The versions that the tasks run
-
-- **WHEN** the job `fast` runs a task
-- **THEN** proto is 0.63.1, moon is 2.6.1, Rust is 1.99.1, bun is 1.4.2 and Biome is 2.5.13
-
-### Requirement: The pages build gets bun from bun's own action
-
-The job `build` of `pages.yml` SHALL take bun 1.4.2, the version that
-the devenv shell holds, by `oven-sh/setup-bun`, and build the site with
-it. No job of `pages.yml` SHALL install Nix or devenv.
-
-#### Scenario: A push to main that touches the site
-
-- **WHEN** `pages.yml` runs
-- **THEN** its job `build` installs bun 1.4.2 by `oven-sh/setup-bun`, runs `bun install --frozen-lockfile` and `bun run build` in `site`, and uploads `site/dist`, and no step of either job installs Nix or devenv
+- **WHEN** a test of a crate fails on a candidate
+- **THEN** the gate of main or of a bolt refuses the candidate
 
 ### Requirement: devenv.nix asserts the version of bun and of Biome
 
@@ -84,36 +99,21 @@ shell takes, and SHALL assert each on nixpkgs' package
 - **WHEN** devenv.lock locks a nixpkgs whose bun or Biome is not the version that `devenv.nix` names
 - **THEN** the devenv shell fails to evaluate, in the change that moves it
 
-### Requirement: root:workflow-tools holds the workflows' bun and Biome to devenv.nix's pins
+### Requirement: .prototools pins the bun that devenv.nix asserts
 
-The task `root:workflow-tools` SHALL read each workflow under
-`.github/workflows` and `devenv.nix`, and SHALL fail where a step of
-`oven-sh/setup-bun` names a `bun-version`, or a step of
-`biomejs/setup-biome` a `version`, other than the one `devenv.nix`
-asserts, or none. It SHALL read files alone, and SHALL be tagged
-`check-static`, so each branch's gate runs it.
+`.prototools` SHALL pin bun at the version that `devenv.nix` asserts, so
+the pool's runner, which proto sets up from `.prototools` alone, builds
+the site's archive with the bun the shell's checks run, and timber's job
+applies the site with it. `root:toolchain` SHALL fail where the two
+differ, where either names none, or where the shell's `bun --version`
+is another version.
 
 #### Scenario: The tree as it lands
 
-- **WHEN** `root:workflow-tools` runs over the tree
-- **THEN** it passes: the bun steps of `ci.yml` and `pages.yml` name bun 1.4.2 and the Biome step of `ci.yml` names Biome 2.5.13, the versions that `devenv.nix` asserts
+- **WHEN** `root:toolchain` runs in the devenv shell
+- **THEN** it says bun is 1.4.2, as `.prototools` pins it, and passes
 
-#### Scenario: A workflow's bun differs from the pin
+#### Scenario: The pin moves alone
 
-- **WHEN** a step of `oven-sh/setup-bun` names a `bun-version` other than the one `devenv.nix` asserts, or names none
-- **THEN** `root:workflow-tools` fails and names the workflow, the step's line, the version it names and the version `devenv.nix` asserts
-
-#### Scenario: A workflow's Biome differs from the pin
-
-- **WHEN** a step of `biomejs/setup-biome` names a `version` other than the one `devenv.nix` asserts, or names none
-- **THEN** `root:workflow-tools` fails and names the workflow, the step's line, the version it names and the version `devenv.nix` asserts
-
-#### Scenario: The pin moves
-
-- **WHEN** `devenv.nix` asserts another bun or Biome and the workflows are left as they were
-- **THEN** `root:workflow-tools` fails for each step of that tool
-
-#### Scenario: devenv.nix asserts no version
-
-- **WHEN** `devenv.nix` asserts no version of `pkgs.bun` or of `pkgs.biome`
-- **THEN** `root:workflow-tools` fails and says which
+- **WHEN** `.prototools` pins a bun other than the one `devenv.nix` asserts
+- **THEN** `root:toolchain` fails, naming both versions

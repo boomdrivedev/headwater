@@ -1,9 +1,17 @@
 # The application tools, installed by proto and activated by the devenv
-# shell: moon itself, and the toolchain moon runs tasks with
-# (.moon/toolchains.yml reads the rust pin). The system tools, proto among
+# shell: moon itself, the toolchain moon runs tasks with
+# (.moon/toolchains.yml reads the rust pin) and the site's bun. A pool set
+# up by proto alone installs the same pins. The system tools, proto among
 # them, are devenv.nix's.
 moon = "2.6.1"
 # Rust 1.99.1, the least release that builds LiveStore's Rust client, which
 # headwater's store for each drive takes (its workspace's rust-version is
 # 1.99), as timber's and weir's pins are.
 rust = "1.99.1"
+# The site's bun: main's gate and each bolt's build the site's archive with
+# it on the pool, site:release, and timber's apply installs the site's
+# packages and runs wrangler with it in timber.yml's job, each set up by
+# proto alone (a-site-is-a-component-that-timber-publishes-and-applies). It
+# is the release devenv.nix asserts of nixpkgs' bun for the shell, and
+# root:toolchain holds the two pins to one version.
+bun = "1.4.2"
