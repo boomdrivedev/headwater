@@ -44,6 +44,7 @@
     "site/node_modules/**"
     "site/dist/**"
     "site/.astro/**"
+    "site/site.tar.gz"
   ];
 
   # Rust, by the pinned toolchain's rustfmt (devenv.nix).
@@ -85,6 +86,7 @@
       "site/*.mjs"
       "site/*.css"
       "site/*.json"
+      "site/*.jsonc"
       # The Boomdrive plugin's configuration schema.
       "plugins/*.json"
       # headwater's store's schema, each version's events and their shared

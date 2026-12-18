@@ -1,12 +1,14 @@
 # The site
 
-headwater's site at https://agentplot.github.io/headwater, an
-[Astro](https://astro.build) site with [Starlight](https://starlight.astro.build),
-published by `.github/workflows/pages.yml` on every push to `main` that
-touches `site/` or the README.
+headwater's site at https://headwater.boomdrive.dev, an
+[Astro](https://astro.build) site with [Starlight](https://starlight.astro.build).
+It is the component `site` of timber's policy: each gate builds its
+archive, `moon run site:release`, on sluice's pool, and timber deploys
+each version that beta takes to its Worker, `headwater-site`, which
+`wrangler.jsonc` names (`.config/timber.toml`).
 
 ```sh
-devenv shell -- site-dev                      # http://localhost:4321/headwater/
+devenv shell -- site-dev                      # http://localhost:4321/
 devenv shell -- moon run site:build           # dist/, with every internal link checked
 devenv shell -- bash -c 'cd site && bun run shots <dir>'   # screenshots, after a build
 ```
@@ -21,8 +23,7 @@ on every page, until its entry in the theme's family list says otherwise.
 ## The look and the diagrams
 
 The family's header, footer and diagram are `@agentplot/site-theme`'s,
-installed from its checkout until it is published (`package.json`); the
-Pages workflow builds once the dependency names its GitHub tag.
+installed from its GitHub tag (`package.json`).
 
 | file | what |
 |---|---|

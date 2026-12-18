@@ -42,9 +42,13 @@ let
       '';
     };
 
-  # The application toolchain .prototools pins, on PATH. proto's home is
-  # this repository's, in the git common dir so every worktree shares it,
-  # and only this repository's pins are read (no global .prototools).
+  # The application toolchain .prototools pins (moon, Rust and bun), on
+  # PATH. proto's home is this repository's, in the git common dir so every
+  # worktree shares it, and only this repository's pins are read (no
+  # global .prototools). proto puts bun's folder of global installs,
+  # ~/.bun/bin, beside the pinned bun; a user's own global install there,
+  # such as another moon, would stand before the pins, so the shell leaves
+  # that folder off PATH, as timber's shell does.
   protoHome = ''
     PROTO_HOME="$(${lib.getExe pkgs.git} rev-parse --path-format=absolute --git-common-dir)/proto"
     export PROTO_HOME
@@ -52,6 +56,8 @@ let
   activate = ''
     ${protoHome}
     eval "$(${proto}/bin/proto activate bash --export --no-bin --config-mode upwards 2>/dev/null)"
+    PATH="$(printf '%s' "$PATH" | ${pkgs.gawk}/bin/awk -v RS=: -v ORS=: -v off="$HOME/.bun/bin" '$0 != off' | ${pkgs.gnused}/bin/sed 's/:$//')"
+    export PATH
   '';
 
   # cargo-deny, which root:licenses runs over the license of each crate
@@ -76,7 +82,9 @@ let
   # bun and Biome, which the site's tasks run and the workflows' setup
   # actions name again: nixpkgs' builds, pinned by devenv.lock and asserted
   # to be these versions. root:workflow-tools holds each workflow's
-  # bun-version and Biome version to these asserts
+  # bun-version and Biome version to these asserts, and root:toolchain
+  # holds the bun .prototools pins for the pool that builds the site's
+  # archive and timber's job that deploys it to the same release
   # (tools-at-their-pinned-versions), and a devenv.lock that moves either
   # fails here, in the change that moves it.
   bun =
@@ -221,7 +229,7 @@ in
     '';
   };
 
-  # `devenv shell -- site-dev`: the site at http://localhost:4321/headwater/.
+  # `devenv shell -- site-dev`: the site at http://localhost:4321/.
   scripts.site-dev = {
     description = "The site, served with live reload: astro dev";
     exec = ''

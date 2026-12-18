@@ -26,6 +26,7 @@ tasks:
       - '!/site/node_modules/**/*'
       - '!/site/dist/**/*'
       - '!/site/.astro/**/*'
+      - '!/site/site.tar.gz'
       - '!/target/**/*'
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
@@ -82,8 +83,9 @@ tasks:
     inputs: ['/check-workflow-tools.sh', '/check-workflow-tools-cases.sh', '/.github/workflows/**/*', '/devenv.nix', '/devenv.lock']
     tags: [check-fast]
     options: {runFromWorkspaceRoot: true}
-  # rustc, cargo, clippy and rustfmt are the build .prototools pins, and
-  # cargo-deny the version devenv.nix asserts, on whichever host runs the
+  # rustc, cargo, clippy and rustfmt are the build .prototools pins,
+  # cargo-deny the version devenv.nix asserts, and bun the version both
+  # devenv.nix asserts and .prototools pins, on whichever host runs the
   # gate (check-toolchain.sh). It reads the tools it checks from outside
   # the tree, so it never replays.
   toolchain:
