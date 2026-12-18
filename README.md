@@ -36,7 +36,7 @@ change is theirs.
 > every host of the drive, and each release's notes in
 > `~/.local/share/headwater/notes/` on the host that read them. The other
 > lookups are still to build.
-> The [roadmap](https://agentplot.github.io/headwater/roadmap/) orders the
+> The [roadmap](https://headwater.boomdrive.dev/roadmap/) orders the
 > work.
 
 ```sh
@@ -116,7 +116,7 @@ inbox.
 - [The design book](https://agentplot.github.io/blueprints/headwater/)
 - [The statement of invariants](https://github.com/agentplot/blueprints/blob/main/design/headwater/requirements.md)
   in agentplot/blueprints, which this repository cites by clause number
-- [The site](https://agentplot.github.io/headwater), built from `site/`
+- [The site](https://headwater.boomdrive.dev), built from `site/`
 
 headwater is one of a family: millpond keeps the inbox, eddy lists recorded
 meetings, [sluice](https://github.com/agentplot/sluice) lands each change, and

@@ -80,42 +80,45 @@ as timber's are.
 Run a repository tool through the shell per command,
 `devenv shell -- <command>`. moon runs the checks, one task each, tagged
 by layer (`.moon/workspace.yml`), and `main` lands only through sluice.
-`.config/sluice.toml` requires `#check-static` alone of every branch, for
-the projects a candidate affects: no test, and no cargo, nix or site
-build, runs in a gate (the user, 2026-12-03; record 0004). The layer
-`check-fast` is for agents and people to run by hand:
+`.config/sluice.toml` requires `#check-static` and `#check-fast` of
+every branch, for the projects a candidate affects. The person,
+2026-12-18: "Agents shouldn't be running by hand. They need to be part
+of the merge sluice gate and then they could run by hand using `sluice
+exec`". No slow tier is in any gate (the user, 2026-12-03: "we do not
+want the slow tests running anywhere"):
 
 | tag | what | who requires it |
 |---|---|---|
-| `check-static` | each project's format, lint and type check: each crate's rustfmt, clippy and cargo check; the flake's statix and its parse, which evaluates nothing; the site's Biome format and lint and astro check; the root's treefmt, cargo-deny's read of the license of each crate the workspace's build resolves, against `deny.toml`, the commit hook's convco over the commits since the newest release tag (`root:commits`), and the workflows' bun and Biome against the versions `devenv.nix` asserts (`root:workflow-tools`) | `main` and every bolt |
-| `check-fast` | each crate's format, lint (clippy), type check and tests against recorded lookups; the flake's lint and type check; the site's format and lint (Biome), type check (astro check) and build; the root's format (treefmt), crates' licenses (cargo-deny), toolchain, commits (`root:commits`) and the workflows' tools (`root:workflow-tools`), each with its cases (`root:commits-cases`, `root:workflow-tools-cases`), and timber's policy for headwater (`root:release`) with that check's cases (`root:release-cases`) | no gate |
+| `check-static` | each project's format, lint and type check: each crate's rustfmt, clippy and cargo check; the flake's statix and its parse, which evaluates nothing; the site's Biome format and lint and astro check; the root's treefmt, cargo-deny's read of the license of each crate the workspace's build resolves, against `deny.toml`, and the commit hook's convco over the commits since the newest release tag (`root:commits`) | `main` and every bolt |
+| `check-fast` | each crate's format, lint (clippy), type check and tests against recorded lookups; the flake's lint and type check; the site's format and lint (Biome), type check (astro check) and build; the root's format (treefmt), crates' licenses (cargo-deny), toolchain and commits (`root:commits`), with the commits' cases (`root:commits-cases`), and timber's policy for headwater and its workflows (`root:release`) with that check's cases (`root:release-cases`) | `main` and every bolt |
 
-CI's job `fast` (`.github/workflows/ci.yml`) runs the `check-fast` tasks
-of `core`, `lookups`, `store`, `cli`, `plugin-boomdrive` and `site`. The
-fast checks of the flake and the root run only in the devenv shell on a
-host: each needs Nix or a tool that only that shell gives, and no CI job
-but the build of the flake's package installs Nix.
+Both layers run on deneb, in the devenv shell. Beside them, main's gate
+and each bolt's require `site:release`, the site's archive, which
+sluice's pool builds on GitHub's linux-x64 runner, and main's gate
+requires `nix:build`, the build of the flake's package with its
+`--version` held to the commit, on deneb, since no GitHub-hosted runner
+installs Nix (`.config/sluice.toml`).
 
-`devenv shell -- moon run ':#check-static'` runs what the gate requires,
-`devenv shell -- moon run ':#check-fast'` the fast layer, and
-`moon run <project>:<task>` one check: the projects are `core`
+`sluice exec main` runs what the gate requires, both layers, once your
+work is committed, under the host's bound, and
+`devenv shell -- moon run <project>:<task>` one check: the projects are `core`
 (`crates/headwater-core`), `lookups` (`crates/headwater-lookups`), `store`
 (`crates/headwater-store`), `cli` (`crates/headwater`),
 `plugin-boomdrive` (`plugins/boomdrive`), `nix`, `site` (`site/`) and
 `root`. A project's `test` always runs its whole
 suite and takes no argument after `--`; some of its tests run by its
 `test-files`, which is never cached, as
-`moon run core:test-files -- --test <file>` or a test name. Run the
-tasks of each project that you changed, the tests among them, since no
-gate runs a test. Once your work is committed, `sluice exec main` runs
-the gate's checks under the host's bound. No task reads a Markdown file
-for its words (principle 16; record 0001).
+`moon run core:test-files -- --test <file>` or a test name. No task
+reads a Markdown file for its words (principle 16; record 0001).
 
 ## The site
 
-`site/` is the Starlight site at https://boomdrivedev.github.io/headwater,
-published by `.github/workflows/pages.yml`. `site/README.md` says where
-its pages and diagrams live.
+`site/` is the Starlight site at https://headwater.boomdrive.dev, the
+component `site` of timber's policy: each gate builds its archive,
+`site:release`, on sluice's pool, and timber deploys each version that
+beta takes to its Worker, `headwater-site`, through `cloudflare_workers`
+(`site/wrangler.jsonc`). `site/README.md` says where its pages and
+diagrams live.
 
 ## Releases
 
@@ -123,34 +126,45 @@ No file of the tree carries a version, and `headwater --version` names
 the revision it was built from and the build that made it. git-cliff, in
 timber's publish, names the version of each landing that changes
 headwater from its Conventional Commits, and timber tags the commit that
-main landed. headwater's CI (`.github/workflows/ci.yml`) releases
-nothing: it builds the flake in its one job that installs Nix, runs the
-fast checks of the crates, the plugin and the site with tools that it
-gets without Nix, and checks no commit: `root:commits` checks them at
-the gate, with the commit hook's convco. The workflow `publish` (`.github/workflows/publish.yml`) is
-headwater's release: at each push to `main`, its one job's one step,
-`boomdrivedev/timber-action@v1`, publishes the pushed head and follows
-each version the publish named, to the registry and the drive that the
-organization's variables `TIMBER_REGISTRY` and `TIMBER_DRIVE` name. It
-holds no step of its own that installs timber, writes its settings, or
-runs its publish or its follow. `cliff.toml` is the notes' template and
+main landed. `.github/workflows/` holds three workflows and no other,
+and `root:release` fails on a fourth
+(`every-merge-and-each-deploy-runs-one-timber-workflow`,
+`sluice-runs-in-a-workflow-by-its-own-action`). The workflow `timber`
+(`.github/workflows/timber.yml`), which `timber init actions` writes from
+the policy at main's landed head, is headwater's release: at each push
+to `main`, and at each deploy the cloud dispatches, its one job's one
+step, `boomdrivedev/timber-action@v1`, publishes the pushed head, follows
+each version the publish named, and applies each installation, to the
+registry and the drive that the organization's variables
+`TIMBER_REGISTRY` and `TIMBER_DRIVE` name; its `registry` line is the
+one line timber does not write, which timber-action's current major
+requires. `sluice.yml` and `sluice-pr.yml` are sluice's pool: a gate's
+run of `site:release` on GitHub's runner by sluice's action, whose run
+job pushes the archive's cache entry to timber's store by
+timber-action's push step, then its signature, and a pull request's
+head run. `cliff.toml` is the notes' template and
 names no output, so headwater takes no release commit.
 `devenv shell -- release-preview` shows what timber's publish would name
 from here: the next version and its notes.
 
 `.config/timber.toml` is timber's policy for headwater, read at a landed
-revision of `main`. It declares headwater as one component that packs
-no output, since each host takes headwater through Boomdrive's flake at
+revision of `main`. It declares headwater as a component that packs no
+output, since each host takes headwater through Boomdrive's flake at
 the version's tag. Its paths are what the package is built from: the
 workspace's manifest and lock, `crates/**` and `plugins/**`, the flake
 and its lock, and `.prototools`, so a landing of the site, the specs or
-the records alone makes no version. Its prefix is `v`, and its
-`[version]` is `cliff.toml`'s `[bump]`. `root:release` holds it to this,
-and `root:release-cases` holds that check (record 0018). Its signer
-`main` is the workflow `publish` on `main`, by the job's ID token, for
-provenance and promotion, and its `[acceptance]` requires `main`'s
-provenance; `root:release` holds both, and that the workflow is in the
-tree (record 0019). No installation follows a channel of headwater.
+the records alone makes no version of headwater. Its prefix is `v`, and
+its `[version]` is `cliff.toml`'s `[bump]` (record 0018). Beside it, the
+component `site` packs `site.tar.gz`, which `site:release` builds, with
+the prefix `site-v`. Its signer `main` is the workflow `timber` on
+`main`, by the job's ID token, for provenance and promotion, and its
+signer `forge` is the workflow `sluice` on `main`, for the verdict of
+`site:release`; its `[acceptance]` requires `main`'s provenance and
+`forge`'s verdict of the site's archive. headwater's GitHub release,
+`[installations.headwater.github]`, and the site's Worker,
+`[installations.site.live]`, follow `beta`; stable moves only by a
+person's promotion. `root:release` holds the policy to this, and the
+workflows to the three, and `root:release-cases` holds that check.
 
 ## License
 
