@@ -43,7 +43,23 @@ jobs:
       id-token: write
       packages: write
     steps:
-      - uses: boomdrivedev/timber-action@v1
+      # timber runs as one step of its own action
+      # (`a-tool-runs-in-a-workflow-only-as-one-step-of-its-own-action`).
+      # The step names the action by its full hash, at the commit that
+      # names timber's fix build timber-2cbefac. timber's releases are
+      # stuck: the released action installs timber 0.18.0, whose publish
+      # reads the build through moon, and the runner has no moon. timber's
+      # 2cbefac is the fix, and it publishes with no build tool.
+      # timber-action's ac1f566 names its prerelease and the SHA-256 of
+      # each archive, and the action checks the archive before it runs
+      # timber
+      # (`a-tools-workflows-run-its-release-or-a-stuck-releases-fix-build`,
+      # points 4 and 5). The archive holds a static binary, so the job
+      # installs no Nix
+      # (`nix-is-installed-on-a-github-hosted-runner-only-to-build-nix-packages`).
+      # The commit that takes timber's next stable release moves this step
+      # back to the released action.
+      - uses: boomdrivedev/timber-action@ac1f56638787cfcb935fb41984584ae95ca201f5
         with:
           registry: ${{ vars.TIMBER_REGISTRY }}
           drive: ${{ vars.TIMBER_DRIVE }}
