@@ -63,26 +63,6 @@ tasks:
     inputs: ['/check-commits.sh', '/check-commits-cases.sh', '/.versionrc', '/devenv.nix', '/devenv.lock']
     tags: [check-fast]
     options: {runFromWorkspaceRoot: true}
-  # Each workflow's bun-version for oven-sh/setup-bun and Biome version for
-  # biomejs/setup-biome is the one devenv.nix asserts of nixpkgs' bun and
-  # Biome, so two files that pin one tool cannot differ
-  # (check-workflow-tools.sh; tools-at-their-pinned-versions). It reads the
-  # workflows and devenv.nix alone, runs no test, builds nothing and reaches
-  # no network, so the gate runs it.
-  workflow-tools:
-    command: 'sh check-workflow-tools.sh'
-    inputs: ['/check-workflow-tools.sh', '/.github/workflows/**/*', '/devenv.nix', '/devenv.lock']
-    tags: [check-fast, check-static]
-    options: {runFromWorkspaceRoot: true}
-  # root:workflow-tools' cases, each a copy of the tree's workflows and
-  # devenv.nix in a scratch folder with one break planted
-  # (check-workflow-tools-cases.sh). They are tests, in the fast layer
-  # that every branch's gate requires.
-  workflow-tools-cases:
-    command: 'sh check-workflow-tools-cases.sh'
-    inputs: ['/check-workflow-tools.sh', '/check-workflow-tools-cases.sh', '/.github/workflows/**/*', '/devenv.nix', '/devenv.lock']
-    tags: [check-fast]
-    options: {runFromWorkspaceRoot: true}
   # rustc, cargo, clippy and rustfmt are the build .prototools pins,
   # cargo-deny the version devenv.nix asserts, and bun the version both
   # devenv.nix asserts and .prototools pins, on whichever host runs the
@@ -92,34 +72,41 @@ tasks:
     command: 'sh check-toolchain.sh'
     tags: [check-fast]
     options: {runFromWorkspaceRoot: true, cache: false}
-  # timber's policy for headwater, .config/timber.toml, declares one
-  # component, headwater, that packs no output, with the prefix v; its
+  # timber's policy for headwater, .config/timber.toml, declares two
+  # components: headwater, that packs no output, with the prefix v, whose
   # paths hold each member of the workspace Cargo.toml declares, the
   # workspace's manifest and lock, the flake and its lock and each file
-  # flake.nix reads, and nothing else; and its [version] gives the bump
-  # cliff.toml's [bump] gives; and its [signers.main] lists the workflow
-  # publish on main, which the tree holds, and its [acceptance] requires
-  # main's provenance (check-release.sh;
+  # flake.nix reads, and nothing else; and site, of site.tar.gz by
+  # site:release, with the prefix site-v. Its [version] gives the bump
+  # cliff.toml's [bump] gives; its [signers.main] lists the workflow timber
+  # on main and its [signers.forge] the workflow sluice on main, each in
+  # the tree; its [acceptance] requires main's provenance and forge's
+  # verdict of site:release; and headwater's GitHub release and the site's
+  # Worker follow beta. .github/workflows holds sluice.yml, sluice-pr.yml
+  # and timber.yml alone, timber.yml one job of one step, and installs no
+  # Nix (check-release.sh;
   # a-version-belongs-to-a-declared-component;
   # the-flakes-set-is-each-tool-at-a-release-tag;
-  # timber-signs-in-a-ci-job-by-its-workflow-identity). It reads the TOML
-  # by the nix devenv.nix pins, offline against a dummy store, so it needs
-  # no network and no store. Its key names each file it reads, and the
-  # workflow whose presence it checks.
+  # timber-signs-in-a-ci-job-by-its-workflow-identity;
+  # every-merge-and-each-deploy-runs-one-timber-workflow). It reads the
+  # TOML by the nix devenv.nix pins, offline against a dummy store, so it
+  # needs no network and no store. Its key names each file it reads and
+  # every workflow.
   release:
     command: 'sh check-release.sh'
-    inputs: ['/.config/timber.toml', '/Cargo.toml', '/cliff.toml', '/flake.nix', '/.github/workflows/publish.yml', '/check-release.sh', '/devenv.nix', '/devenv.lock']
+    inputs: ['/.config/timber.toml', '/Cargo.toml', '/cliff.toml', '/flake.nix', '/.github/workflows/**/*', '/check-release.sh', '/devenv.nix', '/devenv.lock']
     tags: [check-fast]
     options: {runFromWorkspaceRoot: true}
   # root:release's cases, each a scratch folder of its own that holds a
   # copy of the tree's .config/timber.toml, Cargo.toml, cliff.toml,
-  # flake.nix and .github/workflows/publish.yml with one break of the spec versioning's scenarios planted:
-  # check-release.sh passes the tree's own files and fails over each break,
-  # naming the file and the break (check-release-cases.sh;
+  # flake.nix and .github/workflows with one break of the spec
+  # versioning's scenarios planted: check-release.sh passes the tree's own
+  # files and fails over each break, naming the file and the break
+  # (check-release-cases.sh;
   # wrong-input-is-one-table-of-cases-for-each-input). Its key names the
   # files it copies and both scripts.
   release-cases:
     command: 'sh check-release-cases.sh'
-    inputs: ['/check-release.sh', '/check-release-cases.sh', '/.config/timber.toml', '/Cargo.toml', '/cliff.toml', '/flake.nix', '/.github/workflows/publish.yml', '/devenv.nix', '/devenv.lock']
+    inputs: ['/check-release.sh', '/check-release-cases.sh', '/.config/timber.toml', '/Cargo.toml', '/cliff.toml', '/flake.nix', '/.github/workflows/**/*', '/devenv.nix', '/devenv.lock']
     tags: [check-fast]
     options: {runFromWorkspaceRoot: true}

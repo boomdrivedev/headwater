@@ -12,14 +12,13 @@
 #                 format and lint and astro check; the root's treefmt,
 #                 cargo-deny's read of each crate's license, the commit
 #                 hook's convco over the commits since the newest release
-#                 tag, and the workflows' bun and Biome against
-#                 devenv.nix's asserts
+#                 tag
 #   check-fast    each crate's format, lint, type check and tests against
 #                 recorded lookups; the flake's lint and type check; the
 #                 site's format, lint, type check and build; the root's
-#                 format, crates' licenses, toolchain, commits and the
-#                 workflows' tools, each with its cases, and timber's
-#                 policy for headwater with that check's cases
+#                 format, crates' licenses, toolchain and commits, with
+#                 the commits' cases, and timber's policy for headwater
+#                 and its workflows, with that check's cases
 # No task reads a Markdown file for its words: a page, a README or a record
 # is kept by its writers (`no-task-reads-markdown`).
 # A task whose inputs are identical to a run that passed on this host, in

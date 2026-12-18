@@ -79,12 +79,10 @@ let
     assert pkgs.convco.version == "0.6.3";
     pkgs.convco;
 
-  # bun and Biome, which the site's tasks run and the workflows' setup
-  # actions name again: nixpkgs' builds, pinned by devenv.lock and asserted
-  # to be these versions. root:workflow-tools holds each workflow's
-  # bun-version and Biome version to these asserts, and root:toolchain
-  # holds the bun .prototools pins for the pool that builds the site's
-  # archive and timber's job that deploys it to the same release
+  # bun and Biome, which the site's tasks run: nixpkgs' builds, pinned by
+  # devenv.lock and asserted to be these versions. root:toolchain holds the
+  # bun .prototools pins for the pool that builds the site's archive and
+  # timber's job that deploys it to the same release
   # (tools-at-their-pinned-versions), and a devenv.lock that moves either
   # fails here, in the change that moves it.
   bun =
