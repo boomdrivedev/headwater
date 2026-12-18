@@ -1,0 +1,18 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/headwater-holds-only-the-pool-and-timber-workflows",
+  "log": "sluice/log@1",
+  "base": "df369f84a4d924ed4201678e27b0fb8cc5bb3e8e",
+  "verified": false,
+  "window": 4,
+  "next_place": 2,
+  "next_candidate": 2,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "df369f84a4d924ed4201678e27b0fb8cc5bb3e8e",
+  "made_from": "main",
+  "kept": "2026-12-18T23:53:23Z"
+}

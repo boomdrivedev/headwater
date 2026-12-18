@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 43,
+  "branch": "bolt/headwater-holds-only-the-pool-and-timber-workflows",
+  "head": "afca5927f16b9f5e07909b129be1a182cc511e0c",
+  "from": {
+    "agent": "chore/headwater-holds-only-the-pool-and-timber-workflows",
+    "worktree": "chore/headwater-holds-only-the-pool-and-timber-workflows",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/chore--headwater-holds-only-the-pool-and-timber-workflows",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-18T23:52:49Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "ed20f1408e3202c32ee68487d9d1d0e8ecad530c",
+    "on": "0e4f0244fca60e6490d5a798f8fa08edb52c9e00",
+    "submissions": [
+      43
+    ]
+  },
+  "result": "passed",
+  "landed_as": "df369f84a4d924ed4201678e27b0fb8cc5bb3e8e",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 20000,
+  "span": "00-6a2a19da64db850e3e31ae11d0637f55-f27f1c3783582555-01"
+}
