@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 30,
+  "branch": "main",
+  "head": "93c71ebc27fec0ff322198c5257911c0654d2a18",
+  "from": {
+    "agent": "bolt/headwater-publishes-through-timbers-action",
+    "worktree": "pull/21",
+    "head": "bolt/headwater-publishes-through-timbers-action"
+  },
+  "submitted": "2026-12-15T20:36:27Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "7841295e3c33d1d75d853da5b73a5c680be1724d",
+    "on": "3a23087f5e33ce7ca493629e711dff2e27b55507",
+    "submissions": [
+      30
+    ]
+  },
+  "result": "passed",
+  "landed_as": "8a5171d6583095e713a89a6a2321df6ebfc027a0",
+  "subject": "bolt/headwater-publishes-through-timbers-action",
+  "under_test_ms": 82000,
+  "span": "00-d63377554c26c01c82c1a5d1e092c500-a32f71a760ac2a09-01"
+}

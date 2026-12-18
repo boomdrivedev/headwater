@@ -1,0 +1,27 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 15,
+  "branch": "main",
+  "head": "c42cc68c7c94b0cc8719e6424ea39c6477bb701d",
+  "from": {
+    "agent": "bolt/headwater-remembers-what-it-has-seen",
+    "worktree": "pull/14",
+    "head": "bolt/headwater-remembers-what-it-has-seen"
+  },
+  "submitted": "2026-12-10T21:43:05Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "03f90b6009773ad7aa513ca43f1b0ea608d1ca3f",
+    "on": "32e2674f98df252875689f690f09a4d6694b289c",
+    "submissions": [
+      15
+    ]
+  },
+  "result": "passed",
+  "landed_as": "9c1786a960ddfa50f30e8739c1130313336b0c18",
+  "subject": "bolt/headwater-remembers-what-it-has-seen",
+  "under_test_ms": 148000
+}

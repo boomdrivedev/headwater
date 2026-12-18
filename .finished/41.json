@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 41,
+  "branch": "main",
+  "head": "1c7ebe32122460d56adac15d585a469db7f7f2ad",
+  "from": {
+    "agent": "bolt/headwaters-pin-check-fails-what-it-cannot-read",
+    "worktree": "pull/24",
+    "head": "bolt/headwaters-pin-check-fails-what-it-cannot-read"
+  },
+  "submitted": "2026-12-16T21:55:19Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "018411e4be348ddb463b2c1e6cbfde6872a9a43b",
+    "on": "9eec6ff00547414cd6c94545a8808ba259a29375",
+    "submissions": [
+      41
+    ]
+  },
+  "result": "passed",
+  "landed_as": "fdedee6abcbe1b33e1f2957b27123a0aff13430f",
+  "subject": "bolt/headwaters-pin-check-fails-what-it-cannot-read",
+  "under_test_ms": 27000,
+  "span": "00-2bc85ed529a034f07149290ae2bed46a-3d7025dd894d2c7e-01"
+}

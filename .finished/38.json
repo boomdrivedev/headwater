@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 38,
+  "branch": "main",
+  "head": "71dafbfff0cd6b1c0fe02f9842885589bf55d602",
+  "from": {
+    "agent": "bolt/headwater-moves-a-tools-archives-with-its-source",
+    "worktree": "pull/23",
+    "head": "bolt/headwater-moves-a-tools-archives-with-its-source"
+  },
+  "submitted": "2026-12-16T21:26:24Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "97efe369a738f83a73d84b9e3a0aadb33b04824c",
+    "on": "4898ca05c6c1232e965965f3852c5093af9bfbab",
+    "submissions": [
+      38
+    ]
+  },
+  "result": "passed",
+  "landed_as": "9eec6ff00547414cd6c94545a8808ba259a29375",
+  "subject": "bolt/headwater-moves-a-tools-archives-with-its-source",
+  "under_test_ms": 40000,
+  "span": "00-3a76ca16af499ba3b04f9b209f4bf14b-78ffdba3c77a34ed-01"
+}

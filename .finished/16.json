@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 16,
+  "branch": "main",
+  "head": "8658e9bb818106a4d819391f675c7c3afa6aabeb",
+  "from": {
+    "agent": "bolt/headwater-is-licensed",
+    "worktree": "pull/15",
+    "head": "bolt/headwater-is-licensed"
+  },
+  "submitted": "2026-12-12T20:54:17Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "a8d7f64a95f756aa497f4fbe29f1804bf758ebb4",
+    "on": "9c1786a960ddfa50f30e8739c1130313336b0c18",
+    "submissions": [
+      16
+    ]
+  },
+  "result": "passed",
+  "landed_as": "eefe92e970fc87459b9a3acc393198d074788ddf",
+  "subject": "bolt/headwater-is-licensed",
+  "under_test_ms": 94000,
+  "span": "00-51fde6c654bcd5b4d8c9550763fc28aa-47cd56ce51295fbc-01"
+}

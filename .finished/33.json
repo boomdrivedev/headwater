@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 33,
+  "branch": "main",
+  "head": "13bea1061f623f3647b03a1c7871b7400ffddf2b",
+  "from": {
+    "agent": "bolt/headwaters-checks-outside-the-gate-run-without-nix",
+    "worktree": "pull/22",
+    "head": "bolt/headwaters-checks-outside-the-gate-run-without-nix"
+  },
+  "submitted": "2026-12-16T14:24:18Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "29bd1b5c8079128440a0c730bd9caa5168f902a8",
+    "on": "8a5171d6583095e713a89a6a2321df6ebfc027a0",
+    "submissions": [
+      33
+    ]
+  },
+  "result": "passed",
+  "landed_as": "4898ca05c6c1232e965965f3852c5093af9bfbab",
+  "subject": "bolt/headwaters-checks-outside-the-gate-run-without-nix",
+  "under_test_ms": 21000,
+  "span": "00-b5ab33a6161946ac4d52bf4aee6f0f42-63d3b9ae4e237b8b-01"
+}

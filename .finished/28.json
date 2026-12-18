@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 28,
+  "branch": "main",
+  "head": "544bceed6535b46857e0e49c7195590dc4967f22",
+  "from": {
+    "agent": "bolt/headwater-says-which-packages-each-repository-takes",
+    "worktree": "pull/20",
+    "head": "bolt/headwater-says-which-packages-each-repository-takes"
+  },
+  "submitted": "2026-12-15T18:33:05Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "b1ffab2894df37cc85659e89e86849f7c87c14ee",
+    "on": "30bee28bc5f7440ede4a81f7ef3dc627adb67684",
+    "submissions": [
+      28
+    ]
+  },
+  "result": "passed",
+  "landed_as": "3a23087f5e33ce7ca493629e711dff2e27b55507",
+  "subject": "bolt/headwater-says-which-packages-each-repository-takes",
+  "under_test_ms": 25000,
+  "span": "00-748e53ccee83be5b1da813dbf7b36fef-bb1eb5874c87ae22-01"
+}
