@@ -80,15 +80,17 @@ as timber's are.
 Run a repository tool through the shell per command,
 `devenv shell -- <command>`. moon runs the checks, one task each, tagged
 by layer (`.moon/workspace.yml`), and `main` lands only through sluice.
-`.config/sluice.toml` requires `#check-static` alone of every branch, for
-the projects a candidate affects: no test, and no cargo, nix or site
-build, runs in a gate (the user, 2026-12-03; record 0004). The layer
-`check-fast` is for agents and people to run by hand:
+`.config/sluice.toml` requires `#check-static` and `#check-fast` of
+every branch, for the projects a candidate affects. The person,
+2026-12-18: "Agents shouldn't be running by hand. They need to be part
+of the merge sluice gate and then they could run by hand using `sluice
+exec`". No slow tier is in any gate (the user, 2026-12-03: "we do not
+want the slow tests running anywhere"):
 
 | tag | what | who requires it |
 |---|---|---|
 | `check-static` | each project's format, lint and type check: each crate's rustfmt, clippy and cargo check; the flake's statix and its parse, which evaluates nothing; the site's Biome format and lint and astro check; the root's treefmt, cargo-deny's read of the license of each crate the workspace's build resolves, against `deny.toml`, the commit hook's convco over the commits since the newest release tag (`root:commits`), and the workflows' bun and Biome against the versions `devenv.nix` asserts (`root:workflow-tools`) | `main` and every bolt |
-| `check-fast` | each crate's format, lint (clippy), type check and tests against recorded lookups; the flake's lint and type check; the site's format and lint (Biome), type check (astro check) and build; the root's format (treefmt), crates' licenses (cargo-deny), toolchain, commits (`root:commits`) and the workflows' tools (`root:workflow-tools`), each with its cases (`root:commits-cases`, `root:workflow-tools-cases`), and timber's policy for headwater (`root:release`) with that check's cases (`root:release-cases`) | no gate |
+| `check-fast` | each crate's format, lint (clippy), type check and tests against recorded lookups; the flake's lint and type check; the site's format and lint (Biome), type check (astro check) and build; the root's format (treefmt), crates' licenses (cargo-deny), toolchain, commits (`root:commits`) and the workflows' tools (`root:workflow-tools`), each with its cases (`root:commits-cases`, `root:workflow-tools-cases`), and timber's policy for headwater (`root:release`) with that check's cases (`root:release-cases`) | `main` and every bolt |
 
 CI's job `fast` (`.github/workflows/ci.yml`) runs the `check-fast` tasks
 of `core`, `lookups`, `store`, `cli`, `plugin-boomdrive` and `site`. The
@@ -96,20 +98,17 @@ fast checks of the flake and the root run only in the devenv shell on a
 host: each needs Nix or a tool that only that shell gives, and no CI job
 but the build of the flake's package installs Nix.
 
-`devenv shell -- moon run ':#check-static'` runs what the gate requires,
-`devenv shell -- moon run ':#check-fast'` the fast layer, and
-`moon run <project>:<task>` one check: the projects are `core`
+`sluice exec main` runs what the gate requires, both layers, once your
+work is committed, under the host's bound, and
+`devenv shell -- moon run <project>:<task>` one check: the projects are `core`
 (`crates/headwater-core`), `lookups` (`crates/headwater-lookups`), `store`
 (`crates/headwater-store`), `cli` (`crates/headwater`),
 `plugin-boomdrive` (`plugins/boomdrive`), `nix`, `site` (`site/`) and
 `root`. A project's `test` always runs its whole
 suite and takes no argument after `--`; some of its tests run by its
 `test-files`, which is never cached, as
-`moon run core:test-files -- --test <file>` or a test name. Run the
-tasks of each project that you changed, the tests among them, since no
-gate runs a test. Once your work is committed, `sluice exec main` runs
-the gate's checks under the host's bound. No task reads a Markdown file
-for its words (principle 16; record 0001).
+`moon run core:test-files -- --test <file>` or a test name. No task
+reads a Markdown file for its words (principle 16; record 0001).
 
 ## The site
 

@@ -34,7 +34,7 @@ tasks:
   # test, writes nothing and reaches no network. It fails naming each file
   # that differs, is missing or names no version. cargo takes the crates as
   # Cargo.lock locks them (--locked). It builds the crate's library, a cargo
-  # build no gate runs (record 0004), so it is check-fast alone, and builds
+  # build, so it is check-fast alone and runs in no static check, and builds
   # in a target folder of its own.
   schema-generated:
     command: 'cargo run --quiet --locked -p headwater-store --example schema-generated'

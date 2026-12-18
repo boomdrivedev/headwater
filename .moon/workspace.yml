@@ -1,7 +1,10 @@
 # moon runs headwater's checks: one project per crate, for the Boomdrive
 # plugin, for the flake and for the site, each holding its own checks, and
 # the root, holding what spans the tree. Each check is one task. A
-# branch's policy requires checks by tag (.config/sluice.toml):
+# branch's policy requires checks by tag (.config/sluice.toml), and main
+# and every bolt require both layers, for the projects a candidate
+# affects; an agent runs them before a submit with `sluice exec`, as the
+# gate does. No slow tier is in any gate, as the user ruled on 2026-12-03:
 #   check-static  each project's format, lint and typecheck tasks, which
 #                 run no test and no cargo, nix or site build: each crate's
 #                 rustfmt, clippy and cargo check; the flake's statix and
@@ -10,11 +13,7 @@
 #                 cargo-deny's read of each crate's license, the commit
 #                 hook's convco over the commits since the newest release
 #                 tag, and the workflows' bun and Biome against
-#                 devenv.nix's asserts. The one tag
-#                 main and every bolt require, for the projects a
-#                 candidate affects, as the user ruled on 2026-12-03
-# Each check is tagged with its layer too, which agents and people run by
-# hand and no gate requires:
+#                 devenv.nix's asserts
 #   check-fast    each crate's format, lint, type check and tests against
 #                 recorded lookups; the flake's lint and type check; the
 #                 site's format, lint, type check and build; the root's

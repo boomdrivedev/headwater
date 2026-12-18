@@ -56,7 +56,7 @@ tasks:
     options: {runFromWorkspaceRoot: true, cache: false}
   # root:commits' cases, each a scratch git repository of its own with the
   # tree's .versionrc and a planted history (check-commits-cases.sh). They
-  # are tests, and no gate runs a test.
+  # are tests, in the fast layer that every branch's gate requires.
   commits-cases:
     command: 'sh check-commits-cases.sh'
     inputs: ['/check-commits.sh', '/check-commits-cases.sh', '/.versionrc', '/devenv.nix', '/devenv.lock']
@@ -75,8 +75,8 @@ tasks:
     options: {runFromWorkspaceRoot: true}
   # root:workflow-tools' cases, each a copy of the tree's workflows and
   # devenv.nix in a scratch folder with one break planted
-  # (check-workflow-tools-cases.sh). They are tests, and no gate runs a
-  # test.
+  # (check-workflow-tools-cases.sh). They are tests, in the fast layer
+  # that every branch's gate requires.
   workflow-tools-cases:
     command: 'sh check-workflow-tools-cases.sh'
     inputs: ['/check-workflow-tools.sh', '/check-workflow-tools-cases.sh', '/.github/workflows/**/*', '/devenv.nix', '/devenv.lock']
