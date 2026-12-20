@@ -78,8 +78,11 @@ as timber's are.
 ## Checks
 
 Run a repository tool through the shell per command,
-`devenv shell -- <command>`. moon runs the checks, one task each, tagged
-by layer (`.moon/workspace.yml`), and `main` lands only through sluice.
+`devenv shell -- <command>`, and each build, check or test, however
+quick or narrow, through sluice, `sluice exec main -- <command>`, which
+runs it in the same shell and counts it in the host's cores and memory
+(`every-build-and-test-of-an-agent-counts-in-its-hosts-room`). moon
+runs the checks, one task each, tagged by layer (`.moon/workspace.yml`), and `main` lands only through sluice.
 `.config/sluice.toml` requires `#check-static` and `#check-fast` of
 every branch, for the projects a candidate affects. The person,
 2026-12-18: "Agents shouldn't be running by hand. They need to be part
@@ -101,14 +104,16 @@ installs Nix (`.config/sluice.toml`).
 
 `sluice exec main` runs what the gate requires, both layers, once your
 work is committed, under the host's bound, and
-`devenv shell -- moon run <project>:<task>` one check: the projects are `core`
-(`crates/headwater-core`), `lookups` (`crates/headwater-lookups`), `store`
+`sluice exec main -- moon run <project>:<task>` one check, under the same
+bound (`every-build-and-test-of-an-agent-counts-in-its-hosts-room`): the
+projects are `core` (`crates/headwater-core`), `lookups` (`crates/headwater-lookups`), `store`
 (`crates/headwater-store`), `cli` (`crates/headwater`),
 `plugin-boomdrive` (`plugins/boomdrive`), `nix`, `site` (`site/`) and
 `root`. A project's `test` always runs its whole
 suite and takes no argument after `--`; some of its tests run by its
 `test-files`, which is never cached, as
-`moon run core:test-files -- --test <file>` or a test name. No task
+`sluice exec main -- moon run core:test-files -- --test <file>` or a test
+name (`every-build-and-test-of-an-agent-counts-in-its-hosts-room`). No task
 reads a Markdown file for its words (principle 16; record 0001).
 
 ## The site
