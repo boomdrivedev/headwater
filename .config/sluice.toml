@@ -61,17 +61,39 @@ github = { workflow = ".github/workflows/sluice.yml", ref = "refs/heads/main" }
 github = { workflow = ".github/workflows/sluice.yml", action = "1d8f0b597d684172bf3a7cf15592889d1210b481" }
 signer = "forge"
 runners = { linux-x64 = "ubuntu-24.04" }
+# The pool names the setup of its machines from sluice's list
+# (`a-pool-names-the-setup-of-its-machines`): proto, which sluice's action
+# installs from its release by its digest, and whose machines take their
+# tools from .prototools' pins. It names neither nix nor devenv: no check
+# that builds a Nix package runs on the pool, since [place] keeps nix:build
+# on the hosts and the pool has no runner of main's system.
+setup = "proto"
+
+# Where each check may run
+# (`a-policy-lists-where-a-check-may-run@45e88444965b`). The person,
+# 2026-12-20: "Cheap on the host; Linux and heavy tests on GitHub's pool".
+# #check-static and #check-fast run on the hosts, in headwater's devenv
+# shell. The site's archive, the one check on Linux and the archive tier,
+# runs on the pool. nix:build, the binary tier, builds a Nix package, so it
+# stays on the hosts, where Nix is
+# (`nix-is-installed-on-a-github-hosted-runner-only-to-build-nix-packages@13f8d66e317d`).
+[place]
+"#check-static" = ["hosts"]
+"#check-fast" = ["hosts"]
+"site:release" = ["forge"]
+"nix:*" = ["hosts"]
 
 # A bolt is gated as main is, and trusts the replays main trusts: its
 # checks require the same output task, the site's archive, so a bolt's
 # version carries the same files as main's
 # (`a-bolts-merge-builds-the-same-files-as-a-merge-into-main@5ae057099787`).
-# #check-static and #check-fast run on deneb, and the site's archive on
-# linux-x64 on the pool, whose verdict timber's publish takes. A replay
-# counts only when a run that deneb or the pool signed recorded a pass for
-# its key.
+# The one check main adds, nix:build, builds no output that timber's
+# policy declares. #check-static and #check-fast run on deneb, and the
+# site's archive on linux-x64 on the pool, whose verdict timber's publish
+# takes. A replay counts only when a run that deneb or the pool signed
+# recorded a pass for its key.
 [branches."bolt/*"]
-required = ["#check-static", "#check-fast", "site:release"]
+require = ["#check-static", "#check-fast", "site:release"]
 systems = ["macos-arm64"]
 trust = ["sessions", "forge"]
 parallel = 4
@@ -88,7 +110,7 @@ remote = "origin"
 # pool has no runner for, and the pool's runner installs no Nix
 # (`nix-is-installed-on-a-github-hosted-runner-only-to-build-nix-packages@0d6f717edaec`).
 [branches.main]
-required = ["#check-static", "#check-fast", "site:release", "nix:build"]
+require = ["#check-static", "#check-fast", "site:release", "nix:build"]
 systems = ["macos-arm64"]
 trust = ["sessions", "forge"]
 parallel = 2
