@@ -1,0 +1,24 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/headwaters-runs-on-github-use-sluices-own-action",
+  "log": "sluice/log@1",
+  "base": "89d5b7c69e37952c9e819d230192c812a2a0f4ff",
+  "verified": true,
+  "covered_by": {
+    "at": "89d5b7c69e37952c9e819d230192c812a2a0f4ff",
+    "result": "passed",
+    "ran": 5,
+    "replayed": 30
+  },
+  "window": 4,
+  "next_place": 4,
+  "next_candidate": 2,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "89d5b7c69e37952c9e819d230192c812a2a0f4ff",
+  "made_from": "main",
+  "kept": "2026-12-22T21:24:48Z"
+}

@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 52,
+  "branch": "bolt/headwaters-runs-on-github-use-sluices-own-action",
+  "head": "4485c0afb464ca63a3ac40576dead6adc6c0bd93",
+  "from": {
+    "agent": "chore/headwaters-runs-are-signed-by-sluices-own-action",
+    "worktree": "chore/headwaters-runs-are-signed-by-sluices-own-action",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/chore--headwaters-runs-are-signed-by-sluices-own-action",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-22T21:15:42Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "9ff6a11fec1da71f5c6f1a7bbad138dded96ebba",
+    "on": "33a74a4e1c2391ff6e0c027bcdf81b8e07d953ac",
+    "submissions": [
+      52
+    ]
+  },
+  "result": "passed",
+  "landed_as": "89d5b7c69e37952c9e819d230192c812a2a0f4ff",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 532000,
+  "span": "00-d3b0ab6fbd831aa03dd4b80c3f89d5d8-2555ae8690f45496-01"
+}
