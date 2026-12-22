@@ -110,7 +110,7 @@ swap "$policy" 'name = "headwater"' 'name = "cli"'
 expect 1 "$policy" 'declares the components "cli", "site"'
 
 fresh "no component site"
-cut "$policy" '# The site, https://headwater.boomdrive.dev: one archive of the pages'
+cut "$policy" "# The file is named for headwater, since the drive's repositories share one"
 expect 1 "$policy" 'declares the components "headwater", where it declares'
 
 fresh "an output, headwater.tar.gz"
@@ -123,7 +123,7 @@ expect 1 "$policy" "the component headwater has projections"
 
 fresh "a [build.outputs] table of headwater's"
 printf '\n[build.outputs."headwater.tar.gz"]\ntask = "cli:release"\n' >>"$case/$policy"
-expect 1 "$policy" '[build.outputs] builds {"headwater.tar.gz"'
+expect 1 "$policy" '"headwater.tar.gz":{"task":"cli:release"}}, where it builds headwater-site.tar.gz by site:release alone'
 
 fresh "the prefix headwater-v"
 swap "$policy" 'prefix = "v"' 'prefix = "headwater-v"'

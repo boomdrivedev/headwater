@@ -14,6 +14,8 @@ paths = [
 ]
 prefix = "v"
 
+# The file is named for headwater, since the drive's repositories share one
+# name space in the registry.
 [[component]]
 name = "site"
 outputs = ["headwater-site.tar.gz"]
