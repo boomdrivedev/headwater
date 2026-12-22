@@ -15,14 +15,18 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
 use headwater_core::held::{Acknowledgement, Findings, Found};
-use livestore_schema::{Column, MaterializeError, Schema, SqlStatement, SqlValue, Table};
+use livestore_schema::{
+    Column, MaterializeError, Schema, SchemaBuilder, SqlStatement, SqlValue, Table,
+};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use weir_attach::{CallLabels, HostKey, KeyError, KeyName, KeyStore};
 use weir_resident::check::Spoken;
-use weir_resident::store::{OpenError, OpenStore, Opening, STORES};
+use weir_resident::store::{Folders, OpenError, OpenStore, Opening, STORES};
 
+/// The build a store's tables are named by.
+pub use weir_resident::store::Build;
 /// A drive's id, as weir checks it: letters, digits, `-` and `_`.
 pub use weir_resident::store::DriveId;
 use weir_resident::sync::{Attached, AttachedTokens};
@@ -35,7 +39,7 @@ pub const STORE: &str = "headwater";
 
 /// The drive whose store never syncs, and the one a command uses where it
 /// names none (headwater-takes-its-drive-from-drive-headwater-drive-or-local).
-pub const LOCAL: &str = weir_resident::store::LOCAL;
+pub const LOCAL: &str = "local";
 
 /// The variable that names a command's drive where `--drive` does not.
 pub const HEADWATER_DRIVE: &str = "HEADWATER_DRIVE";
@@ -171,7 +175,7 @@ impl Accounts {
     /// the order of their folders' ids, that reads and names it; none for
     /// the drive `local`, or where none names it.
     pub fn naming(&self, drive: &DriveId) -> Option<PathBuf> {
-        if drive.is_local() {
+        if drive.as_str() == LOCAL {
             return None;
         }
         let mut folders: Vec<PathBuf> = std::fs::read_dir(&self.folder)
@@ -189,8 +193,11 @@ impl Accounts {
             })
     }
 
-    /// What attaches `drive`'s store to its object, where a `host.toml`
-    /// names it: none otherwise, and the store has no backend.
+    /// The `host.toml` that names `drive`, through which weir syncs its
+    /// store with its object while the file lists [`STORE`] among the
+    /// drive's stores, and opens it with no backend while it does not;
+    /// none where no `host.toml` names the drive, and the store has no
+    /// backend.
     pub fn attached(&self, drive: &DriveId) -> Option<Attached> {
         let host_toml = self.naming(drive)?;
         let labels = CallLabels::new(HOST_CALLS_WORD, HOST_CALLS_SCHEME)
@@ -458,7 +465,7 @@ fn scan_rows(findings: &Findings) -> Result<Vec<SqlStatement>, MaterializeError>
 /// rows; an `Acknowledged` event is a row of its own by its sequence, so an
 /// event read again leaves one row and every acknowledgement stays a row
 /// (24, 60).
-pub fn schema() -> Arc<Schema> {
+pub fn schema() -> SchemaBuilder {
     Schema::builder()
         .table(REPOSITORIES.clone())
         .table(SCANS.clone())
@@ -490,22 +497,44 @@ pub fn schema() -> Arc<Schema> {
                 ),
             ])
         })
-        .build()
+}
+
+/// The folders weir looks for a store in: headwater's state folder `state`
+/// as both its data folder and its state folder, so the store of every
+/// drive, synced or not, lies in `stores/headwater_<drive>/` of `state`.
+/// headwater keeps no store in its data folder yet, as
+/// a-history-that-only-its-host-holds-lives-in-the-data-folder asks of a
+/// store with no backend.
+fn folders(state: &Path) -> Folders {
+    Folders {
+        data: state.to_path_buf(),
+        state: state.to_path_buf(),
+    }
 }
 
 /// Opens the drive's store, `stores/headwater_<drive>/` of `state`, through
 /// weir-resident on the current runtime, with [`spoken`] and [`schema`],
-/// attached through `attached` where a `host.toml` names the drive, and
-/// with no backend otherwise. Its end runs on `tasks`, when `stop` is
-/// cancelled or the store is shut.
+/// attached through `attached` where a `host.toml` names the drive and
+/// lists its store, and with no backend otherwise. A store whose tables
+/// another build than `build` filled has them built again from its events
+/// (every-copy-of-a-stores-tables-names-the-build-that-filled-them). Its
+/// end runs on `tasks`, when `stop` is cancelled or the store is shut.
 pub async fn open(
     state: &Path,
     drive: &DriveId,
+    build: Build,
     attached: Option<Attached>,
     tasks: &TaskTracker,
     stop: CancellationToken,
 ) -> Result<OpenStore, OpenError> {
-    let mut opening = Opening::new(state, STORE, drive.as_str(), schema(), spoken());
+    let mut opening = Opening::new(
+        &folders(state),
+        STORE,
+        drive.as_str(),
+        schema(),
+        spoken(),
+        build,
+    );
     opening.attached = attached;
     weir_resident::store::open(opening, tasks, stop).await
 }
@@ -549,6 +578,7 @@ mod tests {
         open(
             kit.state(),
             drive,
+            Build::new("0a1b2c3d", "a test"),
             attached,
             kit.tasks().tracker(),
             kit.tasks().token().child_token(),
@@ -570,7 +600,7 @@ mod tests {
 
     /// Writes the account `account`'s `host.toml` in `accounts`, attaching
     /// the host to the cloud at an origin that refuses every connection for
-    /// `drives`.
+    /// `drives`, each listing headwater's store.
     fn attach(accounts: &Path, account: &str, drives: &[&str]) {
         let folder = accounts.join(account);
         std::fs::create_dir_all(&folder).unwrap();
@@ -583,6 +613,7 @@ mod tests {
                 .map(|id| weir_attach::Drive {
                     id: (*id).to_string(),
                     name: None,
+                    stores: vec![STORE.into()],
                 })
                 .collect(),
             tools: Default::default(),
@@ -709,6 +740,64 @@ mod tests {
                     assert_eq!(origin.to_string(), "http://127.0.0.1:9");
                 }
                 other => panic!("d2's store has the backend {other:?}"),
+            }
+        });
+    }
+
+    /// A `host.toml` finds its drive whether the drive lists stores or
+    /// none, and its store syncs only where it is listed: on a host that
+    /// lists it nowhere, the store opens in the state folder with no
+    /// backend and takes a commit.
+    #[test]
+    fn c6_a_drive_is_found_with_stores_and_with_none() {
+        kit::run(Setup::default(), |kit| async move {
+            let accounts = Accounts::at(&kit.state().join("accounts"));
+            let account = accounts.folder().join("acc-a");
+            std::fs::create_dir_all(&account).unwrap();
+            let host_toml = account.join(HOST_TOML);
+            std::fs::write(
+                &host_toml,
+                r#"format = "weir-attachment/1"
+host_id = "hst-21fe31dfa154a261626bf854046fd227"
+account_id = "acc-a"
+cloud_origin = "http://127.0.0.1:9"
+
+[[drives]]
+id = "listed"
+name = "atlas"
+stores = ["flume", "headwater"]
+
+[[drives]]
+id = "others"
+stores = ["flume"]
+
+[[drives]]
+id = "empty"
+stores = []
+
+[[drives]]
+id = "keyless"
+"#,
+            )
+            .unwrap();
+            for (id, syncs) in [
+                ("listed", true),
+                ("others", false),
+                ("empty", false),
+                ("keyless", false),
+            ] {
+                let drive = DriveId::new(id).unwrap();
+                assert_eq!(accounts.naming(&drive), Some(host_toml.clone()), "{id}");
+                let store = opened(&kit, &drive, accounts.attached(&drive)).await;
+                assert_eq!(store.folder(), folder(kit.state(), &drive), "{id}");
+                if syncs {
+                    assert!(matches!(store.backend(), Backend::Cloud { .. }), "{id}");
+                    continue;
+                }
+                assert!(matches!(store.backend(), Backend::None), "{id}");
+                store.commit(vec![input("Scanned", 0)]).await.unwrap();
+                assert_eq!(store.health(), SyncHealth::NoBackend, "{id}");
+                assert_eq!(rows(&store, "repositories").len(), 1, "{id}");
             }
         });
     }

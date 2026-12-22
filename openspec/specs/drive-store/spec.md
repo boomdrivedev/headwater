@@ -78,30 +78,39 @@ kept in `stores/headwater_<drive>/` of headwater's state folder,
 `$XDG_STATE_HOME/headwater`, else `~/.local/state/headwater`
 (`a-store-of-a-drive-is-named-by-its-store-and-its-drive`,
 `a-tool-opens-its-store-for-a-drive-through-weir-resident`). The store
-SHALL keep its events across an opening.
+SHALL keep its events across an opening. Its tables SHALL name the build
+of headwater that filled them, and a store that another build filled
+SHALL have its tables built again from its events before any read
+(`every-copy-of-a-stores-tables-names-the-build-that-filled-them`).
 
 #### Scenario: A store opened again
 
 - **WHEN** a scan writes its findings to the store of `local`, and a later scan opens it
 - **THEN** the store is the folder `stores/headwater_local/` of headwater's state folder, and the later scan reads the findings
 
-### Requirement: A drive's store syncs while an account's host.toml names it
+### Requirement: A drive's store syncs while an account's host.toml lists it
 
 The store of a drive SHALL sync with its object while the `host.toml` of
-an account in flume's configuration folder names the drive, the first
-account in id order whose file reads and names it, and SHALL have no
-backend otherwise
+an account in flume's configuration folder, the first in id order whose
+file reads and names the drive, lists the store `headwater` among the
+drive's `stores`, and SHALL have no backend otherwise
 (`a-store-syncs-with-its-object-while-host-toml-names-its-drive`). The
-drive `local` SHALL never sync.
+drive `local` SHALL never sync. A `host.toml` whose drive lists other
+stores, or none, or gives no `stores`, SHALL refuse no command.
 
 #### Scenario: A host with no host.toml
 
 - **WHEN** a host holds no account's `host.toml` and a scan writes to the drive `d1`
 - **THEN** the store `headwater_d1` opens with no backend and opens no connection
 
-#### Scenario: A host.toml that names the drive
+#### Scenario: A host.toml whose drive lists no stores
 
-- **WHEN** an account's `host.toml` names the drive `d1` and a scan opens `headwater_d1`
+- **WHEN** an account's `host.toml` names the drive `d1` with no `stores` and a scan writes to it
+- **THEN** the store `headwater_d1` opens in headwater's state folder with no backend, and holds the findings
+
+#### Scenario: A host.toml that lists the store
+
+- **WHEN** an account's `host.toml` names the drive `d1`, whose `stores` lists `headwater`, and a scan opens `headwater_d1`
 - **THEN** the store's backend is the cloud at that file's `cloud_origin`
 
 ### Requirement: A command opens the store for one read or one write
@@ -137,7 +146,7 @@ for the cloud.
 
 #### Scenario: A cloud that does not answer
 
-- **WHEN** an account's `host.toml` names `d1`, the cloud answers no connection, and a scan writes its findings to `headwater_d1`
+- **WHEN** an account's `host.toml` names `d1` and lists its store `headwater`, the cloud answers no connection, and a scan writes its findings to `headwater_d1`
 - **THEN** the scan gives its report after waiting at most 30 seconds for the push, and the store on the host holds the findings
 
 ### Requirement: An event names its repository by its origin

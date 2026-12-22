@@ -140,7 +140,8 @@ has checked out (28, 61, 63). A scan takes its drive from `--drive`, else
 `HEADWATER_DRIVE`, else `local`. The store lies in
 `stores/headwater_<drive>/` of headwater's state folder,
 `~/.local/state/headwater`, and syncs through Boomdrive's cloud while an
-account's `host.toml` names the drive; the drive `local` never syncs. A
+account's `host.toml` names the drive and lists `headwater` among its
+`stores`; the drive `local` never syncs. A
 scan opens the store once to read the held state and once to write its
 findings, and never holds it while a source answers:
 

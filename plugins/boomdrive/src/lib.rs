@@ -39,7 +39,7 @@ use headwater_core::drive::{self, DriveRelease, RepositoryReport, Use};
 use headwater_core::report::{DependencyReport, ReleaseReport, Status};
 use headwater_core::{describe_move, Identity};
 use serde_json::{json, Map, Value};
-use weir_capture::{Completion, Excerpt, Facts, Failure, Key, Line, Nature, Offer};
+use weir_capture::{Completion, Excerpt, Facts, Failure, Key, Line, Nature, Offer, Soaks};
 
 /// The source every capture names.
 pub const SOURCE: &str = "release";
@@ -219,6 +219,8 @@ fn capture(drive: &DriveRelease<'_>) -> Result<Capture, String> {
             raw: raw.iter().map(|(path, _)| path.clone()).collect(),
             excerpt,
             facts: facts(drive)?,
+            soaks: Soaks::new(),
+            wait: None,
         },
         raw,
     })

@@ -14,7 +14,7 @@ use headwater_core::reading::repository;
 use headwater_core::{read_repository, Options};
 use headwater_lookups::channels::Channels;
 use headwater_lookups::git::Branches;
-use headwater_store::open::command_drive;
+use headwater_store::open::{command_drive, Build};
 use headwater_store::{DriveStore, NotesFolder};
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
@@ -29,6 +29,13 @@ const VERSION_LINE: &str = concat!(
     ", built by ",
     env!("HEADWATER_BUILD")
 );
+
+/// This binary's build, as [`VERSION_LINE`] says it, which the store's
+/// tables are named by
+/// (every-copy-of-a-stores-tables-names-the-build-that-filled-them).
+fn build() -> Build {
+    Build::new(env!("HEADWATER_REVISION"), env!("HEADWATER_BUILD"))
+}
 
 #[derive(Parser)]
 #[command(name = "headwater", version = VERSION_LINE, about = "Every release newer than what a repository pins, with upstream's notes and how big a step it is")]
@@ -169,7 +176,7 @@ fn ack(
     let drive = command_drive(drive)?;
     let named = repository(repo)?;
     let given = ack::acknowledgement(repo, &named, request, ack::asker(repo).as_deref(), &now())?;
-    ack::record(&DriveStore::of_host(drive), &given)?;
+    ack::record(&DriveStore::of_host(drive, build()), &given)?;
     Ok(given)
 }
 
@@ -230,7 +237,7 @@ fn main() -> ExitCode {
                 &repo,
                 named.as_deref().map_err(String::as_str),
                 scan::Lookups::default(),
-                &DriveStore::of_host(drive),
+                &DriveStore::of_host(drive, build()),
                 &NotesFolder::of_host(),
                 &options(part, disregard_acknowledgements),
             );
@@ -262,7 +269,7 @@ fn main() -> ExitCode {
             let run = capture::run(
                 &checkouts,
                 scan::Lookups::default,
-                &DriveStore::of_host(drive),
+                &DriveStore::of_host(drive, build()),
                 &NotesFolder::of_host(),
                 &options(None, false),
             );
