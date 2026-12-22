@@ -5,7 +5,7 @@ headwater takes changes from anyone, as pull requests on
 checks are moon tasks, run in its devenv shell:
 
 ```sh
-devenv shell -- moon run ':#check-fast'
+devenv shell -- moon run ':#check-fast' ':#check-openspec'
 ```
 
 ## License

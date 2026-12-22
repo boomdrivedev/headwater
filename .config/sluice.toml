@@ -27,12 +27,13 @@ setup = "proto"
 [place]
 "#check-static" = ["hosts"]
 "#check-fast" = ["hosts"]
+"#check-openspec" = ["hosts"]
 "site:release" = ["forge"]
 "nix:*" = ["hosts"]
 
 # site:release too, so a bolt's version carries the files a version of main does.
 [branches."bolt/*"]
-require = ["#check-static", "#check-fast", "site:release"]
+require = ["#check-static", "#check-fast", "#check-openspec", "site:release"]
 systems = ["macos-arm64"]
 trust = ["sessions", "forge"]
 parallel = 4
@@ -45,7 +46,13 @@ remote = "origin"
 "site:release" = ["linux-x64"]
 
 [branches.main]
-require = ["#check-static", "#check-fast", "site:release", "nix:build"]
+require = [
+  "#check-static",
+  "#check-fast",
+  "#check-openspec",
+  "site:release",
+  "nix:build",
+]
 systems = ["macos-arm64"]
 trust = ["sessions", "forge"]
 parallel = 2

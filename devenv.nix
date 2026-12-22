@@ -1,6 +1,7 @@
 {
   pkgs,
   lib,
+  inputs,
   ...
 }:
 
@@ -50,12 +51,12 @@ let
   '';
   # proto's bun puts ~/.bun/bin on PATH, whose global packages would shadow the
   # pinned tools, so it is dropped again.
-  activate = ''
-    ${protoHome}
+  activateTools = ''
     eval "$(${proto}/bin/proto activate bash --export --no-bin --config-mode upwards 2>/dev/null)"
     PATH="$(printf '%s' "$PATH" | ${pkgs.gawk}/bin/awk -v RS=: -v ORS=: -v off="$HOME/.bun/bin" '$0 != off' | ${pkgs.gnused}/bin/sed 's/:$//')"
     export PATH
   '';
+  activate = protoHome + activateTools;
 
   # nixpkgs' builds, each asserted, so a devenv.lock that moves one fails here.
   cargoDeny =
@@ -69,13 +70,39 @@ let
     assert pkgs.biome.version == "2.5.13";
     pkgs.biome;
 
-  # The pinned toolchain's, which rustup reads from rust-toolchain.toml.
+  # nixpkgs trails OpenSpec. To bump: the version, then each hash from the
+  # mismatch the build reports.
+  openspecVersion = "1.14.3";
+  openspec = pkgs.openspec.overrideAttrs (
+    finalAttrs: _: {
+      version = openspecVersion;
+      src = pkgs.fetchFromGitHub {
+        owner = "Fission-AI";
+        repo = "OpenSpec";
+        tag = "v${finalAttrs.version}";
+        hash = "sha256-tdTX0nkDe/aNZgLckh6/B6BtoSb40w0Y5qzg+d1LjHU=";
+      };
+      pnpmDeps = pkgs.fetchPnpmDeps {
+        inherit (finalAttrs) pname version src;
+        pnpm = pkgs.pnpm_10;
+        fetcherVersion = 3;
+        hash = "sha256-fKm4sBdTDeQfIiE0k301jtRbiuJrBE7YIEBu8RZxuXI=";
+      };
+    }
+  );
+
+  # The pinned toolchain's, which rustup reads from rust-toolchain.toml. It
+  # takes PROTO_HOME where that is set: root:format runs it in a copy of the
+  # tree, which is no git repository.
   rustfmt =
     assert (lib.importTOML ./rust-toolchain.toml).toolchain.channel == pins.rust;
     pkgs.writeShellApplication {
       name = "rustfmt";
       text = ''
-        ${activate}
+        if [ -z "''${PROTO_HOME:-}" ]; then
+          ${protoHome}
+        fi
+        ${activateTools}
         exec rustfmt "$@"
       '';
     };
@@ -88,6 +115,8 @@ in
     pkgs.git-cliff
     cargoDeny
     pkgs.statix
+    openspec
+    inputs.plugin-openspec.packages.${pkgs.stdenv.hostPlatform.system}.check-openspec
     pkgs.nix
     bun
     biome
