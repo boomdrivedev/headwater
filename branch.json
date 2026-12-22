@@ -1,0 +1,23 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/headwaters-checks-of-specs-and-format",
+  "log": "sluice/log@1",
+  "base": "18b56adb2559021a21b9a37b2309a880cc881575",
+  "verified": false,
+  "window": 4,
+  "next_place": 3,
+  "next_candidate": 2,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "18b56adb2559021a21b9a37b2309a880cc881575",
+  "made_from": "main",
+  "kept": "2026-12-22T21:51:48Z",
+  "pool_starts": {
+    "forge": [
+      4
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 54,
+  "branch": "bolt/headwaters-checks-of-specs-and-format",
+  "head": "c23a6d60df6e964091abd50c5b2c9cc691aee9ed",
+  "from": {
+    "agent": "chore/headwater-runs-check-openspec-and-checks-its-format-in-a-copy",
+    "worktree": "chore/headwater-runs-check-openspec-and-checks-its-format-in-a-copy",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/chore--headwater-runs-check-openspec-and-checks-its-format-in-a-copy",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-22T21:41:09Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "17f3727af910a774e394cef724edc07f74f5f4ee",
+    "on": "33a74a4e1c2391ff6e0c027bcdf81b8e07d953ac",
+    "submissions": [
+      54
+    ]
+  },
+  "result": "passed",
+  "landed_as": "18b56adb2559021a21b9a37b2309a880cc881575",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 622000,
+  "span": "00-e0cd638531491c946b01dbace38032ed-e1eeacbdb1b4ecc4-01"
+}
