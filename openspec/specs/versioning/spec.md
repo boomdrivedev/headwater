@@ -176,19 +176,32 @@ three that is missing
 from the policy at main's landed head, with the one line
 `registry: ${{ vars.TIMBER_REGISTRY }}` that timber-action's current
 major requires. Its one job, `timber`, SHALL hold one step,
-`boomdrivedev/timber-action@v1`, and no step that runs a command.
+`boomdrivedev/timber-action`, and no step that runs a command.
 `root:release` SHALL fail naming the file where it does not
 (`timber-runs-in-a-ci-job-by-its-own-action@0c68e560ce61`).
 
 #### Scenario: A push to main publishes and follows
 
 - **WHEN** `.github/workflows/timber.yml` runs on a push to main, or on the cloud's dispatch
-- **THEN** its one step runs `boomdrivedev/timber-action@v1` with the registry and `vars.TIMBER_DRIVE`, which publishes the pushed head where it changes a component, names and tags its version, follows each version that the publish named, and applies each installation the cloud dispatches, signing as `main`
+- **THEN** its one step runs `boomdrivedev/timber-action`, named by its major version, `@v1`, or, in a workflow that a stuck version stops, by the full hash of its fix build's commit (`a-tools-workflows-run-its-release-or-a-stuck-releases-fix-build@d0b19605ecdb`), with the registry and `vars.TIMBER_DRIVE`, which publishes the pushed head where it changes a component, names and tags its version, follows each version that the publish named, and applies each installation the cloud dispatches, signing as `main`
 
 #### Scenario: A step of the workflow's own
 
 - **WHEN** `root:release-cases` gives a copy of the tree whose `timber.yml` holds a second step, `run: timber publish`
 - **THEN** `root:release` fails over it, naming `.github/workflows/timber.yml` and its two steps
+
+### Requirement: The workflow timber names timber-action by its major version or a fix build's commit
+
+The one step of `.github/workflows/timber.yml` SHALL be
+`boomdrivedev/timber-action` named by its major version, `@v1`, or, in a
+workflow that a stuck version stops, by the full hash of its fix build's
+commit
+(`a-tools-workflows-run-its-release-or-a-stuck-releases-fix-build@d0b19605ecdb`).
+
+#### Scenario: v1 is stuck
+
+- **WHEN** timber-action's `v1` installs a timber whose fault stops the publish
+- **THEN** the step names, by its full hash, the commit of timber-action whose release file names timber's fix build and the SHA-256 of each of its archives
 
 ### Requirement: timber's policy lists timber.yml as main and sluice.yml as forge
 

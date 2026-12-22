@@ -10,11 +10,10 @@ gate.
 
 ### Requirement: A family tool runs in a workflow only as one step of its own action
 
-The job `timber` of `timber.yml` SHALL run timber by its one step,
-`boomdrivedev/timber-action@v1`. The job `run` of `sluice.yml` and the
-job `checks` of `sluice-pr.yml` SHALL each run sluice by one step of
-sluice-action at its release v1.0.0, named by its full hash. No step but
-the sign jobs' SHALL install a family tool
+The job `timber` of `timber.yml` SHALL run timber by its one step. The
+job `run` of `sluice.yml` and the job `checks` of `sluice-pr.yml` SHALL
+each run sluice by one step of sluice-action at its release v1.0.0, named
+by its full hash. No step but the sign jobs' SHALL install a family tool
 (`a-tool-runs-in-a-workflow-only-as-one-step-of-its-own-action@f003ba29d660`,
 `a-tools-workflows-run-its-release-or-a-stuck-releases-fix-build@dead0e25f435`).
 
@@ -22,6 +21,19 @@ the sign jobs' SHALL install a family tool
 
 - **WHEN** the jobs `timber`, `run` and `checks` are read
 - **THEN** each runs its tool by one step of the tool's own action, sluice's as `boomdrivedev/sluice-action@1d8f0b597d684172bf3a7cf15592889d1210b481`, which installs sluice's fix build `sluice-a70d071`, and the run job's other step, between its two `# sluice:` lines, is timber-action's push
+
+### Requirement: The job timber runs timber-action by its major version or a fix build's commit
+
+The one step of the job `timber` of `timber.yml` SHALL be
+`boomdrivedev/timber-action` named by its major version, `@v1`, or, in a
+workflow that a stuck version stops, by the full hash of its fix build's
+commit
+(`a-tools-workflows-run-its-release-or-a-stuck-releases-fix-build@d0b19605ecdb`).
+
+#### Scenario: The job timber
+
+- **WHEN** the job `timber` is read
+- **THEN** its one step is `boomdrivedev/timber-action` at `@v1`, or, while v1 is stuck, at the full hash of its fix build's commit
 
 ### Requirement: The sign jobs install sluice's fix build, checked by its SHA-256
 
