@@ -144,11 +144,14 @@ registry and the drive that the organization's variables
 `TIMBER_REGISTRY` and `TIMBER_DRIVE` name; its `registry` line is the
 one line timber does not write, which timber-action's current major
 requires. `sluice.yml` and `sluice-pr.yml` are sluice's pool: a gate's
-run of `site:release` on GitHub's runner by sluice's action, whose run
-job pushes the archive's cache entry to timber's store by
-timber-action's push step, then its signature, and a pull request's
-head run. `cliff.toml` is the notes' template and the rule of a commit's
-message, and names no output, so headwater takes no release commit.
+run of `site:release` on GitHub's runner by sluice's action, whose
+checks job pushes the archive's cache entry to timber's store by
+timber-action's push step, then its signature by the action's `sign`,
+and a pull request's head run. `sluice init actions --force` writes the
+two from `.config/sluice.toml`, whose `[pools.forge]` names the action's
+version, and keeps the push step. `cliff.toml` is the notes' template
+and the rule of a commit's message, and names no output, so headwater
+takes no release commit.
 `devenv shell -- release-preview` shows what timber's publish would name
 from here: the next version and its notes.
 

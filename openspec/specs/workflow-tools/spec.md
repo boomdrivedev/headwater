@@ -11,16 +11,24 @@ gate.
 ### Requirement: A family tool runs in a workflow only as one step of its own action
 
 The job `timber` of `timber.yml` SHALL run timber by its one step. The
-job `run` of `sluice.yml` and the job `checks` of `sluice-pr.yml` SHALL
-each run sluice by one step of sluice-action at its release v1.0.0, named
-by its full hash. No step but the sign jobs' SHALL install a family tool
-(`a-tool-runs-in-a-workflow-only-as-one-step-of-its-own-action@f003ba29d660`,
-`a-tools-workflows-run-its-release-or-a-stuck-releases-fix-build@dead0e25f435`).
+job `checks` of `sluice.yml` and the job `checks` of `sluice-pr.yml`
+SHALL each run sluice by one step of `boomdrivedev/sluice-action`, and
+the job `sign` of `sluice.yml` by its one step,
+`boomdrivedev/sluice-action/sign`. Each step of sluice's action SHALL
+name v2.0.0 by the full hash that `action` of `[pools.forge]` in
+`.config/sluice.toml` gives. No step of the workflows' own SHALL install
+a family tool
+(`a-tool-runs-in-a-workflow-only-as-one-step-of-its-own-action@4eca4291451e`).
 
-#### Scenario: The run jobs
+#### Scenario: The checks jobs
 
-- **WHEN** the jobs `timber`, `run` and `checks` are read
-- **THEN** each runs its tool by one step of the tool's own action, sluice's as `boomdrivedev/sluice-action@1d8f0b597d684172bf3a7cf15592889d1210b481`, which installs sluice's fix build `sluice-a70d071`, and the run job's other step, between its two `# sluice:` lines, is timber-action's push
+- **WHEN** the jobs `timber` and `checks` are read
+- **THEN** each runs its tool by one step of the tool's own action, sluice's as `boomdrivedev/sluice-action@75d2ebbfb17e05ddce3367d74c13dc93c9114bbe`, and the other step of `sluice.yml`'s job `checks`, between its two `# sluice:` lines, is timber-action's push
+
+#### Scenario: The workflows as sluice writes them
+
+- **WHEN** `sluice init actions` runs over the tree without `--force`
+- **THEN** it exits 0 and changes neither `sluice.yml` nor `sluice-pr.yml`
 
 ### Requirement: The job timber runs timber-action by its major version or a fix build's commit
 
@@ -35,23 +43,23 @@ commit
 - **WHEN** the job `timber` is read
 - **THEN** its one step is `boomdrivedev/timber-action` at `@v1`, or, while v1 is stuck, at the full hash of its fix build's commit
 
-### Requirement: The sign jobs install sluice's fix build, checked by its SHA-256
+### Requirement: One job signs by sluice's action and holds no secret
 
-The jobs `sign` and `sign-head` of `sluice.yml` SHALL install
-`sluice-a70d071` themselves, by `curl` from its GitHub release, checked
-by its SHA-256 before it is extracted, since each keeps its record step
-with the App's id and key from the environment `sluice`: the person,
-2026-12-17, "the sign job keeps today's record step".
+The job `sign` of `sluice.yml` SHALL sign a dispatched run and a pull
+request's head alike, by its one step, with the job's own identity. It
+SHALL hold no secret and name no environment, and SHALL record nothing:
+the host that leads the branch reads the signed result and records it
+(`the-leading-host-records-a-pools-signed-result@493f8781b50e`).
+
+#### Scenario: The job sign
+
+- **WHEN** the job `sign` is read
+- **THEN** its one step is `boomdrivedev/sluice-action/sign@75d2ebbfb17e05ddce3367d74c13dc93c9114bbe`, and the job has no `environment` and no `secrets`
 
 #### Scenario: The workflows as they land
 
 - **WHEN** `grep -rnE 'curl|install-nix-action|TIMBER_REGISTRY' .github/workflows` runs
-- **THEN** it finds the `registry` lines of timber-action's step in `timber.yml` and of its push step in `sluice.yml`, the one input timber-action's current major requires, and the `curl` of `sluice-a70d071` in the jobs `sign` and `sign-head`, and nothing else
-
-#### Scenario: A sign job's fix build that is not the one named
-
-- **WHEN** the archive that a sign job downloads has a SHA-256 other than the one the step names
-- **THEN** the step fails, naming the SHA-256 it found and the one it names, and extracts nothing
+- **THEN** it finds the `registry` lines of timber-action's step in `timber.yml` and of its push step in `sluice.yml`, the one input timber-action's current major requires, and nothing else
 
 ### Requirement: No workflow installs Nix
 
