@@ -87,8 +87,8 @@ signer claims, where Nix is. It SHALL never replay a cached run.
 
 ### Requirement: The gate runs the fast checks on a host
 
-Every branch's gate SHALL require the tasks tagged `check-fast` beside
-those tagged `check-static`, for the projects a candidate affects, in
+Every branch's gate SHALL require the tasks tagged `check-fast` and
+`check-openspec` beside those tagged `check-static`, for the projects a candidate affects, in
 headwater's devenv shell on deneb, where the checks of the flake and the
 root find Nix and the tools that only that shell gives. The person,
 2026-12-18: "Agents shouldn't be running by hand. They need to be part
@@ -99,6 +99,11 @@ exec`". No slow tier SHALL be in any gate.
 
 - **WHEN** a test of a crate fails on a candidate
 - **THEN** the gate of main or of a bolt refuses the candidate
+
+#### Scenario: A spec that OpenSpec refuses
+
+- **WHEN** a candidate's spec fails `openspec validate --strict`, or an open change of it would not archive
+- **THEN** `root:openspec`, tagged `check-openspec`, fails with OpenSpec's words, and the gate of main or of a bolt refuses the candidate
 
 ### Requirement: devenv.nix asserts the version of bun and of Biome
 

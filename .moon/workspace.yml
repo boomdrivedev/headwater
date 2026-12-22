@@ -1,8 +1,9 @@
-# The layers, one tag on each check. .config/sluice.toml requires both of every
+# The layers, one tag on each check. .config/sluice.toml requires each of every
 # branch.
-#   check-static  each project's format, lint and type check, and the commits'
-#                 messages; no test and no build
-#   check-fast    the same, with the tests, the site's build and timber's policy
+#   check-static    each project's format, lint and type check, and the commits'
+#                   messages; no test and no build
+#   check-fast      the same, with the tests, the site's build and timber's policy
+#   check-openspec  the specs, and each open change as it would archive
 $schema: 'https://moonrepo.dev/schemas/workspace.json'
 
 projects:
