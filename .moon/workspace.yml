@@ -1,37 +1,8 @@
-# moon runs headwater's checks: one project per crate, for the Boomdrive
-# plugin, for the flake and for the site, each holding its own checks, and
-# the root, holding what spans the tree. Each check is one task. A
-# branch's policy requires checks by tag (.config/sluice.toml), and main
-# and every bolt require both layers, for the projects a candidate
-# affects; an agent runs them before a submit with `sluice exec`, as the
-# gate does. No slow tier is in any gate, as the user ruled on 2026-12-03:
-#   check-static  each project's format, lint and typecheck tasks, which
-#                 run no test and no cargo, nix or site build: each crate's
-#                 rustfmt, clippy and cargo check; the flake's statix and
-#                 its parse, which evaluates nothing; the site's Biome
-#                 format and lint and astro check; the root's treefmt,
-#                 cargo-deny's read of each crate's license, the commit
-#                 hook's convco over the commits since the newest release
-#                 tag
-#   check-fast    each crate's format, lint, type check and tests against
-#                 recorded lookups; the flake's lint and type check; the
-#                 site's format, lint, type check and build; the root's
-#                 format, crates' licenses, toolchain and commits, with
-#                 the commits' cases, and timber's policy for headwater
-#                 and its workflows, with that check's cases
-# No task reads a Markdown file for its words: a page, a README or a record
-# is kept by its writers (`no-task-reads-markdown`).
-# A task whose inputs are identical to a run that passed on this host, in
-# any worktree, replays from .moon/cache/outputs (a link into the git common
-# dir, made by devenv.nix), so every task's inputs name everything it reads.
-# Each test task is a script, to which moon passes no argument after `--`
-# and whose key holds none, so it always runs its whole suite and its
-# replay stands for the whole suite. A run narrowed to some tests is its
-# project's test-files, never cached, whose state is its own. moon 2.6.1,
-# under the read-only cache each agent's login sets (MOON_CACHE=read),
-# still writes a run's logs into its task's state, .moon/cache/states/,
-# and leaves the task's last run as it was, and a later run whose key is
-# that last run's prints those logs as its own cached output.
+# The layers, one tag on each check. .config/sluice.toml requires both of every
+# branch.
+#   check-static  each project's format, lint and type check, and the commits'
+#                 messages; no test and no build
+#   check-fast    the same, with the tests, the site's build and timber's policy
 $schema: 'https://moonrepo.dev/schemas/workspace.json'
 
 projects:
@@ -44,7 +15,6 @@ projects:
   site: 'site'
   root: '.'
 
-# --affected compares against the merge-base with main.
 vcs:
   client: 'git'
   defaultBranch: 'main'

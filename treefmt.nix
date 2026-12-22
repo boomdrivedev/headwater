@@ -44,7 +44,7 @@
     "site/node_modules/**"
     "site/dist/**"
     "site/.astro/**"
-    "site/site.tar.gz"
+    "site/headwater-site.tar.gz"
   ];
 
   # Rust, by the pinned toolchain's rustfmt (devenv.nix).
@@ -95,8 +95,7 @@
     ];
   };
 
-  # .prototools is TOML under a name with no extension, and .versionrc
-  # YAML under one.
+  # .prototools is TOML under a name with no extension.
   programs.taplo.enable = true;
   settings.formatter.taplo.includes = [
     "*.toml"
@@ -110,6 +109,5 @@
   settings.formatter.yamlfmt.includes = [
     "*.yml"
     "*.yaml"
-    ".versionrc"
   ];
 }
