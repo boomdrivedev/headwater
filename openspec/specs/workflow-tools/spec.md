@@ -14,16 +14,21 @@ The job `timber` of `timber.yml` SHALL run timber by its one step. The
 job `checks` of `sluice.yml` and the job `checks` of `sluice-pr.yml`
 SHALL each run sluice by one step of `boomdrivedev/sluice-action`, and
 the job `sign` of `sluice.yml` by its one step,
-`boomdrivedev/sluice-action/sign`. Each step of sluice's action SHALL
-name v2.0.0 by the full hash that `action` of `[pools.forge]` in
-`.config/sluice.toml` gives. No step of the workflows' own SHALL install
-a family tool
+`boomdrivedev/sluice-action/sign`. No step of the workflows' own SHALL
+install a family tool
 (`a-tool-runs-in-a-workflow-only-as-one-step-of-its-own-action@4eca4291451e`).
 
 #### Scenario: The checks jobs
 
 - **WHEN** the jobs `timber` and `checks` are read
 - **THEN** each runs its tool by one step of the tool's own action, sluice's as `boomdrivedev/sluice-action@75d2ebbfb17e05ddce3367d74c13dc93c9114bbe`, and the other step of `sluice.yml`'s job `checks`, between its two `# sluice:` lines, is timber-action's push
+
+### Requirement: sluice writes the pool's two workflows from headwater's settings
+
+`sluice.yml` and `sluice-pr.yml` SHALL be what `sluice init actions`
+writes from `.config/sluice.toml`, with timber-action's push step and
+its `packages: write` kept. Each step of sluice's action SHALL name
+v2.0.0 by the full hash that `action` of `[pools.forge]` gives.
 
 #### Scenario: The workflows as sluice writes them
 
