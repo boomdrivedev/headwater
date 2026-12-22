@@ -90,10 +90,10 @@ the prefix `v`. `root:release` SHALL fail naming the file and each break
 
 ### Requirement: The site's component packs the archive that site:release builds
 
-The component `site` SHALL pack the one output `site.tar.gz`, projected
-as a `file`, carry the prefix `site-v`, and hold `site/**` and
+The component `site` SHALL pack the one output `headwater-site.tar.gz`,
+projected as a `file`, carry the prefix `site-v`, and hold `site/**` and
 `.prototools`, what `site:release` reads, among its paths.
-`[build.outputs]` SHALL build `site.tar.gz` by `site:release` and
+`[build.outputs]` SHALL build `headwater-site.tar.gz` by `site:release` and
 nothing else. `root:release` SHALL fail naming the file and each break
 (`a-site-is-a-component-that-timber-publishes-and-applies@745e48ce99fd`).
 
@@ -232,7 +232,8 @@ in the tree. `[acceptance]` SHALL require `main`'s provenance and
 
 `[installations.headwater.github]`, a `github_release` with no asset,
 and `[installations.site.live]`, a `cloudflare_workers` deploy from
-`site/` to the Worker `headwater-site` at `headwater.boomdrive.dev`,
+`site/` to the Worker `headwater-site` at `headwater.boomdrive.dev` whose
+`archive` names `headwater-site.tar.gz`,
 SHALL each follow `beta`, applied by `timber.yml`'s job; stable SHALL
 move only by a person's promotion. `root:release` SHALL fail naming the
 file and each break
@@ -248,35 +249,24 @@ file and each break
 - **WHEN** `root:release-cases` gives, each in a copy of the tree, the GitHub release following `stable`, no `[installations.headwater.github]`, and the Worker deployed from `docs`
 - **THEN** `root:release` fails over each copy, naming `.config/timber.toml` and the installation
 
-### Requirement: The commit hook and the shell take one asserted convco
+### Requirement: root:commits checks each commit with git-cliff
 
-`devenv.nix` SHALL name the version of convco, SHALL assert it on
-nixpkgs' package, and SHALL give that package to the commit-msg hook and
-to the shell's `PATH` (`tools-at-their-pinned-versions@274efe1244ff`).
-
-#### Scenario: The shell's convco
-
-- **WHEN** the devenv shell is entered
-- **THEN** `convco --version` prints 0.6.3, and the commit-msg hook runs the same convco
-
-### Requirement: root:commits checks each commit with the commit hook's convco
-
-The task `root:commits` SHALL run the shell's convco with the hook's
-flags, `--config .versionrc` and no other, over the commits since the
-newest tag `v<major>.<minor>.<patch>` by version, or over every commit
-where there is none, merge commits left out. It SHALL be tagged
-`check-static`, so each branch's gate runs it, and SHALL never replay a
-cached run.
+The task `root:commits` SHALL run the shell's git-cliff under
+`cliff.toml`, whose `require_conventional` refuses a commit that is not a
+Conventional Commit, over the commits since the newest tag
+`v<major>.<minor>.<patch>`, or over every commit where there is none. The
+task SHALL be tagged `check-static`, so each branch's gate runs it, and
+SHALL never replay a cached run.
 
 #### Scenario: The tree as it lands
 
 - **WHEN** `root:commits` runs over the tree
-- **THEN** convco 0.6.3 finds every commit since the newest release tag conventional by `.versionrc`, and the task passes
+- **THEN** git-cliff finds every commit since the newest release tag conventional, and the task passes
 
 #### Scenario: A commit that is not conventional since the newest tag
 
-- **WHEN** a commit since the newest release tag is not a Conventional Commit by `.versionrc`
-- **THEN** `root:commits` fails and names the commit
+- **WHEN** a commit since the newest release tag is not a Conventional Commit, and no parser skips it
+- **THEN** `root:commits` fails
 
 #### Scenario: A commit that is not conventional before the newest tag
 
@@ -288,7 +278,18 @@ cached run.
 - **WHEN** the history holds no tag `v<major>.<minor>.<patch>`
 - **THEN** `root:commits` checks every commit
 
-#### Scenario: The hook and the task agree
+### Requirement: cliff.toml skips the commits that git and sluice write
 
-- **WHEN** the commit-msg hook refuses a message
-- **THEN** `root:commits` fails a commit with that message, since both run the same convco with `--config .versionrc`
+`cliff.toml`'s parsers SHALL skip a merge commit, a commit that
+`git revert` wrote, and the commit `sluice candidate`, in which sluice
+joins a branch and its work, so `root:commits` refuses none of them.
+
+#### Scenario: sluice's candidate
+
+- **WHEN** the gate runs `root:commits` on a combination whose last commit is `sluice candidate`
+- **THEN** `root:commits` passes where every other commit is conventional
+
+#### Scenario: A revert
+
+- **WHEN** a commit since the newest release tag is one that `git revert` wrote, `Revert "..."`
+- **THEN** `root:commits` passes, and the version's notes leave the commit out

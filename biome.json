@@ -14,7 +14,7 @@
       "!site/node_modules",
       "!site/dist",
       "!site/.astro",
-      "!site/site.tar.gz",
+      "!site/headwater-site.tar.gz",
       "!site/**/*.astro"
     ]
   },

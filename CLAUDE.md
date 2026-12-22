@@ -92,8 +92,8 @@ want the slow tests running anywhere"):
 
 | tag | what | who requires it |
 |---|---|---|
-| `check-static` | each project's format, lint and type check: each crate's rustfmt, clippy and cargo check; the flake's statix and its parse, which evaluates nothing; the site's Biome format and lint and astro check; the root's treefmt, cargo-deny's read of the license of each crate the workspace's build resolves, against `deny.toml`, and the commit hook's convco over the commits since the newest release tag (`root:commits`) | `main` and every bolt |
-| `check-fast` | each crate's format, lint (clippy), type check and tests against recorded lookups; the flake's lint and type check; the site's format and lint (Biome), type check (astro check) and build; the root's format (treefmt), crates' licenses (cargo-deny), toolchain and commits (`root:commits`), with the commits' cases (`root:commits-cases`), and timber's policy for headwater and its workflows (`root:release`) with that check's cases (`root:release-cases`) | `main` and every bolt |
+| `check-static` | each project's format, lint and type check: each crate's rustfmt, clippy and cargo check; the flake's statix and its parse, which evaluates nothing; the site's Biome format and lint and astro check; the root's treefmt, cargo-deny's read of the license of each crate the workspace's build resolves, against `deny.toml`, and git-cliff's check of each commit's message since the newest release tag, under `cliff.toml` (`root:commits`) | `main` and every bolt |
+| `check-fast` | each crate's format, lint (clippy), type check and tests against recorded lookups; the flake's lint and type check; the site's format and lint (Biome), type check (astro check) and build; the root's format (treefmt), crates' licenses (cargo-deny) and commits (`root:commits`), and timber's policy for headwater and its workflows (`root:release`) with that check's cases (`root:release-cases`) | `main` and every bolt |
 
 Both layers run on deneb, in the devenv shell. Beside them, main's gate
 and each bolt's require `site:release`, the site's archive, which
@@ -147,8 +147,8 @@ requires. `sluice.yml` and `sluice-pr.yml` are sluice's pool: a gate's
 run of `site:release` on GitHub's runner by sluice's action, whose run
 job pushes the archive's cache entry to timber's store by
 timber-action's push step, then its signature, and a pull request's
-head run. `cliff.toml` is the notes' template and
-names no output, so headwater takes no release commit.
+head run. `cliff.toml` is the notes' template and the rule of a commit's
+message, and names no output, so headwater takes no release commit.
 `devenv shell -- release-preview` shows what timber's publish would name
 from here: the next version and its notes.
 
@@ -160,8 +160,8 @@ workspace's manifest and lock, `crates/**` and `plugins/**`, the flake
 and its lock, and `.prototools`, so a landing of the site, the specs or
 the records alone makes no version of headwater. Its prefix is `v`, and
 its `[version]` is `cliff.toml`'s `[bump]` (record 0018). Beside it, the
-component `site` packs `site.tar.gz`, which `site:release` builds, with
-the prefix `site-v`. Its signer `main` is the workflow `timber` on
+component `site` packs `headwater-site.tar.gz`, which `site:release`
+builds, with the prefix `site-v`. Its signer `main` is the workflow `timber` on
 `main`, by the job's ID token, for provenance and promotion, and its
 signer `forge` is the workflow `sluice` on `main`, for the verdict of
 `site:release`; its `[acceptance]` requires `main`'s provenance and
@@ -191,4 +191,4 @@ license off the list is named there with its record, as
 Stage by pathspec and commit the paths you wrote: `git add <paths>`, then
 `git commit -m "<subject>" -- <paths>`. Never `-a`, never `add .`.
 Conventional Commits subjects, scope the part of the tree touched; the
-commit-msg hook refuses any other.
+gate's `root:commits` refuses any other. No git hook runs on a commit.

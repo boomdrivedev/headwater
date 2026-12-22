@@ -1,35 +1,5 @@
-# timber's policy for headwater, which timber reads at a landed revision
-# of main (`the-policy-is-read-from-a-landed-revision`): headwater and its
-# site as components, the site's archive, what accepts a version,
-# headwater's GitHub release and the site's Worker. timber's publish
-# names, tags and records each version from this policy, and nothing of
-# the tree or its workflows does (`no-file-of-a-tree-carries-a-version`):
-# each landing of main that changes what a component is made from is a
-# version, which git-cliff names under the version rule below and renders
-# the notes of under cliff.toml, and timber tags the landed commit
-# (`a-versions-tag-names-the-commit-that-main-landed`). timber's one
-# workflow, .github/workflows/timber.yml, which `timber init actions`
-# writes from this file, publishes each landing of main and then follows
-# it, and applies each installation the cloud dispatches, by the one step
-# of timber's action, signing as main below
-# (`every-merge-and-each-deploy-runs-one-timber-workflow@9bd399a55c1e`).
-# root:release (check-release.sh) holds what this file says of the
-# components, their paths, the bump, the signers, the acceptance and the
-# installations, and that the tree's workflows are timber.yml and
-# sluice's pool alone.
-
-# headwater, the component of the command line. It packs no output: each
-# host takes headwater through Boomdrive's flake, which builds it from
-# headwater's flake at the version's tag and copies the Boomdrive plugin
-# from the same tagged tree, so a version is a name and a tag
-# (`the-flakes-set-is-each-tool-at-a-release-tag`;
-# `plugins-come-from-the-tools-flake`). Its paths are what that package
-# is built from: the workspace's manifest and lock, the folders of its
-# members, crates/** and plugins/** (the plugin among them), the flake
-# and its lock, and .prototools, the one file the flake reads besides the
-# lock, which names the Rust it builds with. So a landing of the site,
-# the specs, the records or the checks alone makes no version of
-# headwater. Its prefix carries on the tags from v0.1.0.
+# No output: each host builds headwater from its flake at the version's tag. The
+# paths are what the flake's package is built from.
 [[component]]
 name = "headwater"
 outputs = []
@@ -44,62 +14,30 @@ paths = [
 ]
 prefix = "v"
 
-# The site, https://headwater.boomdrive.dev: one archive of the pages
-# site:release builds, packed in the `file` ecosystem as its own bytes
-# (`a-site-is-a-component-that-timber-publishes-and-applies@745e48ce99fd`).
-# Its paths are the inputs of site:release: the site's files, moon's
-# workspace and the bun .prototools pins. So a landing that changes the
-# site makes a site version and no version of headwater, and one that
-# moves .prototools makes both. Its tags are site-v<version>.
 [[component]]
 name = "site"
-outputs = ["site.tar.gz"]
+outputs = ["headwater-site.tar.gz"]
 paths = ["site/**", ".moon/**", ".prototools"]
 prefix = "site-v"
-projections = { "site.tar.gz" = "file" }
+projections = { "headwater-site.tar.gz" = "file" }
 
-# headwater's bump, which is cliff.toml's [bump], so release-preview names
-# the version that timber's publish names: a feature bumps the minor
-# version, and while the major version is 0, a breaking change does too,
-# where timber's given rule would make headwater 1.0.0.
+# The same as cliff.toml's [bump], so release-preview names what the publish names.
 [version]
 features_always_bump_minor = true
 breaking_always_bump_major = false
 
-# The site's archive, which main's gate and each bolt's build on the
-# pool's linux-x64 (.config/sluice.toml), so that each landing's verdict
-# names its build, and a publish takes the cache entry the pool pushed and
-# builds nothing
-# (`a-publish-with-verdicts-asks-the-build-seam-for-nothing`). timber's
-# policy names no component setup that a publish could build it under.
-[build.outputs."site.tar.gz"]
+[build.outputs."headwater-site.tar.gz"]
 task = "site:release"
 
-# headwater's Actions pool: the workflow identity of
-# .github/workflows/sluice.yml on main, as .config/sluice.toml's
-# [signers.forge] names it, claiming the verdict of the site's archive
-# alone.
 [signers.forge]
 workflow = "https://github.com/boomdrivedev/headwater/.github/workflows/sluice.yml@refs/heads/main"
 kinds = ["verdict"]
 checks = ["site:release"]
 
-# main, the job of the workflow timber on main, which signs each claim and
-# each move with its workflow identity, one workflow on one ref
-# (`timber-signs-in-a-ci-job-by-its-workflow-identity`): the provenance of
-# each version it publishes and the promotion of each move the follow
-# makes. It claims no verdict, so no job of it judges a build.
 [signers.main]
 workflow = "https://github.com/boomdrivedev/headwater/.github/workflows/timber.yml@refs/heads/main"
 kinds = ["provenance", "promotion"]
 
-# A version is accepted only with main's provenance of every artifact and
-# the pool's verdict of the site's archive: the archive was built by the
-# build the landing's verdict names. main's counted provenance tells each
-# artifact's output, so the site's archive is asked its own task's verdict
-# alone, and headwater, which packs none, is asked none
-# (`the-policy-names-the-artifacts-each-claim-is-asked-of`). A version
-# published by hand or from another host counts for nothing.
 [acceptance]
 require = [
   { kind = "provenance", signers = [
@@ -110,30 +48,11 @@ require = [
   ] },
 ]
 
-# headwater's GitHub release follows beta: each version that beta takes is
-# released by the tag of the landed commit, its notes as its text, as
-# headwater's releases were up to v0.4.0, and with no asset, since
-# headwater packs none, applied by timber.yml's job, as timber's own
-# [installations.timber.github] does. stable stays as timber gives it,
-# bound to beta and moved by a person's promotion. The credential is the
-# job's own token, which `timber init actions` gives the step once this
-# table is in main's landed policy, and contents: write lets it make the
-# release in this repository
-# (`a-github-release-target-runs-gh-with-a-token-read-at-use`).
 [installations.headwater.github]
 channel = "beta"
 runs = { ci = "github-actions" }
 target.github_release = { credential = "headwater-releases", assets = [] }
 
-# The site's Worker, headwater-site, in production's Cloudflare account,
-# which holds the zone of boomdrive.dev: it follows beta, so a change goes
-# live when it lands, and timber.yml's job applies it under proto's setup
-# through timber's own cloudflare_workers, from site/, whose
-# wrangler.jsonc names the Worker and its custom domain
-# (`boomdrives-own-sites-deploy-to-cloudflare-workers-through-timber@239a34727949`).
-# The credential cloudflare-sites is a token that deploys Workers in that
-# account alone, the operator's, a line of the TIMBER_CREDENTIALS that the
-# job reads for this installation.
 [installations.site.live]
 channel = "beta"
 runs = { ci = "github-actions" }
@@ -141,4 +60,6 @@ setup = "proto"
 
 [installations.site.live.target.cloudflare_workers]
 folder = "site"
+# timber looks for site.tar.gz, the component's name, unless this names the file.
+archive = "headwater-site.tar.gz"
 credentials = { CLOUDFLARE_API_TOKEN = "cloudflare-sites" }

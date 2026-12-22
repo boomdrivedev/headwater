@@ -1,97 +1,36 @@
-# sluice gates every merge into a bolt and onto main on the checks moon
-# tags, in headwater's devenv shell. Every branch requires the tasks tagged
-# check-static, each project's format, lint and typecheck, and those tagged
-# check-fast, each crate's tests against recorded lookups and the tree's
-# fast checks, for the projects a candidate affects
-# (each-gate-requires-the-layers-that-the-changes-risk-tier-asks-for@635eacb32908).
-# The fast layer is in the gate: the person, 2026-12-18: "Agents shouldn't
-# be running by hand. They need to be part of the merge sluice gate and
-# then they could run by hand using `sluice exec`". So an agent runs the
-# gate's layers before a submit with `sluice exec`. No slow tier is in any
-# gate of a boomdrive kit: the user, 2026-12-03, through
-# afterthought-design and boomdrive-design: "We still want Crew, Flume, and
-# Sluice running but we do not want the slow tests running anywhere."
-# main and the bolts live on GitHub: every round fetches them
-# from origin and forms on what it holds, and a landing is a leased push as
-# the host's [forge] app. crew makes each bolt there with `sluice branch
-# create`.
 [tests]
 runner = "moon"
 toolchain = ["devenv", "print-dev-env"]
 
-# The systems a run says it ran on. deneb is macos-arm64, and its signer
-# claims that alone, so the site's archive is never built on deneb. The
-# pool's one system is linux-x64.
 [systems]
 macos-arm64 = { os = "macos", arch = "aarch64" }
 linux-x64 = { os = "linux", arch = "x86_64" }
 
-# deneb, where the sessions run and submit, signing as sessions with its
-# own key, as sluice's own policy names it, and of macos-arm64 alone. A
-# policy that takes pull requests on a branch names its signers, so the
-# branch's state is on its remote and the host that keeps main on origin
-# takes its pull requests in.
+# deneb, where the sessions run and submit.
 [signers.sessions]
 ssh = "deneb ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHGx/Ip3yodP/Rg3DdMAjJXoYuBmMxTLpPrka3ei69M/ sluice deneb"
 systems = ["macos-arm64"]
 
-# headwater's Actions pool, on GitHub's runners: the workflow
-# .github/workflows/sluice.yml on main signs its runs by its own identity,
-# and each run of a pull request's head that .github/workflows/sluice-pr.yml
-# makes (`sluice-runs-in-a-workflow-by-its-own-action@e0bc9dd12448`).
-# timber's policy accepts a version of the site on its verdict of the
-# site's archive (.config/timber.toml).
 [signers.forge]
 github = { workflow = ".github/workflows/sluice.yml", ref = "refs/heads/main" }
 
-# The pool that builds the site's archive on GitHub's Linux runner;
-# boomdrivedev/headwater is public, so the runner costs nothing. Its run
-# job pushes the build's cache entry to timber's store
-# (.github/workflows/sluice.yml). sluice's release is stuck, since no
-# release records a pool's run on the host that leads the branch, so the
-# pool names `action`, the commit of sluice's action that installs the fix
-# build sluice-a70d071, by its full hash, sluice-action's v1.0.0, as
-# sluice's own policy does; sluice.yml and sluice-pr.yml name it
-# (`a-tools-workflows-run-its-release-or-a-stuck-releases-fix-build@dead0e25f435`).
-# It sits in the pool's github table, which every sluice passes to its
-# pool unread, so a sluice that knows no `action` still reads the policy.
-# Once sluice-action releases a v1 that names a release of sluice, the key
-# goes and `sluice init actions --force` writes v1.
+# `action` is sluice-action's v1.0.0, which installs sluice's fix build a70d071.
+# Once its v1 names a release of sluice, the key goes and
+# `sluice init actions --force` writes the workflows again.
 [pools.forge]
 github = { workflow = ".github/workflows/sluice.yml", action = "1d8f0b597d684172bf3a7cf15592889d1210b481" }
 signer = "forge"
 runners = { linux-x64 = "ubuntu-24.04" }
-# The pool names the setup of its machines from sluice's list
-# (`a-pool-names-the-setup-of-its-machines`): proto, which sluice's action
-# installs from its release by its digest, and whose machines take their
-# tools from .prototools' pins. It names neither nix nor devenv: no check
-# that builds a Nix package runs on the pool, since [place] keeps nix:build
-# on the hosts and the pool has no runner of main's system.
 setup = "proto"
 
-# Where each check may run
-# (`a-policy-lists-where-a-check-may-run@45e88444965b`). The person,
-# 2026-12-20: "Cheap on the host; Linux and heavy tests on GitHub's pool".
-# #check-static and #check-fast run on the hosts, in headwater's devenv
-# shell. The site's archive, the one check on Linux and the archive tier,
-# runs on the pool. nix:build, the binary tier, builds a Nix package, so it
-# stays on the hosts, where Nix is
-# (`nix-is-installed-on-a-github-hosted-runner-only-to-build-nix-packages@13f8d66e317d`).
+# A key names a check as a branch requires it, a tag or a task.
 [place]
 "#check-static" = ["hosts"]
 "#check-fast" = ["hosts"]
 "site:release" = ["forge"]
 "nix:*" = ["hosts"]
 
-# A bolt is gated as main is, and trusts the replays main trusts: its
-# checks require the same output task, the site's archive, so a bolt's
-# version carries the same files as main's
-# (`a-bolts-merge-builds-the-same-files-as-a-merge-into-main@5ae057099787`).
-# The one check main adds, nix:build, builds no output that timber's
-# policy declares. #check-static and #check-fast run on deneb, and the
-# site's archive on linux-x64 on the pool, whose verdict timber's publish
-# takes. A replay counts only when a run that deneb or the pool signed
-# recorded a pass for its key.
+# site:release too, so a bolt's version carries the files a version of main does.
 [branches."bolt/*"]
 require = ["#check-static", "#check-fast", "site:release"]
 systems = ["macos-arm64"]
@@ -105,10 +44,6 @@ remote = "origin"
 [branches."bolt/*".systems_for]
 "site:release" = ["linux-x64"]
 
-# main adds nix:build, which builds the flake's package and holds its
-# binary to the commit, on deneb: main's system is macos-arm64, which the
-# pool has no runner for, and the pool's runner installs no Nix
-# (`nix-is-installed-on-a-github-hosted-runner-only-to-build-nix-packages@0d6f717edaec`).
 [branches.main]
 require = ["#check-static", "#check-fast", "site:release", "nix:build"]
 systems = ["macos-arm64"]
@@ -122,7 +57,6 @@ remote = "origin"
 [branches.main.pull_requests]
 reviews = 0
 
-# The site's archive on linux-x64, on the pool's runner, which proto sets
-# up from .prototools alone.
+# Only the pool has a runner for linux-x64.
 [branches.main.systems_for]
 "site:release" = ["linux-x64"]
