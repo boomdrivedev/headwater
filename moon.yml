@@ -1,15 +1,9 @@
 $schema: 'https://moonrepo.dev/schemas/project.json'
 
-# The workspace as a whole: what spans the tree, each check one task.
+# The checks that span the tree.
 tasks:
-  # Every formatter treefmt.nix configures, writing nothing it would change
-  # and keeping no cache outside the tree. It reads every tracked file: one
-  # that no formatter claims and no exclude names fails it. It excludes
-  # *.md and *.mdx by name and reads none (`no-task-reads-markdown`).
-  # Its key names only files the tree holds as it holds them, as sluice's
-  # check of a candidate's key reads them: moon globs a root task's inputs
-  # on the disk, past .gitignore, so they leave out each path .gitignore
-  # names, as Boomdrive Cloud's root:format does.
+  # moon walks the file system for a root task's globs, so each path that
+  # .gitignore names is negated here too.
   format:
     command: 'treefmt --ci'
     inputs:
@@ -26,85 +20,27 @@ tasks:
       - '!/site/node_modules/**/*'
       - '!/site/dist/**/*'
       - '!/site/.astro/**/*'
-      - '!/site/site.tar.gz'
+      - '!/site/headwater-site.tar.gz'
       - '!/target/**/*'
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
-  # The license of each crate that the workspace's build resolves, for
-  # every target and every feature, dev-dependencies among them, by
-  # cargo-deny against the list deny.toml holds: a crate with no license,
-  # or with one that would bind headwater's, fails it
-  # (a-tools-dependencies-leave-its-license-free). It takes the crates
-  # Cargo.lock names, by their checksums there, fetching any the host's
-  # Cargo cache lacks, as cargo check does. Its key names the manifests,
-  # the lock and the list, and no source file, which names no license.
   licenses:
     command: 'cargo deny --locked --workspace check licenses'
     inputs: ['/deny.toml', '/Cargo.toml', '/Cargo.lock', '/crates/*/Cargo.toml', '/plugins/*/Cargo.toml', '/devenv.nix', '/devenv.lock']
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
-  # Every commit since the newest release tag is a Conventional Commit by
-  # .versionrc, checked by the commit-msg hook's convco with the hook's
-  # flags, so one convco checks every commit
-  # (check-commits.sh; tools-at-their-pinned-versions). Every branch's gate
-  # runs it, for each candidate: it reads only the commits' messages, a
-  # lint and no test or build. It reads the history, outside any input, so
-  # it never replays, and moon reads it as affected by every file of the
-  # tree.
+  # Each commit since the last v* tag, under cliff.toml's require_conventional.
+  # It reads the history, which is no input, so it never replays.
   commits:
-    command: 'sh check-commits.sh'
+    command: "git-cliff --offline --unreleased --use-branch-tags --tag-pattern '^v[0-9]' --output /dev/null"
+    inputs: ['/cliff.toml']
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true, cache: false}
-  # root:commits' cases, each a scratch git repository of its own with the
-  # tree's .versionrc and a planted history (check-commits-cases.sh). They
-  # are tests, in the fast layer that every branch's gate requires.
-  commits-cases:
-    command: 'sh check-commits-cases.sh'
-    inputs: ['/check-commits.sh', '/check-commits-cases.sh', '/.versionrc', '/devenv.nix', '/devenv.lock']
-    tags: [check-fast]
-    options: {runFromWorkspaceRoot: true}
-  # rustc, cargo, clippy and rustfmt are the build .prototools pins,
-  # cargo-deny the version devenv.nix asserts, and bun the version both
-  # devenv.nix asserts and .prototools pins, on whichever host runs the
-  # gate (check-toolchain.sh). It reads the tools it checks from outside
-  # the tree, so it never replays.
-  toolchain:
-    command: 'sh check-toolchain.sh'
-    tags: [check-fast]
-    options: {runFromWorkspaceRoot: true, cache: false}
-  # timber's policy for headwater, .config/timber.toml, declares two
-  # components: headwater, that packs no output, with the prefix v, whose
-  # paths hold each member of the workspace Cargo.toml declares, the
-  # workspace's manifest and lock, the flake and its lock and each file
-  # flake.nix reads, and nothing else; and site, of site.tar.gz by
-  # site:release, with the prefix site-v. Its [version] gives the bump
-  # cliff.toml's [bump] gives; its [signers.main] lists the workflow timber
-  # on main and its [signers.forge] the workflow sluice on main, each in
-  # the tree; its [acceptance] requires main's provenance and forge's
-  # verdict of site:release; and headwater's GitHub release and the site's
-  # Worker follow beta. .github/workflows holds sluice.yml, sluice-pr.yml
-  # and timber.yml alone, timber.yml one job of one step, and installs no
-  # Nix (check-release.sh;
-  # a-version-belongs-to-a-declared-component;
-  # the-flakes-set-is-each-tool-at-a-release-tag;
-  # timber-signs-in-a-ci-job-by-its-workflow-identity;
-  # every-merge-and-each-deploy-runs-one-timber-workflow). It reads the
-  # TOML by the nix devenv.nix pins, offline against a dummy store, so it
-  # needs no network and no store. Its key names each file it reads and
-  # every workflow.
   release:
     command: 'sh check-release.sh'
     inputs: ['/.config/timber.toml', '/Cargo.toml', '/cliff.toml', '/flake.nix', '/.github/workflows/**/*', '/check-release.sh', '/devenv.nix', '/devenv.lock']
     tags: [check-fast]
     options: {runFromWorkspaceRoot: true}
-  # root:release's cases, each a scratch folder of its own that holds a
-  # copy of the tree's .config/timber.toml, Cargo.toml, cliff.toml,
-  # flake.nix and .github/workflows with one break of the spec
-  # versioning's scenarios planted: check-release.sh passes the tree's own
-  # files and fails over each break, naming the file and the break
-  # (check-release-cases.sh;
-  # wrong-input-is-one-table-of-cases-for-each-input). Its key names the
-  # files it copies and both scripts.
   release-cases:
     command: 'sh check-release-cases.sh'
     inputs: ['/check-release.sh', '/check-release-cases.sh', '/.config/timber.toml', '/Cargo.toml', '/cliff.toml', '/flake.nix', '/.github/workflows/**/*', '/devenv.nix', '/devenv.lock']

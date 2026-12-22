@@ -1,11 +1,5 @@
-# git-cliff: the template of headwater's notes. timber's publish renders
-# each version's notes under this file; the version comes from timber's
-# version rule, which counts only the tags that the landed commit reaches.
-# The file names no output, so headwater takes no release commit
-# (a-release-commit-is-an-option-that-writes-only-git-cliffs-outputs).
-# `devenv shell -- release-preview` reckons with [git] and [bump]: the
-# conventional commits since the newest v* tag, and the next version from
-# them.
+# git-cliff's template of headwater's notes, which timber's publish renders and
+# release-preview previews, and root:commits' rule for a commit's message.
 
 [changelog]
 header = ""
@@ -32,6 +26,9 @@ postprocessors = [
 
 [git]
 conventional_commits = true
+# With require_conventional, a commit that is not conventional and that no
+# parser below skips fails git-cliff.
+require_conventional = true
 filter_unconventional = true
 split_commits = false
 protect_breaking_commits = true
@@ -49,8 +46,11 @@ commit_parsers = [
   { message = "^perf", group = "<!-- 3 -->Performance" },
   { message = "^refactor", group = "<!-- 4 -->Refactors" },
   { message = "^docs", group = "<!-- 5 -->Documentation" },
-  { message = "^chore", skip = true },
-  { message = ".*", skip = true },
+  { message = "^(Merge |Revert \")", skip = true },
+  # The commit sluice joins a branch and its work in.
+  { message = "^sluice candidate$", skip = true },
+  # Not ".*", which would skip an unconventional commit before its check.
+  { message = "^[a-z]+(\\(.+\\))?: ", skip = true },
 ]
 
 [bump]

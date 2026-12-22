@@ -92,7 +92,7 @@ fresh "the tree as it lands"
 expect 0
 
 # The policy is two components: headwater, of no output, with the prefix
-# v, and site, of site.tar.gz by site:release, with the prefix site-v.
+# v, and site, of headwater-site.tar.gz by site:release, with the prefix site-v.
 fresh "no $policy"
 rm "$case/$policy"
 expect 1 "$policy" "there is none, so timber would take the whole tree as one component, repository"
@@ -110,7 +110,7 @@ swap "$policy" 'name = "headwater"' 'name = "cli"'
 expect 1 "$policy" 'declares the components "cli", "site"'
 
 fresh "no component site"
-cut "$policy" '# The site, https://headwater.boomdrive.dev: one archive of the pages'
+cut "$policy" "# The file is named for headwater, since the drive's repositories share one"
 expect 1 "$policy" 'declares the components "headwater", where it declares'
 
 fresh "an output, headwater.tar.gz"
@@ -123,19 +123,19 @@ expect 1 "$policy" "the component headwater has projections"
 
 fresh "a [build.outputs] table of headwater's"
 printf '\n[build.outputs."headwater.tar.gz"]\ntask = "cli:release"\n' >>"$case/$policy"
-expect 1 "$policy" '[build.outputs] builds {"headwater.tar.gz"'
+expect 1 "$policy" '"headwater.tar.gz":{"task":"cli:release"}}, where it builds headwater-site.tar.gz by site:release alone'
 
 fresh "the prefix headwater-v"
 swap "$policy" 'prefix = "v"' 'prefix = "headwater-v"'
 expect 1 "$policy" "the component headwater's prefix is \"headwater-v\""
 
 fresh "the site packing site.zip"
-swap "$policy" 'outputs = ["site.tar.gz"]' 'outputs = ["site.zip"]'
-expect 1 "$policy" 'the component site packs ["site.zip"], where it packs ["site.tar.gz"] alone'
+swap "$policy" 'outputs = ["headwater-site.tar.gz"]' 'outputs = ["site.zip"]'
+expect 1 "$policy" 'the component site packs ["site.zip"], where it packs ["headwater-site.tar.gz"] alone'
 
 fresh "the site's archive projected as npm"
-swap "$policy" 'projections = { "site.tar.gz" = "file" }' 'projections = { "site.tar.gz" = "npm" }'
-expect 1 "$policy" 'the component site projects site.tar.gz as "npm"'
+swap "$policy" 'projections = { "headwater-site.tar.gz" = "file" }' 'projections = { "headwater-site.tar.gz" = "npm" }'
+expect 1 "$policy" 'the component site projects headwater-site.tar.gz as "npm"'
 
 fresh "the site's prefix v"
 swap "$policy" 'prefix = "site-v"' 'prefix = "v"'
@@ -147,7 +147,7 @@ expect 1 "$policy" "the component site's paths leave out site/**"
 
 fresh "the site's archive built by site:build"
 swap "$policy" 'task = "site:release"' 'task = "site:build"'
-expect 1 "$policy" '[build.outputs] builds {"site.tar.gz":{"task":"site:build"}}, where it builds site.tar.gz by site:release alone'
+expect 1 "$policy" '[build.outputs] builds {"headwater-site.tar.gz":{"task":"site:build"}}, where it builds headwater-site.tar.gz by site:release alone'
 
 # The paths are what the package is built from.
 fresh "the paths without crates/**"

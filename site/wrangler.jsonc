@@ -1,6 +1,6 @@
 // The Worker that serves headwater's site, as timber's own
 // cloudflare_workers deploys it from each version of the component `site`
-// that beta takes: the files of site.tar.gz as its static assets, with no
+// that beta takes: the files of headwater-site.tar.gz as its static assets, with no
 // script, in production's Cloudflare account, which holds the zone of
 // boomdrive.dev. It holds its one name, headwater.boomdrive.dev, as a
 // custom domain, and Cloudflare writes the name's record and certificate

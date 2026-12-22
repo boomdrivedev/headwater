@@ -5,10 +5,10 @@
 #   the components two, headwater and site. headwater packs no output, has
 #                  no projection and carries the prefix v, so a version is
 #                  a name and a tag that a host takes through Boomdrive's
-#                  flake; site packs the one output site.tar.gz, projected
+#                  flake; site packs the one output headwater-site.tar.gz, projected
 #                  as a file, carries the prefix site-v, and its paths hold
 #                  site/** and .prototools, what site:release reads; and
-#                  [build.outputs] builds site.tar.gz by site:release and
+#                  [build.outputs] builds headwater-site.tar.gz by site:release and
 #                  nothing else
 #                  (`a-version-belongs-to-a-declared-component`;
 #                  `the-flakes-set-is-each-tool-at-a-release-tag`;
@@ -209,8 +209,8 @@ def headwater($h):
    elif $h.prefix != "v" then "the component headwater's prefix is \($h.prefix | tojson), not \"v\"" else empty end),
   (if $known then held($h) else empty end);
 def site($s):
-  (if $s.outputs != ["site.tar.gz"] then "the component site packs \(($s.outputs // []) | tojson), where it packs [\"site.tar.gz\"] alone" else empty end),
-  (if (($s.projections // {}) | .["site.tar.gz"]) != "file" then "the component site projects site.tar.gz as \((($s.projections // {}) | .["site.tar.gz"]) | tojson), where it projects it as a \"file\"" else empty end),
+  (if $s.outputs != ["headwater-site.tar.gz"] then "the component site packs \(($s.outputs // []) | tojson), where it packs [\"headwater-site.tar.gz\"] alone" else empty end),
+  (if (($s.projections // {}) | .["headwater-site.tar.gz"]) != "file" then "the component site projects headwater-site.tar.gz as \((($s.projections // {}) | .["headwater-site.tar.gz"]) | tojson), where it projects it as a \"file\"" else empty end),
   (if $s.prefix != "site-v" then "the component site's prefix is \($s.prefix | tojson), not \"site-v\"" else empty end),
   (["site/**", ".prototools"][] as $want
    | select((($s.paths // []) | arrays | any(. == $want)) | not)
@@ -227,8 +227,8 @@ def component:
     end;
 def build:
   ((.build // {}) | objects | .outputs // {}) as $o
-  | if ($o | type) != "object" or ($o | keys) != ["site.tar.gz"] or $o["site.tar.gz"].task != "site:release" then
-      "[build.outputs] builds \($o | tojson), where it builds site.tar.gz by site:release alone"
+  | if ($o | type) != "object" or ($o | keys) != ["headwater-site.tar.gz"] or $o["headwater-site.tar.gz"].task != "site:release" then
+      "[build.outputs] builds \($o | tojson), where it builds headwater-site.tar.gz by site:release alone"
     else empty end;
 def bump($table):
   if (.[$table] | type) != "object" then
@@ -350,6 +350,6 @@ done
 
 [ "$status" -ne 0 ] || {
   named=$(printf '%s\n' "$reads" | sed '/^$/d' | awk 'NR > 1 { printf ", " } { printf "%s", $0 }')
-  echo "release: $policy declares headwater, which packs no output, with the prefix v and cliff.toml's bump, over the $(printf '%s' "$members" | jq length) members of the workspace, its manifest and lock, the flake and its lock, and what flake.nix reads: ${named:-nothing}; and site, of site.tar.gz by site:release; signed by main, $main_workflow on main, and forge, $forge_workflow on main, whose provenance and verdict it requires; headwater's GitHub release and the site's Worker follow beta; and $workflows holds sluice.yml, sluice-pr.yml and timber.yml alone, timber.yml one job of one step"
+  echo "release: $policy declares headwater, which packs no output, with the prefix v and cliff.toml's bump, over the $(printf '%s' "$members" | jq length) members of the workspace, its manifest and lock, the flake and its lock, and what flake.nix reads: ${named:-nothing}; and site, of headwater-site.tar.gz by site:release; signed by main, $main_workflow on main, and forge, $forge_workflow on main, whose provenance and verdict it requires; headwater's GitHub release and the site's Worker follow beta; and $workflows holds sluice.yml, sluice-pr.yml and timber.yml alone, timber.yml one job of one step"
 }
 exit $status

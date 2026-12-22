@@ -102,30 +102,24 @@ exec`". No slow tier SHALL be in any gate.
 
 ### Requirement: devenv.nix asserts the version of bun and of Biome
 
-`devenv.nix` SHALL name the version of bun and of Biome that the devenv
-shell takes, and SHALL assert each on nixpkgs' package
+`devenv.nix` SHALL assert on nixpkgs' package the version of bun that
+`.prototools` pins, and the version of Biome that `devenv.nix` names
 (`tools-at-their-pinned-versions@274efe1244ff`).
 
 #### Scenario: devenv.lock moves bun or Biome
 
-- **WHEN** devenv.lock locks a nixpkgs whose bun or Biome is not the version that `devenv.nix` names
+- **WHEN** devenv.lock locks a nixpkgs whose bun or Biome is not the version pinned
 - **THEN** the devenv shell fails to evaluate, in the change that moves it
 
-### Requirement: .prototools pins the bun that devenv.nix asserts
+### Requirement: .prototools alone pins bun and Rust
 
-`.prototools` SHALL pin bun at the version that `devenv.nix` asserts, so
-the pool's runner, which proto sets up from `.prototools` alone, builds
-the site's archive with the bun the shell's checks run, and timber's job
-applies the site with it. `root:toolchain` SHALL fail where the two
-differ, where either names none, or where the shell's `bun --version`
-is another version.
+`.prototools` SHALL pin the one version of bun, so the pool's runner,
+which proto sets up from `.prototools` alone, builds the site's archive
+with the bun the shell's checks run, and timber's job applies the site
+with it. It SHALL pin the one version of Rust, and `devenv.nix` SHALL
+assert that `rust-toolchain.toml`'s channel is that version.
 
-#### Scenario: The tree as it lands
+#### Scenario: A pin moves alone
 
-- **WHEN** `root:toolchain` runs in the devenv shell
-- **THEN** it says bun is 1.4.2, as `.prototools` pins it, and passes
-
-#### Scenario: The pin moves alone
-
-- **WHEN** `.prototools` pins a bun other than the one `devenv.nix` asserts
-- **THEN** `root:toolchain` fails, naming both versions
+- **WHEN** `.prototools` pins a bun other than nixpkgs' in `devenv.lock`, or a Rust other than `rust-toolchain.toml`'s channel
+- **THEN** the devenv shell fails to evaluate
