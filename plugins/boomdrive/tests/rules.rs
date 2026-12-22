@@ -2,7 +2,7 @@
 //! first rule each capture of headwater's matches.
 
 use serde_json::{json, Value};
-use weir_policy::{Facts, Outcome, People, Policy, Priority, Rule, Stated};
+use weir_policy::{Answer, Facts, Outcome, People, Policy, Priority, Rule, Soaks, Stated};
 
 fn policy() -> Policy {
     let text =
@@ -11,7 +11,8 @@ fn policy() -> Policy {
 }
 
 /// The first rule whose match holds for a capture of `source` stating
-/// `facts`, as it lands.
+/// `facts`, as it lands. No default rule names a soak, so a rule that
+/// answers moves at once and never waits.
 fn first<'a>(policy: &'a Policy, source: &str, facts: Value) -> Option<&'a Rule> {
     let facts = Facts::stated(&facts).unwrap();
     let capture = Stated {
@@ -19,12 +20,17 @@ fn first<'a>(policy: &'a Policy, source: &str, facts: Value) -> Option<&'a Rule>
         source,
         title: None,
         event_at: "2026-11-19T10:12:00Z",
+        soaks: &Soaks::new(),
     };
-    policy.for_capture(
+    let answer = policy.for_capture(
         &capture,
         &People::default(),
         "2026-11-19T12:00:00Z".parse().unwrap(),
-    )
+    )?;
+    match answer {
+        Answer::Moves(rule) => Some(rule),
+        Answer::Waits { rule, until } => panic!("{} waits until {until}", rule.name),
+    }
 }
 
 #[test]
@@ -43,7 +49,7 @@ fn default_rules_read_as_a_policy() {
     );
     let bump = Outcome::Launch {
         kind: "headwater/bump".into(),
-        repository: "<repository>".into(),
+        repository: Some("<repository>".into()),
     };
     assert_eq!(rules[0].outcome, bump);
     assert!(matches!(rules[1].outcome, Outcome::Person(_)));

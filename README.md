@@ -102,8 +102,9 @@ headwater check                                # each pin held to its dependency
 - **Keeps its state in its store for the drive**, outside the repository's
   content and its git directory, shared by every checkout of a repository
   on every host of the drive, and synced through Boomdrive's cloud while an
-  account's `host.toml` names the drive. A scan takes its drive from
-  `--drive`, else `HEADWATER_DRIVE`, else `local`.
+  account's `host.toml` names the drive and lists `headwater` among its
+  `stores`. A scan takes its drive from `--drive`, else `HEADWATER_DRIVE`,
+  else `local`.
 
 One core answers four surfaces the same way: a command line, a Claude Code
 plugin, a herdr plugin with a sidebar of unread releases and a key that hands

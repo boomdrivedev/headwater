@@ -25,7 +25,7 @@ use weir_resident::health::SyncHealth;
 use weir_resident::store::{DriveId, OpenError, OpenStore};
 
 use crate::events::Event;
-use crate::open::{self, json_of, Accounts};
+use crate::open::{self, json_of, Accounts, Build};
 
 /// How long a write to a store with a backend waits for none of its events
 /// to wait on the cloud before it shuts the store.
@@ -36,12 +36,15 @@ pub const PUSH_FOR: Duration = Duration::from_secs(30);
 const LOOKS_EVERY: Duration = Duration::from_millis(100);
 
 /// The store's profile of the seam: the drive's store in headwater's state
-/// folder, synced through the account whose `host.toml` names the drive.
+/// folder, synced through the account whose `host.toml` names the drive
+/// and lists the store.
 #[derive(Clone)]
 pub struct DriveStore {
     /// headwater's state folder, or why it is unknown.
     state: Result<PathBuf, String>,
     drive: DriveId,
+    /// This binary's build, which the store's tables are named by.
+    build: Build,
     accounts: Option<Accounts>,
     /// How long an opening tries again while another process holds the
     /// store.
@@ -52,14 +55,21 @@ pub struct DriveStore {
 
 impl DriveStore {
     /// The store of `drive` in the state folder `state`, or none where it is
-    /// unknown, synced where an account of `accounts` names the drive.
-    pub fn new(state: Option<PathBuf>, drive: DriveId, accounts: Option<Accounts>) -> DriveStore {
+    /// unknown, its tables filled by the build `build`, synced where an
+    /// account of `accounts` names the drive and lists its store.
+    pub fn new(
+        state: Option<PathBuf>,
+        drive: DriveId,
+        build: Build,
+        accounts: Option<Accounts>,
+    ) -> DriveStore {
         DriveStore {
             state: state.ok_or_else(|| {
                 "headwater's state folder is unknown: neither XDG_STATE_HOME nor HOME names a folder"
                     .to_string()
             }),
             drive,
+            build,
             accounts,
             held_for: weir_bounded::TRY_FOR,
             push_for: PUSH_FOR,
@@ -69,13 +79,14 @@ impl DriveStore {
     /// The store of `drive` on this host: in headwater's state folder,
     /// `$XDG_STATE_HOME/headwater`, else `~/.local/state/headwater`, synced
     /// through flume's accounts, `$XDG_CONFIG_HOME/flume/accounts`, else
-    /// `~/.config/flume/accounts`.
-    pub fn of_host(drive: DriveId) -> DriveStore {
+    /// `~/.config/flume/accounts`, its tables filled by the build `build`.
+    pub fn of_host(drive: DriveId, build: Build) -> DriveStore {
         let var = |name: &str| std::env::var_os(name).map(PathBuf::from);
         let (home, state, config) = (var("HOME"), var("XDG_STATE_HOME"), var("XDG_CONFIG_HOME"));
         DriveStore::new(
             open::state_folder(state.as_deref(), home.as_deref()),
             drive,
+            build,
             open::accounts_folder(config.as_deref(), home.as_deref())
                 .map(|folder| Accounts::at(&folder)),
         )
@@ -116,6 +127,7 @@ impl DriveStore {
             let tried = runtime.block_on(open::open(
                 &state,
                 &self.drive,
+                self.build.clone(),
                 attached.clone(),
                 &tasks,
                 stop.child_token(),
@@ -342,6 +354,11 @@ mod tests {
     use super::*;
     use crate::open::{local, HOST_TOML};
 
+    /// The build a test's stores are filled by.
+    fn built() -> Build {
+        Build::new("0a1b2c3d", "a test")
+    }
+
     /// A drive's store in a state folder of its own, which it outlives.
     struct Fresh {
         _dir: TempDir,
@@ -352,7 +369,7 @@ mod tests {
         fn new() -> Fresh {
             let dir = tempfile::tempdir().unwrap();
             Fresh {
-                store: DriveStore::new(Some(dir.path().to_path_buf()), local(), None),
+                store: DriveStore::new(Some(dir.path().to_path_buf()), local(), built(), None),
                 _dir: dir,
             }
         }
@@ -404,12 +421,13 @@ mod tests {
             .block_on(open::open(
                 &state,
                 &local(),
+                built(),
                 None,
                 &tasks,
                 stop.child_token(),
             ))
             .unwrap();
-        let store = DriveStore::new(Some(state), local(), None)
+        let store = DriveStore::new(Some(state), local(), built(), None)
             .waiting(Duration::from_millis(500), PUSH_FOR);
         let started = Instant::now();
         let why = store.read(suite::REPOSITORY).unwrap_err();
@@ -473,6 +491,7 @@ mod tests {
             drives: vec![weir_attach::Drive {
                 id: "d1".into(),
                 name: None,
+                stores: vec![open::STORE.into()],
             }],
             tools: Default::default(),
         };
@@ -483,6 +502,7 @@ mod tests {
         let synced = DriveStore::new(
             Some(state.clone()),
             d1.clone(),
+            built(),
             Some(Accounts::with_keys(&accounts, Arc::new(NoKey))),
         )
         .waiting(weir_bounded::TRY_FOR, wait);
@@ -496,7 +516,7 @@ mod tests {
         assert!(took >= wait, "the write gave its answer after {took:?}");
         assert!(took < wait + Duration::from_secs(20), "{took:?}");
 
-        let on_host = DriveStore::new(Some(state), d1, None);
+        let on_host = DriveStore::new(Some(state), d1, built(), None);
         let (held, version) = on_host.read(suite::REPOSITORY).unwrap();
         assert_eq!(version, Version(1));
         let mut kept = Held::default();

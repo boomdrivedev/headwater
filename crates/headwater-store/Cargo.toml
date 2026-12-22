@@ -15,7 +15,7 @@ weir-instance.workspace = true
 # event from and the store's tables and materializers are written in.
 livestore-schema.workspace = true
 # The store's opening through weir, and the host's attachment to the cloud
-# whose host.toml names the drives whose stores sync.
+# whose host.toml names the drives and, for each, the stores that sync.
 weir-resident.workspace = true
 weir-attach.workspace = true
 # The tasks a store's opening runs on and their stop, and the runtime of

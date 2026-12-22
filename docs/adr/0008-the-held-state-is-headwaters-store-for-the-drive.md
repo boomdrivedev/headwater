@@ -168,10 +168,11 @@ cloud before it shuts it; a read never waits for the cloud.
 ### D9. The sync
 
 The store syncs while the `host.toml` of an account in flume's
-configuration folder names the drive, the first account in the order of
-its folder's id whose file reads and names it, with the host's key from
-weir-attach's key store, as timber's opening does. Where none names the
-drive, and for `local`, the store has no backend.
+configuration folder, the first in the order of its folder's id whose file
+reads and names the drive, lists `headwater` among the drive's `stores`,
+with the host's key from weir-attach's key store, as timber's opening
+does. Where none names the drive, where the file does not list the store,
+and for `local`, the store has no backend.
 
 ### D10. The notes on the host
 

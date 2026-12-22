@@ -638,6 +638,7 @@ fn c1_the_binarys_capture_passes_the_pack() {
     let store = DriveStore::new(
         Some(home.path().join("state/headwater")),
         open::local(),
+        built(),
         None,
     );
     let (held, version) = store.read(REPOSITORY).unwrap();
@@ -714,6 +715,7 @@ fn c1_the_configuration_names_the_drive() {
         DriveStore::new(
             Some(state.clone()),
             open::drive(Some(drive), None).unwrap(),
+            built(),
             None,
         )
         .read(REPOSITORY)
@@ -802,6 +804,7 @@ fn c6_a_scan_of_a_named_drive_keeps_its_store() {
     let store = DriveStore::new(
         Some(home.path().join("state/headwater")),
         open::drive(Some("d1"), None).unwrap(),
+        built(),
         None,
     );
     assert!(home
@@ -852,6 +855,7 @@ fn thirty_five_the_ack_prints_what_it_kept() {
     let store = DriveStore::new(
         Some(home.path().join("state/headwater")),
         open::local(),
+        built(),
         None,
     );
     let (held, version) = store.read(REPOSITORY).unwrap();
@@ -883,6 +887,7 @@ fn twenty_an_ack_not_written_fails_saying_why() {
         .block_on(open::open(
             &state,
             &open::local(),
+            built(),
             None,
             &tasks,
             stop.child_token(),
@@ -909,7 +914,7 @@ fn twenty_an_ack_not_written_fails_saying_why() {
         said.contains("another process holds headwater_local"),
         "{said}"
     );
-    let store = DriveStore::new(Some(state), open::local(), None);
+    let store = DriveStore::new(Some(state), open::local(), built(), None);
     assert_eq!(
         store.read(REPOSITORY).unwrap(),
         (Held::default(), Version(0))
@@ -2070,9 +2075,15 @@ fn c6_a_clone_with_no_origin_writes_nothing() {
     assert!(store.events(REPOSITORY).is_empty());
 }
 
+/// The build a test's own opening of a store is filled by, another than the
+/// binary's.
+fn built() -> open::Build {
+    open::Build::new("0a1b2c3d", "a test")
+}
+
 /// headwater's store for the drive `local` in the state folder `state`.
 fn drive_store(state: &Path) -> DriveStore {
-    DriveStore::new(Some(state.to_path_buf()), open::local(), None)
+    DriveStore::new(Some(state.to_path_buf()), open::local(), built(), None)
 }
 
 /// The store's folder holds an event log that LiveStore does not read:
@@ -2121,8 +2132,8 @@ fn files_of(folder: &Path) -> BTreeMap<String, Vec<u8>> {
     files
 }
 
-/// headwater's state folder cannot be made, as a file stands where it
-/// would be: the run asks every tier, writes nothing, and its report says
+/// weir cannot look for the store in headwater's state folder, as a file
+/// stands where the folder would be: the run asks every tier, writes nothing, and its report says
 /// the held state is unread, naming the folder and why.
 #[test]
 fn c6_a_store_that_does_not_open_says_why() {
@@ -2137,7 +2148,10 @@ fn c6_a_store_that_does_not_open_says_why() {
     let reason = run.held.reason.as_deref().unwrap();
     let folder = file.join("stores/headwater_local");
     assert!(reason.contains(&folder.display().to_string()), "{reason}");
-    assert!(reason.contains("could not be made"), "{reason}");
+    assert!(
+        reason.contains("could not tell whether the store is there"),
+        "{reason}"
+    );
     assert_eq!(
         std::fs::read_to_string(&file).unwrap(),
         "a file, not a folder"
@@ -2748,7 +2762,7 @@ fn thirty_five_the_text_gives_each_tiers_scans() {
 fn thirty_five_the_text_names_the_drive_and_its_store() {
     let state = tempfile::tempdir().unwrap();
     let drive = open::drive(None, None).unwrap();
-    let store = DriveStore::new(Some(state.path().to_path_buf()), drive, None);
+    let store = DriveStore::new(Some(state.path().to_path_buf()), drive, built(), None);
     let github = OneRelease::default();
     let text = render::text(&sluice_and_worktrunk(Ok(REPOSITORY), &github, &store));
     let said = "held state: drive local, store headwater_local, repository boomdrivedev/headwater";
@@ -3057,10 +3071,15 @@ fn capture_of(home: &Path, repositories: &[&Path]) -> (Vec<String>, Vec<(String,
 /// The held state the run wrote for `repository` in the store of the drive
 /// local under `home`.
 fn held_version(home: &Path, repository: &str) -> Version {
-    DriveStore::new(Some(home.join("state/headwater")), open::local(), None)
-        .read(repository)
-        .unwrap()
-        .1
+    DriveStore::new(
+        Some(home.join("state/headwater")),
+        open::local(),
+        built(),
+        None,
+    )
+    .read(repository)
+    .unwrap()
+    .1
 }
 
 /// A run whose configuration names a checkout of `acme/web-app` and one of
