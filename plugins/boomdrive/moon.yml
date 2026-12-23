@@ -14,11 +14,6 @@ tasks:
     inputs: ['/plugins/boomdrive/**/*', '/crates/headwater-core/**/*', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.prototools', '/devenv.nix', '/devenv.lock']
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
-  typecheck:
-    command: 'cargo check -p headwater-boomdrive --all-targets'
-    inputs: ['/plugins/boomdrive/**/*', '/crates/headwater-core/**/*', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.prototools', '/devenv.nix', '/devenv.lock']
-    tags: [check-fast, check-static]
-    options: {runFromWorkspaceRoot: true}
   # A script, since moon passes a script no argument after `--`: it always runs
   # the whole suite.
   test:
