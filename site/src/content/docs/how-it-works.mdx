@@ -398,6 +398,29 @@ prefix, is refused, naming it, and so is a `[[git]]` entry that gives no
 channel, and the branch lookup alone about one on a branch, while the
 binding binds it.
 
+An entry also says what moving one of its pins means to whoever takes the
+repository's own releases. Where a repository carries a tool to others,
+as a flake that packages it does, the tool's new version is a fix or a
+feature of the repository's own release, and an entry says so with
+`commit`, one of `fix`, `feat` and `chore`:
+
+```toml
+[[timber]]
+prefixes = ["pkg:github/acme/"]
+channel = "stable"
+
+[[timber]]
+identities = ["pkg:github/acme/forge"]
+channel = "stable"
+commit = "fix"
+```
+
+`headwater bump` then commits forge's move as
+`fix(deps): bump forge from 1.4.0 to 1.5.0`, and the move of any other of
+acme's tools as `chore(deps): …`, the type of an entry that gives none
+and of a dependency no entry names. A type that is none of the three
+refuses the file.
+
 A dependency on a branch is pinned at the commit its locks record,
 where each lock records one and they agree; where two record different
 commits, its pin is unknown, naming both. The branch lookup lists the

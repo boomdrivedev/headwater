@@ -92,7 +92,10 @@ headwater check                                # each pin held to its dependency
   offers it the branch's head, and `headwater bump` moves it there. Where
   the channel is a timber channel, the bump moves a flake input pinned at
   a tag to the tag of the channel's head, and a tool's archive inputs with
-  it, in one commit.
+  it, in one commit. The commit is a `chore(deps)`, unless the
+  entry that names the channel gives another type, `commit = "fix"` or
+  `commit = "feat"`, as one does for a tool that the repository carries to
+  others.
 - **Says which packages a repository takes.** `.config/headwater.toml`'s
   `[updates] ignore` names the packages the repository takes no update
   of, a Package URL without a version outright or a prefix ending in `/`,
