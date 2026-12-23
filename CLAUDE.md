@@ -20,7 +20,10 @@ for the component that the binding's `[[timber]]` entry names for it
 (record 0022). It asks
 each ecosystem's package manager, or deps.dev where none runs, beside
 GitHub's releases and timber, asks only the tiers that are due by their
-cadence, and keeps its held state in its store for the drive
+cadence, and timber at each run about each dependency on a timber
+channel, which has no cadence and makes no tier due
+(`headwater-scans-a-tier-only-once-its-cadence-has-passed`), writing such
+an ask only where its answer changed, and keeps its held state in its store for the drive
 (`stores/headwater_<drive>/` of `$XDG_STATE_HOME/headwater`, else
 `~/.local/state/headwater`), each release's notes in its data folder
 (`notes/` of `$XDG_DATA_HOME/headwater`, else `~/.local/share/headwater`),

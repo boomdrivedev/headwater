@@ -29,8 +29,9 @@ change is theirs.
 > each dependency an advisory names as affected. Every
 > other identity, each flake input among them, is known to no advisory
 > lookup, and advisories OSV could not give are unread, never not affected.
-> A run asks only the tiers that are due by their cadence, and reports every
-> other tier from the answers it holds, with their times; it keeps its held
+> A run asks only the tiers that are due by their cadence, and timber about
+> each package on a timber channel, which has no cadence; it reports every
+> other tier from the answers it holds, with their times, and keeps its held
 > state in its store for the drive, `stores/headwater_<drive>/` of
 > `~/.local/state/headwater`, shared by every checkout of the repository on
 > every host of the drive, and each release's notes in
@@ -80,7 +81,8 @@ headwater check                                # each pin held to its dependency
   does.
 - **Scans what matters most more often.** A repository names tiers of its
   dependencies, each with a cadence; a scan reaches the sources of the tiers
-  that are due.
+  that are due. A package on a timber channel has no cadence: each scan asks
+  timber for it, and writes only an answer that changed.
 - **Holds each pin to its dependency channel.** `.config/headwater.toml`
   names a timber channel or a branch for each producer of the family, and
   `headwater check`, a required check of a consumer's main gate, refuses a
