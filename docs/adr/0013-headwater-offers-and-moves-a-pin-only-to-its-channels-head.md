@@ -26,7 +26,7 @@ written, so cheap to change. It is proposed to Boom as the decision
 `headwater_boomdrive::bump::plan` is pure and reaches no lookup;
 `bump::run` runs the plan's moves and commits them, and `main.rs` joins
 them. A capture's release was the channel's head when the scan took it,
-and a channel can move back after the capture. A scan asked a
+and a channel can move on, or back, after the capture. A scan asked a
 dependency's package manager and GitHub's releases whatever its
 dependency channel, so a capture could offer a dependency on a branch a
 release no branch head names.
@@ -39,16 +39,18 @@ Each decision below lists its options, the one taken first.
 
 ### D1. The bump asks the head before it moves
 
-`bump::plan` gives the moves as it does with no channel. `main.rs` asks,
-through `headwater_lookups::channels`, the head of the dependency
-channel of each dependency the plan would move that has one, each
-channel once, and passes the heads to `bump::hold_to_heads` before
-`bump::run`. A move whose release is the head, a timber head's version
-by the dependency's version rules or a branch's head commit, stands; any
-other becomes one not moved, naming the head, or why the channel was not
-reached, and the bump goes on with the next dependency. A met
-dependency, and one with no dependency channel, is never asked about,
-so a checkout that names no channel asks no lookup.
+`bump::asks` names the dependency channel of each dependency the
+parameters name whose pin is known, a branch only where the pin is not
+the commit named. `main.rs` asks the head of each, each channel once,
+through `headwater_lookups::channels`, and passes the heads to
+`bump::plan`. On a timber channel the head is where the dependency
+moves, whichever release the parameters name, and one whose pin is the
+head or newer is met. On a branch, a release that is not the head commit
+is not moved, naming the head. Where the channel was not reached, the
+dependency is not moved, saying why, unless it is at the release named
+already, and the bump goes on with the next dependency. A dependency
+with no dependency channel is never asked about, so a checkout that
+names no channel asks no lookup.
 
 - Not taken: trust the capture's release, which the scan took from the
   head. A channel moved back after the capture would move the pin to a

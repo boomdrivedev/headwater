@@ -256,13 +256,8 @@ fn dependency_channel_timber_an_empty_channel_held_none() {
         &flume("beta"),
     )
     .unwrap();
-    assert_eq!(
-        held,
-        ChannelHeld {
-            head: None,
-            versions: vec![]
-        }
-    );
+    assert_eq!(held.head, None);
+    assert!(held.versions.is_empty(), "{:?}", held.versions);
 }
 
 /// A refusal, a chain that is not a list and a promotion that names no
@@ -479,6 +474,7 @@ fn dependency_channel_one_channel_is_asked_once_for_two_pins() {
     let held = ChannelHeld {
         head: Some("0.31.2".into()),
         versions: vec!["0.31.0".into(), "0.31.2".into()],
+        ..ChannelHeld::default()
     };
     assert_eq!(
         answers.answer(&flume, &stable, None),

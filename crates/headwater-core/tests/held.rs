@@ -435,6 +435,115 @@ fn vocabulary_due_never_kept_by_one_known_to_no_lookup() {
     assert_eq!(found.due_at.as_deref(), Some("2026-12-09T09:00:00Z"));
 }
 
+const SLUICE: &str = "pkg:github/boomdrivedev/sluice";
+const FLUME: &str = "pkg:github/boomdrivedev/flume";
+const WORKTRUNK: &str = "pkg:github/max-sixty/worktrunk";
+
+/// The tier `family`, of cadence a day, holding boomdrivedev's tools and
+/// worktrunk, boomdrivedev's on timber's `stable`.
+const FAMILY_ON_STABLE: &str = "[tiers.family]\ncadence = \"1d\"\nprefixes = [\"pkg:github/\"]\n\n[[timber]]\nprefixes = [\"pkg:github/boomdrivedev/\"]\nchannel = \"stable\"\n";
+
+/// `family` was completely scanned an hour ago, and timber was unreached
+/// for sluice since: `family` is not due, its times are worktrunk's, and a
+/// run that scans it with timber unreached finds its scan complete.
+#[test]
+fn timber_at_once_due_ignores_an_unreached_timber() {
+    let r = reading(FAMILY_ON_STABLE, &[SLUICE, WORKTRUNK]);
+    let mut held = Held::default();
+    held.apply(&scan_of(
+        "2026-12-08T09:00:00Z",
+        &[(SLUICE, true), (WORKTRUNK, true)],
+    ));
+    held.apply(&scan_of("2026-12-08T09:30:00Z", &[(SLUICE, false)]));
+    assert_eq!(
+        tiers(&r, &held, "2026-12-08T10:00:00Z")["family"],
+        TierScans {
+            newest: Some("2026-12-08T09:00:00Z".into()),
+            last_complete: Some("2026-12-08T09:00:00Z".into()),
+            due: false,
+            due_at: Some("2026-12-09T09:00:00Z".into()),
+        }
+    );
+
+    let unreached = [(
+        Identity::parse(SLUICE).unwrap(),
+        vec![Answered {
+            lookup: "timber".into(),
+            notes_lookup: None,
+            listing: Listing::Unreached("connection refused".into()),
+            asked_at: "2026-12-10T09:00:00Z".into(),
+            held: None,
+        }],
+    )]
+    .into();
+    let found = headwater_core::held::findings(
+        "boomdrivedev/headwater",
+        &r,
+        &["family".to_string()].into(),
+        &unreached,
+        &BTreeMap::new(),
+        "2026-12-10T09:00:00Z",
+        REVISION,
+    );
+    assert_eq!(
+        found.dependencies[0].scanned,
+        Some(FoundScan { complete: false })
+    );
+    assert!(found.tiers[0].complete, "{:?}", found.tiers);
+}
+
+/// flume, on timber's `stable`, joins `family` after its scan: no scan has
+/// read it, and `family` is still not due.
+#[test]
+fn timber_at_once_due_ignores_a_tool_never_scanned() {
+    let r = reading(FAMILY_ON_STABLE, &[SLUICE, WORKTRUNK, FLUME]);
+    let mut held = Held::default();
+    held.apply(&scan_of(
+        "2026-12-08T09:00:00Z",
+        &[(SLUICE, true), (WORKTRUNK, true)],
+    ));
+    let family = &tiers(&r, &held, "2026-12-08T10:00:00Z")["family"];
+    assert!(!family.due, "{family:?}");
+}
+
+/// Every dependency of `family` is on timber's `stable`: it is due a minute
+/// after a complete scan, with no time it falls due, and its times are its
+/// dependencies'.
+#[test]
+fn timber_at_once_due_always_for_a_tier_of_timbers_packages_alone() {
+    let r = reading(FAMILY_ON_STABLE, &[SLUICE, FLUME]);
+    let mut held = Held::default();
+    held.apply(&scan_of(
+        "2026-12-08T09:00:00Z",
+        &[(SLUICE, true), (FLUME, true)],
+    ));
+    assert_eq!(
+        tiers(&r, &held, "2026-12-08T09:01:00Z")["family"],
+        TierScans {
+            newest: Some("2026-12-08T09:00:00Z".into()),
+            last_complete: Some("2026-12-08T09:00:00Z".into()),
+            due: true,
+            due_at: None,
+        }
+    );
+}
+
+/// The binding names `github-releases` alone, so nothing asks timber about
+/// sluice, and it has its tier's cadence as any other dependency has.
+#[test]
+fn timber_at_once_due_by_cadence_where_timber_is_not_bound() {
+    let config =
+        format!("{FAMILY_ON_STABLE}\n[binding]\nrelease_lookups = [\"github-releases\"]\n");
+    let r = reading(&config, &[SLUICE]);
+    let mut held = Held::default();
+    held.apply(&scan_of("2026-12-08T09:00:00Z", &[(SLUICE, true)]));
+    let family = &tiers(&r, &held, "2026-12-08T10:00:00Z")["family"];
+    assert_eq!(family.due_at.as_deref(), Some("2026-12-09T09:00:00Z"));
+    assert!(!family.due, "{family:?}");
+    held.apply(&scan_of("2026-12-08T09:30:00Z", &[(SLUICE, false)]));
+    assert!(tiers(&r, &held, "2026-12-08T10:00:00Z")["family"].due);
+}
+
 proptest! {
     /// A tier every dependency of which was completely scanned is due
     /// exactly when the time asked is at or past its last complete scan

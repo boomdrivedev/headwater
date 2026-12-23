@@ -73,11 +73,15 @@ whose clone names no `origin`, or a second checkout of one repository, is
 read by no run: the completion fails it by its path, and each failure of a
 repository's report names the repository first.
 
-A rule matches the capture whatever `offered_to` holds. headwater's default
-rules below name `repository = "<repository>"`, since weir at headwater's
-pin refuses a rule with a kind and no repository; until weir launches a
-kind with no repository in each repository a release is offered to, a
-drive's rule launches its kind in the one repository it names.
+A rule matches the capture whatever `offered_to` holds. A rule that names
+a repository launches its kind there alone, and one that names none
+launches it in each repository of `offered_to`.
+
+The fact `lookup` names each release lookup that lists the release for any
+of those repositories. Where web-app takes forge from timber's `stable`
+and infra takes it from no channel, the capture says
+`"lookup": ["github-releases", "timber"]`, so a rule for timber's versions
+matches it though infra's pin is the oldest.
 
 Each capture names, in its fact `host-steps`, every step that a host takes
 by hand which the notes of any release from the pin up to it name under a
@@ -158,14 +162,26 @@ final = true
 transitions = [{ when = { ev = "place.submission", is = "failed" }, to = "fix" }]
 ```
 
-The plugin also holds the default rules that a drive's policy takes, each
-with the drive's own repository in place of `<repository>`. A release that
-an advisory names comes first, at a high priority: a patch or a minor
-launches `headwater/bump` at once, and any other level goes to a person.
-Then a patch or a minor launches `headwater/bump`, its items gathered once
-a day, and any other release goes to a person:
+The plugin also holds the default rules that a drive's policy takes, in
+their order, each with the drive's own repository in place of
+`<repository>`. A release that an advisory names comes first, at a high
+priority: a patch or a minor launches `headwater/bump` at once, and any
+other level goes to a person. Then a patch or a minor from a timber channel
+launches `headwater/bump` at once, in each repository that takes it. Any
+other patch or minor launches it with its items gathered once a day, and
+any other release goes to a person:
 
 ```toml
+[[rules]]
+name = "release-channel-bump"
+when = { all = [
+  { fact = "source", is = "release" },
+  { fact = "level", in = ["patch", "minor"] },
+  { fact = "lookup", is = "timber" },
+] }
+kind = "headwater/bump"
+priority = "normal"
+
 [[rules]]
 name = "release-bump"
 when = { all = [
@@ -177,6 +193,22 @@ repository = "<repository>"
 priority = "low"
 window = "0 6 * * *"
 ```
+
+A version on a timber channel does not wait for the morning: the channel
+took it by its own policy before headwater saw it, and a repository that
+carries a tool to others holds each of them back for as long as its own
+bump waits. When `stable` of forge moves to 1.5.0 at 14:10, the next run
+captures it, and web-app and infra each start a bump. A minor of lodash
+that npm lists at the same time joins the bump of 06:00 the next day.
+
+The first rule that matches a capture wins, so a drive that already holds
+these rules puts `release-channel-bump` before `release-bump`. It takes the
+first two rules again as well: they pass by each word that a capture gives
+where no advisory names the release, `known to no lookup` among them, which
+is what OSV leaves for a tool on GitHub. The rule names no repository, so
+its launch needs a millpond that starts a rule's work in each repository of
+`offered_to`; until the drive's millpond does, leave the rule out, and
+timber's versions go with the daily bump.
 
 headwater never learns which inbox records its releases, and millpond
 never asks a source itself. The pin closes the loop either way: when the

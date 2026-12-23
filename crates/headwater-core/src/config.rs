@@ -34,7 +34,10 @@
 //!
 //! An identity's dependency channel is the entry of either kind that names
 //! it outright, else the one whose prefix of it is longest: above, sluice
-//! is held to timber's `stable` and schemas to its branch `stable`.
+//! is held to timber's `stable` and schemas to its branch `stable`. An
+//! entry may hold `commit`, `fix`, `feat` or `chore`: the type of the
+//! commit that moves a pin of an identity whose channel it is, `chore`
+//! where it holds none.
 //!
 //! An `ignore` entry that is a Package URL without a version names that
 //! identity outright, and one ending in `/` names each identity it begins:
@@ -179,6 +182,28 @@ pub struct Binding {
     pub advisory_lookups: Option<Vec<String>>,
 }
 
+/// The type of the commit that moves a pin, as Conventional Commits spells
+/// it: `chore`, unless the entry of the pin's dependency channel says that
+/// the move is a fix or a feature of what the repository itself releases.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CommitType {
+    Fix,
+    Feat,
+    #[default]
+    Chore,
+}
+
+impl fmt::Display for CommitType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            CommitType::Fix => "fix",
+            CommitType::Feat => "feat",
+            CommitType::Chore => "chore",
+        })
+    }
+}
+
 /// Identities the timber lookup answers for, outright or by a prefix, and
 /// the channel it reads for them; no other release lookup answers for
 /// them. `component` names the component of the publishing repository
@@ -193,6 +218,9 @@ pub struct TimberBinding {
     pub channel: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub component: Option<String>,
+    /// The type of the commit that moves a pin of one of them.
+    #[serde(default)]
+    pub commit: CommitType,
 }
 
 /// Identities whose dependency channel is a branch of their repository on
@@ -204,6 +232,8 @@ pub struct GitBinding {
     pub identities: Vec<String>,
     pub prefixes: Vec<String>,
     pub branch: String,
+    /// The type of the commit that moves a pin of one of them.
+    pub commit: CommitType,
 }
 
 /// A `[[git]]` entry as the file spells it, before its `branch` is found.
@@ -215,6 +245,8 @@ struct GitEntry {
     #[serde(default)]
     prefixes: Vec<String>,
     branch: Option<String>,
+    #[serde(default)]
+    commit: CommitType,
 }
 
 impl TryFrom<GitEntry> for GitBinding {
@@ -241,6 +273,7 @@ impl TryFrom<GitEntry> for GitBinding {
             identities: entry.identities,
             prefixes: entry.prefixes,
             branch,
+            commit: entry.commit,
         })
     }
 }
@@ -546,6 +579,16 @@ impl Config {
     /// entry that names it closest, and none where no entry names it.
     pub fn dependency_channel(&self, identity: &Identity) -> Option<DependencyChannel> {
         self.closest(identity).map(|entry| entry.channel())
+    }
+
+    /// The type of the commit that moves a pin of `identity`: the one the
+    /// entry that names it closest gives, and `chore` where none names it.
+    pub fn commit_type(&self, identity: &Identity) -> CommitType {
+        match self.closest(identity) {
+            Some(Entry::Timber(binding)) => binding.commit,
+            Some(Entry::Git(binding)) => binding.commit,
+            None => CommitType::default(),
+        }
     }
 
     /// The timber binding that answers for `identity`, where its dependency

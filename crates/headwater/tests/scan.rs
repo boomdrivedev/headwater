@@ -1678,6 +1678,277 @@ fn fifteen_a_run_within_every_cadence_asks_no_release_lookup() {
     assert!(after.tiers.iter().all(|t| !t.asked && !t.due));
 }
 
+/// The tier `family`, of cadence `1d`, holding sluice and worktrunk, with
+/// sluice on timber's `stable`.
+const FAMILY_ON_STABLE: &str = "[tiers.family]\ncadence = \"1d\"\nprefixes = [\"pkg:github/\"]\n\n[[timber]]\nidentities = [\"pkg:github/boomdrivedev/sluice\"]\nchannel = \"stable\"\n";
+
+/// timber's status of sluice: `stable`'s head at the version given, or
+/// nothing answering, with the reason given. It is asked of no other
+/// repository, and counts each time it is asked.
+struct Stable {
+    at: Result<&'static str, &'static str>,
+    asked: std::cell::Cell<usize>,
+}
+
+impl Stable {
+    fn at(version: &'static str) -> Stable {
+        Stable {
+            at: Ok(version),
+            asked: std::cell::Cell::new(0),
+        }
+    }
+
+    fn down(why: &'static str) -> Stable {
+        Stable {
+            at: Err(why),
+            asked: std::cell::Cell::new(0),
+        }
+    }
+}
+
+impl StatusSource for &Stable {
+    fn status(&self, owner: &str, name: &str) -> Result<Value, String> {
+        assert_eq!((owner, name), ("boomdrivedev", "sluice"));
+        self.asked.set(self.asked.get() + 1);
+        let version = self.at.map_err(str::to_string)?;
+        Ok(
+            json!({"answer": "ok", "value": {"channels": {"answer": "ok", "value": {"channels": [
+                {"channel": {"component": null, "name": "stable"},
+                 "at": {"answer": "ok", "value": {"state": "at", "read": "source",
+                        "head": {"to": {"version": version, "index": "sha256:1"}, "at": 1795000000}, "chain": []}},
+                 "notes": [{"version": version, "index": "sha256:1", "notes": {"answer": "ok", "value": "## Fixes\n"}}]}
+            ]}}}}),
+        )
+    }
+}
+
+/// The scan of `reading` at `at_time` with `github` and `timber`, and no
+/// other lookup reached, its held state kept in `store`.
+fn timber_scan<G: GraphQl>(
+    reading: &Reading,
+    github: G,
+    timber: &Stable,
+    store: &dyn Store,
+    at_time: &str,
+) -> Report {
+    report(
+        reading,
+        Ok(REPOSITORY),
+        Lookups {
+            github,
+            timber,
+            run: Offline,
+            http: Offline,
+            python_index: None,
+            osv: NoOsv,
+        },
+        store,
+        &MemoryNotes::default(),
+        &at(at_time),
+    )
+}
+
+/// The versions `run` reports newer than sluice's pin.
+fn newer_sluices(run: &Report) -> Vec<&str> {
+    dependency(run, "pkg:github/boomdrivedev/sluice")
+        .newer
+        .iter()
+        .flatten()
+        .map(|r| r.version.as_str())
+        .collect()
+}
+
+/// `stable` moved from 0.97.4 to 0.97.5 a minute after a run that scanned
+/// `family`: the next run reports 0.97.5 of sluice, and asks GitHub nothing
+/// about worktrunk, whose tier is not due.
+#[test]
+fn timber_at_once_scan_asks_timber_within_the_cadence() {
+    let reading = github_reading(
+        FAMILY_ON_STABLE,
+        &["boomdrivedev/sluice", "max-sixty/worktrunk"],
+    );
+    let store = Memory::default();
+    let github = OneRelease::default();
+    let first = timber_scan(
+        &reading,
+        &github,
+        &Stable::at("0.97.4"),
+        &store,
+        "2026-12-08T09:00:00Z",
+    );
+    assert_eq!(
+        *github.asked.borrow(),
+        vec!["owner: \"max-sixty\", name: \"worktrunk\""]
+    );
+    assert_eq!(newer_sluices(&first), vec!["0.97.4"]);
+
+    let timber = Stable::at("0.97.5");
+    let second = timber_scan(&reading, NoGitHub, &timber, &store, "2026-12-08T09:01:00Z");
+    assert_eq!(timber.asked.get(), 1);
+    assert_eq!(newer_sluices(&second), vec!["0.97.5"]);
+    let sluice = dependency(&second, "pkg:github/boomdrivedev/sluice");
+    assert_eq!(sluice.lookups[0].asked_at, "2026-12-08T09:01:00Z");
+    let family = tier(&second, "family");
+    assert!(!family.asked && !family.due, "{family:?}");
+    let worktrunk = dependency(&second, "pkg:github/max-sixty/worktrunk");
+    assert_eq!(worktrunk.newer.as_ref().unwrap()[0].version, "1.0.0");
+    assert_eq!(worktrunk.lookups[0].asked_at, "2026-12-08T09:00:00Z");
+}
+
+/// Nothing answers at timber's address an hour after `family` was scanned:
+/// sluice is unread naming the address, `family` is not due, and the next
+/// run asks timber again.
+#[test]
+fn timber_at_once_scan_unread_timber_leaves_its_tier_not_due() {
+    let reading = github_reading(
+        FAMILY_ON_STABLE,
+        &["boomdrivedev/sluice", "max-sixty/worktrunk"],
+    );
+    let store = Memory::default();
+    timber_scan(
+        &reading,
+        &OneRelease::default(),
+        &Stable::at("0.97.4"),
+        &store,
+        "2026-12-08T09:00:00Z",
+    );
+    let down = Stable::down("timber's serving process at 127.0.0.1:7420 did not answer");
+    for (n, at_time) in ["2026-12-08T10:00:00Z", "2026-12-08T10:01:00Z"]
+        .into_iter()
+        .enumerate()
+    {
+        let run = timber_scan(&reading, NoGitHub, &down, &store, at_time);
+        assert_eq!(down.asked.get(), n + 1);
+        let sluice = dependency(&run, "pkg:github/boomdrivedev/sluice");
+        let Status::Unread { reason } = &sluice.status else {
+            panic!("sluice is read: {sluice:?}")
+        };
+        assert!(reason.contains("127.0.0.1:7420"), "{reason}");
+        let family = tier(&run, "family");
+        assert!(!family.asked && !family.due, "{family:?}");
+        assert_eq!(family.due_at.as_deref(), Some("2026-12-09T09:00:00Z"));
+    }
+}
+
+/// A store and the reading of sluice on `stable` and worktrunk on no
+/// channel, scanned once at 09:00 with `stable` at 0.97.5: one event, which
+/// names `family`.
+fn scanned_at_nine() -> (Memory, Reading) {
+    let reading = github_reading(
+        FAMILY_ON_STABLE,
+        &["boomdrivedev/sluice", "max-sixty/worktrunk"],
+    );
+    let store = Memory::default();
+    timber_scan(
+        &reading,
+        &OneRelease::default(),
+        &Stable::at("0.97.5"),
+        &store,
+        "2026-12-08T09:00:00Z",
+    );
+    assert_eq!(store.events(REPOSITORY).len(), 1);
+    (store, reading)
+}
+
+/// `stable` is where it was a minute ago: the store gains no event, and the
+/// report gives this run's answer and time, saying that nothing was written
+/// since timber answered as held. A pin that has since reached the head is
+/// no change of timber's answer either.
+#[test]
+fn timber_at_once_event_none_where_the_channel_has_not_moved() {
+    let (store, mut reading) = scanned_at_nine();
+    let timber = Stable::at("0.97.5");
+    let run = timber_scan(&reading, NoGitHub, &timber, &store, "2026-12-08T09:01:00Z");
+    assert_eq!(timber.asked.get(), 1);
+    assert_eq!(store.events(REPOSITORY).len(), 1);
+    assert!(run.held.read && !run.held.written, "{:?}", run.held);
+    let reason = run.held.reason.as_deref().unwrap();
+    assert!(reason.contains("timber answered as held"), "{reason}");
+    assert_eq!(newer_sluices(&run), vec!["0.97.5"]);
+    let sluice = dependency(&run, "pkg:github/boomdrivedev/sluice");
+    assert_eq!(sluice.lookups[0].asked_at, "2026-12-08T09:01:00Z");
+
+    reading.deps.dependencies[0].declarations[0].pin = Pin::Known("0.97.5".into());
+    let landed = timber_scan(&reading, NoGitHub, &timber, &store, "2026-12-08T09:02:00Z");
+    assert_eq!(store.events(REPOSITORY).len(), 1);
+    assert!(newer_sluices(&landed).is_empty());
+}
+
+/// `stable` moved to 0.97.6: the store gains one event that names no tier
+/// and holds timber's answer of 0.97.6 for sluice, and nothing of
+/// worktrunk's lookups.
+#[test]
+fn timber_at_once_event_one_where_the_channel_moved() {
+    let (store, reading) = scanned_at_nine();
+    for at_time in ["2026-12-08T09:01:00Z", "2026-12-08T09:02:00Z"] {
+        timber_scan(&reading, NoGitHub, &Stable::at("0.97.6"), &store, at_time);
+    }
+    let found = findings_of(&store);
+    assert_eq!(found.len(), 2);
+    let moved = &found[1];
+    assert_eq!(moved.began, "2026-12-08T09:01:00Z");
+    assert!(moved.tiers.is_empty(), "{:?}", moved.tiers);
+    let sluice = &moved.dependencies[0].lookups[0];
+    assert_eq!(sluice.lookup, "timber");
+    let versions: Vec<&str> = sluice
+        .releases
+        .iter()
+        .flatten()
+        .map(|r| r.version.as_str())
+        .collect();
+    assert_eq!(versions, vec!["0.97.6"]);
+    assert!(moved.dependencies[1].scanned.is_none());
+    assert!(moved.dependencies[1].lookups.is_empty());
+}
+
+/// Nothing answers at timber's address in two runs in turn: the first
+/// writes one event that holds the failure, and the second writes none. Its
+/// answer once timber is back is written again.
+#[test]
+fn timber_at_once_event_one_for_a_failure_seen_twice() {
+    let (store, reading) = scanned_at_nine();
+    let down = Stable::down("connection refused");
+    let first = timber_scan(&reading, NoGitHub, &down, &store, "2026-12-08T09:01:00Z");
+    assert!(first.held.written, "{:?}", first.held);
+    let second = timber_scan(&reading, NoGitHub, &down, &store, "2026-12-08T09:02:00Z");
+    assert!(!second.held.written, "{:?}", second.held);
+    let found = findings_of(&store);
+    assert_eq!(found.len(), 2);
+    let failed = found[1].dependencies[0].lookups[0].failed.as_deref();
+    assert!(failed.unwrap().contains("connection refused"), "{failed:?}");
+
+    let back = Stable::at("0.97.5");
+    let third = timber_scan(&reading, NoGitHub, &back, &store, "2026-12-08T09:03:00Z");
+    assert!(third.held.written, "{:?}", third.held);
+    assert_eq!(newer_sluices(&third), vec!["0.97.5"]);
+}
+
+/// The event of a channel that moved leaves `family`'s newest scan, its
+/// last complete scan and when it falls due as they were.
+#[test]
+fn timber_at_once_event_moves_no_tiers_times() {
+    let (store, reading) = scanned_at_nine();
+    let run = timber_scan(
+        &reading,
+        NoGitHub,
+        &Stable::at("0.97.6"),
+        &store,
+        "2026-12-08T10:00:00Z",
+    );
+    assert!(run.held.written, "{:?}", run.held);
+    let (held, _) = store.read(REPOSITORY).unwrap();
+    let family = &headwater_core::held::tiers(&reading, &held, "2026-12-08T10:00:00Z")["family"];
+    assert_eq!(
+        family,
+        &TierScans {
+            newest: Some("2026-12-08T09:00:00Z".into()),
+            last_complete: Some("2026-12-08T09:00:00Z".into()),
+            due: false,
+            due_at: Some("2026-12-09T09:00:00Z".into()),
+        }
+    );
+}
+
 /// The findings each event of `store` records for the repository.
 fn findings_of(store: &Memory) -> Vec<headwater_core::held::Findings> {
     store
@@ -2933,6 +3204,50 @@ fn s6_a_capture_an_hour_later_asks_nothing_and_offers_the_same_keys() {
     );
     assert_eq!(keys(&first).len(), 2);
     assert_eq!(keys(&later), keys(&first));
+}
+
+/// Two capture runs a minute apart, sluice pinned at 0.97.2 on timber's
+/// `stable`, which moved from 0.97.2 to 0.97.5 between them: the first
+/// offers no sluice, and the second offers 0.97.5 and asks no release
+/// lookup but timber.
+#[test]
+fn timber_at_once_capture_offers_a_channel_moved_within_the_hour() {
+    let mut reading = github_reading(
+        FAMILY_ON_STABLE,
+        &["boomdrivedev/sluice", "max-sixty/worktrunk"],
+    );
+    reading.deps.dependencies[0].declarations[0].pin = Pin::Known("0.97.2".into());
+    let keys = |report: Report| -> Vec<String> {
+        headwater_boomdrive::run(&[RepositoryReport {
+            repository: REPOSITORY.into(),
+            report,
+        }])
+        .captures
+        .iter()
+        .map(|c| c.offer.key.as_str().to_string())
+        .collect()
+    };
+    let store = Memory::default();
+    let worktrunk = "release/github/max-sixty/worktrunk/1.0.0";
+    let first = timber_scan(
+        &reading,
+        &OneRelease::default(),
+        &Stable::at("0.97.2"),
+        &store,
+        "2026-12-08T09:00:00Z",
+    );
+    assert_eq!(keys(first), vec![worktrunk]);
+    let second = timber_scan(
+        &reading,
+        NoGitHub,
+        &Stable::at("0.97.5"),
+        &store,
+        "2026-12-08T09:01:00Z",
+    );
+    assert_eq!(
+        keys(second),
+        vec!["release/github/boomdrivedev/sluice/0.97.5", worktrunk]
+    );
 }
 
 /// The text says on the line of a dependency `[updates] ignore` names that

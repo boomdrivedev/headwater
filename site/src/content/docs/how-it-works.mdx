@@ -111,7 +111,8 @@ cadence = "1d"
 identities = ["pkg:npm/lodash"]
 ```
 
-Each run scans the tiers that are due and reaches only their sources (15).
+Each run scans the tiers that are due and reaches only their sources, and
+timber for the packages on its channels (15).
 A tier is due where one of its dependencies was never scanned, where the
 newest scan of one was incomplete, or where its cadence has passed since
 its last complete scan began. Asked again before a tier falls due,
@@ -131,6 +132,40 @@ tier favorites (cadence 1d): not asked, newest scan 2026-12-08T09:00:00Z, due at
   lodash  pkg:npm/lodash  pins 4.17.20  1 newer
     4.17.21        patch      2021-02-20  https://www.npmjs.com/package/lodash/v/4.17.21
 ```
+
+A package on a timber channel has no cadence. timber runs on your own
+host and answers for a package's channel in one request, so each run asks
+it, whatever the package's tier, and a version is reported the moment its
+channel holds it. Such a package makes no tier due: a tier's due time and
+its scans are read from its other dependencies, and a tier of nothing but
+timber's packages is asked at every run. Take a tier that holds forge, on
+timber's `stable`, and lodash, on no channel:
+
+```toml
+[tiers.favorites]
+cadence = "1d"
+identities = ["pkg:github/acme/forge", "pkg:npm/lodash"]
+
+[[timber]]
+identities = ["pkg:github/acme/forge"]
+channel = "stable"
+```
+
+The first run, at 09:00, finds the tier due. It asks timber about forge
+and npm about lodash, and writes one event to its store, naming the tier.
+A run at 09:01 asks timber about forge again and npm nothing, and what it
+writes depends on timber's answer:
+
+- `stable` is where it was: the run writes nothing, and its report gives
+  forge with the time 09:01 and says so, `no tier was due by its cadence
+  and timber answered as held, so this run recorded nothing`.
+- `stable` has moved from 1.4.0 to 1.5.0: the report gives forge 1.5.0,
+  and the run writes one event that holds timber's answer and names no
+  tier, so the tier still falls due at 09:00 the next day.
+
+A failure is written the same way, once and not at each run it lasts.
+Where the binding does not bind `timber`, the package has its tier's
+cadence as any other does.
 
 What it holds stands in headwater's store for the drive,
 `headwater_<drive>`, kept for each repository of the drive by the owner
@@ -398,6 +433,29 @@ prefix, is refused, naming it, and so is a `[[git]]` entry that gives no
 channel, and the branch lookup alone about one on a branch, while the
 binding binds it.
 
+An entry also says what moving one of its pins means to whoever takes the
+repository's own releases. Where a repository carries a tool to others,
+as a flake that packages it does, the tool's new version is a fix or a
+feature of the repository's own release, and an entry says so with
+`commit`, one of `fix`, `feat` and `chore`:
+
+```toml
+[[timber]]
+prefixes = ["pkg:github/acme/"]
+channel = "stable"
+
+[[timber]]
+identities = ["pkg:github/acme/forge"]
+channel = "stable"
+commit = "fix"
+```
+
+`headwater bump` then commits forge's move as
+`fix(deps): bump forge from 1.4.0 to 1.5.0`, and the move of any other of
+acme's tools as `chore(deps): …`, the type of an entry that gives none
+and of a dependency no entry names. A type that is none of the three
+refuses the file.
+
 A dependency on a branch is pinned at the commit its locks record,
 where each lock records one and they agree; where two record different
 commits, its pin is unknown, naming both. The branch lookup lists the
@@ -421,20 +479,48 @@ release lookup about a dependency on a branch, which it reports as known
 to no lookup.
 
 `headwater bump` moves a dependency that has a dependency channel only
-to the channel's head. Before it moves one, it asks the channel's head,
-and where the release the parameters name is not that head, it names the
-dependency not moved, with the head, and moves the rest. It asks nothing
-about a dependency the checkout already pins at the release, or one on
-no channel:
+to the channel's head, which it asks before it moves anything. It asks
+nothing about a dependency on no channel.
+
+On a timber channel, the bump goes to the head as it is when the bump
+runs, whichever release its launch named. Say a repository pins forge at
+1.4.0 and a launch names 1.5.0, the head when the release was captured.
+Where `stable` has since moved on to 1.5.1, the bump moves forge there,
+and commits `chore(deps): bump forge from 1.4.0 to 1.5.1`:
 
 ```text
-not moved pkg:github/boomdrivedev/sluice 0.98.0: its dependency channel, timber stable, has its head at 0.97.5, not 0.98.0
-headwater bump: 0 moved, 0 met, 1 not moved, 0 with a step by hand
+$ headwater bump params.json
+$ mise use github:acme/forge@1.5.1
+moved pkg:github/acme/forge from 1.4.0 to 1.5.1: mise use github:acme/forge@1.5.1
+headwater bump: 1 moved, 0 met, 0 not moved, 0 with a step by hand
 ```
 
+No pin goes back. Where another repository pins forge at 1.5.0 already
+and `stable` was moved back to 1.4.0, the same launch moves nothing there,
+commits nothing and exits 4:
+
+```text
+met pkg:github/acme/forge: the checkout pins 1.5.0
+headwater bump: 0 moved, 1 met, 0 not moved, 0 with a step by hand
+```
+
+The steps by hand come from timber too, since the head may be past the
+release that the launch read them for. The bump reads the notes of each
+version, newer than the pin and up to the head, that any channel of the
+tool's component held, so it finds a step in a version that `beta` held
+and `stable` passed over. Where any of those notes cannot be read, or
+timber refuses one of the channels, it says that the notes are unread and
+exits 3, so someone looks. A version that no channel of the component ever
+held is not read for steps.
+
+Where timber does not answer, a dependency already at the release named is
+met, and any other is not moved, naming why. On a branch, the bump moves a
+dependency only where the release named is the branch's head, and names it
+not moved, with the head, where the branch has moved since.
+
 For a dependency on a timber channel, the bump spells each move at the
-tag the dependency's tag scheme spells for the release, the tag the
-timber lookup lists the channel's head at, so a flake input pinned at a
+tag the dependency's tag scheme spells for the channel's head, the tag
+the timber lookup lists it at, so a flake input pinned at a
 tag moves there, and a tool's archive inputs with it. Boomdrive's
 `flake.nix` takes flume's source on line 40 and its archives for
 `aarch64-darwin`, `aarch64-linux` and `x86_64-linux` on lines 44, 48

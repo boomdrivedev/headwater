@@ -20,7 +20,10 @@ for the component that the binding's `[[timber]]` entry names for it
 (record 0022). It asks
 each ecosystem's package manager, or deps.dev where none runs, beside
 GitHub's releases and timber, asks only the tiers that are due by their
-cadence, and keeps its held state in its store for the drive
+cadence, and timber at each run about each dependency on a timber
+channel, which has no cadence and makes no tier due
+(`headwater-scans-a-tier-only-once-its-cadence-has-passed`), writing such
+an ask only where its answer changed, and keeps its held state in its store for the drive
 (`stores/headwater_<drive>/` of `$XDG_STATE_HOME/headwater`, else
 `~/.local/state/headwater`), each release's notes in its data folder
 (`notes/` of `$XDG_DATA_HOME/headwater`, else `~/.local/share/headwater`),
@@ -29,7 +32,10 @@ pin of each dependency that has a dependency channel, a `[[timber]]`
 entry's channel or a `[[git]]` entry's branch, to that channel, through
 the timber lookup and the branch lookup (`crates/headwater-lookups`,
 `git.rs` and `channels.rs`), and writes nothing; `headwater bump` moves
-such a dependency only to its channel's head, and, where the channel is
+such a dependency only to its channel's head, on a timber channel the
+head as the bump runs, whichever release the parameters name, and never
+back, with the steps by hand from the notes of each version that any
+channel of the component held since the pin, and, where the channel is
 a timber channel, moves a flake input pinned at a tag to the tag of the
 head, and a tool's archive inputs with it, in one commit (record 0023). A dependency on a branch is
 pinned at the commit its locks record; a scan asks the branch lookup,
@@ -41,8 +47,13 @@ reports each, marked `ignored` (record 0018). `headwater capture`
 (`crates/headwater/src/capture.rs`) reads each checkout of the drive its
 configuration names, `--repo`, else `repositories`, else `repository`,
 and offers each release once, in `offered_to` to each repository that
-takes it, with the oldest pin's facts among them (`drive.rs` in the core;
-records 0019 to 0021). The store's events are
+takes it, with the oldest pin's facts among them and each lookup that
+lists it for any of them (`drive.rs` in the core; records 0019 to 0021).
+The plugin's default rules (`plugins/boomdrive/rules.toml`) start a bump
+at once for a patch or a minor that an advisory names or that a timber
+channel lists, the second in each repository of `offered_to`, gather any
+other patch or minor once a day, and send every other release to a
+person. The store's events are
 `schema/v1/`, whose Rust weir writes into
 `crates/headwater-store/src/events/`. OSV (C.5) is the advisory lookup
 bound: it answers for the Package URL types `npm`, `pypi`, `cargo`,

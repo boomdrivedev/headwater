@@ -97,6 +97,7 @@ fn answers() -> ChannelAnswers {
         Ok(ChannelAnswered::Timber(ChannelHeld {
             head: Some("0.31.2".into()),
             versions: vec!["0.31.0".into(), "0.31.2".into()],
+            ..ChannelHeld::default()
         })),
     );
     channels.insert(
@@ -695,6 +696,7 @@ fn stable_at_0_56_0() -> ChannelAnswers {
             Ok(ChannelAnswered::Timber(ChannelHeld {
                 head: Some("0.56.0".into()),
                 versions: vec!["0.56.0".into()],
+                ..ChannelHeld::default()
             })),
         )]),
     }

@@ -74,11 +74,24 @@ impl Query {
 
 /// What a timber channel held: each version its head and the promotions
 /// of its chain moved it to, oldest first and each once, and its head; an
-/// empty channel held none and has no head.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+/// empty channel held none and has no head. Beside them, for the bump,
+/// the notes of each version that any channel of its component held.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct ChannelHeld {
     pub head: Option<String>,
     pub versions: Vec<String>,
+    /// The bump's alone: no answer of the check gives them.
+    #[serde(skip)]
+    pub notes: ComponentNotes,
+}
+
+/// The notes of each version that any channel of one component held, each
+/// version once, and why each channel that could not be read was not, since
+/// the versions it held, and so their notes, are then unknown.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ComponentNotes {
+    pub versions: Vec<(String, NotesAnswer)>,
+    pub refused: Vec<String>,
 }
 
 /// What a branch answers of one commit: its head, and whether the commit
@@ -149,7 +162,10 @@ impl ChannelAnswers {
     ) -> ChannelAnswer {
         match self.of(identity, channel) {
             Err(why) => ChannelAnswer::Unreached(why),
-            Ok(ChannelAnswered::Timber(held)) => ChannelAnswer::Held(held.clone()),
+            Ok(ChannelAnswered::Timber(held)) => ChannelAnswer::Held(ChannelHeld {
+                notes: ComponentNotes::default(),
+                ..held.clone()
+            }),
             Ok(ChannelAnswered::Branch(branch)) => {
                 let Some(commit) = commit else {
                     return ChannelAnswer::Unreached(format!(
@@ -182,6 +198,16 @@ impl ChannelAnswers {
         match self.of(identity, channel)? {
             ChannelAnswered::Timber(held) => Ok(held.head.clone()),
             ChannelAnswered::Branch(branch) => Ok(Some(branch.head.clone())),
+        }
+    }
+
+    /// The notes of each version that any channel of the component of
+    /// `channel` held for `identity`: none of a branch, or of a channel
+    /// that was not reached.
+    pub fn notes(&self, identity: &Identity, channel: &DependencyChannel) -> ComponentNotes {
+        match self.of(identity, channel) {
+            Ok(ChannelAnswered::Timber(held)) => held.notes.clone(),
+            Ok(ChannelAnswered::Branch(_)) | Err(_) => ComponentNotes::default(),
         }
     }
 }
