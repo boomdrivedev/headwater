@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 57,
+  "branch": "bolt/headwater-starts-a-bump-at-once",
+  "head": "30741cf0a1eaab475043889190a6bea7ce59d788",
+  "from": {
+    "agent": "change/a-version-from-a-timber-channel-starts-its-bump-at-once",
+    "worktree": "change/a-version-from-a-timber-channel-starts-its-bump-at-once",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/change--a-version-from-a-timber-channel-starts-its-bump-at-once",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-23T17:07:35Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "cceda277efadabbef49e6cbb77462bc0906d602e",
+    "on": "72fb76f2e9faf467558ea5f24e4f2c7c920d79d6",
+    "submissions": [
+      57
+    ]
+  },
+  "result": "passed",
+  "landed_as": "4b27be06a07e1b80e1e97238bd781bcc039525a9",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 96000,
+  "span": "00-dc00fcd6bd921bb8477aec17129a0576-c69591ebc1d9987c-01"
+}

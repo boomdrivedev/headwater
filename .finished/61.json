@@ -1,0 +1,30 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 61,
+  "branch": "bolt/headwater-starts-a-bump-at-once",
+  "head": "eae738464b5bf229afd9454f70411ab99a7a1c71",
+  "from": {
+    "agent": "main",
+    "worktree": "main",
+    "head": "main",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-23T18:30:11Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "withdrawn",
+  "tested": {
+    "combination": "9e8e7a8e85aa9866090dbd7d73e62dddbc17fb74",
+    "on": "4b27be06a07e1b80e1e97238bd781bcc039525a9",
+    "submissions": [
+      61
+    ]
+  },
+  "withdrawn": {
+    "by": "operator",
+    "at": "2026-12-23T18:31:33Z"
+  },
+  "under_test_ms": 44000,
+  "span": "00-2831eec5c081e21a47380f8f64953b5c-eeaadf3dcd531649-01"
+}

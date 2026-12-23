@@ -1,0 +1,30 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/headwater-starts-a-bump-at-once",
+  "log": "sluice/log@1",
+  "base": "4b27be06a07e1b80e1e97238bd781bcc039525a9",
+  "verified": true,
+  "covered_by": {
+    "at": "4b27be06a07e1b80e1e97238bd781bcc039525a9",
+    "result": "passed",
+    "ran": 4,
+    "replayed": 29
+  },
+  "window": 4,
+  "next_place": 4,
+  "next_candidate": 3,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "4b27be06a07e1b80e1e97238bd781bcc039525a9",
+  "made_from": "main",
+  "kept": "2026-12-23T18:31:38Z",
+  "pool_starts": {
+    "forge": [
+      5,
+      4
+    ]
+  }
+}
