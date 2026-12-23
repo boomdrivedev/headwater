@@ -15,7 +15,7 @@ and says by its exit whether the place may land with no agent
 `headwater bump <params>` SHALL read the parameters file that its one
 argument names, and the checkout that `--repo` names, else the current
 directory. It SHALL reach no lookup but the dependency channel of a
-dependency it is about to move, and SHALL change no file outside the
+dependency the parameters name, and SHALL change no file outside the
 checkout (66; section 9;
 `dependency-channels-are-named-in-headwater-and-checked-in-the-merge-gate`).
 
@@ -77,14 +77,14 @@ anything, so each commit it makes holds its own move alone.
 
 The bump SHALL move each dependency once, to the newest of the item's
 releases of it by the dependency's version rules, of two it cannot order
-the later in the parameters, taking the dependencies in the order of
-their first release in the parameters. That release's
-`host-steps` SHALL stand for the dependency, since it names each step
-from the pin.
+the later in the parameters, or, on a timber channel, to the channel's
+head, taking the dependencies in the order of their first release in the
+parameters. Off a timber channel, that release's `host-steps` SHALL
+stand for the dependency, since it names each step from the pin.
 
 #### Scenario: Two releases of sluice in one item
 
-- **WHEN** the parameters name sluice 0.97.5, then flume 0.31.0, then sluice 0.98.0
+- **WHEN** the parameters name sluice 0.97.5, then flume 0.31.0, then sluice 0.98.0, and neither is on a channel
 - **THEN** the bump moves sluice to 0.98.0 and then flume to 0.31.0, and moves sluice once
 
 ### Requirement: The bump spells each move from the checkout
@@ -103,12 +103,12 @@ parameters carry, its `move` among them (66;
 ### Requirement: A release the checkout already pins is met
 
 The bump SHALL move nothing for a dependency whose pin in the checkout is
-the release or newer than it, by the dependency's version rules, and
-SHALL say that the checkout pins it.
+the release it would move to or newer than it, by the dependency's
+version rules, and SHALL say that the checkout pins it.
 
 #### Scenario: sluice moved already
 
-- **WHEN** the checkout pins sluice at 0.98.0, and the parameters name sluice 0.97.5
+- **WHEN** the checkout pins sluice at 0.98.0, sluice is on no channel, and the parameters name sluice 0.97.5
 - **THEN** the bump moves nothing for sluice, and says that the checkout pins sluice at 0.98.0
 
 ### Requirement: A dependency the bump cannot move is named
@@ -151,10 +151,10 @@ the bump's own.
 
 The bump SHALL commit each dependency that reached its release as one
 commit of the tracked files the moves changed, and of no untracked file,
-its subject `chore(deps): bump <name> from <pin> to <version>`. A
-dependency not moved SHALL have the tracked files its moves changed
-restored to the last commit, so the next dependency's commit holds its
-own move alone.
+its subject `<type>(deps): bump <name> from <pin> to <version>`, the type
+the one its dependency channel's entry gives, else `chore`. A dependency
+not moved SHALL have the tracked files its moves changed restored to the
+last commit, so the next dependency's commit holds its own move alone.
 
 #### Scenario: A move that reaches its release
 
@@ -166,12 +166,17 @@ own move alone.
 - **WHEN** the move run for acme-cli edits the watch list and exits 1, and a later move for zod reaches its release
 - **THEN** the watch list is as the last commit holds it, and zod's commit holds zod's change alone
 
+#### Scenario: An entry that gives the type
+
+- **WHEN** the `[[timber]]` entry that names flume holds `commit = "fix"`, and flume moves from 0.56.0 to 0.57.0
+- **THEN** the commit's subject is `fix(deps): bump flume from 0.56.0 to 0.57.0`
+
 ### Requirement: The steps by hand of each moved dependency are named
 
 For each dependency that it moved, the bump SHALL print each step by hand
-that its release's `host-steps` gives, naming the dependency and the
-release, and where `host-steps` is `unread`, SHALL say that the notes of
-a release since the pin could not be read
+since its pin, naming the dependency and the release it moved to, and
+where those are `unread`, SHALL say that the notes of a release since the
+pin could not be read
 (`an-update-lands-with-no-agent-only-where-no-release-asks-a-step-by-hand`).
 
 #### Scenario: A step named since the pin
@@ -187,10 +192,10 @@ a release since the pin could not be read
 ### Requirement: The exit says how the bump ended
 
 The bump SHALL exit 2 where it refused, else 1 where a dependency was not
-moved, else 3 where a moved dependency's `host-steps` is not `none`, else
-4 where it moved nothing, every dependency met, else 0. Its last line
-SHALL count the dependencies moved, met and not moved, and those with a
-step by hand.
+moved, else 3 where a moved dependency's steps by hand are not `none`,
+else 4 where it moved nothing, every dependency met, else 0. Its last
+line SHALL count the dependencies moved, met and not moved, and those
+with a step by hand.
 
 #### Scenario: Moved with no step by hand
 
@@ -209,17 +214,16 @@ step by hand.
 
 #### Scenario: Nothing left to move
 
-- **WHEN** the checkout already pins every release that the parameters name
+- **WHEN** the checkout already pins every release that the bump would move to
 - **THEN** the bump exits 4, and commits nothing
 
 ### Requirement: A dependency moves only to its dependency channel's head
 
-Before it moves a dependency that has a dependency channel, the bump
-SHALL ask the channel's head, and SHALL move it only where the release
-the parameters name is that head: a timber channel's head version, by
-the dependency's version rules, or a branch's head commit. Otherwise it
-SHALL name the dependency not moved, with the head or why the channel
-was not reached
+The bump SHALL move a dependency that has a dependency channel only to
+the head it asks that channel for: on a timber channel, whichever
+release the parameters name, and on a branch, only where the parameters
+name the head commit. Otherwise it SHALL name the dependency not moved,
+with the head or why the channel was not reached
 (`dependency-channels-are-named-in-headwater-and-checked-in-the-merge-gate`).
 
 #### Scenario: The head of stable
@@ -229,18 +233,23 @@ was not reached
 
 #### Scenario: A channel that has moved since the capture
 
-- **WHEN** the parameters name sluice 0.98.0, and `stable` was moved back to 0.97.5 after the capture
-- **THEN** the bump moves nothing for sluice, naming it not moved since `stable`'s head is 0.97.5, and exits 1
+- **WHEN** the checkout pins sluice at 0.97.2, the parameters name sluice 0.98.0, and `stable`'s head is now 0.98.1
+- **THEN** the bump moves sluice to 0.98.1, and its commit is `chore(deps): bump sluice from 0.97.2 to 0.98.1`
 
 #### Scenario: A channel that cannot be asked
 
-- **WHEN** the parameters name sluice 0.98.0, the binding names sluice for timber's `stable`, and nothing answers at timber's address
+- **WHEN** the checkout pins sluice at 0.97.2, the parameters name sluice 0.98.0, the binding names sluice for timber's `stable`, and nothing answers at timber's address
 - **THEN** the bump moves nothing for sluice, naming it not moved with the address, and goes on with the next dependency
 
 #### Scenario: A release the checkout already pins
 
-- **WHEN** the checkout pins sluice at 0.98.0, and the parameters name sluice 0.98.0
-- **THEN** the bump says that the checkout pins sluice at 0.98.0, and asks no channel about sluice
+- **WHEN** the checkout pins sluice at 0.98.0, the parameters name sluice 0.98.0, and `stable`'s head is 0.98.0
+- **THEN** the bump says that the checkout pins sluice at 0.98.0, and moves nothing for sluice
+
+#### Scenario: A branch that has moved since the capture
+
+- **WHEN** the parameters name schemas at `1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9`, and its branch's head is now `c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00`
+- **THEN** the bump names schemas not moved, with that head
 
 ### Requirement: A dependency on a branch is met or moved by its commit
 
@@ -324,3 +333,82 @@ and restore its tracked files
 
 - **WHEN** flume's moves leave `flake.lock` recording `flume` and two archive inputs at `v0.57.0`, and the address of `flume-aarch64-linux` at the tag `v0.56.0`
 - **THEN** the bump names flume not moved, its pin 0.56.0 short of 0.57.0, and `flake.nix` and `flake.lock` are as the last commit holds them
+
+### Requirement: No pin goes back with a timber channel
+
+Where a timber channel's head is a dependency's pin or older, by its
+version rules, the bump SHALL meet it and move nothing, whichever
+release the parameters name
+(`no-pin-goes-back-with-a-channel-and-a-fix-goes-out-as-a-new-version`).
+
+#### Scenario: A channel moved back
+
+- **WHEN** the checkout pins sluice at 0.98.0, the parameters name sluice 0.98.1, and `stable` was moved back to 0.97.5 after the capture
+- **THEN** the bump says that the checkout pins sluice at 0.98.0, commits nothing and exits 4
+
+#### Scenario: The head already pinned
+
+- **WHEN** the checkout pins sluice at 0.98.1, the parameters name sluice 0.98.0, and `stable`'s head is 0.98.1
+- **THEN** the bump says that the checkout pins sluice at 0.98.1, and exits 4
+
+### Requirement: A pin at the release named still follows its timber channel
+
+The bump SHALL ask a timber channel's head for each dependency the
+parameters name whose pin it knows, one already at the release named
+among them, and move that one where the head is newer. Where the channel
+is not reached, it SHALL meet a dependency already at the release named.
+
+#### Scenario: The head is newer still
+
+- **WHEN** the checkout pins sluice at 0.98.0, the parameters name sluice 0.98.0, and `stable`'s head is 0.98.1
+- **THEN** the bump moves sluice to 0.98.1
+
+#### Scenario: timber down
+
+- **WHEN** the checkout pins sluice at 0.98.0, the parameters name sluice 0.98.0, and nothing answers at timber's address
+- **THEN** the bump says that the checkout pins sluice at 0.98.0, and exits 4
+
+### Requirement: The steps to a timber channel's head come from timber
+
+For a dependency on a timber channel, the bump SHALL take the steps by
+hand from the notes of each version, newer than the pin and no newer than
+the head, that any timber channel of its component held. It SHALL take
+them as `unread` where any of those notes are unread, and SHALL read
+nothing of the parameters' `host-steps`
+(`an-update-lands-with-no-agent-only-where-no-release-asks-a-step-by-hand`).
+
+#### Scenario: A step in a version between
+
+- **WHEN** the checkout pins sluice at 0.97.2, `stable` held 0.97.5 and then 0.98.0, 0.97.5's notes name the step `Move queue.toml to sluice.toml on each host.`, 0.98.0's name none, and the parameters name sluice 0.98.0 with `host-steps` `none`
+- **THEN** the bump moves sluice to 0.98.0, prints that step, and exits 3
+
+#### Scenario: A version that stable passed over
+
+- **WHEN** the checkout pins sluice at 0.97.2, `beta` held 0.97.5 and then 0.98.0, `stable` was promoted from 0.97.2 to 0.98.0, and 0.97.5's notes name a step
+- **THEN** the bump moves sluice to 0.98.0, prints that step, and exits 3
+
+#### Scenario: Notes timber could not render
+
+- **WHEN** the checkout pins sluice at 0.97.2, `stable`'s head is 0.98.0, and timber's status refuses the notes of 0.97.5, which `stable` held
+- **THEN** the bump moves sluice to 0.98.0, says that the notes of a version since the pin could not be read, and exits 3
+
+#### Scenario: Another channel that did not answer
+
+- **WHEN** the checkout pins sluice at 0.97.2, `stable`'s head is 0.98.0, and timber's status refuses `beta`'s chain
+- **THEN** the bump moves sluice to 0.98.0, says that the notes of a version since the pin could not be read, and exits 3
+
+#### Scenario: A step the pin is past
+
+- **WHEN** the checkout pins sluice at 0.97.5 in the same case
+- **THEN** the bump moves sluice to 0.98.0, names no step, and exits 0
+
+### Requirement: A head of no version's form is not moved to
+
+The bump SHALL move nothing to a timber head whose version holds a
+character that a parameter's `version` may not hold, and SHALL name the
+dependency not moved, since a move is text that a shell reads.
+
+#### Scenario: A head that holds a shell's words
+
+- **WHEN** `stable`'s head of sluice reads `0.98.0;touch pwned`
+- **THEN** the bump names sluice not moved, naming that head, and runs no move
