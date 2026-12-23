@@ -56,6 +56,11 @@ longer than timber waits for the event
 - **WHEN** a run was handed no number
 - **THEN** no question of it names an event
 
+#### Scenario: timber holds the event
+
+- **WHEN** a run hands the event 4190, which moved sluice's `stable` from 0.97.5 to 0.98.0, and timber answers once its copy holds it
+- **THEN** the lookup lists 0.98.0
+
 ### Requirement: An event that timber does not hold leaves each package unread
 
 Where timber answers that its copy of the store does not hold the event

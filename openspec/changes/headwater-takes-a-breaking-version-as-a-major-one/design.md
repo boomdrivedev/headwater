@@ -28,16 +28,22 @@ Checked in each repository's code on 2026-12-23. The build starts once 1
 and 2 stand. Until 3 and 4 do, a run is handed no number and works as
 today, so they hold back no task.
 
-| | Need | From | Today |
-|---|---|---|---|
-| 1 | headwater asks the `versions` question on `drive-store.sock` for a timber package, with the drive, and reads each version's notes as text, absent or unreadable | this bolt, `a-bump-takes-only-the-version-that-was-judged` | Not written. `timber.rs` reads `status.json`. |
-| 2 | Each version in that answer says yes, no or nothing of a breaking change | timber, `bolt/timber-says-which-versions-break-something`, `each-version-says-whether-it-breaks-something` | Not written. `VersionHeld` at `43a02c014` has no such field. |
-| 3 | The name by which a run is handed the number of its event | weir, `a-run-names-its-event-and-what-it-did-not-take` | Not written. At `98e8beb7`, `Declaration` reads `news`, and `Invocation` hands no number. |
-| 4 | A run is handed that number | millpond, `millpond-host-runs-each-source-when-news-of-it-comes` | A plan alone, on its branch. It says the variable `CAPTURE_NEWS`. |
+| | Need | From | Today | First published version |
+|---|---|---|---|---|
+| 1 | headwater asks the `versions` question on `drive-store.sock` for a timber package, with the drive, and reads each version's notes as text, absent or unreadable | this bolt, `a-bump-takes-only-the-version-that-was-judged` | No commit. `timber.rs` reads `status.json`. | ships with this change |
+| 2 | Each version in that answer says yes, no or nothing of a breaking change | timber, `bolt/timber-says-which-versions-break-something`, `each-version-says-whether-it-breaks-something` | No commit: its branch is at timber's main, `da98e2c33`. `VersionHeld` at `43a02c014` has no such field. | none; the newest timber is `v0.27.1-pre.4` |
+| 3 | The name by which a run is handed the number of its event | weir, `a-run-names-its-event-and-what-it-did-not-take` | A plan alone, `053b770e`: `invocation` takes `news: Option<u64>`, and the run finds it in the variable `CAPTURE_NEWS`, in decimal digits. | none |
+| 4 | A run started at once by timber's news, and handed that number | millpond, `millpond-host-runs-each-source-when-news-of-it-comes`, on a weir that holds `f8a80e11` (weir `v0.7.0` or newer) and need 3 | A plan alone, `71c2dc0`. millpond's main and its newest version, `v0.4.0`, pin weir `d9d6029e`, which reads no `news`. | none |
+
+Two least versions stand beside the headwater that ships this: the first
+timber that holds need 2, and the first millpond that holds need 4.
+Neither is published. Tasks 2.1 and 4.3 write each into this table once it
+is, and Boomdrive's set takes the three together.
 
 timber's half of the event is written: `Question` at `43a02c014` takes
 `event`, from protocol 8 on, and refuses a field that it does not know.
-No published version of timber holds it yet.
+It is on `bolt/timber-says-what-caused-each-version`, and no published
+version holds it yet. The timber that holds need 2 must hold it too.
 
 ## Goals / Non-Goals
 
@@ -174,8 +180,10 @@ into the source of timber's answers that the capture's `Lookups` hold.
 The source is made once for a run and shared by every checkout. `scan`,
 `check` and `bump` make theirs with none.
 
-Where weir names the number otherwise, or hands it as an argument, task
-4.2 takes weir's form.
+weir's plan puts the number in the environment and not on the command
+line, so that an adapter that does not know it runs as before. weir drops
+it for a declaration that names no `news`, so D8 comes with it. Task 4.2
+reads the name from weir's landed code.
 
 - Not taken: moving headwater's weir for the constant. The pin
   `d9d6029e` is 216 commits behind, with breaking changes of the store's
@@ -190,15 +198,24 @@ the run with no ask. A drive with ten checkouts would else wait 30
 seconds for each package of each. Any other unreadable answer is that
 repository's alone. The read of the socket waits 60 seconds.
 
-An unreached package is a failure in the run's completion today, so
-millpond runs the source again and keeps the news as unread. Nothing is
-added for that.
+An unreached package is a failure in the run's completion today.
+millpond's plan moves its position only at a run that named no failure, so
+the news stays unread and the source runs again, after one minute and then
+ever more seldom. So the run never says "nothing new" of a repository that
+timber did not answer for.
+
+- Not taken: an end of the whole run with a failure at the first such
+  answer. millpond would try it again just the same. The packages that
+  timber does not publish would lose what the run already read of them.
 
 ### D8. The adapter says which news runs it
 
-`adapter.toml` gains `news = "timber"`. weir's reader at the pin ignores
-a field it does not know, and so does a millpond that does not know it,
-so the line can land first.
+`adapter.toml` gains `news = "timber"`. No published millpond refuses the
+line: `read_declarations` ignores a field it does not know at each weir
+that a millpond version pins, `63c99591`, `76604699`, `7f6a3467` and
+`d9d6029e`. Such a millpond runs the source on its schedule, as today. So
+the line can land before need 4, and the least millpond is the first that
+acts on it, not the first that reads past it.
 
 ### D9. Where the decisions stand
 

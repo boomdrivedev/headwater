@@ -85,5 +85,9 @@ None.
   stands as it is.
 - A record in `docs/adr/`, the site's how-it-works and how-it-fits pages,
   the README and CLAUDE.md.
+- Beside it, the first published timber that says which version breaks
+  something, and, for a run at once, the first published millpond that acts
+  on `news`. The design names both. Neither is published on 2026-12-23. With
+  an older millpond the source runs on its schedule.
 - No change of the store's schema, no new event and no new dependency.
 - The report's JSON gains one field, `breaks`, in each release.

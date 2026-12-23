@@ -120,3 +120,8 @@ the news still counts as unread.
 
 - **WHEN** a run is handed the event 4190, `acme/web-app` pins sluice on timber's `stable`, timber answers that this computer does not hold event 4190 of `timber_d1` yet, and the kept answer for sluice is 0.97.5
 - **THEN** the run offers 0.97.5 as before, and its completion fails sluice with the why `acme/web-app: timber: ` and timber's words
+
+#### Scenario: Nothing kept to give
+
+- **WHEN** timber answers so, and the store keeps no answer for sluice
+- **THEN** the run offers nothing for sluice, and its completion still fails sluice with timber's words
