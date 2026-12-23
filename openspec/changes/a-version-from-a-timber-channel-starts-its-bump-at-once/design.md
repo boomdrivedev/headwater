@@ -159,24 +159,7 @@ Not taken: a table of its own. It would need its own matching rule beside
 the channel's. Not taken: any Conventional Commits type, since the three
 are what the decision names, and a word outside them is likely a slip.
 
-### D6. Exit 4 is version 2 of the kind
-
-A lock records a kind's content by its hash, so a repository that locked
-`bump@1` would be refused a changed `bump@1`. The new end goes into
-`kinds/bump@2/`, beside an unchanged `bump@1`. `bump@2` is `bump@1` with
-one more transition of `move`, to a final state that submits nothing, and
-its `carry.md` no longer speaks of exit 4. A rule names `headwater/bump`
-with no version, which is the newest the source holds.
-
-The transition's guard, the final state's form and the way a kind that
-lands allows an end with nothing submitted are flume's to name. The last
-task group reads them from the specs of the flume version that holds
-them. weir's kinds crate parses the kind, so the group moves headwater's
-pin of weir to a revision that parses the new form where the pinned one
-does not. All else in this change works without the group: exit 4
-reaches `carry`, whose prompt settles it today.
-
-### D7. Where the decisions stand
+### D6. Where the decisions stand
 
 These decisions are this change's own, and stay in this design. Each
 rule that binds other work is already an accepted claim, so nothing is
@@ -197,17 +180,14 @@ changes the bump rewrites that part of it.
   last answer is held and reported with its time, one event records the
   failure, and no other package's cadence is touched.
 - [Two bumps for one tool, one for each of two versions close together] →
-  The second finds the head pinned once the first lands, and exits 4. A
-  bump that raced the first conflicts, which `fix` takes as today.
-- [A launch by `headwater/bump` is refused where only `bump@1` is
-  locked] → The last group's page says to lock `headwater/bump@2` with
-  the plugin's update.
+  The second finds the head pinned once the first lands, and exits 4,
+  which goes to `carry`, whose prompt settles it as today. A bump that raced
+  the first conflicts, which `fix` takes as today.
 
 ## Migration Plan
 
 Each group lands on the bolt and works alone. A drive then takes the new
-rule into its policy before `release-bump`. A repository that carries
-tools to others adds `commit = "fix"` to the entries it chooses. The last
-group waits for flume's version, then each lock takes
-`headwater/bump@2`. Taking the rule out of the policy returns a drive to
+rule into its policy before `release-bump`, and the two advisory rules
+again. A repository that carries tools to others adds `commit = "fix"` to
+the entries it chooses. Taking the rule out of the policy returns a drive to
 the daily bump.

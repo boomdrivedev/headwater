@@ -8,8 +8,8 @@ ran and passed, never when the filter matched none. Each test this change
 adds begins its name with `timber_at_once_`, then the part it tests. No
 test runs Nix or reaches the network: timber's status is JSON written in
 the test. No task reads a Markdown file for its words (record 0001): a
-page, a README or a record is read by hand. Groups 1 to 5 need nothing
-outside this repository; group 6 waits on flume.
+page, a README or a record is read by hand. No group needs anything
+outside this repository.
 
 ## 1. A repository gives the type of the commit
 
@@ -41,14 +41,3 @@ outside this repository; group 6 waits on flume.
 
 - [x] 5.1 Add `release-channel-bump` to `plugins/boomdrive/rules.toml`, third, as design D1 gives it, with a comment that says why it has no window and no repository, and make the two advisory rules pass by `known to no lookup` and `pin unknown` as they pass by `none` and `unread` (default-rules spec: the plugin holds its rules as a policy weir reads, a release an advisory names comes first, a patch or a minor from a timber channel starts its bump at once, a patch or a minor goes to the bump gathered once a day, every capture of headwater's matches one rule). In `plugins/boomdrive/tests/rules.rs`, hold `default_rules_read_as_a_policy` to the five rules, give `default_rules_send_every_capture` the lookups `timber` and `npm`, and add `timber_at_once_rule_launches_in_each_repository_offered` and `timber_at_once_rule_leaves_a_major_to_a_person`. Verify with `sluice exec main -- moon run plugin-boomdrive:test-files -- --test rules`.
 - [x] 5.2 In the site's how-it-fits page, give the new rule beside `release-bump`, say that a drive's policy takes it before `release-bump`, and that its launch needs a millpond that starts a rule's work in each repository of `offered_to`; say in the README and CLAUDE.md's account what the default rules now do. Verify with `sluice exec main -- moon run site:build`; the README and CLAUDE.md are read by hand.
-
-## 6. A bump with nothing left to do ends by itself
-
-This group starts once a version of flume holds the end that flume's
-change `flume-gives-a-script-the-revision-that-its-change-conflicts-with`
-gives a command stage for nothing to do. Until then its tasks stay open,
-and exit 4 goes to `carry`.
-
-- [ ] 6.1 Read, in the `openspec/specs/` of the flume version that holds the end, the name of a command stage's end for nothing to do, the exit that gives it, the form of a final state that submits nothing and how a kind that lands declares it, and correct this change's bump-kind delta where flume's words differ. Where weir's kinds crate at headwater's pin does not parse the form, move the pin of weir in `Cargo.toml` and `Cargo.lock` to a revision that does. Verify with `devenv shell -- openspec validate a-version-from-a-timber-channel-starts-its-bump-at-once --strict` and `sluice exec main -- moon run plugin-boomdrive:lint`.
-- [ ] 6.2 Add `plugins/boomdrive/kinds/bump@2/`, `bump@1`'s package at version 2 with `move`'s end for nothing to do going to the final state that submits nothing, and its `prompts/carry.md` with no word of exit 4; leave `kinds/bump@1/` as it is (design D6; bump-kind spec: the plugin holds one package of the kind, the place lands with no agent only where the bump passes, a bump with nothing left to move ends its place). In `plugins/boomdrive/tests/kind.rs`, read both packages in `bump_kind_reads_as_flume_reads_it`, and add `timber_at_once_kind_ends_with_nothing_left_to_move` and `timber_at_once_kind_sends_every_other_end_to_carry`. Verify with `sluice exec main -- moon run plugin-boomdrive:test-files -- --test kind`.
-- [ ] 6.3 In the site's how-it-fits page, give the kind's statechart as version 2 has it, say that a bump with nothing left to do ends its place, and say that a repository or host locks `headwater/bump@2`; say the same in the README. Verify with `sluice exec main -- moon run site:build`; the README is read by hand.

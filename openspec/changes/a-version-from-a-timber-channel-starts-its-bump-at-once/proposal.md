@@ -38,18 +38,9 @@ say that such a bump starts at once.
 - **A repository gives the type of the commit.** A `[[timber]]` or
   `[[git]]` entry of `.config/headwater.toml` may hold `commit`, one of
   `fix`, `feat` and `chore`; it is `chore` where the entry holds none.
-- **A bump with nothing left to do ends by itself.** Version 2 of the
-  kind `headwater/bump` ends the place on the bump's exit 4, with
-  nothing submitted, no agent and no wait on a caller.
 
-The last part waits on flume. flume's change
-`flume-gives-a-script-the-revision-that-its-change-conflicts-with`, in
-its bolt `a-script-can-make-its-change-again-after-a-conflict`, gives a
-command stage an end for nothing to do and a kind that lands an end with
-nothing submitted, and settles their names. The kind's part is the last
-task group. It starts once a version of flume holds that end, and takes
-the names from flume's specs. Until that group is done, exit 4 goes to
-the agent stage `carry`, as it does today.
+The kind `headwater/bump@1` stands as it is: a bump that finds nothing to
+move exits 4, which goes to the agent stage `carry`.
 
 Out of scope, each waiting on another change:
 
@@ -61,9 +52,9 @@ Out of scope, each waiting on another change:
 - **News that runs the source.** The adapter's `news = "timber"` waits
   on millpond's reading of it
   (`a-channels-move-runs-each-source-that-reads-it-within-a-minute`).
-- **A bump made again on a conflict.** The bump's own part waits on the
-  flume change above, which gives the script the revision. A conflict
-  goes to the stage `fix` as today.
+- **A bump made again on a conflict.** The bump's own part waits on
+  flume's `flume-gives-a-script-the-revision-that-its-change-conflicts-with`.
+  A conflict goes to the stage `fix` as today.
 - **No circle of bumps.** It waits on timber's index carrying what caused
   each version (`each-version-carries-the-path-of-what-caused-it`).
 - **Telling a drive of a move back.** The line in the inbox waits on a
@@ -92,18 +83,15 @@ None.
   held, for the bump.
 - `release-bumps`: the move to a timber channel's head at the run, the
   steps by hand since the pin from timber, and the commit's type.
-- `bump-kind`: version 2, which ends a place with nothing left to move.
 
 ## Impact
 
-- `plugins/boomdrive`: `rules.toml`, `src/bump.rs`, and
-  `kinds/bump@2/` beside `kinds/bump@1/`.
+- `plugins/boomdrive`: `rules.toml`, `src/bump.rs` and `src/lib.rs`.
 - `crates/headwater-core`: `config.rs`, `held.rs`, `report.rs`,
   `drive.rs` and `seams.rs`.
 - `crates/headwater-lookups`: `timber.rs` and `channels.rs`.
 - `crates/headwater`: `scan.rs` and the bump in `main.rs`.
 - A drive that took the default rules into its own policy takes the new
-  rule there, before `release-bump`; a repository or host that locks
-  `headwater/bump@1` locks `headwater/bump@2`.
+  rule there, before `release-bump`, and the two advisory rules again.
 - Docs: the site's how-it-works and how-it-fits pages, the README,
-  CLAUDE.md and record 0023.
+  CLAUDE.md and the records 0013, 0017, 0020 and 0023.
