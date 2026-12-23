@@ -136,7 +136,7 @@ enum Command {
         json: bool,
     },
     /// The kind headwater/bump's one script: move each dependency the
-    /// parameters name to its release, as the checkout spells its move,
+    /// parameters name to its release, or to its timber channel's head, as the checkout spells its move,
     /// and commit each; the exit says whether the place may land with no
     /// agent
     Bump {
@@ -180,17 +180,18 @@ fn ack(
     Ok(given)
 }
 
-/// `plan` with each move of a dependency that has a dependency channel
-/// held to the channel's head, each channel asked once; nothing is asked
-/// where no planned move has one.
-fn held_to_heads(
-    plan: bump::Plan,
+/// The plan of the bump that `params` ask of the checkout `repo`: the head
+/// of each dependency channel it turns on asked first, each channel once,
+/// then each dependency's move spelled to where it may go. Nothing is asked
+/// where no dependency named has a channel.
+fn planned(
+    params: &Params,
     reading: &headwater_core::Reading,
     repo: &std::path::Path,
 ) -> bump::Plan {
-    let asked = bump::asks(&plan, reading);
+    let asked = bump::asks(params, reading);
     if asked.is_empty() {
-        return plan;
+        return bump::plan(params, reading, &[]);
     }
     let lookups = check::Lookups::default();
     let channels = Channels {
@@ -202,11 +203,12 @@ fn held_to_heads(
         .into_iter()
         .map(|asked| bump::Head {
             head: answers.head(&asked.identity, &asked.channel),
+            notes: answers.notes(&asked.identity, &asked.channel),
             identity: asked.identity,
             channel: asked.channel,
         })
         .collect();
-    bump::hold_to_heads(plan, &heads)
+    bump::plan(params, reading, &heads)
 }
 
 fn main() -> ExitCode {
@@ -361,8 +363,7 @@ fn main() -> ExitCode {
                 Ok(text) => match Params::read(&text) {
                     Err(refusal) => Ended::Refused(refusal.to_string()),
                     Ok(params) => {
-                        let reading = read_repository(&repo);
-                        let plan = held_to_heads(bump::plan(&params, &reading), &reading, &repo);
+                        let plan = planned(&params, &read_repository(&repo), &repo);
                         bump::run(&plan, &repo, &mut out)
                     }
                 },

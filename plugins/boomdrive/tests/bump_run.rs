@@ -492,7 +492,7 @@ fn timber_at_once_commit_opens_with_the_entrys_type() {
         r#"[{"identity": "pkg:github/boomdrivedev/flume", "version": "0.57.0", "host-steps": "none"}]"#,
     )
     .unwrap();
-    let mut plan = plan(&params, &read_repository(path));
+    let mut plan = plan(&params, &read_repository(path), &[]);
     plan.planned[0].verdict = Verdict::Move(vec![FLUME_MOVE.into()]);
     let ended = run(&plan, path, &mut Vec::new());
     assert_eq!(ends(&ended), vec![&End::Moved(vec![FLUME_MOVE.into()])]);
