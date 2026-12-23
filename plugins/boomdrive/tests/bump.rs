@@ -700,6 +700,99 @@ fn timber_at_once_plan_refuses_a_head_of_no_versions_form() {
     );
 }
 
+const STEP: &str = "Move queue.toml to sluice.toml on each host.";
+
+/// Notes that name each of `steps` under `Moving a host`.
+fn asking(steps: &[&str]) -> NotesAnswer {
+    let items: String = steps.iter().map(|step| format!("- {step}\n")).collect();
+    NotesAnswer::Text(format!("## Moving a host\n\n{items}"))
+}
+
+/// The steps by hand of sluice's move from `pin` to `stable`'s head,
+/// 0.98.0, where sluice's channels held each version with the notes given,
+/// and `refused` says why each channel that was refused was. The parameters
+/// say `none`, which the bump reads as nothing.
+fn steps_from(pin: &str, versions: &[(&str, NotesAnswer)], refused: &[&str]) -> Steps {
+    let mut heads = stable_at(Ok(Some("0.98.0")));
+    heads[0].notes = ComponentNotes {
+        versions: versions
+            .iter()
+            .map(|(version, notes)| (version.to_string(), notes.clone()))
+            .collect(),
+        refused: refused.iter().map(|why| why.to_string()).collect(),
+    };
+    let plan = bump::plan(&params(SLUICE_AND_REACT), &sluice_and_react(pin), &heads);
+    assert_eq!(plan.planned[0].verdict, sluice_moves_to("0.98.0"));
+    plan.planned[0].steps.clone()
+}
+
+/// 0.97.5, between the pin and the head, names a step that the head's own
+/// notes do not: the move names it.
+#[test]
+fn timber_at_once_steps_of_a_version_between() {
+    let held = [
+        ("0.97.5", asking(&[STEP])),
+        ("0.98.0", NotesAnswer::Text("## Features\n".into())),
+    ];
+    assert_eq!(
+        steps_from("0.97.2", &held, &[]),
+        Steps::Named(vec![STEP.into()])
+    );
+}
+
+/// `stable` went from 0.97.2 to 0.98.0, and `beta` held 0.97.4 and 0.97.5
+/// between, given after `stable`'s and newest first: the move names the
+/// steps of each, the oldest version's first and each step once, and none of
+/// 0.98.1, which `beta` holds past the head.
+#[test]
+fn timber_at_once_steps_of_a_version_stable_passed_over() {
+    let held = [
+        ("0.97.2", asking(&["A step of the pin."])),
+        ("0.98.0", asking(&["Restart sluice."])),
+        ("0.98.1", asking(&["A step past the head."])),
+        ("0.97.5", asking(&[STEP, "Stop sluice."])),
+        ("0.97.4", asking(&["Stop sluice."])),
+    ];
+    assert_eq!(
+        steps_from("0.97.2", &held, &[]),
+        Steps::Named(vec![
+            "Stop sluice.".into(),
+            STEP.into(),
+            "Restart sluice.".into()
+        ])
+    );
+}
+
+/// The notes of a version between are unread, another channel was refused,
+/// or the head's own notes are not given: the steps are unread, though what
+/// was read names one.
+#[test]
+fn timber_at_once_steps_unread_where_any_notes_are() {
+    let head = ("0.98.0", asking(&[STEP]));
+    let unread = ("0.97.5", NotesAnswer::Unread("no tag v0.97.5".into()));
+    assert_eq!(
+        steps_from("0.97.2", &[unread, head.clone()], &[]),
+        Steps::Unread
+    );
+    assert_eq!(
+        steps_from("0.97.2", &[head], &["the channel beta: a broken chain"]),
+        Steps::Unread
+    );
+    assert_eq!(steps_from("0.97.2", &[], &[]), Steps::Unread);
+}
+
+/// The pin is 0.97.5, whose notes name the step and whose predecessor's are
+/// unread: the move names no step.
+#[test]
+fn timber_at_once_steps_the_pin_is_past_are_none() {
+    let held = [
+        ("0.97.4", NotesAnswer::Unread("no tag v0.97.4".into())),
+        ("0.97.5", asking(&[STEP])),
+        ("0.98.0", NotesAnswer::WroteNothing),
+    ];
+    assert_eq!(steps_from("0.97.5", &held, &[]), Steps::None);
+}
+
 const SCHEMAS_AT: &str = "3713d3138a934704e357f70c646e2c693f96c8ba";
 const STABLE_HEAD: &str = "1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9";
 
