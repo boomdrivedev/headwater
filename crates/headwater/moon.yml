@@ -14,11 +14,6 @@ tasks:
     inputs: ['/crates/headwater/**/*', '/crates/headwater-core/**/*', '/crates/headwater-lookups/**/*', '/crates/headwater-store/**/*', '/schema/**/*', '/plugins/boomdrive/**/*', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.prototools', '/devenv.nix', '/devenv.lock']
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
-  typecheck:
-    command: 'cargo check -p headwater --all-targets'
-    inputs: ['/crates/headwater/**/*', '/crates/headwater-core/**/*', '/crates/headwater-lookups/**/*', '/crates/headwater-store/**/*', '/schema/**/*', '/plugins/boomdrive/**/*', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.prototools', '/devenv.nix', '/devenv.lock']
-    tags: [check-fast, check-static]
-    options: {runFromWorkspaceRoot: true}
   # A script, since moon passes a script no argument after `--`: it always runs
   # the whole suite.
   test:

@@ -14,11 +14,6 @@ tasks:
     inputs: ['/crates/headwater-store/**/*', '/crates/headwater-core/**/*', '/schema/**/*', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.prototools', '/devenv.nix', '/devenv.lock']
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
-  typecheck:
-    command: 'cargo check -p headwater-store --all-targets'
-    inputs: ['/crates/headwater-store/**/*', '/crates/headwater-core/**/*', '/schema/**/*', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.prototools', '/devenv.nix', '/devenv.lock']
-    tags: [check-fast, check-static]
-    options: {runFromWorkspaceRoot: true}
   # Fails where src/events/ is not what weir's generator writes from schema/.
   # It has a target folder of its own.
   schema-generated:

@@ -96,7 +96,7 @@ holds a member.
   that changes nothing a host runs.
 - Not taken: the inputs of a moon task, as flume's paths are
   `nix:build`'s. headwater has no task that builds its package, and the
-  inputs of `cli:typecheck` name `schema/**` and the devenv files, which
+  inputs of `cli:lint` name `schema/**` and the devenv files, which
   the package is not built from.
 
 ### D3. The prefix is `v`
