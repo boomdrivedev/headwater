@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 58,
+  "branch": "bolt/headwater-checks-its-types-once",
+  "head": "93c3e31520c37ccc4f9b944f06969f5940e9e954",
+  "from": {
+    "agent": "chore/headwaters-clippy-is-its-type-check",
+    "worktree": "chore/headwaters-clippy-is-its-type-check",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/chore--headwaters-clippy-is-its-type-check",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-23T17:49:30Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "ce27d2b9a6aa4e29e20ab60092bc48dab0c53ff4",
+    "on": "72fb76f2e9faf467558ea5f24e4f2c7c920d79d6",
+    "submissions": [
+      58
+    ]
+  },
+  "result": "passed",
+  "landed_as": "0ee3185ce6b7b77ea2e7c59932cfb6ab83488f18",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 201000,
+  "span": "00-cc0a41595760c5c64f384f8a0e30c219-83f5c6ecefbd6456-01"
+}
