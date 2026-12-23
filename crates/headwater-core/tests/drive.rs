@@ -333,6 +333,59 @@ fn takes_drive_the_oldest_pin_states_the_facts() {
     assert_eq!(release.offered_to, names(&["acme/infra", "acme/web-app"]));
 }
 
+/// The report of `repository`, pinning `identity` at `pin`, with `lookup`
+/// listing `versions`.
+fn report_by(
+    repository: &str,
+    identity: &str,
+    pin: &str,
+    config: &str,
+    lookup: &str,
+    versions: &[&str],
+) -> RepositoryReport {
+    let id = Identity::parse(identity).unwrap();
+    let dependency = Dependency {
+        identity: id.clone(),
+        declarations: vec![declared("cargo", "Cargo.lock#/package/a", pin, None)],
+    };
+    RepositoryReport {
+        repository: repository.into(),
+        report: derive(
+            &reading(vec![dependency], config),
+            &BTreeMap::from([(id, answered(lookup, versions))]),
+            &BTreeMap::new(),
+            &RunAccount::default(),
+            &options(),
+        ),
+    }
+}
+
+/// `acme/infra` pins sluice at 0.97.0 on no channel, and `acme/web-app` at
+/// 0.97.2 on timber's `stable`: 0.97.5 names both lookups, against the
+/// oldest pin. A repository that ignores sluice adds none, since the facts
+/// are not stated for it.
+#[test]
+fn timber_at_once_lookup_is_the_union_of_the_stated_uses() {
+    let sluice = "pkg:github/boomdrivedev/sluice";
+    let ignoring = format!("[updates]\nignore = [\"{sluice}\"]\n");
+    let by = |repository, pin, config, lookup| {
+        report_by(repository, sluice, pin, config, lookup, &["0.97.5"])
+    };
+    let read = [
+        by("acme/infra", "0.97.0", "", "github-releases"),
+        by("acme/web-app", "0.97.2", "", "timber"),
+        by("acme/site", "0.97.1", "", "timber"),
+        by("acme/old", "0.90.0", ignoring.as_str(), "mise"),
+    ];
+    let given = releases(&read);
+    let release = release(&given, "0.97.5");
+    assert_eq!(release.facts["pin"], json!("0.97.0"));
+    assert_eq!(
+        release.facts["lookup"],
+        json!(["github-releases", "timber"])
+    );
+}
+
 /// An advisory naming the newer pin alone: GHSA-rr8g-9fpq-6wmg names
 /// 1.43.0, `acme/infra`'s pin, and not 1.40.0, `acme/web-app`'s; the
 /// capture states it.

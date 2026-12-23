@@ -52,6 +52,9 @@ release once, in the order of first appearance:
 - **`advisories`.** The advisories any of the stated-for repositories'
   facts names, each once, sorted; else `unread` where any of theirs is
   `unread`; else the oldest pin's own word.
+- **`lookup`.** Each release lookup that lists the release for any of the
+  stated-for repositories, each once, so a rule that matches a timber
+  channel's version matches it whichever pin is oldest.
 - **The key's label.** The first label a watch-list declaration of the
   identity gives in any report read, whether or not its repository uses
   an older version, so a release's key does not move as repositories

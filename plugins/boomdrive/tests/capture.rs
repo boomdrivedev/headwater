@@ -870,13 +870,20 @@ fn sluice_at(pin: &str, line: u32, config: &str) -> Reading {
 /// The reports of each repository of `drive`, each reading's sluice listed
 /// by GitHub as `releases`.
 fn drive_of(drive: Vec<(&str, Reading)>, releases: &[Listed]) -> Vec<RepositoryReport> {
+    let by_github = |(repository, reading)| (repository, reading, "github-releases");
+    drive_by(drive.into_iter().map(by_github).collect(), releases)
+}
+
+/// The reports of each repository of `drive`, each reading's sluice listed
+/// by the lookup named beside it as `releases`.
+fn drive_by(drive: Vec<(&str, Reading, &str)>, releases: &[Listed]) -> Vec<RepositoryReport> {
     drive
         .into_iter()
-        .map(|(repository, reading)| {
+        .map(|(repository, reading, lookup)| {
             let answers = BTreeMap::from([(
                 Identity::github("boomdrivedev", "sluice"),
                 vec![Answered {
-                    lookup: "github-releases".into(),
+                    lookup: lookup.into(),
                     notes_lookup: Some("github-release".into()),
                     listing: Listing::Listed(releases.to_vec()),
                     asked_at: "2026-11-19T12:00:00Z".into(),
@@ -943,6 +950,52 @@ fn takes_capture_two_repositories_offer_one_release() {
         offers[0].facts.to_json()["offered_to"],
         serde_json::json!(["boomdrivedev/flume", "boomdrivedev/crew"])
     );
+}
+
+/// The binding that holds sluice to timber's `stable`.
+const ON_STABLE: &str =
+    "[[timber]]\nidentities = [\"pkg:github/boomdrivedev/sluice\"]\nchannel = \"stable\"\n";
+
+/// `acme/infra` pins sluice at 0.97.0 on no channel and `acme/web-app` at
+/// 0.97.2 on timber's `stable`, and GitHub and `stable` each list 0.97.5:
+/// the one capture states the pin 0.97.0 and both lookups, and the pack
+/// finds no breach.
+#[test]
+fn timber_at_once_capture_states_both_lookups() {
+    let reports = drive_by(
+        vec![
+            ("acme/infra", sluice_at("0.97.0", 42, ""), "github-releases"),
+            ("acme/web-app", sluice_at("0.97.2", 30, ON_STABLE), "timber"),
+        ],
+        &[release("0.97.5", NotesAnswer::Text("- a fix\n".into()))],
+    );
+    let raw = tempfile::tempdir().unwrap();
+    let lines = drive_lines(&reports, raw.path());
+    let offers = drive_offers(&lines);
+    assert_eq!(offers.len(), 1);
+    let facts = offers[0].facts.to_json();
+    assert_eq!(facts["pin"], "0.97.0");
+    assert_eq!(
+        facts["lookup"],
+        serde_json::json!(["github-releases", "timber"])
+    );
+}
+
+/// `acme/web-app` pins sluice at 0.88.0 on `stable`, ten versions behind
+/// its head, 0.97.5, which is all that timber lists: the run offers one
+/// capture, of the head, whose `lookup` is `timber`.
+#[test]
+fn timber_at_once_capture_offers_the_head_alone_ten_versions_behind() {
+    let reports = drive_by(
+        vec![("acme/web-app", sluice_at("0.88.0", 42, ON_STABLE), "timber")],
+        &[release("0.97.5", NotesAnswer::Text("- a fix\n".into()))],
+    );
+    let raw = tempfile::tempdir().unwrap();
+    let lines = drive_lines(&reports, raw.path());
+    let offers = drive_offers(&lines);
+    let keys: Vec<&str> = offers.iter().map(|o| o.key.as_str()).collect();
+    assert_eq!(keys, vec!["release/github/boomdrivedev/sluice/0.97.5"]);
+    assert_eq!(offers[0].facts.to_json()["lookup"], "timber");
 }
 
 /// No repository takes the release: the one repository read ignores
