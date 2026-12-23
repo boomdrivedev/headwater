@@ -45,7 +45,7 @@
 //! Every time is RFC 3339, compared as a time and never as text.
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -596,12 +596,15 @@ impl HeldLookup {
 /// tier, pin and advisories, as `advisories` answered them, and where its
 /// tier was scanned or two tiers name it alike, each release lookup's
 /// answer of `answers` with the releases at or after its pin, or its
-/// failure. A dependency is scanned completely where every release and
-/// advisory lookup asked about it answered. The findings hold no notes.
+/// failure; and so for a dependency asked at each run, whatever its tier.
+/// A dependency is scanned completely where every release and advisory
+/// lookup asked about it answered, and a tier where each of its
+/// dependencies not asked at each run is, or, where it has none, each of
+/// them all. The findings hold no notes.
 pub fn findings(
     repository: &str,
     reading: &Reading,
-    scanned: &std::collections::BTreeSet<String>,
+    scanned: &BTreeSet<String>,
     answers: &BTreeMap<Identity, Vec<Answered>>,
     advisories: &BTreeMap<Identity, Vec<AdvisoryAnswered>>,
     began: &str,
@@ -618,7 +621,7 @@ pub fn findings(
             let advised = advisories.get(identity).map_or(&[][..], Vec::as_slice);
             let (tier, unread, asked) = match reading.config.place(identity) {
                 Placed::Tier { name, .. } => {
-                    let asked = scanned.contains(&name);
+                    let asked = scanned.contains(&name) || reading.asked_each_run(dependency);
                     (Some(name), None, asked)
                 }
                 Placed::NamedAlike(names) => (None, Some(named_alike(&names)), true),
@@ -661,12 +664,28 @@ pub fn findings(
         .collect();
     let tiers = scanned
         .iter()
-        .map(|name| TierFound {
-            name: name.clone(),
-            complete: dependencies
+        .map(|name| {
+            let members: Vec<(bool, bool)> = reading
+                .deps
+                .dependencies
                 .iter()
-                .filter(|found| found.tier.as_ref() == Some(name))
-                .all(|found| found.scanned.as_ref().is_some_and(|s| s.complete)),
+                .zip(&dependencies)
+                .filter(|(_, found)| found.tier.as_ref() == Some(name))
+                .map(|(dependency, found)| {
+                    (
+                        reading.asked_each_run(dependency),
+                        found.scanned.as_ref().is_some_and(|s| s.complete),
+                    )
+                })
+                .collect();
+            let all_each_run = members.iter().all(|(each_run, _)| *each_run);
+            TierFound {
+                name: name.clone(),
+                complete: members
+                    .iter()
+                    .filter(|(each_run, _)| all_each_run || !each_run)
+                    .all(|(_, complete)| *complete),
+            }
         })
         .collect();
     Findings {
@@ -792,7 +811,8 @@ pub struct TierScans {
     pub last_complete: Option<String>,
     pub due: bool,
     /// When it falls due, where it is not: its last complete scan plus its
-    /// cadence, in UTC.
+    /// cadence, in UTC. None of a tier whose every dependency is asked at
+    /// each run, which is always due.
     pub due_at: Option<String>,
 }
 
@@ -802,6 +822,8 @@ pub struct TierScans {
 /// was incomplete, where `at` is at or
 /// past its last complete scan plus its cadence, or where it names a
 /// dependency another tier names alike, which stays due while they do.
+/// A dependency asked at each run has no cadence, so a tier's scans are
+/// read from its others; a tier that has no other is due at every run.
 /// Due is read from the identities' scans each time it is asked, never
 /// kept by a tier's name, so two checkouts whose tiers differ each find
 /// their own tiers due from one held state.
@@ -809,6 +831,7 @@ pub fn tiers(reading: &Reading, held: &Held, at: &str) -> BTreeMap<String, TierS
     #[derive(Default)]
     struct Members<'a> {
         scans: Vec<Option<&'a Scans>>,
+        each_run: Vec<Option<&'a Scans>>,
         alike: bool,
     }
     let mut members: BTreeMap<String, Members> = BTreeMap::new();
@@ -820,7 +843,14 @@ pub fn tiers(reading: &Reading, held: &Held, at: &str) -> BTreeMap<String, TierS
             .filter(|h| h.stands_for(reading, rules, &pin))
             .map(|h| &h.scans);
         match reading.config.place(&dependency.identity) {
-            Placed::Tier { name, .. } => members.entry(name).or_default().scans.push(scans),
+            Placed::Tier { name, .. } => {
+                let members = members.entry(name).or_default();
+                if reading.asked_each_run(dependency) {
+                    members.each_run.push(scans);
+                } else {
+                    members.scans.push(scans);
+                }
+            }
             Placed::NamedAlike(names) => {
                 for name in names {
                     members.entry(name).or_default().alike = true;
@@ -831,8 +861,13 @@ pub fn tiers(reading: &Reading, held: &Held, at: &str) -> BTreeMap<String, TierS
     members
         .into_iter()
         .map(|(name, members)| {
-            let newest: Vec<Option<&NewestScan>> = members
-                .scans
+            let always = members.scans.is_empty();
+            let scans = if always {
+                members.each_run
+            } else {
+                members.scans
+            };
+            let newest: Vec<Option<&NewestScan>> = scans
                 .iter()
                 .map(|s| s.and_then(|s| s.newest.as_ref()))
                 .collect();
@@ -842,8 +877,7 @@ pub fn tiers(reading: &Reading, held: &Held, at: &str) -> BTreeMap<String, TierS
                 .map(|n| n.began.as_str())
                 .max_by(|a, b| compare(a, b).then_with(|| a.cmp(b)))
                 .map(str::to_string);
-            let lasts: Option<Vec<&str>> = members
-                .scans
+            let lasts: Option<Vec<&str>> = scans
                 .iter()
                 .map(|s| s.and_then(|s| s.last_complete.as_deref()))
                 .collect();
@@ -866,7 +900,7 @@ pub fn tiers(reading: &Reading, held: &Held, at: &str) -> BTreeMap<String, TierS
                 (Some(due), Some(at)) => at >= due,
                 _ => true,
             };
-            let due = members.alike || never || incomplete || passed;
+            let due = always || members.alike || never || incomplete || passed;
             let scans = TierScans {
                 newest: latest,
                 last_complete,
@@ -878,6 +912,23 @@ pub fn tiers(reading: &Reading, held: &Held, at: &str) -> BTreeMap<String, TierS
             (name, scans)
         })
         .collect()
+}
+
+/// The tiers of `reading` that a cadence makes due: each that holds a
+/// dependency not asked at each run, or one that another tier names alike.
+/// Any other is asked at every run and never scanned by its cadence.
+pub fn by_cadence(reading: &Reading) -> BTreeSet<String> {
+    let mut tiers = BTreeSet::new();
+    for dependency in &reading.deps.dependencies {
+        match reading.config.place(&dependency.identity) {
+            Placed::Tier { name, .. } if !reading.asked_each_run(dependency) => {
+                tiers.insert(name);
+            }
+            Placed::Tier { .. } => {}
+            Placed::NamedAlike(names) => tiers.extend(names),
+        }
+    }
+    tiers
 }
 
 /// The time `text` spells in RFC 3339; none where it spells none.
