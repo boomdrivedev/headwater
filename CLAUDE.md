@@ -47,8 +47,13 @@ reports each, marked `ignored` (record 0018). `headwater capture`
 (`crates/headwater/src/capture.rs`) reads each checkout of the drive its
 configuration names, `--repo`, else `repositories`, else `repository`,
 and offers each release once, in `offered_to` to each repository that
-takes it, with the oldest pin's facts among them (`drive.rs` in the core;
-records 0019 to 0021). The store's events are
+takes it, with the oldest pin's facts among them and each lookup that
+lists it for any of them (`drive.rs` in the core; records 0019 to 0021).
+The plugin's default rules (`plugins/boomdrive/rules.toml`) start a bump
+at once for a patch or a minor that an advisory names or that a timber
+channel lists, the second in each repository of `offered_to`, gather any
+other patch or minor once a day, and send every other release to a
+person. The store's events are
 `schema/v1/`, whose Rust weir writes into
 `crates/headwater-store/src/events/`. OSV (C.5) is the advisory lookup
 bound: it answers for the Package URL types `npm`, `pypi`, `cargo`,

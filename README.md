@@ -24,7 +24,9 @@ change is theirs.
 > adapter, the plugin carries the kind `headwater/bump`, whose
 > `headwater bump` moves each release a launch names, as the checkout
 > spells its move, and commits it, and the default rules a drive's policy
-> takes. OSV is its advisory lookup: it is asked about every pin of each
+> takes, by which a patch or a minor from a timber channel, or one that an
+> advisory names, starts its bump at once, any other patch or minor is
+> gathered once a day, and every other release goes to a person. OSV is its advisory lookup: it is asked about every pin of each
 > npm, PyPI, Cargo, Go, Maven, NuGet and RubyGems identity, and reports
 > each dependency an advisory names as affected. Every
 > other identity, each flake input among them, is known to no advisory
