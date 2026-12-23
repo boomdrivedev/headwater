@@ -479,20 +479,48 @@ release lookup about a dependency on a branch, which it reports as known
 to no lookup.
 
 `headwater bump` moves a dependency that has a dependency channel only
-to the channel's head. Before it moves one, it asks the channel's head,
-and where the release the parameters name is not that head, it names the
-dependency not moved, with the head, and moves the rest. It asks nothing
-about a dependency the checkout already pins at the release, or one on
-no channel:
+to the channel's head, which it asks before it moves anything. It asks
+nothing about a dependency on no channel.
+
+On a timber channel, the bump goes to the head as it is when the bump
+runs, whichever release its launch named. Say a repository pins forge at
+1.4.0 and a launch names 1.5.0, the head when the release was captured.
+Where `stable` has since moved on to 1.5.1, the bump moves forge there,
+and commits `chore(deps): bump forge from 1.4.0 to 1.5.1`:
 
 ```text
-not moved pkg:github/boomdrivedev/sluice 0.98.0: its dependency channel, timber stable, has its head at 0.97.5, not 0.98.0
-headwater bump: 0 moved, 0 met, 1 not moved, 0 with a step by hand
+$ headwater bump params.json
+$ mise use github:acme/forge@1.5.1
+moved pkg:github/acme/forge from 1.4.0 to 1.5.1: mise use github:acme/forge@1.5.1
+headwater bump: 1 moved, 0 met, 0 not moved, 0 with a step by hand
 ```
 
+No pin goes back. Where another repository pins forge at 1.5.0 already
+and `stable` was moved back to 1.4.0, the same launch moves nothing there,
+commits nothing and exits 4:
+
+```text
+met pkg:github/acme/forge: the checkout pins 1.5.0
+headwater bump: 0 moved, 1 met, 0 not moved, 0 with a step by hand
+```
+
+The steps by hand come from timber too, since the head may be past the
+release that the launch read them for. The bump reads the notes of each
+version, newer than the pin and up to the head, that any channel of the
+tool's component held, so it finds a step in a version that `beta` held
+and `stable` passed over. Where any of those notes cannot be read, or
+timber refuses one of the channels, it says that the notes are unread and
+exits 3, so someone looks. A version that no channel of the component ever
+held is not read for steps.
+
+Where timber does not answer, a dependency already at the release named is
+met, and any other is not moved, naming why. On a branch, the bump moves a
+dependency only where the release named is the branch's head, and names it
+not moved, with the head, where the branch has moved since.
+
 For a dependency on a timber channel, the bump spells each move at the
-tag the dependency's tag scheme spells for the release, the tag the
-timber lookup lists the channel's head at, so a flake input pinned at a
+tag the dependency's tag scheme spells for the channel's head, the tag
+the timber lookup lists it at, so a flake input pinned at a
 tag moves there, and a tool's archive inputs with it. Boomdrive's
 `flake.nix` takes flume's source on line 40 and its archives for
 `aarch64-darwin`, `aarch64-linux` and `x86_64-linux` on lines 44, 48

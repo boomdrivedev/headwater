@@ -92,9 +92,13 @@ headwater check                                # each pin held to its dependency
   tarball, is listed outside the check's scope and fails nothing. A
   dependency on a branch is pinned at the commit its locks record; a scan
   offers it the branch's head, and `headwater bump` moves it there. Where
-  the channel is a timber channel, the bump moves a flake input pinned at
-  a tag to the tag of the channel's head, and a tool's archive inputs with
-  it, in one commit. The commit is a `chore(deps)`, unless the
+  the channel is a timber channel, the bump moves the pin to the head as it
+  runs, which may be newer than the release its launch named, and never
+  back; and it names each step by hand that the notes of any version on the
+  component's channels since the pin ask for. A version that no channel
+  held is not read for steps. It moves a flake input pinned at a tag to the
+  tag of the channel's head, and a tool's archive inputs with it, in one
+  commit. The commit is a `chore(deps)`, unless the
   entry that names the channel gives another type, `commit = "fix"` or
   `commit = "feat"`, as one does for a tool that the repository carries to
   others.
