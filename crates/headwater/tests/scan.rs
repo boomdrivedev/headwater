@@ -1830,6 +1830,125 @@ fn timber_at_once_scan_unread_timber_leaves_its_tier_not_due() {
     }
 }
 
+/// A store and the reading of sluice on `stable` and worktrunk on no
+/// channel, scanned once at 09:00 with `stable` at 0.97.5: one event, which
+/// names `family`.
+fn scanned_at_nine() -> (Memory, Reading) {
+    let reading = github_reading(
+        FAMILY_ON_STABLE,
+        &["boomdrivedev/sluice", "max-sixty/worktrunk"],
+    );
+    let store = Memory::default();
+    timber_scan(
+        &reading,
+        &OneRelease::default(),
+        &Stable::at("0.97.5"),
+        &store,
+        "2026-12-08T09:00:00Z",
+    );
+    assert_eq!(store.events(REPOSITORY).len(), 1);
+    (store, reading)
+}
+
+/// `stable` is where it was a minute ago: the store gains no event, and the
+/// report gives this run's answer and time, saying that nothing was written
+/// since timber answered as held. A pin that has since reached the head is
+/// no change of timber's answer either.
+#[test]
+fn timber_at_once_event_none_where_the_channel_has_not_moved() {
+    let (store, mut reading) = scanned_at_nine();
+    let timber = Stable::at("0.97.5");
+    let run = timber_scan(&reading, NoGitHub, &timber, &store, "2026-12-08T09:01:00Z");
+    assert_eq!(timber.asked.get(), 1);
+    assert_eq!(store.events(REPOSITORY).len(), 1);
+    assert!(run.held.read && !run.held.written, "{:?}", run.held);
+    let reason = run.held.reason.as_deref().unwrap();
+    assert!(reason.contains("timber answered as held"), "{reason}");
+    assert_eq!(newer_sluices(&run), vec!["0.97.5"]);
+    let sluice = dependency(&run, "pkg:github/boomdrivedev/sluice");
+    assert_eq!(sluice.lookups[0].asked_at, "2026-12-08T09:01:00Z");
+
+    reading.deps.dependencies[0].declarations[0].pin = Pin::Known("0.97.5".into());
+    let landed = timber_scan(&reading, NoGitHub, &timber, &store, "2026-12-08T09:02:00Z");
+    assert_eq!(store.events(REPOSITORY).len(), 1);
+    assert!(newer_sluices(&landed).is_empty());
+}
+
+/// `stable` moved to 0.97.6: the store gains one event that names no tier
+/// and holds timber's answer of 0.97.6 for sluice, and nothing of
+/// worktrunk's lookups.
+#[test]
+fn timber_at_once_event_one_where_the_channel_moved() {
+    let (store, reading) = scanned_at_nine();
+    for at_time in ["2026-12-08T09:01:00Z", "2026-12-08T09:02:00Z"] {
+        timber_scan(&reading, NoGitHub, &Stable::at("0.97.6"), &store, at_time);
+    }
+    let found = findings_of(&store);
+    assert_eq!(found.len(), 2);
+    let moved = &found[1];
+    assert_eq!(moved.began, "2026-12-08T09:01:00Z");
+    assert!(moved.tiers.is_empty(), "{:?}", moved.tiers);
+    let sluice = &moved.dependencies[0].lookups[0];
+    assert_eq!(sluice.lookup, "timber");
+    let versions: Vec<&str> = sluice
+        .releases
+        .iter()
+        .flatten()
+        .map(|r| r.version.as_str())
+        .collect();
+    assert_eq!(versions, vec!["0.97.6"]);
+    assert!(moved.dependencies[1].scanned.is_none());
+    assert!(moved.dependencies[1].lookups.is_empty());
+}
+
+/// Nothing answers at timber's address in two runs in turn: the first
+/// writes one event that holds the failure, and the second writes none. Its
+/// answer once timber is back is written again.
+#[test]
+fn timber_at_once_event_one_for_a_failure_seen_twice() {
+    let (store, reading) = scanned_at_nine();
+    let down = Stable::down("connection refused");
+    let first = timber_scan(&reading, NoGitHub, &down, &store, "2026-12-08T09:01:00Z");
+    assert!(first.held.written, "{:?}", first.held);
+    let second = timber_scan(&reading, NoGitHub, &down, &store, "2026-12-08T09:02:00Z");
+    assert!(!second.held.written, "{:?}", second.held);
+    let found = findings_of(&store);
+    assert_eq!(found.len(), 2);
+    let failed = found[1].dependencies[0].lookups[0].failed.as_deref();
+    assert!(failed.unwrap().contains("connection refused"), "{failed:?}");
+
+    let back = Stable::at("0.97.5");
+    let third = timber_scan(&reading, NoGitHub, &back, &store, "2026-12-08T09:03:00Z");
+    assert!(third.held.written, "{:?}", third.held);
+    assert_eq!(newer_sluices(&third), vec!["0.97.5"]);
+}
+
+/// The event of a channel that moved leaves `family`'s newest scan, its
+/// last complete scan and when it falls due as they were.
+#[test]
+fn timber_at_once_event_moves_no_tiers_times() {
+    let (store, reading) = scanned_at_nine();
+    let run = timber_scan(
+        &reading,
+        NoGitHub,
+        &Stable::at("0.97.6"),
+        &store,
+        "2026-12-08T10:00:00Z",
+    );
+    assert!(run.held.written, "{:?}", run.held);
+    let (held, _) = store.read(REPOSITORY).unwrap();
+    let family = &headwater_core::held::tiers(&reading, &held, "2026-12-08T10:00:00Z")["family"];
+    assert_eq!(
+        family,
+        &TierScans {
+            newest: Some("2026-12-08T09:00:00Z".into()),
+            last_complete: Some("2026-12-08T09:00:00Z".into()),
+            due: false,
+            due_at: Some("2026-12-09T09:00:00Z".into()),
+        }
+    );
+}
+
 /// The findings each event of `store` records for the repository.
 fn findings_of(store: &Memory) -> Vec<headwater_core::held::Findings> {
     store

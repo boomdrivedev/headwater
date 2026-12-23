@@ -195,14 +195,19 @@ const TRIES: usize = 8;
 /// Why a run that scanned no tier recorded nothing.
 const NO_TIER_DUE: &str = "no tier was due, so this run recorded nothing";
 
+/// Why a run that asked timber alone recorded nothing.
+const TIMBER_AS_HELD: &str =
+    "no tier was due by its cadence and timber answered as held, so this run recorded nothing";
+
 /// The report of `reading`, the repository `repository` of the drive or
 /// why it names none, its held state kept in `store` and the notes its
 /// lookups read in `notes`: the held state read, the tiers due at the time
 /// asked found by it, the release lookups of their dependencies, of those
 /// two tiers name alike and of those on a timber channel asked, every known pin asked of the advisory
 /// lookups, the notes the lookups read kept, the run's findings recorded
-/// as one event where a tier was scanned, and the report derived from the
-/// answers held. A held state that cannot be read leaves every tier due,
+/// as one event where a tier was scanned by its cadence or timber answered
+/// otherwise than is held, and the report derived from the answers held
+/// with this run's. A held state that cannot be read leaves every tier due,
 /// and nothing is written over it.
 pub fn report<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http, O: osv::OsvApi>(
     reading: &Reading,
@@ -259,10 +264,16 @@ pub fn report<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http, O: o
         python_index,
         &options.asked_at,
     );
+    // A tier asked at every run is not scanned by a cadence, so the event
+    // names it no more than it names one that was not asked.
+    let scanned: BTreeSet<String> = held::by_cadence(reading)
+        .intersection(&asked)
+        .cloned()
+        .collect();
     let findings = held::findings(
         repository.unwrap_or_default(),
         reading,
-        &asked,
+        &scanned,
         &answers,
         &advisories,
         &options.asked_at,
@@ -278,13 +289,25 @@ pub fn report<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http, O: o
         written,
         reason,
     };
-    let scanned = findings.dependencies.iter().any(|d| d.scanned.is_some());
+    let asked_none = findings.dependencies.iter().all(|d| d.scanned.is_none());
+    // Why the findings add nothing to a held state, none where they do.
+    let adds_nothing = |held: &Held| {
+        if !scanned.is_empty() {
+            None
+        } else if asked_none {
+            Some(NO_TIER_DUE)
+        } else {
+            held.holds_each_run(reading, &findings)
+                .then_some(TIMBER_AS_HELD)
+        }
+    };
     let (held, account) = match (repository, read) {
-        (Ok(name), Ok((held, version))) if scanned => {
-            let (held, written) = write(store, name, held, version, &findings);
+        (Ok(name), Ok((held, version))) => {
+            let (held, written) = write(store, name, held, version, &findings, adds_nothing);
             (held, account(true, written.is_ok(), written.err()))
         }
-        (_, Ok((held, _))) => (held, account(true, false, Some(NO_TIER_DUE.to_string()))),
+        // A store is read only for a repository named, so this is unread.
+        (Err(why), Ok((held, _))) => (held, account(false, false, Some(why.to_string()))),
         (_, Err(why)) => {
             let mut held = Held::default();
             held.apply(&Recorded::Scanned(findings));
@@ -386,17 +409,24 @@ fn with_notes(
 
 /// `findings` recorded as one event for `repository`, whose held state was
 /// read as `held` at `version`; where it moved meanwhile, read and recorded
-/// again, to [`TRIES`] tries. The held state with the findings is given
-/// whether or not they were recorded, with why where they were not.
+/// again, to [`TRIES`] tries. Nothing is recorded where `adds_nothing`
+/// says why the findings add nothing to the held state read. The held
+/// state with the findings is given whether or not they were recorded,
+/// with why where they were not.
 fn write(
     store: &dyn Store,
     repository: &str,
     mut held: Held,
     mut version: Version,
     findings: &Findings,
+    adds_nothing: impl Fn(&Held) -> Option<&'static str>,
 ) -> (Held, Result<(), String>) {
     let event = Recorded::Scanned(findings.clone());
     for _ in 0..TRIES {
+        if let Some(why) = adds_nothing(&held) {
+            held.apply(&event);
+            return (held, Err(why.to_string()));
+        }
         match store.record(repository, version, &event) {
             Ok(()) => {
                 held.apply(&event);

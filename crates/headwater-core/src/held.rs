@@ -418,6 +418,35 @@ impl Held {
         }
     }
 
+    /// Whether every answer that `findings`, a run's of `reading`, gives of
+    /// a dependency asked at each run is as held: the listing, or the
+    /// failure's words, that the held state gives at the dependency's pin,
+    /// whatever time each was asked. A run that found nothing else keeps
+    /// nothing by writing it.
+    pub fn holds_each_run(&self, reading: &Reading, findings: &Findings) -> bool {
+        reading
+            .deps
+            .dependencies
+            .iter()
+            .zip(&findings.dependencies)
+            .filter(|(dependency, _)| reading.asked_each_run(dependency))
+            .all(|(dependency, found)| {
+                let (rules, pin) = (reading.rules(dependency), reading.pin(dependency));
+                let held = self.identities.get(&found.identity);
+                found.lookups.iter().all(|asked| {
+                    let mut now = HeldLookup::default();
+                    now.record(asked);
+                    let listing = |lookup: &HeldLookup| {
+                        lookup
+                            .answered(&asked.lookup, rules, &pin)
+                            .map(|answered| answered.listing)
+                    };
+                    let before = held.and_then(|h| h.lookups.get(&asked.lookup));
+                    before.and_then(listing) == listing(&now)
+                })
+            })
+    }
+
     /// Each dependency of `reading` with the answers held for it of each
     /// release lookup the binding binds: the last listing with its time,
     /// or, where a failure is held after it, the failure with its time and
