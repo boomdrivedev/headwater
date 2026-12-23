@@ -9,8 +9,8 @@
 use std::fmt::Write;
 use std::path::Path;
 
-use headwater_core::config::DEFAULT_TIER;
-use headwater_core::Config;
+use headwater_core::config::{CommitType, DEFAULT_TIER};
+use headwater_core::{Config, Identity};
 
 /// What `Config::parse` answers of `text`, as a case's answer file holds it.
 fn answer(text: &str) -> String {
@@ -41,7 +41,7 @@ fn c7_each_refusal_of_the_tiers_declaration() {
         .filter(|path| path.extension().is_some_and(|e| e == "toml"))
         .collect();
     cases.sort();
-    assert_eq!(cases.len(), 13, "{cases:?}");
+    assert_eq!(cases.len(), 14, "{cases:?}");
     let bless = std::env::var_os("BLESS").is_some();
     let mut differ = Vec::new();
     for case in &cases {
@@ -60,4 +60,61 @@ fn c7_each_refusal_of_the_tiers_declaration() {
         }
     }
     assert!(differ.is_empty(), "{}", differ.join("\n"));
+}
+
+/// flume, named outright by an entry whose commits are fixes, is a fix;
+/// sluice, under the prefix's entry, and lodash, under none, are chores.
+#[test]
+fn timber_at_once_commit_type_is_the_closest_entrys() {
+    let config = Config::parse(
+        r#"
+[[timber]]
+prefixes = ["pkg:github/boomdrivedev/"]
+channel = "stable"
+
+[[timber]]
+identities = ["pkg:github/boomdrivedev/flume"]
+channel = "stable"
+commit = "fix"
+"#,
+    )
+    .unwrap();
+    let of = |identity: &str| config.commit_type(&Identity::parse(identity).unwrap());
+    assert_eq!(of("pkg:github/boomdrivedev/flume"), CommitType::Fix);
+    assert_eq!(of("pkg:github/boomdrivedev/sluice"), CommitType::Chore);
+    assert_eq!(of("pkg:npm/lodash"), CommitType::Chore);
+}
+
+/// A branch's entry gives the type as a timber channel's does.
+#[test]
+fn timber_at_once_commit_type_of_a_branchs_entry() {
+    let config = Config::parse(
+        r#"
+[[git]]
+identities = ["pkg:github/boomdrivedev/schemas"]
+branch = "stable"
+commit = "feat"
+"#,
+    )
+    .unwrap();
+    let schemas = Identity::github("boomdrivedev", "schemas");
+    assert_eq!(config.commit_type(&schemas), CommitType::Feat);
+}
+
+/// A type that is none of the three refuses the file in an entry of either
+/// kind, naming the value and each of the three.
+#[test]
+fn timber_at_once_commit_type_of_no_form_is_refused() {
+    for (entry, given) in [
+        ("[[timber]]\nchannel = \"stable\"\n", "docs"),
+        ("[[git]]\nbranch = \"stable\"\n", "fix!"),
+    ] {
+        let text = format!(
+            "{entry}identities = [\"pkg:github/boomdrivedev/flume\"]\ncommit = \"{given}\"\n"
+        );
+        let refused = Config::parse(&text).unwrap_err().to_string();
+        for named in [given, "`fix`", "`feat`", "`chore`"] {
+            assert!(refused.contains(named), "{named} in {refused}");
+        }
+    }
 }

@@ -1,0 +1,4 @@
+[[timber]]
+identities = ["pkg:github/boomdrivedev/flume"]
+channel = "stable"
+commit = "docs"

@@ -30,27 +30,30 @@ So a flake input pinned at a tag, and a tool's archive input (record
 0022), spelled no move in the bump, and the bump named its dependency
 not moved. The timber lookup lists a channel's head at the tag the
 dependency's tag scheme spells for its version (`timber.rs`,
-`read_head`), and `bump::hold_to_heads` stands a move of a dependency
-on a channel only once the channel's head is the release.
+`read_head`), and the bump asks a timber channel's head before it plans
+a move and moves to that head, whichever release the parameters name.
 
 ## Considered options
 
 1. For a dependency whose dependency channel is a `[[timber]]` entry,
-   the tag `dependency.tag_scheme().tag_of(version)`; for any other, no
-   tag.
+   the tag `dependency.tag_scheme().tag_of(head)` of the channel's head;
+   for any other, no tag.
 2. A tag fact in the parameters, from the capture.
-3. The scheme's tag for every dependency.
+3. The scheme's tag of the release named, for every dependency.
 4. The bump asks the GitHub releases lookup for the release's tags.
 
 ## Decision outcome
 
-Option 1. `bump::plan` reads the dependency's channel from
-`reading.config.dependency_channel`, and passes `describe_move` the tag
-its scheme spells for the release where the channel is a timber
-channel, and none otherwise. The timber lookup attests that same tag for
-the channel's head, and `hold_to_heads` stands the move only once the
-head is the release, so the bump runs only a tag the release's lookup
-attests. A devenv input at a tag on a timber channel moves by the same
+Option 1. `bump::plan` takes the heads that `bump::asks` had asked, and
+reads the dependency's channel from
+`reading.config.dependency_channel`. Where that is a timber channel
+whose head is newer than the pin, the head is the version the move goes
+to, and `describe_move` is passed the tag its scheme spells for it; no
+other dependency is passed a tag. The timber lookup attests that same
+tag for the channel's head, so the bump runs only a tag that the
+channel's lookup attests. Where the head is the pin or older, the bump
+moves nothing, so no pin goes back
+(`no-pin-goes-back-with-a-channel-and-a-fix-goes-out-as-a-new-version`). A devenv input at a tag on a timber channel moves by the same
 rule. So flume's source input and each of its archive inputs, held to
 `stable`, move together from `v0.56.0` to `v0.57.0` once `stable`'s head
 is 0.57.0, in one commit.
@@ -62,7 +65,7 @@ is 0.57.0, in one commit.
   `0.98.0` under an input pinned at `v0.97.2` would move to `v0.98.0`, a
   tag that does not exist.
 - Not taken: option 4. The bump reaches no lookup but the channel of a
-  dependency it is about to move: the command reads a parameters file
+  dependency the parameters name: the command reads a parameters file
   and a checkout.
 
 ### Consequences

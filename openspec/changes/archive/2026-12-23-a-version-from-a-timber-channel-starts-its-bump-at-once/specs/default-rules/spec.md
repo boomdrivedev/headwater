@@ -1,0 +1,93 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: The plugin holds its rules as a policy weir reads
+
+The plugin SHALL hold `rules.toml`, a settings document whose
+`[[rules]]` weir's policy crate reads with no refusal. Each rule that
+launches a kind SHALL name the repository as `<repository>`, which a
+drive's policy replaces with its own repository when it takes the rule,
+save `release-channel-bump`, which names none.
+
+#### Scenario: The rules read whole
+
+- **WHEN** `plugins/boomdrive/rules.toml` is read through weir's policy crate
+- **THEN** it reads as five rules, `release-advisory-bump`, `release-advisory`, `release-channel-bump`, `release-bump` and `release-to-a-person`, in that order, `release-advisory-bump` and `release-bump` naming the repository `<repository>` and `release-channel-bump` naming none
+
+### Requirement: A patch or a minor goes to the bump, gathered once a day
+
+A patch or a minor release that no advisory names, and that comes from
+no timber channel, SHALL launch `headwater/bump` at the priority `low`,
+its items gathered by the window `0 6 * * *`, once a day.
+
+#### Scenario: A minor with no advisory
+
+- **WHEN** a capture of source `release` holds the level `minor`, the advisories `none` and the lookup `npm`
+- **THEN** the rule that matches first is `release-bump`, which launches `headwater/bump` at the priority `low` with the window `0 6 * * *`
+
+#### Scenario: Advisories that could not be read
+
+- **WHEN** a capture of source `release` holds the level `patch`, the advisories `unread` and the lookup `npm`
+- **THEN** the rule that matches first is `release-bump`
+
+### Requirement: A release an advisory names comes first
+
+A release whose `advisories` names an advisory, and is none of the words
+`none`, `unread`, `known to no lookup` and `pin unknown`, SHALL match one
+of the first two rules, at the priority `high`, with no window: a patch
+or a minor SHALL launch `headwater/bump`, and every other level SHALL go
+to a person.
+
+#### Scenario: A patch an advisory names
+
+- **WHEN** a capture of source `release` holds the level `patch` and the advisories `["GHSA-35jh-r3h4-6jhm"]`
+- **THEN** the rule that matches first is `release-advisory-bump`, which launches `headwater/bump` at the priority `high`, with no window
+
+#### Scenario: A major an advisory names
+
+- **WHEN** a capture of source `release` holds the level `major` and the advisories `["GHSA-35jh-r3h4-6jhm"]`
+- **THEN** the rule that matches first is `release-advisory`, a person's turn at the priority `high`
+
+#### Scenario: A package no advisory lookup knows
+
+- **WHEN** a capture of source `release` holds the level `patch`, the advisories `known to no lookup` and the lookup `github-releases`
+- **THEN** the rule that matches first is `release-bump`
+
+### Requirement: Every capture of headwater's matches one rule
+
+For every level a capture can hold, `patch`, `minor`, `major`,
+`prerelease` or `undecided`, every form of its advisories, a list,
+`none`, `unread`, `known to no lookup` or `pin unknown`, and a lookup that is timber or another, one of the
+plugin's rules SHALL match, as one test over every such case shows
+(`a-rule-over-every-input-is-one-property-test`).
+
+#### Scenario: Every level and every advisories form
+
+- **WHEN** a capture of source `release` holds each level with each form of advisories, from timber and from npm
+- **THEN** a rule matches each one, and the rule that matches first launches `headwater/bump` only for a patch or a minor
+
+## ADDED Requirements
+
+### Requirement: A patch or a minor from a timber channel starts its bump at once
+
+A patch or a minor release whose `lookup` names `timber`, and that no
+advisory names, SHALL launch `headwater/bump` at the priority `normal`,
+with no window and in no named repository, so its bump starts at once in
+each repository its capture is offered to
+(`headwaters-plugin-carries-the-whole-update-path-as-one-package`).
+
+#### Scenario: A minor from timber
+
+- **WHEN** a capture of source `release` holds the level `minor`, the advisories `known to no lookup`, the lookup `timber` and `offered_to` `["boomdrivedev/boomdrive", "boomdrivedev/crew"]`
+- **THEN** the rule that matches first is `release-channel-bump`, with no window, and its launch runs in `boomdrivedev/boomdrive` and `boomdrivedev/crew`
+
+#### Scenario: A major from timber
+
+- **WHEN** a capture of source `release` holds the level `major`, the advisories `none` and the lookup `timber`
+- **THEN** the rule that matches first is `release-to-a-person`
+
+#### Scenario: A patch from timber that an advisory names
+
+- **WHEN** a capture of source `release` holds the level `patch`, the advisories `["GHSA-35jh-r3h4-6jhm"]` and the lookup `timber`
+- **THEN** the rule that matches first is `release-advisory-bump`

@@ -4,11 +4,11 @@
 use std::path::PathBuf;
 
 use headwater_boomdrive::bump::{
-    asks, hold_to_heads, plan, End, Ended, Head, Outcome, Params, Planned, Release, Steps, Verdict,
+    self, asks, End, Ended, Head, Outcome, Params, Plan, Planned, Release, Steps, Verdict,
 };
-use headwater_core::config::Config;
-use headwater_core::config::DependencyChannel;
+use headwater_core::config::{CommitType, Config, DependencyChannel};
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
+use headwater_core::seams::{ComponentNotes, NotesAnswer};
 use headwater_core::{Identity, Reading, RepositoryState, Rules, TagScheme};
 
 fn identity(text: &str) -> Identity {
@@ -190,6 +190,24 @@ fn params(text: &str) -> Params {
     Params::read(text).unwrap()
 }
 
+/// The plan where no channel was asked.
+fn plan(params: &Params, reading: &Reading) -> Plan {
+    bump::plan(params, reading, &[])
+}
+
+/// The head `at` of `channel` for `id`, whose notes wrote nothing.
+fn head_of(id: &str, channel: DependencyChannel, at: &str) -> Head {
+    Head {
+        identity: identity(id),
+        channel,
+        head: Ok(Some(at.into())),
+        notes: ComponentNotes {
+            versions: vec![(at.into(), NotesAnswer::WroteNothing)],
+            refused: vec![],
+        },
+    }
+}
+
 /// Each planned dependency's identity, release and verdict.
 fn summary(planned: &[Planned]) -> Vec<(String, &str, &Verdict)> {
     planned
@@ -262,6 +280,7 @@ fn bump_plan_spells_the_move_from_the_checkout() {
             rules: Rules::Semver,
             steps: Steps::Unread,
             verdict: Verdict::Move(vec!["npm install react@19.0.0".into()]),
+            commit: CommitType::Chore,
         }]
     );
 }
@@ -361,6 +380,7 @@ fn outcome(id: &str, pin: Option<&str>, version: &str, steps: Steps, end: End) -
                 End::Met => Verdict::Met,
                 End::NotMoved(why) => Verdict::Cannot(why.clone()),
             },
+            commit: CommitType::Chore,
         },
         end,
     }
@@ -508,106 +528,269 @@ fn sluice_and_react(pin: &str) -> headwater_core::Reading {
 const SLUICE_AND_REACT: &str = r#"[{"identity": "pkg:github/boomdrivedev/sluice", "version": "0.98.0", "host-steps": "none"},
     {"identity": "pkg:npm/react", "version": "19.0.0", "host-steps": "none"}]"#;
 
+const SLUICE: &str = "pkg:github/boomdrivedev/sluice";
+
+/// `stable`'s answer of sluice: its head, whose notes wrote nothing, or
+/// that it is empty, or why it was not reached.
 fn stable_at(head: Result<Option<&str>, &str>) -> Vec<Head> {
-    vec![Head {
-        identity: identity("pkg:github/boomdrivedev/sluice"),
-        channel: stable(),
-        head: head.map(|h| h.map(str::to_string)).map_err(str::to_string),
+    vec![match head {
+        Ok(Some(at)) => head_of(SLUICE, stable(), at),
+        other => Head {
+            identity: identity(SLUICE),
+            channel: stable(),
+            head: other.map(|_| None).map_err(str::to_string),
+            notes: ComponentNotes::default(),
+        },
     }]
 }
 
-/// The bump asks `stable`'s head of sluice alone, never of react, and a
-/// move to that head stands.
+/// What the plan says of sluice, pinned at `pin` on `stable`, the
+/// parameters naming 0.98.0 and `stable` answering `head`.
+fn sluice_planned(pin: &str, head: Result<Option<&str>, &str>) -> Planned {
+    let reading = sluice_and_react(pin);
+    let mut plan = bump::plan(&params(SLUICE_AND_REACT), &reading, &stable_at(head));
+    assert!(matches!(plan.planned[1].verdict, Verdict::Move(_)));
+    plan.planned.remove(0)
+}
+
+fn sluice_moves_to(version: &str) -> Verdict {
+    Verdict::Move(vec![format!(
+        "mise use github:boomdrivedev/sluice@{version}"
+    )])
+}
+
+/// The bump asks `stable`'s head of sluice alone, never of react, and
+/// moves sluice to it.
 #[test]
 fn dependency_channel_a_move_to_the_head_stands() {
-    let reading = sluice_and_react("0.97.2");
-    let planned = plan(&params(SLUICE_AND_REACT), &reading);
-    let asked = asks(&planned, &reading);
+    let asked = asks(&params(SLUICE_AND_REACT), &sluice_and_react("0.97.2"));
     assert_eq!(asked.len(), 1);
-    assert_eq!(
-        asked[0].identity,
-        identity("pkg:github/boomdrivedev/sluice")
-    );
+    assert_eq!(asked[0].identity, identity(SLUICE));
     assert_eq!(asked[0].channel, stable());
-    let held = hold_to_heads(planned.clone(), &stable_at(Ok(Some("0.98.0"))));
-    assert_eq!(held, planned);
-    assert_eq!(
-        held.planned[0].verdict,
-        Verdict::Move(vec!["mise use github:boomdrivedev/sluice@0.98.0".into()])
-    );
+    let sluice = sluice_planned("0.97.2", Ok(Some("0.98.0")));
+    assert_eq!(sluice.version, "0.98.0");
+    assert_eq!(sluice.verdict, sluice_moves_to("0.98.0"));
+    assert_eq!(sluice.steps, Steps::None);
 }
 
 /// sluice's declaration states a calendar version, as a watch list's
 /// `calendar = true` does, and `stable`'s head spells 2026.12.5 otherwise
-/// than the parameters do: by its calendar rules, which the check reads it
-/// by, the head is the release, so the move stands.
+/// than the pin does: by its calendar rules, which the check reads it by,
+/// the head is the pin, so the bump meets it.
 #[test]
-fn dependency_channel_a_calendar_release_spelled_otherwise_than_its_head_stands() {
-    let mut reading = sluice_and_react("2026.10.10");
+fn dependency_channel_a_calendar_head_spelled_otherwise_than_the_pin_is_met() {
+    let mut reading = sluice_and_react("2026.12.5");
     reading.deps.dependencies[0].declarations[0].tag_scheme = Some(TagScheme {
         prefix: "v".into(),
         calendar: true,
     });
-    let planned = plan(
-        &params(
-            r#"[{"identity": "pkg:github/boomdrivedev/sluice", "version": "2026.12.5", "host-steps": "none"}]"#,
-        ),
-        &reading,
-    );
-    assert_eq!(planned.planned[0].rules, Rules::Calendar);
-    assert_eq!(
-        planned.planned[0].verdict,
-        Verdict::Move(vec!["mise use github:boomdrivedev/sluice@2026.12.5".into()])
-    );
     for head in ["2026.12.05", "2026.12.5.0"] {
-        let held = hold_to_heads(planned.clone(), &stable_at(Ok(Some(head))));
-        assert_eq!(held, planned, "the head {head}");
+        let plan = bump::plan(
+            &params(
+                r#"[{"identity": "pkg:github/boomdrivedev/sluice", "version": "2026.12.9", "host-steps": "none"}]"#,
+            ),
+            &reading,
+            &stable_at(Ok(Some(head))),
+        );
+        assert_eq!(plan.planned[0].rules, Rules::Calendar);
+        assert_eq!(plan.planned[0].verdict, Verdict::Met, "the head {head}");
     }
 }
 
-/// `stable` moved back to 0.97.5 after the capture: sluice is not moved,
-/// naming the head, and react still moves.
+/// `stable` moved back to 0.97.5 after the capture of 0.98.0, and sluice is
+/// pinned at 0.97.2: sluice moves to the head, 0.97.5, and never past it.
 #[test]
-fn dependency_channel_a_release_behind_a_moved_channel_is_not_moved() {
-    let reading = sluice_and_react("0.97.2");
-    let held = hold_to_heads(
-        plan(&params(SLUICE_AND_REACT), &reading),
-        &stable_at(Ok(Some("0.97.5"))),
-    );
-    assert_eq!(
-        held.planned[0].verdict,
-        Verdict::Cannot(
-            "its dependency channel, timber stable, has its head at 0.97.5, not 0.98.0".into()
-        )
-    );
-    assert!(matches!(held.planned[1].verdict, Verdict::Move(_)));
+fn dependency_channel_a_channel_behind_the_release_named_moves_to_its_head() {
+    let sluice = sluice_planned("0.97.2", Ok(Some("0.97.5")));
+    assert_eq!(sluice.version, "0.97.5");
+    assert_eq!(sluice.verdict, sluice_moves_to("0.97.5"));
 }
 
-/// Nothing answers at timber's address: sluice is not moved, naming the
-/// address, and the bump goes on with react.
+/// Nothing answers at timber's address, or `stable` is empty: sluice is not
+/// moved, naming the address or that the channel holds none, and the bump
+/// goes on with react.
 #[test]
 fn dependency_channel_an_unreached_channel_is_not_moved() {
-    let reading = sluice_and_react("0.97.2");
     let down = "timber's serving process at 127.0.0.1:7420 did not answer: connection refused";
-    let held = hold_to_heads(
-        plan(&params(SLUICE_AND_REACT), &reading),
-        &stable_at(Err(down)),
-    );
-    let Verdict::Cannot(why) = &held.planned[0].verdict else {
-        panic!("sluice moves: {:?}", held.planned[0])
-    };
-    assert!(why.contains("127.0.0.1:7420"), "{why}");
-    assert!(matches!(held.planned[1].verdict, Verdict::Move(_)));
+    for (head, words) in [
+        (Err(down), "127.0.0.1:7420"),
+        (Ok(None), "holds no version"),
+    ] {
+        let sluice = sluice_planned("0.97.2", head);
+        assert_eq!(sluice.version, "0.98.0");
+        let Verdict::Cannot(why) = &sluice.verdict else {
+            panic!("sluice moves: {sluice:?}")
+        };
+        assert!(why.contains(words), "{why}");
+    }
 }
 
-/// A checkout that pins sluice at 0.98.0 meets the release, and the bump
-/// asks no channel about sluice.
+/// A checkout that pins sluice at 0.98.0, the release named, still asks
+/// `stable` about it, and meets it where the head is the pin.
 #[test]
-fn dependency_channel_a_met_dependency_gives_no_move_to_ask_about() {
-    let reading = sluice_and_react("0.98.0");
-    let planned = plan(&params(SLUICE_AND_REACT), &reading);
-    assert_eq!(planned.planned[0].verdict, Verdict::Met);
-    assert!(asks(&planned, &reading).is_empty());
+fn dependency_channel_a_dependency_at_the_release_named_is_asked_about_and_met() {
+    let asked = asks(&params(SLUICE_AND_REACT), &sluice_and_react("0.98.0"));
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].identity, identity(SLUICE));
+    let sluice = sluice_planned("0.98.0", Ok(Some("0.98.0")));
+    assert_eq!(sluice.verdict, Verdict::Met);
+}
+
+/// `stable` moved on to 0.98.1 after the capture of 0.98.0: sluice moves to
+/// 0.98.1, and that is the version its commit names.
+#[test]
+fn timber_at_once_plan_moves_to_a_newer_head() {
+    let sluice = sluice_planned("0.97.2", Ok(Some("0.98.1")));
+    assert_eq!(sluice.version, "0.98.1");
+    assert_eq!(sluice.verdict, sluice_moves_to("0.98.1"));
+}
+
+/// The head is the pin or older than it, whichever release the parameters
+/// name: nothing moves.
+#[test]
+fn timber_at_once_plan_never_moves_back() {
+    for (pin, head) in [
+        ("0.97.6", "0.97.5"),
+        ("0.98.0", "0.97.5"),
+        ("0.98.1", "0.98.1"),
+    ] {
+        let sluice = sluice_planned(pin, Ok(Some(head)));
+        assert_eq!(sluice.verdict, Verdict::Met, "{head} over the pin {pin}");
+        assert_eq!(sluice.pin.as_deref(), Some(pin));
+    }
+}
+
+/// sluice is pinned at the release named, and `stable` is at 0.98.1 since:
+/// sluice moves on to it.
+#[test]
+fn timber_at_once_plan_moves_a_pin_at_the_release_named() {
+    let sluice = sluice_planned("0.98.0", Ok(Some("0.98.1")));
+    assert_eq!(sluice.version, "0.98.1");
+    assert_eq!(sluice.verdict, sluice_moves_to("0.98.1"));
+}
+
+/// timber is down, or the channel empty: a pin at the release named, or
+/// past it, is met.
+#[test]
+fn timber_at_once_plan_meets_the_release_named_with_timber_down() {
+    for pin in ["0.98.0", "0.99.0"] {
+        for head in [Err("connection refused"), Ok(None)] {
+            let sluice = sluice_planned(pin, head);
+            assert_eq!(sluice.verdict, Verdict::Met, "{pin}, {head:?}");
+        }
+    }
+}
+
+/// A head that holds a shell's words is named and never spelled into a
+/// move, and so is one with no order against the pin.
+#[test]
+fn timber_at_once_plan_refuses_a_head_of_no_versions_form() {
+    let sluice = sluice_planned("0.97.2", Ok(Some("0.98.0;touch pwned")));
+    let Verdict::Cannot(why) = &sluice.verdict else {
+        panic!("sluice moves: {sluice:?}")
+    };
+    assert!(why.contains("0.98.0;touch pwned"), "{why}");
+    assert_eq!(sluice.version, "0.98.0");
+
+    let sluice = sluice_planned("0.97.2", Ok(Some("nightly")));
+    assert_eq!(sluice.version, "nightly");
+    assert_eq!(
+        sluice.verdict,
+        Verdict::Cannot("not ordered against its pin 0.97.2".into())
+    );
+}
+
+const STEP: &str = "Move queue.toml to sluice.toml on each host.";
+
+/// Notes that name each of `steps` under `Moving a host`.
+fn asking(steps: &[&str]) -> NotesAnswer {
+    let items: String = steps.iter().map(|step| format!("- {step}\n")).collect();
+    NotesAnswer::Text(format!("## Moving a host\n\n{items}"))
+}
+
+/// The steps by hand of sluice's move from `pin` to `stable`'s head,
+/// 0.98.0, where sluice's channels held each version with the notes given,
+/// and `refused` says why each channel that was refused was. The parameters
+/// say `none`, which the bump reads as nothing.
+fn steps_from(pin: &str, versions: &[(&str, NotesAnswer)], refused: &[&str]) -> Steps {
+    let mut heads = stable_at(Ok(Some("0.98.0")));
+    heads[0].notes = ComponentNotes {
+        versions: versions
+            .iter()
+            .map(|(version, notes)| (version.to_string(), notes.clone()))
+            .collect(),
+        refused: refused.iter().map(|why| why.to_string()).collect(),
+    };
+    let plan = bump::plan(&params(SLUICE_AND_REACT), &sluice_and_react(pin), &heads);
+    assert_eq!(plan.planned[0].verdict, sluice_moves_to("0.98.0"));
+    plan.planned[0].steps.clone()
+}
+
+/// 0.97.5, between the pin and the head, names a step that the head's own
+/// notes do not: the move names it.
+#[test]
+fn timber_at_once_steps_of_a_version_between() {
+    let held = [
+        ("0.97.5", asking(&[STEP])),
+        ("0.98.0", NotesAnswer::Text("## Features\n".into())),
+    ];
+    assert_eq!(
+        steps_from("0.97.2", &held, &[]),
+        Steps::Named(vec![STEP.into()])
+    );
+}
+
+/// `stable` went from 0.97.2 to 0.98.0, and `beta` held 0.97.4 and 0.97.5
+/// between, given after `stable`'s and newest first: the move names the
+/// steps of each, the oldest version's first and each step once, and none of
+/// 0.98.1, which `beta` holds past the head.
+#[test]
+fn timber_at_once_steps_of_a_version_stable_passed_over() {
+    let held = [
+        ("0.97.2", asking(&["A step of the pin."])),
+        ("0.98.0", asking(&["Restart sluice."])),
+        ("0.98.1", asking(&["A step past the head."])),
+        ("0.97.5", asking(&[STEP, "Stop sluice."])),
+        ("0.97.4", asking(&["Stop sluice."])),
+    ];
+    assert_eq!(
+        steps_from("0.97.2", &held, &[]),
+        Steps::Named(vec![
+            "Stop sluice.".into(),
+            STEP.into(),
+            "Restart sluice.".into()
+        ])
+    );
+}
+
+/// The notes of a version between are unread, another channel was refused,
+/// or the head's own notes are not given: the steps are unread, though what
+/// was read names one.
+#[test]
+fn timber_at_once_steps_unread_where_any_notes_are() {
+    let head = ("0.98.0", asking(&[STEP]));
+    let unread = ("0.97.5", NotesAnswer::Unread("no tag v0.97.5".into()));
+    assert_eq!(
+        steps_from("0.97.2", &[unread, head.clone()], &[]),
+        Steps::Unread
+    );
+    assert_eq!(
+        steps_from("0.97.2", &[head], &["the channel beta: a broken chain"]),
+        Steps::Unread
+    );
+    assert_eq!(steps_from("0.97.2", &[], &[]), Steps::Unread);
+}
+
+/// The pin is 0.97.5, whose notes name the step and whose predecessor's are
+/// unread: the move names no step.
+#[test]
+fn timber_at_once_steps_the_pin_is_past_are_none() {
+    let held = [
+        ("0.97.4", NotesAnswer::Unread("no tag v0.97.4".into())),
+        ("0.97.5", asking(&[STEP])),
+        ("0.98.0", NotesAnswer::WroteNothing),
+    ];
+    assert_eq!(steps_from("0.97.5", &held, &[]), Steps::None);
 }
 
 const SCHEMAS_AT: &str = "3713d3138a934704e357f70c646e2c693f96c8ba";
@@ -657,6 +840,39 @@ fn schemas_at(version: &str) -> Params {
     ))
 }
 
+fn on_branch_stable() -> DependencyChannel {
+    DependencyChannel::Git {
+        branch: "stable".into(),
+    }
+}
+
+/// The branch `stable` of schemas, its head at `at`.
+fn branch_at(at: &str) -> Vec<Head> {
+    vec![Head {
+        notes: ComponentNotes::default(),
+        ..head_of("pkg:github/boomdrivedev/schemas", on_branch_stable(), at)
+    }]
+}
+
+/// `stable` moved on after the capture: the release named is not its head,
+/// so schemas is not moved, naming the head, and a head it was never asked
+/// for moves nothing either.
+#[test]
+fn timber_at_once_plan_leaves_a_moved_branch_not_moved() {
+    const MOVED_ON: &str = "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00";
+    let reading = schemas_on_stable(&[Some(SCHEMAS_AT)]);
+    let planned = bump::plan(&schemas_at(STABLE_HEAD), &reading, &branch_at(MOVED_ON));
+    assert_eq!(planned.planned[0].version, STABLE_HEAD);
+    assert_eq!(
+        planned.planned[0].verdict,
+        Verdict::Cannot(format!(
+            "its dependency channel, branch stable, has its head at {MOVED_ON}, not {STABLE_HEAD}"
+        ))
+    );
+    let unasked = plan(&schemas_at(STABLE_HEAD), &reading);
+    assert!(matches!(unasked.planned[0].verdict, Verdict::Cannot(_)));
+}
+
 /// The lock records schemas at the release: the bump meets it, and asks
 /// no channel about it.
 #[test]
@@ -666,7 +882,7 @@ fn branch_pin_plan_meets_schemas_at_the_release() {
     assert_eq!(planned.planned[0].verdict, Verdict::Met);
     assert_eq!(planned.planned[0].pin.as_deref(), Some(STABLE_HEAD));
     assert_eq!(planned.planned[0].rules, Rules::None);
-    assert!(asks(&planned, &reading).is_empty());
+    assert!(asks(&schemas_at(STABLE_HEAD), &reading).is_empty());
     let met = Ended::Ran(vec![Outcome {
         planned: planned.planned[0].clone(),
         end: End::Met,
@@ -682,7 +898,7 @@ fn branch_pin_plan_meets_schemas_at_the_release() {
 #[test]
 fn branch_pin_plan_moves_schemas_by_its_devenv_move() {
     let reading = schemas_on_stable(&[Some(SCHEMAS_AT)]);
-    let planned = plan(&schemas_at(STABLE_HEAD), &reading);
+    let planned = bump::plan(&schemas_at(STABLE_HEAD), &reading, &branch_at(STABLE_HEAD));
     assert_eq!(planned.planned[0].pin.as_deref(), Some(SCHEMAS_AT));
     assert_eq!(
         planned.planned[0].verdict,
@@ -690,14 +906,9 @@ fn branch_pin_plan_moves_schemas_by_its_devenv_move() {
             r"sed -i.orig -E -e '15s#([/=]){SCHEMAS_AT}([^A-Za-z0-9._@+-]|$)#\1{STABLE_HEAD}\2#' devenv.yaml && rm devenv.yaml.orig && devenv update schemas"
         )])
     );
-    let asked = asks(&planned, &reading);
+    let asked = asks(&schemas_at(STABLE_HEAD), &reading);
     assert_eq!(asked.len(), 1);
-    assert_eq!(
-        asked[0].channel,
-        DependencyChannel::Git {
-            branch: "stable".into()
-        }
-    );
+    assert_eq!(asked[0].channel, on_branch_stable());
 }
 
 /// Two locks at two commits, or one that records none, leave the pin
@@ -715,7 +926,7 @@ fn branch_pin_plan_an_unknown_commit_is_not_moved() {
             "{:?}",
             planned.planned[0].verdict
         );
-        assert!(asks(&planned, &reading).is_empty());
+        assert!(asks(&schemas_at(STABLE_HEAD), &reading).is_empty());
     }
 }
 
@@ -804,19 +1015,17 @@ fn archive_input_plan_moves_a_flake_input_at_a_tag_on_stable() {
         )]),
         SLUICE_ON_STABLE,
     );
-    let planned = plan(
-        &params(
-            r#"[{"identity": "pkg:github/boomdrivedev/sluice", "version": "0.97.5", "host-steps": "none"}]"#,
-        ),
-        &reading,
+    let params = params(
+        r#"[{"identity": "pkg:github/boomdrivedev/sluice", "version": "0.97.5", "host-steps": "none"}]"#,
     );
+    let planned = bump::plan(&params, &reading, &[head_of(SLUICE, stable(), "0.97.5")]);
     assert_eq!(
         planned.planned[0].verdict,
         Verdict::Move(vec![
             r"sed -i.orig -E -e '42s#([/=])v0\.97\.2([^A-Za-z0-9._@+-]|$)#\1v0.97.5\2#' flake.nix && rm flake.nix.orig && nix flake lock".into()
         ])
     );
-    let asked = asks(&planned, &reading);
+    let asked = asks(&params, &reading);
     assert_eq!(asked.len(), 1);
     assert_eq!(
         asked[0].identity,
@@ -840,17 +1049,15 @@ fn archive_input_plan_a_flake_input_on_no_channel_spells_no_move() {
             .dependency_channel(&identity("pkg:github/acme/cli")),
         None
     );
-    let planned = plan(
-        &params(
-            r#"[{"identity": "pkg:github/acme/cli", "version": "1.3.0", "host-steps": "none"}]"#,
-        ),
-        &reading,
+    let params = params(
+        r#"[{"identity": "pkg:github/acme/cli", "version": "1.3.0", "host-steps": "none"}]"#,
     );
+    let planned = bump::plan(&params, &reading, &[]);
     assert_eq!(
         planned.planned[0].verdict,
         Verdict::Cannot("its declaration flake.lock#/nodes/cli spells no move".into())
     );
-    assert!(asks(&planned, &reading).is_empty());
+    assert!(asks(&params, &reading).is_empty());
 }
 
 /// flume's source at `v0.56.0` on line 40 and its archives for three
@@ -880,11 +1087,13 @@ fn archive_input_plan_moves_flumes_source_and_archives_in_the_locks_order() {
         &nix_with(&lines),
         "[[timber]]\nprefixes = [\"pkg:github/boomdrivedev/\"]\nchannel = \"stable\"\n",
     );
-    let planned = plan(
-        &params(
-            r#"[{"identity": "pkg:github/boomdrivedev/flume", "version": "0.57.0", "host-steps": "none"}]"#,
-        ),
+    let params = params(
+        r#"[{"identity": "pkg:github/boomdrivedev/flume", "version": "0.57.0", "host-steps": "none"}]"#,
+    );
+    let planned = bump::plan(
+        &params,
         &reading,
+        &[head_of("pkg:github/boomdrivedev/flume", stable(), "0.57.0")],
     );
     let moves: Vec<String> = [40, 44, 48, 52]
         .iter()
@@ -896,7 +1105,7 @@ fn archive_input_plan_moves_flumes_source_and_archives_in_the_locks_order() {
         .collect();
     assert_eq!(planned.planned[0].pin.as_deref(), Some("0.56.0"));
     assert_eq!(planned.planned[0].verdict, Verdict::Move(moves));
-    let asked = asks(&planned, &reading);
+    let asked = asks(&params, &reading);
     assert_eq!(asked.len(), 1);
     assert_eq!(asked[0].channel, stable());
 }
@@ -920,11 +1129,21 @@ fn component_archive_plan_moves_the_closed_binary_on_stable() {
         &nix_with(&[(60, format!("      url = \"{url}\";"))]),
         "[[timber]]\nidentities = [\"pkg:github/boomdrivedev/boomdrive-cloud\"]\nchannel = \"stable\"\ncomponent = \"boomdrive\"\n",
     );
-    let planned = plan(
-        &params(
-            r#"[{"identity": "pkg:github/boomdrivedev/boomdrive-cloud", "version": "1.5.0", "host-steps": "none"}]"#,
-        ),
+    let params = params(
+        r#"[{"identity": "pkg:github/boomdrivedev/boomdrive-cloud", "version": "1.5.0", "host-steps": "none"}]"#,
+    );
+    let on_component = DependencyChannel::Timber {
+        channel: "stable".into(),
+        component: Some("boomdrive".into()),
+    };
+    let planned = bump::plan(
+        &params,
         &reading,
+        &[head_of(
+            "pkg:github/boomdrivedev/boomdrive-cloud",
+            on_component,
+            "1.5.0",
+        )],
     );
     assert_eq!(planned.planned[0].pin.as_deref(), Some("1.4.0"));
     assert_eq!(
@@ -933,7 +1152,7 @@ fn component_archive_plan_moves_the_closed_binary_on_stable() {
             r"sed -i.orig -E -e '60s#([/=])boomdrive-v1\.4\.0([^A-Za-z0-9._@+-]|$)#\1boomdrive-v1.5.0\2#' flake.nix && rm flake.nix.orig && nix flake lock".into()
         ])
     );
-    let asked = asks(&planned, &reading);
+    let asked = asks(&params, &reading);
     assert_eq!(asked.len(), 1);
     assert_eq!(
         asked[0].identity,
@@ -972,12 +1191,14 @@ fn component_archive_plan_a_third_partys_input_at_a_tag_is_not_moved() {
         ]),
         "[[timber]]\nprefixes = [\"pkg:github/boomdrivedev/\"]\nchannel = \"stable\"\n",
     );
-    let planned = plan(
-        &params(
-            r#"[{"identity": "pkg:github/boomdrivedev/flume", "version": "0.57.0", "host-steps": "none"},
+    let params = params(
+        r#"[{"identity": "pkg:github/boomdrivedev/flume", "version": "0.57.0", "host-steps": "none"},
                 {"identity": "pkg:github/acme/cli", "version": "1.3.0", "host-steps": "none"}]"#,
-        ),
+    );
+    let planned = bump::plan(
+        &params,
         &reading,
+        &[head_of("pkg:github/boomdrivedev/flume", stable(), "0.57.0")],
     );
     let flume_moves: Vec<String> = [40, 44]
         .iter()
@@ -1002,7 +1223,7 @@ fn component_archive_plan_a_third_partys_input_at_a_tag_is_not_moved() {
             ),
         ]
     );
-    let asked = asks(&planned, &reading);
+    let asked = asks(&params, &reading);
     assert_eq!(asked.len(), 1);
     assert_eq!(asked[0].identity, identity("pkg:github/boomdrivedev/flume"));
     assert_eq!(asked[0].channel, stable());

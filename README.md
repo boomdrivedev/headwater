@@ -24,13 +24,16 @@ change is theirs.
 > adapter, the plugin carries the kind `headwater/bump`, whose
 > `headwater bump` moves each release a launch names, as the checkout
 > spells its move, and commits it, and the default rules a drive's policy
-> takes. OSV is its advisory lookup: it is asked about every pin of each
+> takes, by which a patch or a minor from a timber channel, or one that an
+> advisory names, starts its bump at once, any other patch or minor is
+> gathered once a day, and every other release goes to a person. OSV is its advisory lookup: it is asked about every pin of each
 > npm, PyPI, Cargo, Go, Maven, NuGet and RubyGems identity, and reports
 > each dependency an advisory names as affected. Every
 > other identity, each flake input among them, is known to no advisory
 > lookup, and advisories OSV could not give are unread, never not affected.
-> A run asks only the tiers that are due by their cadence, and reports every
-> other tier from the answers it holds, with their times; it keeps its held
+> A run asks only the tiers that are due by their cadence, and timber about
+> each package on a timber channel, which has no cadence; it reports every
+> other tier from the answers it holds, with their times, and keeps its held
 > state in its store for the drive, `stores/headwater_<drive>/` of
 > `~/.local/state/headwater`, shared by every checkout of the repository on
 > every host of the drive, and each release's notes in
@@ -80,7 +83,8 @@ headwater check                                # each pin held to its dependency
   does.
 - **Scans what matters most more often.** A repository names tiers of its
   dependencies, each with a cadence; a scan reaches the sources of the tiers
-  that are due.
+  that are due. A package on a timber channel has no cadence: each scan asks
+  timber for it, and writes only an answer that changed.
 - **Holds each pin to its dependency channel.** `.config/headwater.toml`
   names a timber channel or a branch for each producer of the family, and
   `headwater check`, a required check of a consumer's main gate, refuses a
@@ -90,9 +94,16 @@ headwater check                                # each pin held to its dependency
   tarball, is listed outside the check's scope and fails nothing. A
   dependency on a branch is pinned at the commit its locks record; a scan
   offers it the branch's head, and `headwater bump` moves it there. Where
-  the channel is a timber channel, the bump moves a flake input pinned at
-  a tag to the tag of the channel's head, and a tool's archive inputs with
-  it, in one commit.
+  the channel is a timber channel, the bump moves the pin to the head as it
+  runs, which may be newer than the release its launch named, and never
+  back; and it names each step by hand that the notes of any version on the
+  component's channels since the pin ask for. A version that no channel
+  held is not read for steps. It moves a flake input pinned at a tag to the
+  tag of the channel's head, and a tool's archive inputs with it, in one
+  commit. The commit is a `chore(deps)`, unless the
+  entry that names the channel gives another type, `commit = "fix"` or
+  `commit = "feat"`, as one does for a tool that the repository carries to
+  others.
 - **Says which packages a repository takes.** `.config/headwater.toml`'s
   `[updates] ignore` names the packages the repository takes no update
   of, a Package URL without a version outright or a prefix ending in `/`,

@@ -9,7 +9,9 @@
 //! offered to, else for every one that uses it: the facts of the one whose
 //! pin is oldest, which gives the greatest level and every step by hand
 //! since any of their pins, with the advisories naming the pin of any of
-//! them.
+//! them and each lookup that lists the release for any of them, so a
+//! version that one of them takes from its timber channel says so whichever
+//! pin is oldest.
 
 use serde_json::{json, Map, Value};
 
@@ -57,7 +59,8 @@ pub struct DriveRelease<'a> {
     /// where two are alike or undecided.
     pub stated: Use<'a>,
     /// The stated release's facts, with `advisories` those naming the pin
-    /// of any repository they are stated for.
+    /// of any repository they are stated for, and `lookup` each release
+    /// lookup that lists the release for any of them.
     pub facts: Map<String, Value>,
     /// The first label a watch-list declaration of the identity gives in
     /// any report read, whether or not its repository uses an older
@@ -140,6 +143,7 @@ fn drive_release<'a>(
     if let Some(advisories) = advisories(stated, &stated_uses) {
         facts.insert("advisories".to_string(), advisories);
     }
+    facts.insert("lookup".to_string(), json!(lookups(&stated_uses)));
     DriveRelease {
         identity: &first.dependency.identity,
         version: &first.release.version,
@@ -208,6 +212,19 @@ fn advisories(stated: Use<'_>, uses: &[Use<'_>]) -> Option<Value> {
         return Some(json!("unread"));
     }
     stated.release.facts.get("advisories").cloned()
+}
+
+/// The `lookup` fact of the repositories the facts are stated for: each
+/// release lookup that lists the release for any of them, each once, in the
+/// order read.
+fn lookups<'a>(uses: &[Use<'a>]) -> Vec<&'a str> {
+    let mut lookups: Vec<&str> = Vec::new();
+    for attested in uses.iter().flat_map(|u| &u.release.attested) {
+        if !lookups.contains(&attested.lookup.as_str()) {
+            lookups.push(&attested.lookup);
+        }
+    }
+    lookups
 }
 
 /// The first label a watch-list declaration of `identity` gives in any of

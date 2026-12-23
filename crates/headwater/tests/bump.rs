@@ -2,9 +2,9 @@
 //! committed watch list pins acme-cli, reaching no network: parameters out
 //! of their form are refused, and a dependency whose declaration spells no
 //! move is named, each with no commit. None of those checkouts names a
-//! dependency channel, so each asks no lookup; one whose mise.toml pins
-//! sluice, held to timber's `stable`, asks a listener of the test's own
-//! for the channel's head.
+//! dependency channel, so each asks no lookup; each that pins sluice, held
+//! to timber's `stable`, asks a listener of the test's own for the
+//! channel's head.
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -98,21 +98,17 @@ fn bump_binary_names_a_dependency_with_no_move() {
     assert_eq!(commits(dir.path()), "1");
 }
 
-/// A scratch repository whose one commit holds mise.toml pinning sluice at
-/// 0.97.2 and the binding that holds sluice to timber's `stable`.
-fn sluice_checkout() -> tempfile::TempDir {
+/// A scratch repository whose one commit holds `file`, which pins sluice,
+/// at `text`, and the binding that holds sluice to timber's `stable`.
+fn sluice_checkout(file: &str, text: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path();
     git(path, &["init", "-q"]);
     git(path, &["config", "user.name", "headwater's tests"]);
     git(path, &["config", "user.email", "tests@headwater.invalid"]);
     git(path, &["config", "commit.gpgsign", "false"]);
-    std::fs::write(
-        path.join("mise.toml"),
-        "[tools]\n\"github:boomdrivedev/sluice\" = \"0.97.2\"\n",
-    )
-    .unwrap();
     std::fs::create_dir_all(path.join(".config")).unwrap();
+    std::fs::write(path.join(file), text).unwrap();
     std::fs::write(
         path.join(".config/headwater.toml"),
         "[[timber]]\nidentities = [\"pkg:github/boomdrivedev/sluice\"]\nchannel = \"stable\"\n",
@@ -154,12 +150,9 @@ fn timber_at_0_97_5() -> String {
     address
 }
 
-/// The parameters name sluice 0.98.0, and `stable` was moved back to
-/// 0.97.5 after the capture: the bump moves nothing, names the head, exits
-/// 1 and commits nothing.
-#[test]
-fn dependency_channel_bump_binary_names_a_move_off_its_channels_head() {
-    let dir = sluice_checkout();
+/// The binary's bump of the checkout at `repo`, asked to move sluice to
+/// 0.98.0, with `stable`'s head at 0.97.5.
+fn bump_sluice(repo: &Path) -> Output {
     let params = tempfile::tempdir().unwrap();
     let file = params.path().join("params");
     std::fs::write(
@@ -167,20 +160,51 @@ fn dependency_channel_bump_binary_names_a_move_off_its_channels_head() {
         r#"[{"identity": "pkg:github/boomdrivedev/sluice", "version": "0.98.0", "host-steps": "none"}]"#,
     )
     .unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_headwater"))
+    Command::new(env!("CARGO_BIN_EXE_headwater"))
         .arg("bump")
         .arg("--repo")
-        .arg(dir.path())
+        .arg(repo)
         .arg(&file)
         .env("HEADWATER_TIMBER_ADDRESS", timber_at_0_97_5())
         .output()
-        .unwrap();
+        .unwrap()
+}
+
+/// The checkout pins sluice at 0.98.0, and `stable` was moved back to
+/// 0.97.5: the bump meets the pin, moves nothing back, exits 4 and commits
+/// nothing.
+#[test]
+fn timber_at_once_binary_moves_nothing_back() {
+    let dir = sluice_checkout(
+        "mise.toml",
+        "[tools]\n\"github:boomdrivedev/sluice\" = \"0.98.0\"\n",
+    );
+    let out = bump_sluice(dir.path());
     assert_eq!(
         String::from_utf8(out.stdout).unwrap(),
-        "not moved pkg:github/boomdrivedev/sluice 0.98.0: its dependency channel, timber stable, has its head at 0.97.5, not 0.98.0\n\
+        "met pkg:github/boomdrivedev/sluice: the checkout pins 0.98.0\n\
+         headwater bump: 0 moved, 1 met, 0 not moved, 0 with a step by hand\n"
+    );
+    assert_eq!(out.status.code(), Some(4));
+    assert_eq!(commits(dir.path()), "1");
+    assert_eq!(git(dir.path(), &["status", "--porcelain"]), "");
+}
+
+/// A watch list pins sluice at 0.97.2, and spells no move: the bump names
+/// sluice not moved at `stable`'s head, 0.97.5, which it would move to, and
+/// not at 0.98.0, which the parameters name.
+#[test]
+fn timber_at_once_binary_names_the_head_it_would_move_to() {
+    let dir = sluice_checkout(
+        ".config/headwater-watch.toml",
+        "[[entry]]\nname = \"sluice\"\npurl = \"pkg:github/boomdrivedev/sluice\"\npin = \"0.97.2\"\n",
+    );
+    let out = bump_sluice(dir.path());
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "not moved pkg:github/boomdrivedev/sluice 0.97.5: its declaration .config/headwater-watch.toml#/entry/sluice spells no move\n\
          headwater bump: 0 moved, 0 met, 1 not moved, 0 with a step by hand\n"
     );
     assert_eq!(out.status.code(), Some(1));
     assert_eq!(commits(dir.path()), "1");
-    assert_eq!(git(dir.path(), &["status", "--porcelain"]), "");
 }

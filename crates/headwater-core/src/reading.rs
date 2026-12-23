@@ -17,6 +17,10 @@ use crate::files::Files;
 use crate::version::Rules;
 use crate::{actions, cargo, container, devenv, flake, golang, mise, npm, python, watch};
 
+/// The release lookup that answers for a timber channel, as a binding
+/// names it.
+pub const TIMBER: &str = "timber";
+
 /// A dependency description: what it reads of the files the checkout
 /// tracks under the repository's binding, none where it recognises none.
 pub type Description = fn(&Files, &Config) -> Option<Deps>;
@@ -74,6 +78,14 @@ impl Reading {
             self.config.dependency_channel(&dependency.identity),
             Some(DependencyChannel::Git { .. })
         )
+    }
+
+    /// Whether each run asks `dependency`'s release lookup, whatever its
+    /// tier's cadence: a `[[timber]]` entry names it and the binding binds
+    /// timber, so it has no cadence of its own.
+    pub fn asked_each_run(&self, dependency: &Dependency) -> bool {
+        self.config.binds_release_lookup(TIMBER)
+            && self.config.timber_for(&dependency.identity).is_some()
     }
 
     /// `dependency`'s pin under the binding: the commit its locks record
