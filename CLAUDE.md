@@ -64,7 +64,7 @@ boomdrivedev/blueprints `design/principles.md` binds.
 **Specs.** `openspec/specs/` holds headwater's capabilities as built. A
 change, new behaviour designed as one, alters them through an OpenSpec
 change: a proposal, a delta spec, and tasks, validated with
-`openspec validate --strict` and archived with `openspec archive`, so
+`sluice exec main -- check-openspec` and archived with `openspec archive`, so
 the spec reconciles, in the same branch as the work. A fix or a chore
 that changes what a spec states edits that spec's text in the same
 commit as the fix. It writes no OpenSpec change: no proposal, no
@@ -83,8 +83,8 @@ quick or narrow, through sluice, `sluice exec main -- <command>`, which
 runs it in the same shell and counts it in the host's cores and memory
 (`every-build-and-test-of-an-agent-counts-in-its-hosts-room`). moon
 runs the checks, one task each, tagged by layer (`.moon/workspace.yml`), and `main` lands only through sluice.
-`.config/sluice.toml` requires `#check-static` and `#check-fast` of
-every branch, for the projects a candidate affects. The person,
+`.config/sluice.toml` requires `#check-static`, `#check-fast` and
+`#check-openspec` of every branch, for the projects a candidate affects. The person,
 2026-12-18: "Agents shouldn't be running by hand. They need to be part
 of the merge sluice gate and then they could run by hand using `sluice
 exec`". No slow tier is in any gate (the user, 2026-12-03: "we do not
@@ -94,15 +94,16 @@ want the slow tests running anywhere"):
 |---|---|---|
 | `check-static` | each project's format, lint and type check: each crate's rustfmt, clippy and cargo check; the flake's statix and its parse, which evaluates nothing; the site's Biome format and lint and astro check; the root's treefmt, cargo-deny's read of the license of each crate the workspace's build resolves, against `deny.toml`, and git-cliff's check of each commit's message since the newest release tag, under `cliff.toml` (`root:commits`) | `main` and every bolt |
 | `check-fast` | each crate's format, lint (clippy), type check and tests against recorded lookups; the flake's lint and type check; the site's format and lint (Biome), type check (astro check) and build; the root's format (treefmt), crates' licenses (cargo-deny) and commits (`root:commits`), and timber's policy for headwater and its workflows (`root:release`) with that check's cases (`root:release-cases`) | `main` and every bolt |
+| `check-openspec` | the root's specs, and each open change as it would archive (`root:openspec`), by plugin-openspec's program `check-openspec`, pinned in `devenv.yaml` | `main` and every bolt |
 
-Both layers run on deneb, in the devenv shell. Beside them, main's gate
+The layers run on deneb, in the devenv shell. Beside them, main's gate
 and each bolt's require `site:release`, the site's archive, which
 sluice's pool builds on GitHub's linux-x64 runner, and main's gate
 requires `nix:build`, the build of the flake's package with its
 `--version` held to the commit, on deneb, since no GitHub-hosted runner
 installs Nix (`.config/sluice.toml`).
 
-`sluice exec main` runs what the gate requires, both layers, once your
+`sluice exec main` runs what the gate requires, each layer, once your
 work is committed, under the host's bound, and
 `sluice exec main -- moon run <project>:<task>` one check, under the same
 bound (`every-build-and-test-of-an-agent-counts-in-its-hosts-room`): the
@@ -144,11 +145,14 @@ registry and the drive that the organization's variables
 `TIMBER_REGISTRY` and `TIMBER_DRIVE` name; its `registry` line is the
 one line timber does not write, which timber-action's current major
 requires. `sluice.yml` and `sluice-pr.yml` are sluice's pool: a gate's
-run of `site:release` on GitHub's runner by sluice's action, whose run
-job pushes the archive's cache entry to timber's store by
-timber-action's push step, then its signature, and a pull request's
-head run. `cliff.toml` is the notes' template and the rule of a commit's
-message, and names no output, so headwater takes no release commit.
+run of `site:release` on GitHub's runner by sluice's action, whose
+checks job pushes the archive's cache entry to timber's store by
+timber-action's push step, then its signature by the action's `sign`,
+and a pull request's head run. `sluice init actions --force` writes the
+two from `.config/sluice.toml`, whose `[pools.forge]` names the action's
+version, and keeps the push step. `cliff.toml` is the notes' template
+and the rule of a commit's message, and names no output, so headwater
+takes no release commit.
 `devenv shell -- release-preview` shows what timber's publish would name
 from here: the next version and its notes.
 

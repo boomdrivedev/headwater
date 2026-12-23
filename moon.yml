@@ -2,10 +2,23 @@ $schema: 'https://moonrepo.dev/schemas/project.json'
 
 # The checks that span the tree.
 tasks:
+  # treefmt --ci writes each file that it would format, so it runs in a copy of
+  # the tracked files, as they are on the disk, and the task writes no file of
+  # the checkout (a-check-leaves-each-tracked-file-as-it-found-it). The diff is
+  # against a second copy, so it holds no uncommitted change of the checkout.
+  # The copy is no git repository, so rustfmt is told where proto's folder is.
   # moon walks the file system for a root task's globs, so each path that
   # .gitignore names is negated here too.
   format:
-    command: 'treefmt --ci'
+    script: |
+      PROTO_HOME="$(git rev-parse --path-format=absolute --git-common-dir)/proto" || exit 1
+      export PROTO_HOME
+      copy=$(mktemp -d) || exit 1
+      trap 'rm -rf "$copy"' EXIT
+      mkdir "$copy/a" "$copy/b" || exit 1
+      git ls-files -z | tar --null -T - -cf - | tar -xf - -C "$copy/a" || exit 1
+      cp -RP "$copy/a/." "$copy/b" || exit 1
+      (cd "$copy/b" && treefmt --ci) || { cd "$copy" && git --no-pager diff --no-index --no-prefix a b; exit 1; }
     inputs:
       - '/**/*'
       - '/devenv.nix'
@@ -28,6 +41,13 @@ tasks:
     command: 'cargo deny --locked --workspace check licenses'
     inputs: ['/deny.toml', '/Cargo.toml', '/Cargo.lock', '/crates/*/Cargo.toml', '/plugins/*/Cargo.toml', '/devenv.nix', '/devenv.lock']
     tags: [check-fast, check-static]
+    options: {runFromWorkspaceRoot: true}
+  # The specs and each open change, by the program that plugin-openspec gives.
+  # devenv's files pin it and openspec.
+  openspec:
+    command: 'check-openspec'
+    inputs: ['/openspec/**/*', '/devenv.nix', '/devenv.yaml', '/devenv.lock']
+    tags: [check-openspec]
     options: {runFromWorkspaceRoot: true}
   # Each commit since the last v* tag, under cliff.toml's require_conventional.
   # It reads the history, which is no input, so it never replays.

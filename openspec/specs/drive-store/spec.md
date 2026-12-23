@@ -78,15 +78,24 @@ kept in `stores/headwater_<drive>/` of headwater's state folder,
 `$XDG_STATE_HOME/headwater`, else `~/.local/state/headwater`
 (`a-store-of-a-drive-is-named-by-its-store-and-its-drive`,
 `a-tool-opens-its-store-for-a-drive-through-weir-resident`). The store
-SHALL keep its events across an opening. Its tables SHALL name the build
-of headwater that filled them, and a store that another build filled
-SHALL have its tables built again from its events before any read
-(`every-copy-of-a-stores-tables-names-the-build-that-filled-them`).
+SHALL keep its events across an opening.
 
 #### Scenario: A store opened again
 
 - **WHEN** a scan writes its findings to the store of `local`, and a later scan opens it
 - **THEN** the store is the folder `stores/headwater_local/` of headwater's state folder, and the later scan reads the findings
+
+### Requirement: A store's tables name the build that filled them
+
+The tables of a store SHALL name the build of headwater that filled
+them, and a store that another build filled SHALL have its tables built
+again from its events before any read
+(`every-copy-of-a-stores-tables-names-the-build-that-filled-them`).
+
+#### Scenario: A store that another build filled
+
+- **WHEN** one build of headwater writes a scan's findings to the store of `local`, and another build opens it
+- **THEN** the store's tables are built again from its events before the read, and the read gives the findings
 
 ### Requirement: A drive's store syncs while an account's host.toml lists it
 

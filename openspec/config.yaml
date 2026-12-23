@@ -33,6 +33,8 @@ rules:
     - State what is out of scope and which later change it waits on
   specs:
     - Requirements use the statement's words; a scenario is checkable by a crate's tests against recorded lookups
+    - "Before you commit a change's specs, run `sluice exec main -- check-openspec` and fix each requirement that it refuses. A requirement, as the archive writes it, holds 500 characters or less."
   tasks:
+    - "A task that edits a spec names `check-openspec`, run through sluice (`sluice exec main -- check-openspec`), as its check."
     - Every task names its verification; site pages and ADRs land with the group that changes the behaviour they describe
     - A change that adds a language, a file type, a crate, a plugin directory or a directory under site/ has a task that puts it under treefmt, its linter and a check-fast moon task, its format, lint and type check tagged check-static too; a verification is a moon task of a layer, which agents and people run by hand since the gate runs check-static alone, or the task says why no moon task can run it
