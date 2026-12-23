@@ -43,6 +43,7 @@ fn default_rules_read_as_a_policy() {
         vec![
             "release-advisory-bump",
             "release-advisory",
+            "release-channel-bump",
             "release-bump",
             "release-to-a-person"
         ]
@@ -53,14 +54,22 @@ fn default_rules_read_as_a_policy() {
     };
     assert_eq!(rules[0].outcome, bump);
     assert!(matches!(rules[1].outcome, Outcome::Person(_)));
-    assert_eq!(rules[2].outcome, bump);
-    assert!(matches!(rules[3].outcome, Outcome::Person(_)));
+    assert_eq!(
+        rules[2].outcome,
+        Outcome::Launch {
+            kind: "headwater/bump".into(),
+            repository: None,
+        }
+    );
+    assert_eq!(rules[3].outcome, bump);
+    assert!(matches!(rules[4].outcome, Outcome::Person(_)));
     let priorities: Vec<Option<Priority>> = rules.iter().map(|r| r.priority).collect();
     assert_eq!(
         priorities,
         vec![
             Some(Priority::High),
             Some(Priority::High),
+            Some(Priority::Normal),
             Some(Priority::Low),
             Some(Priority::Normal)
         ]
@@ -79,8 +88,8 @@ window = "0 6 * * *"
     )
     .unwrap();
     let windows: Vec<bool> = rules.iter().map(|r| r.window.is_some()).collect();
-    assert_eq!(windows, vec![false, false, true, false]);
-    assert_eq!(rules[2].window, daily.rules()[0].window);
+    assert_eq!(windows, vec![false, false, false, true, false]);
+    assert_eq!(rules[3].window, daily.rules()[0].window);
 }
 
 #[test]
@@ -94,9 +103,9 @@ fn default_rules_pass_another_sources_capture_by() {
     assert_eq!(rule, None);
 }
 
-/// Every level a capture can hold, with every form of its advisories,
-/// matches one rule, and the first launches the bump only for a patch or a
-/// minor (`a-rule-over-every-input-is-one-property-test`).
+/// Every level a capture can hold, with every form of its advisories and
+/// a lookup that is timber or another, matches one rule, and the first
+/// launches the bump only for a patch or a minor (`a-rule-over-every-input-is-one-property-test`).
 #[test]
 fn default_rules_send_every_capture() {
     let policy = policy();
@@ -105,27 +114,72 @@ fn default_rules_send_every_capture() {
         json!(["GHSA-35jh-r3h4-6jhm"]),
         json!("none"),
         json!("unread"),
+        json!("known to no lookup"),
+        json!("pin unknown"),
+    ];
+    let lookups = [
+        (json!("timber"), true),
+        (json!("npm"), false),
+        (json!(["github-releases", "timber"]), true),
     ];
     for level in levels {
         for advisory in &advisories {
-            let named = advisory.is_array();
-            let small = matches!(level, "patch" | "minor");
-            let expected = match (named, small) {
-                (true, true) => "release-advisory-bump",
-                (true, false) => "release-advisory",
-                (false, true) => "release-bump",
-                (false, false) => "release-to-a-person",
-            };
-            let rule = first(
-                &policy,
-                "release",
-                json!({"level": level, "advisories": advisory, "identity": "pkg:npm/lodash"}),
-            );
-            assert_eq!(
-                rule.map(|r| r.name.as_str()),
-                Some(expected),
-                "level {level}, advisories {advisory}"
-            );
+            for (lookup, on_channel) in &lookups {
+                let named = advisory.is_array();
+                let small = matches!(level, "patch" | "minor");
+                let expected = match (named, small) {
+                    (true, true) => "release-advisory-bump",
+                    (true, false) => "release-advisory",
+                    (false, true) if *on_channel => "release-channel-bump",
+                    (false, true) => "release-bump",
+                    (false, false) => "release-to-a-person",
+                };
+                let rule = first(
+                    &policy,
+                    "release",
+                    json!({"level": level, "advisories": advisory, "lookup": lookup}),
+                );
+                assert_eq!(
+                    rule.map(|r| r.name.as_str()),
+                    Some(expected),
+                    "level {level}, advisories {advisory}, lookup {lookup}"
+                );
+            }
         }
     }
+}
+
+/// A minor of a tool on `stable`, which no advisory lookup knows, offered
+/// to two repositories: its bump starts at once, in each of the two.
+#[test]
+fn timber_at_once_rule_launches_in_each_repository_offered() {
+    let policy = policy();
+    let facts = json!({
+        "level": "minor",
+        "advisories": "known to no lookup",
+        "lookup": "timber",
+        "offered_to": ["boomdrivedev/boomdrive", "boomdrivedev/crew"],
+    });
+    let rule = first(&policy, "release", facts.clone()).unwrap();
+    assert_eq!(rule.name, "release-channel-bump");
+    assert_eq!(rule.window, None);
+    assert_eq!(rule.priority, Some(Priority::Normal));
+    assert_eq!(
+        rule.outcome.repositories(&Facts::stated(&facts).unwrap()),
+        vec!["boomdrivedev/boomdrive", "boomdrivedev/crew"]
+    );
+}
+
+/// A major of a tool on `stable` goes to a person, as any other major does.
+#[test]
+fn timber_at_once_rule_leaves_a_major_to_a_person() {
+    let policy = policy();
+    let rule = first(
+        &policy,
+        "release",
+        json!({"level": "major", "advisories": "none", "lookup": "timber"}),
+    )
+    .unwrap();
+    assert_eq!(rule.name, "release-to-a-person");
+    assert!(matches!(rule.outcome, Outcome::Person(_)));
 }

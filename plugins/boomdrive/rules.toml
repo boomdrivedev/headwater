@@ -1,10 +1,12 @@
 # headwater's default rules, in weir's policy format: where each release
-# headwater captures goes. A drive's policy takes each rule with its own
-# repository in place of `<repository>`. To send a major to an agent's kind
-# in place of a person, it changes `release-to-a-person`'s `person` to a
-# `kind` and a `repository`.
+# headwater captures goes. A drive's policy takes each rule in this order,
+# with its own repository in place of `<repository>`. To send a major to an
+# agent's kind in place of a person, it changes `release-to-a-person`'s
+# `person` to a `kind` and a `repository`.
 
-# A patch or a minor that an advisory names launches the bump at once.
+# A patch or a minor that an advisory names launches the bump at once. The
+# words left out are each word that a capture gives where no advisory names
+# the release.
 [[rules]]
 name = "release-advisory-bump"
 when = { all = [
@@ -13,6 +15,8 @@ when = { all = [
   { not = { fact = "advisories", in = [
     "none",
     "unread",
+    "known to no lookup",
+    "pin unknown",
   ] } },
   { fact = "level", in = [
     "patch",
@@ -32,12 +36,32 @@ when = { all = [
   { not = { fact = "advisories", in = [
     "none",
     "unread",
+    "known to no lookup",
+    "pin unknown",
   ] } },
 ] }
 person = "a release that an advisory names, past a minor"
 priority = "high"
 
-# A patch or a minor launches the bump, its items gathered once a day.
+# A patch or a minor from a timber channel launches the bump at once. It
+# has no window, since the channel took the version by its own policy before
+# headwater saw it, and one that waits reaches those who take it through
+# another repository a day later. It names no repository, so the bump runs
+# in each one that the capture's `offered_to` names.
+[[rules]]
+name = "release-channel-bump"
+when = { all = [
+  { fact = "source", is = "release" },
+  { fact = "level", in = [
+    "patch",
+    "minor",
+  ] },
+  { fact = "lookup", is = "timber" },
+] }
+kind = "headwater/bump"
+priority = "normal"
+
+# Any other patch or minor launches the bump, its items gathered once a day.
 [[rules]]
 name = "release-bump"
 when = { all = [

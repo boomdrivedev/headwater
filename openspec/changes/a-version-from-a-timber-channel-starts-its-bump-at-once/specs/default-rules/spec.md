@@ -31,11 +31,34 @@ its items gathered by the window `0 6 * * *`, once a day.
 - **WHEN** a capture of source `release` holds the level `patch`, the advisories `unread` and the lookup `npm`
 - **THEN** the rule that matches first is `release-bump`
 
+### Requirement: A release an advisory names comes first
+
+A release whose `advisories` names an advisory, and is none of the words
+`none`, `unread`, `known to no lookup` and `pin unknown`, SHALL match one
+of the first two rules, at the priority `high`, with no window: a patch
+or a minor SHALL launch `headwater/bump`, and every other level SHALL go
+to a person.
+
+#### Scenario: A patch an advisory names
+
+- **WHEN** a capture of source `release` holds the level `patch` and the advisories `["GHSA-35jh-r3h4-6jhm"]`
+- **THEN** the rule that matches first is `release-advisory-bump`, which launches `headwater/bump` at the priority `high`, with no window
+
+#### Scenario: A major an advisory names
+
+- **WHEN** a capture of source `release` holds the level `major` and the advisories `["GHSA-35jh-r3h4-6jhm"]`
+- **THEN** the rule that matches first is `release-advisory`, a person's turn at the priority `high`
+
+#### Scenario: A package no advisory lookup knows
+
+- **WHEN** a capture of source `release` holds the level `patch`, the advisories `known to no lookup` and the lookup `github-releases`
+- **THEN** the rule that matches first is `release-bump`
+
 ### Requirement: Every capture of headwater's matches one rule
 
 For every level a capture can hold, `patch`, `minor`, `major`,
 `prerelease` or `undecided`, every form of its advisories, a list,
-`none` or `unread`, and a lookup that is timber or another, one of the
+`none`, `unread`, `known to no lookup` or `pin unknown`, and a lookup that is timber or another, one of the
 plugin's rules SHALL match, as one test over every such case shows
 (`a-rule-over-every-input-is-one-property-test`).
 

@@ -55,7 +55,10 @@ of its values is the one named.
 `release-channel-bump` stands third: source `release`, level `patch` or
 `minor`, `{ fact = "lookup", is = "timber" }`, kind `headwater/bump`,
 priority `normal`, no `repository` and no `window`. The advisory rules
-stay before it, so an advisory still puts a bump at `high`.
+stay before it, so an advisory still puts a bump at `high`. They pass by
+each word a capture gives where no advisory names it: `none`, `unread`,
+`known to no lookup` and `pin unknown`. The third is every timber
+version's, since OSV answers for no `pkg:github` identity.
 
 In a drive's capture, `lookup` becomes the union of the lookups of each
 use the facts are stated for (`DriveRelease::stated_uses`). The other
