@@ -3206,6 +3206,50 @@ fn s6_a_capture_an_hour_later_asks_nothing_and_offers_the_same_keys() {
     assert_eq!(keys(&later), keys(&first));
 }
 
+/// Two capture runs a minute apart, sluice pinned at 0.97.2 on timber's
+/// `stable`, which moved from 0.97.2 to 0.97.5 between them: the first
+/// offers no sluice, and the second offers 0.97.5 and asks no release
+/// lookup but timber.
+#[test]
+fn timber_at_once_capture_offers_a_channel_moved_within_the_hour() {
+    let mut reading = github_reading(
+        FAMILY_ON_STABLE,
+        &["boomdrivedev/sluice", "max-sixty/worktrunk"],
+    );
+    reading.deps.dependencies[0].declarations[0].pin = Pin::Known("0.97.2".into());
+    let keys = |report: Report| -> Vec<String> {
+        headwater_boomdrive::run(&[RepositoryReport {
+            repository: REPOSITORY.into(),
+            report,
+        }])
+        .captures
+        .iter()
+        .map(|c| c.offer.key.as_str().to_string())
+        .collect()
+    };
+    let store = Memory::default();
+    let worktrunk = "release/github/max-sixty/worktrunk/1.0.0";
+    let first = timber_scan(
+        &reading,
+        &OneRelease::default(),
+        &Stable::at("0.97.2"),
+        &store,
+        "2026-12-08T09:00:00Z",
+    );
+    assert_eq!(keys(first), vec![worktrunk]);
+    let second = timber_scan(
+        &reading,
+        NoGitHub,
+        &Stable::at("0.97.5"),
+        &store,
+        "2026-12-08T09:01:00Z",
+    );
+    assert_eq!(
+        keys(second),
+        vec!["release/github/boomdrivedev/sluice/0.97.5", worktrunk]
+    );
+}
+
 /// The text says on the line of a dependency `[updates] ignore` names that
 /// the repository takes no update of it, and gives its releases under it
 /// as it gives every other dependency's.
