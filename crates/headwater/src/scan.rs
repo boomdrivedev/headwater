@@ -1,7 +1,7 @@
 //! A scan: one reading of the repository state; the repository's held
 //! state read from the drive's store and the tiers due found by it; each
-//! dependency of a due tier, and each one two tiers name alike, asked of
-//! the release lookups the binding gives it; each known pin asked of every
+//! dependency of a due tier, each one two tiers name alike and each one on
+//! a timber channel asked of the release lookups the binding gives it; each known pin asked of every
 //! advisory lookup the binding binds that knows its identity; the notes
 //! the lookups read kept on the host; the run's findings recorded as one
 //! event; and the report derived from the answers held, so a tier not due
@@ -198,8 +198,8 @@ const NO_TIER_DUE: &str = "no tier was due, so this run recorded nothing";
 /// The report of `reading`, the repository `repository` of the drive or
 /// why it names none, its held state kept in `store` and the notes its
 /// lookups read in `notes`: the held state read, the tiers due at the time
-/// asked found by it, the release lookups of their dependencies and of
-/// those two tiers name alike asked, every known pin asked of the advisory
+/// asked found by it, the release lookups of their dependencies, of those
+/// two tiers name alike and of those on a timber channel asked, every known pin asked of the advisory
 /// lookups, the notes the lookups read kept, the run's findings recorded
 /// as one event where a tier was scanned, and the report derived from the
 /// answers held. A held state that cannot be read leaves every tier due,
@@ -240,7 +240,7 @@ pub fn report<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http, O: o
                 .dependencies
                 .iter()
                 .filter(|d| match reading.config.place(&d.identity) {
-                    Placed::Tier { name, .. } => asked.contains(&name),
+                    Placed::Tier { name, .. } => asked.contains(&name) || reading.asked_each_run(d),
                     Placed::NamedAlike(_) => true,
                 })
                 .cloned()
