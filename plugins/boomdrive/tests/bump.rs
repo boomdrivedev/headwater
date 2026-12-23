@@ -6,8 +6,7 @@ use std::path::PathBuf;
 use headwater_boomdrive::bump::{
     asks, hold_to_heads, plan, End, Ended, Head, Outcome, Params, Planned, Release, Steps, Verdict,
 };
-use headwater_core::config::Config;
-use headwater_core::config::DependencyChannel;
+use headwater_core::config::{CommitType, Config, DependencyChannel};
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
 use headwater_core::{Identity, Reading, RepositoryState, Rules, TagScheme};
 
@@ -262,6 +261,7 @@ fn bump_plan_spells_the_move_from_the_checkout() {
             rules: Rules::Semver,
             steps: Steps::Unread,
             verdict: Verdict::Move(vec!["npm install react@19.0.0".into()]),
+            commit: CommitType::Chore,
         }]
     );
 }
@@ -361,6 +361,7 @@ fn outcome(id: &str, pin: Option<&str>, version: &str, steps: Steps, end: End) -
                 End::Met => Verdict::Met,
                 End::NotMoved(why) => Verdict::Cannot(why.clone()),
             },
+            commit: CommitType::Chore,
         },
         end,
     }

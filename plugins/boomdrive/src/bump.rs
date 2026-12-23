@@ -22,7 +22,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use headwater_core::check::Asked;
-use headwater_core::config::DependencyChannel;
+use headwater_core::config::{CommitType, DependencyChannel};
 use headwater_core::{
     describe_move, read_repository, Dependency, Identity, Order, Pin, Reading, Rules, TagScheme,
 };
@@ -191,7 +191,8 @@ pub enum Verdict {
 
 /// One dependency the bump takes: its identity and name, its pin in the
 /// checkout where known, the release it moves to, the version rules it is
-/// ordered by, that release's steps by hand, and what it does.
+/// ordered by, that release's steps by hand, what it does, and the type
+/// of the commit its move makes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Planned {
     pub identity: Identity,
@@ -201,6 +202,7 @@ pub struct Planned {
     pub rules: Rules,
     pub steps: Steps,
     pub verdict: Verdict,
+    pub commit: CommitType,
 }
 
 /// Each dependency the parameters name, once, in the order of its first
@@ -283,6 +285,7 @@ fn planned(
         rules,
         steps: release.steps.clone(),
         verdict,
+        commit: reading.config.commit_type(identity),
     }
 }
 
@@ -641,7 +644,8 @@ fn carry(
     }
     git(checkout, &["add", "--update"])?;
     let subject = format!(
-        "chore(deps): bump {} from {} to {}",
+        "{}(deps): bump {} from {} to {}",
+        planned.commit,
         planned.name,
         planned.pin.as_deref().unwrap_or("unknown"),
         planned.version

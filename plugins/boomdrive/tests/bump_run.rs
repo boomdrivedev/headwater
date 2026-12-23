@@ -7,8 +7,8 @@
 use std::path::Path;
 use std::process::Command;
 
-use headwater_boomdrive::bump::{run, End, Ended, Plan, Planned, Steps, Verdict};
-use headwater_core::{Identity, Rules};
+use headwater_boomdrive::bump::{plan, run, End, Ended, Params, Plan, Planned, Steps, Verdict};
+use headwater_core::{read_repository, CommitType, Identity, Rules};
 
 const WATCH: &str = ".config/headwater-watch.toml";
 
@@ -69,6 +69,7 @@ fn planned(id: &str, pin: &str, version: &str, moves: Vec<String>) -> Planned {
         rules: Rules::Semver,
         steps: Steps::None,
         verdict: Verdict::Move(moves),
+        commit: CommitType::Chore,
     }
 }
 
@@ -292,6 +293,7 @@ fn schemas_plan() -> Plan {
             rules: Rules::None,
             steps: Steps::None,
             verdict: Verdict::Move(vec!["cp prepared.lock devenv.lock".into()]),
+            commit: CommitType::Chore,
         }],
     }
 }
@@ -470,5 +472,32 @@ fn archive_input_run_an_archive_left_behind_is_not_moved() {
     assert_eq!(
         std::fs::read_to_string(path.join("flake.lock")).unwrap(),
         lock
+    );
+}
+
+/// flume's `[[timber]]` entry gives `commit = "fix"`, as a flake that
+/// carries flume to others does: the plan of the checkout takes the type
+/// from it, and the move's commit opens with it.
+#[test]
+fn timber_at_once_commit_opens_with_the_entrys_type() {
+    let dir = flume_checkout(["v0.57.0"; 3]);
+    let path = dir.path();
+    std::fs::write(
+        path.join(".config/headwater.toml"),
+        "[[timber]]\nidentities = [\"pkg:github/boomdrivedev/flume\"]\nchannel = \"stable\"\ncommit = \"fix\"\n",
+    )
+    .unwrap();
+    git(path, &["commit", "-qam", "chore: flume's moves are fixes"]);
+    let params = Params::read(
+        r#"[{"identity": "pkg:github/boomdrivedev/flume", "version": "0.57.0", "host-steps": "none"}]"#,
+    )
+    .unwrap();
+    let mut plan = plan(&params, &read_repository(path));
+    plan.planned[0].verdict = Verdict::Move(vec![FLUME_MOVE.into()]);
+    let ended = run(&plan, path, &mut Vec::new());
+    assert_eq!(ends(&ended), vec![&End::Moved(vec![FLUME_MOVE.into()])]);
+    assert_eq!(
+        git(path, &["log", "-1", "--format=%s"]).trim_end(),
+        "fix(deps): bump flume from 0.56.0 to 0.57.0"
     );
 }
