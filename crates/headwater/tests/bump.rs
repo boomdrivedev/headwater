@@ -3,13 +3,14 @@
 //! of their form are refused, and a dependency whose declaration spells no
 //! move is named, each with no commit. None of those checkouts names a
 //! dependency channel, so each asks no lookup; each that pins sluice, held
-//! to timber's `stable`, asks a listener of the test's own for the
-//! channel's head.
+//! to timber's `stable`, asks a serving process of the test's own.
 
-use std::io::{Read, Write};
-use std::net::TcpListener;
 use std::path::Path;
 use std::process::{Command, Output};
+
+mod support;
+
+const CONFLICT_REVISION: &str = "FLUME_CONFLICT_REVISION";
 
 const WATCH_LIST: &str = r#"[[entry]]
 name = "acme-cli"
@@ -51,16 +52,26 @@ fn checkout() -> tempfile::TempDir {
 /// The binary's bump of the checkout at `repo` with the parameters `text`,
 /// written to a file beside it.
 fn bump(repo: &Path, text: &str) -> Output {
+    bump_after(repo, text, None)
+}
+
+/// The same, where Flume names `conflict`, the base's revision that the
+/// place's submission is in conflict with, or names none.
+fn bump_after(repo: &Path, text: &str, conflict: Option<&str>) -> Output {
     let params = tempfile::tempdir().unwrap();
     let file = params.path().join("params");
     std::fs::write(&file, text).unwrap();
-    Command::new(env!("CARGO_BIN_EXE_headwater"))
+    let mut command = Command::new(env!("CARGO_BIN_EXE_headwater"));
+    command
         .arg("bump")
         .arg("--repo")
         .arg(repo)
         .arg(&file)
-        .output()
-        .unwrap()
+        .env_remove(CONFLICT_REVISION);
+    if let Some(revision) = conflict {
+        command.env(CONFLICT_REVISION, revision);
+    }
+    command.output().unwrap()
 }
 
 fn commits(dir: &Path) -> String {
@@ -116,43 +127,23 @@ fn sluice_checkout(file: &str, text: &str) -> tempfile::TempDir {
     .unwrap();
     git(path, &["add", "."]);
     git(path, &["commit", "-q", "-m", "chore: sluice on stable"]);
+    git(
+        path,
+        &["remote", "add", "origin", "https://github.com/acme/web.git"],
+    );
     dir
 }
 
-/// A listener on the host that answers each request for sluice's status
-/// with its `stable` channel at 0.97.5, as timber's serving process does;
-/// its address.
-fn timber_at_0_97_5() -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap().to_string();
-    let status = serde_json::json!({"answer": "ok", "value": {"channels": {"answer": "ok", "value": {"channels": [
-        {"channel": {"component": null, "name": "stable"},
-         "at": {"answer": "ok", "value": {"state": "at", "read": "source",
-                "head": {"to": {"version": "0.97.5", "index": "sha256:1"}, "at": 1795000000}, "chain": []}},
-         "notes": []}
-    ]}}}});
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut stream) = stream else { continue };
-            let mut request = [0u8; 4096];
-            let read = stream.read(&mut request).unwrap_or(0);
-            let asked = String::from_utf8_lossy(&request[..read]);
-            assert!(
-                asked.starts_with("GET /boomdrivedev/sluice/status.json "),
-                "{asked}"
-            );
-            let _ = write!(
-                stream,
-                "HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n{status}"
-            );
-        }
-    });
-    address
-}
-
 /// The binary's bump of the checkout at `repo`, asked to move sluice to
-/// 0.98.0, with `stable`'s head at 0.97.5.
-fn bump_sluice(repo: &Path) -> Output {
+/// 0.98.0 and naming no drive, on a host whose drive `d1` keeps acme/web,
+/// the checkout's repository, with `stable` moved to each of `moves` in
+/// turn; and the drive of each question timber was asked.
+fn bump_sluice(repo: &Path, moves: &[&str]) -> (Output, Vec<String>) {
+    let home = tempfile::tempdir().unwrap();
+    let versions: Vec<(&str, &str)> = moves.iter().map(|version| (*version, "")).collect();
+    let answer = support::stable_of("sluice", moves, &versions);
+    let questions = support::serve(home.path(), answer);
+    support::d1_keeps(home.path(), "acme/web");
     let params = tempfile::tempdir().unwrap();
     let file = params.path().join("params");
     std::fs::write(
@@ -160,29 +151,39 @@ fn bump_sluice(repo: &Path) -> Output {
         r#"[{"identity": "pkg:github/boomdrivedev/sluice", "version": "0.98.0", "host-steps": "none"}]"#,
     )
     .unwrap();
-    Command::new(env!("CARGO_BIN_EXE_headwater"))
+    let out = Command::new(env!("CARGO_BIN_EXE_headwater"))
         .arg("bump")
         .arg("--repo")
         .arg(repo)
         .arg(&file)
-        .env("HEADWATER_TIMBER_ADDRESS", timber_at_0_97_5())
+        .env("XDG_STATE_HOME", home.path())
+        .env("XDG_CONFIG_HOME", home.path())
+        .env_remove("HEADWATER_DRIVE")
+        .env_remove(CONFLICT_REVISION)
         .output()
-        .unwrap()
+        .unwrap();
+    let drives = questions
+        .try_iter()
+        .map(|question| question["drive"].as_str().unwrap().to_string())
+        .collect();
+    (out, drives)
 }
 
 /// The checkout pins sluice at 0.98.0, and `stable` was moved back to
-/// 0.97.5: the bump meets the pin, moves nothing back, exits 4 and commits
-/// nothing.
+/// 0.97.5: the bump meets the pin, asks timber nothing, moves nothing back,
+/// exits 4 and commits nothing.
 #[test]
-fn timber_at_once_binary_moves_nothing_back() {
+fn judged_version_binary_moves_nothing_back() {
     let dir = sluice_checkout(
         "mise.toml",
         "[tools]\n\"github:boomdrivedev/sluice\" = \"0.98.0\"\n",
     );
-    let out = bump_sluice(dir.path());
+    let (out, drives) = bump_sluice(dir.path(), &["0.98.0", "0.97.5"]);
+    assert_eq!(drives, Vec::<String>::new());
     assert_eq!(
         String::from_utf8(out.stdout).unwrap(),
         "met pkg:github/boomdrivedev/sluice: the checkout pins 0.98.0\n\
+         nothing left to do: each version named is in the checkout already, or its channel has left it\n\
          headwater bump: 0 moved, 1 met, 0 not moved, 0 with a step by hand\n"
     );
     assert_eq!(out.status.code(), Some(4));
@@ -190,21 +191,199 @@ fn timber_at_once_binary_moves_nothing_back() {
     assert_eq!(git(dir.path(), &["status", "--porcelain"]), "");
 }
 
-/// A watch list pins sluice at 0.97.2, and spells no move: the bump names
-/// sluice not moved at `stable`'s head, 0.97.5, which it would move to, and
-/// not at 0.98.0, which the parameters name.
-#[test]
-fn timber_at_once_binary_names_the_head_it_would_move_to() {
-    let dir = sluice_checkout(
+/// A checkout whose watch list, which spells no move, pins sluice at 0.97.2,
+/// under the binding that holds sluice to timber's `stable`.
+fn sluice_watched() -> tempfile::TempDir {
+    sluice_checkout(
         ".config/headwater-watch.toml",
         "[[entry]]\nname = \"sluice\"\npurl = \"pkg:github/boomdrivedev/sluice\"\npin = \"0.97.2\"\n",
-    );
-    let out = bump_sluice(dir.path());
+    )
+}
+
+/// `stable` is a major ahead: the bump names sluice not moved at 0.98.0,
+/// which the parameters name and it would move to, and not at 1.0.0. timber
+/// is asked about the drive that keeps the checkout's repository.
+#[test]
+fn judged_version_binary_moves_to_the_version_named() {
+    let dir = sluice_watched();
+    let (out, drives) = bump_sluice(dir.path(), &["0.98.0", "1.0.0"]);
+    assert_eq!(drives, vec!["d1"]);
     assert_eq!(
         String::from_utf8(out.stdout).unwrap(),
-        "not moved pkg:github/boomdrivedev/sluice 0.97.5: its declaration .config/headwater-watch.toml#/entry/sluice spells no move\n\
+        "not moved pkg:github/boomdrivedev/sluice 0.98.0: its declaration .config/headwater-watch.toml#/entry/sluice spells no move\n\
          headwater bump: 0 moved, 0 met, 1 not moved, 0 with a step by hand\n"
     );
     assert_eq!(out.status.code(), Some(1));
     assert_eq!(commits(dir.path()), "1");
+}
+
+/// The bump of sluice from 0.97.2 with `stable` moved to each of `moves`
+/// says `words` of it, asks timber once, exits 4 and changes nothing.
+fn nothing_left_for_sluice(moves: &[&str], words: &str) {
+    let dir = sluice_watched();
+    let (out, drives) = bump_sluice(dir.path(), moves);
+    assert_eq!(drives, vec!["d1"]);
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        format!(
+            "not moved pkg:github/boomdrivedev/sluice 0.98.0: its dependency channel, timber stable, {words}, so nothing is left to do for it\n\
+             nothing left to do: each version named is in the checkout already, or its channel has left it\n\
+             headwater bump: 0 moved, 0 met, 1 not moved, 0 with a step by hand\n"
+        )
+    );
+    assert_eq!(out.status.code(), Some(4));
+    assert_eq!(commits(dir.path()), "1");
+    assert_eq!(git(dir.path(), &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn nothing_left_binary_moved_back() {
+    nothing_left_for_sluice(&["0.98.0", "0.97.5"], "moved back from 0.98.0 to 0.97.5");
+}
+
+#[test]
+fn nothing_left_binary_moved_back_and_on() {
+    nothing_left_for_sluice(
+        &["0.98.0", "0.97.5", "0.98.1"],
+        "moved back from 0.98.0 to 0.97.5, and its head is 0.98.1",
+    );
+}
+
+/// One commit of `file` at `text`.
+fn write_commit(dir: &Path, file: &str, text: &str, subject: &str) -> String {
+    std::fs::write(dir.join(file), text).unwrap();
+    git(dir, &["add", file]);
+    git(dir, &["commit", "-q", "-m", subject]);
+    head(dir)
+}
+
+fn head(dir: &Path) -> String {
+    git(dir, &["rev-parse", "HEAD"]).trim().to_string()
+}
+
+const WATCH: &str = ".config/headwater-watch.toml";
+
+/// The launch of the bump to 1.3.0.
+const TO_1_3_0: &str =
+    r#"[{"identity": "pkg:npm/acme-cli", "version": "1.3.0", "host-steps": "none"}]"#;
+
+/// Two quick versions of acme-cli, each bumped from 1.2.0: the checkout is
+/// on the branch of the bump to 1.3.0, which holds that move's commit, and
+/// the base, whose revision is given, took 1.4.0. Both hold `app.rs`.
+fn second_version_first() -> (tempfile::TempDir, String) {
+    let dir = checkout();
+    let path = dir.path();
+    write_commit(path, "app.rs", "fn main() {}\n", "feat: the app");
+    git(path, &["branch", "-M", "base"]);
+    git(path, &["switch", "-q", "-c", "bump"]);
+    write_commit(
+        path,
+        WATCH,
+        &WATCH_LIST.replace("1.2.0", "1.3.0"),
+        "chore(deps): bump acme-cli from 1.2.0 to 1.3.0",
+    );
+    git(path, &["switch", "-q", "base"]);
+    let base = write_commit(
+        path,
+        WATCH,
+        &WATCH_LIST.replace("1.2.0", "1.4.0"),
+        "chore(deps): bump acme-cli from 1.2.0 to 1.4.0",
+    );
+    git(path, &["switch", "-q", "bump"]);
+    (dir, base)
+}
+
+/// The newer version merged first: the bump commits the merge, finds nothing
+/// left to do, and its files are the base's own.
+#[test]
+fn made_again_binary_second_version_merged_first() {
+    let (dir, base) = second_version_first();
+    let path = dir.path();
+    let moved = head(path);
+    let out = bump_after(path, TO_1_3_0, Some(&base));
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        format!(
+            "took in {}: the base's copy of {WATCH}\n\
+             met pkg:npm/acme-cli: the checkout pins 1.4.0\n\
+             nothing left to do: each version named is in the checkout already, or its channel has left it\n\
+             headwater bump: 0 moved, 1 met, 0 not moved, 0 with a step by hand\n",
+            &base[..12]
+        )
+    );
+    assert_eq!(out.status.code(), Some(4));
+    assert_eq!(
+        git(path, &["show", "-s", "--format=%P", "HEAD"]).trim(),
+        format!("{moved} {base}")
+    );
+    assert_eq!(git(path, &["diff", &base, "HEAD"]), "");
+    assert_eq!(git(path, &["status", "--porcelain"]), "");
+}
+
+/// The same, with an agent's change of another file on the branch: it is
+/// then the only difference from the base, for Flume to submit.
+#[test]
+fn made_again_binary_a_repair_stays() {
+    let (dir, base) = second_version_first();
+    let path = dir.path();
+    write_commit(path, "app.rs", "fn main() { mended() }\n", "fix: the app");
+    let out = bump_after(path, TO_1_3_0, Some(&base));
+    assert_eq!(out.status.code(), Some(4));
+    assert_eq!(
+        git(path, &["diff", "--name-only", &base, "HEAD"]),
+        "app.rs\n"
+    );
+}
+
+/// Flume names no revision: the bump merges nothing.
+#[test]
+fn made_again_binary_first_run_merges_nothing() {
+    let (dir, _) = second_version_first();
+    let path = dir.path();
+    let before = head(path);
+    let out = bump(path, TO_1_3_0);
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "met pkg:npm/acme-cli: the checkout pins 1.3.0\n\
+         nothing left to do: each version named is in the checkout already, or its channel has left it\n\
+         headwater bump: 0 moved, 1 met, 0 not moved, 0 with a step by hand\n"
+    );
+    assert_eq!(out.status.code(), Some(4));
+    assert_eq!(head(path), before);
+}
+
+/// Parameters out of their form are refused before the revision comes in.
+#[test]
+fn made_again_binary_bad_parameters_merge_nothing() {
+    let (dir, base) = second_version_first();
+    let path = dir.path();
+    let before = head(path);
+    let out = bump_after(path, "{}", Some(&base));
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(head(path), before);
+}
+
+/// The base and an agent changed one line of `app.rs`: the bump names it,
+/// exits 5 and leaves the branch and the checkout as they were.
+#[test]
+fn made_again_binary_leaves_another_conflict() {
+    let (dir, _) = second_version_first();
+    let path = dir.path();
+    git(path, &["switch", "-q", "base"]);
+    let base = write_commit(path, "app.rs", "fn main() { base() }\n", "fix: the base's");
+    git(path, &["switch", "-q", "bump"]);
+    let before = write_commit(path, "app.rs", "fn main() { mended() }\n", "fix: the app");
+    let out = bump_after(path, TO_1_3_0, Some(&base));
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        format!(
+            "left to an agent: the conflict with {}: app.rs is in conflict, and no move changed it\n\
+             headwater bump: 0 moved, 0 met, 0 not moved, 0 with a step by hand\n",
+            &base[..12]
+        )
+    );
+    assert_eq!(out.status.code(), Some(5));
+    assert_eq!(head(path), before);
+    assert_eq!(git(path, &["status", "--porcelain"]), "");
+    assert!(!path.join(".git/MERGE_HEAD").exists());
 }

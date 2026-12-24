@@ -2,8 +2,13 @@
 # run starts, with `--raw-dir <dir>` and, where one is kept, `--cursor <c>`
 # after it; the schema of the configuration in the file CAPTURE_CONFIG
 # names; and the secrets it needs, none: the lookups use the asker's own
-# sign-ins, and headwater keeps no credential.
+# sign-ins, and headwater keeps no credential. An event of the drive's
+# timber store triggers a run too, so that a channel's move is captured at
+# once: the run is handed the event's number in CAPTURE_TRIGGER, and names
+# it in each question it asks timber. A millpond that does not know the
+# field runs the adapter on its schedule alone.
 [adapter.headwater]
 command = ["headwater", "capture"]
 config = "config.schema.json"
 secrets = []
+trigger = "timber"

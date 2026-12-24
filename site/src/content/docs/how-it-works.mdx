@@ -79,6 +79,31 @@ watch list says so (6). headwater never orders two versions by their
 dates or their spelling. A release it cannot place against the pin is
 reported as undecided, beside the newer ones (7).
 
+The two versions give the step's level: a patch, a minor or a major. A
+package on a timber channel can say more. timber answers, of each version
+its repository published, whether that version holds a breaking change, as
+its own commits say it. A release is a major one where any version after
+the pin, up to that release, holds one. This matters most below 1.0.0,
+where a breaking change and a feature both raise the second number. Say
+acme/web pins acme's forge at 0.4.1, and forge's `stable` is at 0.5.0. The
+commit `feat!: rename forge.yml to forge.toml` went out in 0.4.2, a version
+that `stable` never held. The report gives 0.5.0 as a major one, and says
+what broke:
+
+```text
+  forge  pkg:github/acme/forge  pins 0.4.1  1 newer
+    0.5.0          major      2026-12-18  https://github.com/acme/forge/releases/tag/v0.5.0
+      breaking change in 0.4.2: Rename forge.yml to forge.toml
+```
+
+The line comes from 0.4.2's own notes: each item under their heading
+`Breaking changes`, and each item that git-cliff marks `[**breaking**]`.
+Where the notes hold no such line, or cannot be read, the report says so,
+and the release is a major one all the same. headwater reads the notes for
+the words alone, and never decides from them that something broke. A version
+that says nothing either way is judged by its number, as each package on no
+timber channel is.
+
 headwater reads no record of what it reported before. Every scan reports
 a release until the pin reaches it, so a bump that lands is the only
 thing that clears one, and no one has to mark it done (9).
@@ -166,6 +191,43 @@ writes depends on timber's answer:
 A failure is written the same way, once and not at each run it lasts.
 Where the binding does not bind `timber`, the package has its tier's
 cadence as any other does.
+
+timber keeps what each of your drives has published, so headwater names
+one drive in each question. It takes the drive of `--drive`, which `scan`,
+`check` and `bump` each take, else of `HEADWATER_DRIVE`, else the drive
+that keeps the repository, else your computer's default drive. On a
+computer with no `host.toml` it is `local`. Say the drive `acme` keeps
+acme/web: `headwater check` in a checkout of it asks timber about forge in
+the drive `acme`, and `headwater check --drive trial` asks about the same
+pin in the drive `trial`. Where two drives keep acme/web, headwater asks
+about neither, and says to name one.
+
+A package that timber cannot answer for is unread, with the reason, and
+never reported as having nothing newer. Two of the reasons are yours to
+mend:
+
+- Your timber is too old to be asked. headwater says so, and to update
+  timber.
+- timber has no channel of the name that `.config/headwater.toml` gives.
+  Either the name is wrong, or the channel is new and nothing has moved it
+  yet. headwater says both, with the channels that have moved, so check
+  the name, or wait for the channel's first version.
+
+timber can also answer about the package and still fail to read whether one
+of its versions holds a breaking change. The usual cause is a package of
+another drive whose repository has no checkout on your computer, since
+timber reads that repository's versions through one. headwater then offers
+no release that stands at or after that version, and never takes the
+missing answer for a no. The package is unread at each run until timber can
+read the version. The report names the version and the reason, gives the
+last answer it holds beside them, and `headwater check` says the same under
+the pin and still passes. You have two ways out:
+
+- Clone the package's repository on that computer and run `timber status`
+  in the checkout, so that timber can read the version. The next run then
+  offers the release.
+- Read what changed yourself, and move the pin by hand. A version at or
+  before the pin holds nothing back.
 
 What it holds stands in headwater's store for the drive,
 `headwater_<drive>`, kept for each repository of the drive by the owner
@@ -478,54 +540,142 @@ A binding that names its release lookups without `branch` asks no
 release lookup about a dependency on a branch, which it reports as known
 to no lookup.
 
-`headwater bump` moves a dependency that has a dependency channel only
-to the channel's head, which it asks before it moves anything. It asks
-nothing about a dependency on no channel.
+`headwater bump` moves each dependency to the version that its launch
+names, and no further. A launch follows a judgement of one version, by a
+rule or a person, and a newer version gets a judgement and a launch of its
+own. Where the dependency has a dependency channel, the bump asks it
+before it moves anything, and the channel can only take a version away.
+The bump asks nothing about a dependency on no channel.
 
-On a timber channel, the bump goes to the head as it is when the bump
-runs, whichever release its launch named. Say a repository pins forge at
-1.4.0 and a launch names 1.5.0, the head when the release was captured.
-Where `stable` has since moved on to 1.5.1, the bump moves forge there,
-and commits `chore(deps): bump forge from 1.4.0 to 1.5.1`:
+Say acme/web pins forge at 1.4.0, on timber's `stable`, and a rule starts
+a bump for 1.5.0, a minor. By the time it runs, `stable` is at 2.0.0. The
+bump moves forge to 1.5.0, and 2.0.0, a major, still waits for a person:
 
 ```text
 $ headwater bump params.json
-$ mise use github:acme/forge@1.5.1
-moved pkg:github/acme/forge from 1.4.0 to 1.5.1: mise use github:acme/forge@1.5.1
+$ mise use github:acme/forge@1.5.0
+moved pkg:github/acme/forge from 1.4.0 to 1.5.0: mise use github:acme/forge@1.5.0
 headwater bump: 1 moved, 0 met, 0 not moved, 0 with a step by hand
 ```
 
-No pin goes back. Where another repository pins forge at 1.5.0 already
-and `stable` was moved back to 1.4.0, the same launch moves nothing there,
-commits nothing and exits 4:
+A bump that gathered several versions of forge moves it once, to the
+newest of them that `stable` holds.
+
+A channel holds a version that it moved to, until it moves back to an
+older one. The bump leaves out a version that the channel moved back from,
+until the channel takes that version again. A later fix, 1.5.1, does not
+bring 1.5.0 back: it has a launch of its own. A version that only another
+channel held is left out too. No capture offers such a version, so the bump
+says that `stable` never held it, and exits 1 for someone to look. It does so
+too where an older version that the launch names is in the checkout already.
+
+A bump can find that its work is over before it starts. It then moves
+nothing, commits nothing and exits 4, in each of three cases. The first is
+a pin that is there already, since no pin goes back. Where the checkout pins
+forge at 1.5.0, or past it, the launch for 1.5.0 asks timber nothing,
+wherever `stable` is:
 
 ```text
 met pkg:github/acme/forge: the checkout pins 1.5.0
+nothing left to do: each version named is in the checkout already, or its channel has left it
 headwater bump: 0 moved, 1 met, 0 not moved, 0 with a step by hand
 ```
 
-The steps by hand come from timber too, since the head may be past the
-release that the launch read them for. The bump reads the notes of each
-version, newer than the pin and up to the head, that any channel of the
-tool's component held, so it finds a step in a version that `beta` held
-and `stable` passed over. Where any of those notes cannot be read, or
-timber refuses one of the channels, it says that the notes are unread and
-exits 3, so someone looks. A version that no channel of the component ever
-held is not read for steps.
+The second is a channel that moved back from the version, whether or not it
+has moved on to a newer one since. Here `stable` went from 1.5.0 back to
+1.4.2:
 
-Where timber does not answer, a dependency already at the release named is
-met, and any other is not moved, naming why. On a branch, the bump moves a
-dependency only where the release named is the branch's head, and names it
-not moved, with the head, where the branch has moved since.
+```text
+not moved pkg:github/acme/forge 1.5.0: its dependency channel, timber stable, moved back from 1.5.0 to 1.4.2, so nothing is left to do for it
+nothing left to do: each version named is in the checkout already, or its channel has left it
+headwater bump: 0 moved, 0 met, 1 not moved, 0 with a step by hand
+```
+
+The third is a branch that is at another commit. On a branch, the bump moves
+a dependency only to the branch's head, and a head that the launch does not
+name has a launch of its own. Say acme/web takes acme's schemas from the
+branch `stable`, and the launch names `1a77e0c`:
+
+```text
+not moved pkg:github/acme/schemas 1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9: its dependency channel, branch stable, has its head at c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00 now, so nothing is left to do for it
+nothing left to do: each version named is in the checkout already, or its channel has left it
+headwater bump: 0 moved, 0 met, 1 not moved, 0 with a step by hand
+```
+
+A dependency with nothing left to do holds back no other. A bump that moves
+React, and finds that `stable` moved back from forge, exits as it would for
+React alone.
+
+Where timber or the branch cannot be asked, a dependency that is not at the
+version named is not moved. The bump says why and exits 1.
+
+Two bumps can change the same lines. Say acme/infra pins forge at 1.4.0 and
+anvil at 2.0.0 in one `flake.nix` and one `flake.lock`, and both publish at
+one moment. The bump of anvil to 2.1.0 lands first, and the bump of forge
+then conflicts with it in `flake.lock`. The bump of forge runs again, with
+no agent. It merges the base's revision into its own branch, takes the
+base's copy of both files, and moves forge again from there:
+
+```text
+$ headwater bump params.json
+took in 4f2a91c0b7de: the base's copy of flake.lock, flake.nix
+$ sed -i.orig -E -e '6s#([/=])v1\.4\.0([^A-Za-z0-9._@+-]|$)#\1v1.5.0\2#' flake.nix && rm flake.nix.orig && nix flake lock
+moved pkg:github/acme/forge from 1.4.0 to 1.5.0: sed -i.orig -E -e '6s#([/=])v1\.4\.0([^A-Za-z0-9._@+-]|$)#\1v1.5.0\2#' flake.nix && rm flake.nix.orig && nix flake lock
+headwater bump: 1 moved, 0 met, 0 not moved, 0 with a step by hand
+```
+
+Both files then hold forge 1.5.0 and anvil 2.1.0. forge goes to the version
+that its launch names, though its channel has moved on. Where the base
+already holds that version or a newer one, the bump keeps the merge, has
+nothing left to do, and exits 4.
+
+An agent takes over any other conflict. Where a file that no move changed is
+in conflict, where a file that a move changed also holds someone's repair,
+or where the base removed such a file, the bump leaves the branch and the
+checkout as they were, names each file and exits 5:
+
+```text
+left to an agent: the conflict with 4f2a91c0b7de: src/app.rs is in conflict, and no move changed it
+headwater bump: 0 moved, 0 met, 0 not moved, 0 with a step by hand
+```
+
+The bump merges, and never rebases: each commit that the branch held stays
+where it is.
+
+The steps by hand of a move on a timber channel come from timber. The bump
+reads the notes of each version that the tool published after the pin and
+up to the version it moves to, whether or not a channel ever held it. So a
+move of forge from 1.4.0 to 1.5.0 names a step that only 1.4.1's notes
+give, though `stable` passed 1.4.1 over, and never one of 2.0.0's. A
+version published with empty notes asks for no step. Where a version's
+notes are missing or cannot be read, or timber refuses one of the tool's
+channels, the bump says that the notes are unread and exits 3, so someone
+looks.
+
+A move that ends anywhere but at its version, short of it or past it, is
+not committed, on a channel or on none: the bump restores the files, and
+says for example `its pin 2.0.0 past 1.5.0`.
+
+A git hook of your repository can change a commit as the bump makes it.
+The bump reads each commit back, and where it, or a tracked file after it,
+is not what the moves made, says so in one line. The dependency stays
+moved, the exit stays the same, and the bump leaves the hook's change as
+it is:
+
+```text
+moved pkg:github/acme/forge from 1.4.0 to 1.5.0: mise use github:acme/forge@1.5.0
+not as moved pkg:github/acme/forge 1.5.0: its commit differs from its moves in tools.md, changed by a git hook of the repository
+headwater bump: 1 moved, 0 met, 0 not moved, 0 with a step by hand
+```
 
 For a dependency on a timber channel, the bump spells each move at the
-tag the dependency's tag scheme spells for the channel's head, the tag
-the timber lookup lists it at, so a flake input pinned at a
-tag moves there, and a tool's archive inputs with it. Boomdrive's
+tag the dependency's tag scheme spells for the version, once it knows that
+the channel holds that version, so a flake input pinned at a tag moves
+there, and a tool's archive inputs with it. Boomdrive's
 `flake.nix` takes flume's source on line 40 and its archives for
 `aarch64-darwin`, `aarch64-linux` and `x86_64-linux` on lines 44, 48
-and 52, each at `v0.56.0`. Once `stable`'s head is 0.57.0, the capture
-of that head moves all four, in the lock's order:
+and 52, each at `v0.56.0`. Once `stable` holds 0.57.0, the capture
+of that version moves all four, in the lock's order:
 
 ```text
 $ headwater bump params.json
@@ -562,9 +712,9 @@ headwater bump: 1 moved, 0 met, 0 not moved, 0 with a step by hand
 Its commit is `chore(deps): bump schemas from 3713d3138a934704e357f70c646e2c693f96c8ba to 1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9`.
 
 `headwater check` holds each pin of each dependency that has a
-dependency channel to that channel. A timber channel held a version its
-head or a promotion of its chain moved it to, so a pin the channel held
-and has since left still passes. A branch held the commit the lock
+dependency channel to that channel. A timber channel held each version
+that a move brought it to, so a pin the channel held and has since left
+still passes. A branch held the commit the lock
 records where the branch's head is that commit or descends from it,
 which GitHub's comparison answers through your own `gh` sign-in. A pin
 that gives nothing to ask about, a timber channel's pin at a branch or
@@ -629,8 +779,12 @@ required = ["#check-static"]
 required = ["#check-static", "headwater:check"]
 ```
 
-The check reads timber through the host's serving process, so it runs on
-the host and on no forge runner.
+The check asks timber on your own computer, about the drive that keeps the
+repository or the one `--drive` names, so it runs there and on no forge
+runner. A pin on a timber channel is unreached, and fails the check, where
+timber is too old to be asked, and the check then says to update timber; or
+where timber has no channel of the name the binding gives, and the check
+then says to check the name, or to wait for the channel's first version.
 
 ## What headwater keeps
 

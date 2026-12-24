@@ -91,6 +91,8 @@ impl<H: Http> CargoIndex<'_, H> {
                         withdrawn: entry.get("yanked").and_then(Value::as_bool) == Some(true),
                         notes: None,
                         upstream_facts: Default::default(),
+                        breaking: vec![],
+                        breaking_unread: vec![],
                     })
                 })
                 .collect(),

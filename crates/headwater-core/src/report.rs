@@ -10,13 +10,14 @@ use serde::Serialize;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
+use crate::breaking_changes::{self, BreakingChange};
 use crate::config::Placed;
 use crate::declaration::{Declaration, Dependency, Pin, Unread};
 use crate::held::{time_of, Acknowledgement, HeldAnswer, TierScans, Word};
 use crate::host_steps::{steps_named, HostSteps, NamedStep, UnreadNotes};
 use crate::identity::Identity;
 use crate::reading::{Reading, RepositoryState};
-use crate::seams::{Advisories, Listed, Listing, NotesAnswer, Severity};
+use crate::seams::{Advisories, BreakingVersion, Listed, Listing, NotesAnswer, Severity};
 use crate::version::{Level, Order, Rules};
 
 /// What the asker chose.
@@ -225,6 +226,35 @@ pub struct AdvisoriesReport {
     pub named: Vec<NamedAdvisory>,
 }
 
+impl AdvisoriesReport {
+    /// The `advisories` fact of a capture: the identities of the
+    /// advisories, not withdrawn, naming the dependency's pins; else a word
+    /// a recorder's rule can match, never a list of no values, which weir
+    /// refuses. The default rules leave each of these words out where a rule
+    /// is for a release that an advisory names.
+    pub fn fact(&self) -> Value {
+        match &self.status {
+            AdvisoriesStatus::Read { .. } => {
+                let mut ids: Vec<&str> = self
+                    .named
+                    .iter()
+                    .filter(|a| a.withdrawn.is_none())
+                    .map(|a| a.advisory.as_str())
+                    .collect();
+                ids.dedup();
+                if ids.is_empty() {
+                    json!("none")
+                } else {
+                    json!(ids)
+                }
+            }
+            AdvisoriesStatus::Unread { .. } => json!("unread"),
+            AdvisoriesStatus::KnownToNoLookup => json!("known to no lookup"),
+            AdvisoriesStatus::PinUnknown => json!("pin unknown"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct DependencyReport {
     pub identity: Identity,
@@ -324,6 +354,11 @@ pub struct ReleaseReport {
     /// release from the pin up to this one; none for a release that is not
     /// newer than a known pin.
     pub host_steps: Option<HostSteps>,
+    /// Each version after the pin and up to this one that holds a breaking
+    /// change, oldest first, with the lines of its notes that say what
+    /// broke: any makes the level major. None of a release that is not
+    /// newer than a known pin.
+    pub breaking_changes: Vec<BreakingChange>,
     /// Whether it was skipped, and is held beside a newer release that is
     /// not withdrawn (21).
     pub skipped: bool,
@@ -531,7 +566,7 @@ fn dependency_report(
     }
 
     let rules = reading.rules(dependency);
-    let advisories_fact = advisories_fact(&advisories);
+    let advisories_fact = advisories.fact();
     let context = Context {
         rules,
         dependency,
@@ -865,33 +900,8 @@ pub(crate) fn advisories_report(
     }
 }
 
-/// The `advisories` fact: the identities of the advisories, not
-/// withdrawn, naming the dependency's pins; else a word a recorder's rule
-/// can match, never a list of no values, which weir refuses.
-fn advisories_fact(advisories: &AdvisoriesReport) -> Value {
-    match &advisories.status {
-        AdvisoriesStatus::Read { .. } => {
-            let mut ids: Vec<&str> = advisories
-                .named
-                .iter()
-                .filter(|a| a.withdrawn.is_none())
-                .map(|a| a.advisory.as_str())
-                .collect();
-            ids.dedup();
-            if ids.is_empty() {
-                json!("none")
-            } else {
-                json!(ids)
-            }
-        }
-        AdvisoriesStatus::Unread { .. } => json!("unread"),
-        AdvisoriesStatus::KnownToNoLookup => json!("known to no lookup"),
-        AdvisoriesStatus::PinUnknown => json!("pin unknown"),
-    }
-}
-
 /// Oldest first by the dependency's version rules, then by spelling.
-fn oldest_first(rules: Rules, a: &str, b: &str) -> Ordering {
+pub(crate) fn oldest_first(rules: Rules, a: &str, b: &str) -> Ordering {
     match rules.order(a, b) {
         Order::Older => Ordering::Less,
         Order::Newer => Ordering::Greater,
@@ -934,8 +944,13 @@ impl Context<'_> {
         } else {
             marks.iter().any(|m| *m)
         };
+        let breaking: Vec<BreakingVersion> = merged
+            .accounts
+            .iter()
+            .flat_map(|(_, l)| l.breaking.iter().cloned())
+            .collect();
         let level = self.pin.map_or(Level::Undecided, |pin| {
-            self.rules.level(pin, &version, prerelease)
+            breaking_changes::level(self.rules, pin, &version, prerelease, &breaking)
         });
         let (_, first) = merged.accounts[0];
         let date = merged.accounts.iter().find_map(|(_, l)| l.date.clone());
@@ -1017,8 +1032,30 @@ impl Context<'_> {
             facts,
             upstream_facts,
             host_steps: None,
+            breaking_changes: self.breaking_changes(merged),
             skipped: false,
         }
+    }
+}
+
+impl Context<'_> {
+    /// The breaking changes of `merged` since the pin, each version once, by
+    /// the first account that names it, oldest first.
+    fn breaking_changes(&self, merged: &Merged) -> Vec<BreakingChange> {
+        let Some(pin) = self.pin else {
+            return vec![];
+        };
+        let mut changes: Vec<BreakingChange> = Vec::new();
+        for (answered, listed) in &merged.accounts {
+            let lookup = answered.notes_lookup.as_ref().unwrap_or(&answered.lookup);
+            for one in breaking_changes::since(self.rules, pin, &merged.version, &listed.breaking) {
+                if !changes.iter().any(|c| c.version == one.version) {
+                    changes.push(BreakingChange::of(one, lookup));
+                }
+            }
+        }
+        changes.sort_by(|a, b| oldest_first(self.rules, &a.version, &b.version));
+        changes
     }
 }
 

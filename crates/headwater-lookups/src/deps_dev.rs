@@ -105,6 +105,8 @@ impl<H: Http> DepsDev<'_, H> {
                     withdrawn: false,
                     notes: None,
                     upstream_facts: Default::default(),
+                    breaking: vec![],
+                    breaking_unread: vec![],
                 })
             })
             .collect();

@@ -52,12 +52,13 @@ use serde_json::Value;
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
+use crate::breaking_changes::{level, since};
 use crate::config::Placed;
 use crate::declaration::{Dependency, Pin};
 use crate::identity::Identity;
 use crate::reading::Reading;
 use crate::report::{advisories_report, named_alike, AdvisoryAnswered, Answered};
-use crate::seams::{Advisories, Listed, Listing};
+use crate::seams::{Advisories, BreakingVersion, Listed, Listing};
 use crate::version::{Level, Order, Rules};
 
 /// One event of a repository's held state, as the core reads it: a run's
@@ -199,14 +200,28 @@ pub struct FoundRelease {
     /// and of an unknown pin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<Level>,
-    /// The facts upstream states of it, each value as its JSON text.
+    /// The facts upstream states of it, each value as its JSON text. Among
+    /// them, as [`BREAKING`], each version after the answer's pin and up to
+    /// this one that its publisher says holds a breaking change.
     pub upstream_facts: BTreeMap<String, String>,
 }
 
+/// The upstream fact that keeps the versions that hold a breaking change:
+/// a JSON list of their names, oldest first. It is a fact and no property
+/// of its own, since the schema admits no other property, and an older
+/// headwater on another host of the drive reads the event all the same.
+const BREAKING: &str = "breaking";
+
 impl FoundRelease {
     /// The release as a lookup lists it, with no notes: each upstream fact
-    /// read back from its JSON text.
+    /// read back from its JSON text, and the versions that hold a breaking
+    /// change taken from among them.
     pub fn listed(&self) -> Listed {
+        let breaking: Vec<String> = self
+            .upstream_facts
+            .get(BREAKING)
+            .and_then(|text| serde_json::from_str(text).ok())
+            .unwrap_or_default();
         Listed {
             tag: self.tag.clone(),
             version: self.version.clone(),
@@ -218,12 +233,21 @@ impl FoundRelease {
             upstream_facts: self
                 .upstream_facts
                 .iter()
+                .filter(|(name, _)| *name != BREAKING)
                 .map(|(name, text)| {
                     let value =
                         serde_json::from_str(text).unwrap_or_else(|_| Value::String(text.clone()));
                     (name.clone(), value)
                 })
                 .collect(),
+            breaking: breaking
+                .into_iter()
+                .map(|version| BreakingVersion {
+                    version,
+                    notes: None,
+                })
+                .collect(),
+            breaking_unread: vec![],
         }
     }
 }
@@ -493,7 +517,8 @@ impl HeldAnswer {
 
     /// The answer as it stands for a dependency pinned at `pin` now: the
     /// releases newer than a known pin and those whose order against it is
-    /// undecided, or every release of an unknown pin's answer.
+    /// undecided, or every release of an unknown pin's answer; and of each,
+    /// the versions after the pin that hold a breaking change.
     fn for_pin(&self, rules: Rules, pin: &Pin) -> HeldAnswer {
         let releases = match pin {
             Pin::Known(now) => self
@@ -505,7 +530,13 @@ impl HeldAnswer {
                         Order::Newer | Order::Undecided
                     )
                 })
-                .cloned()
+                .map(|l| Listed {
+                    breaking: since(rules, now, &l.version, &l.breaking)
+                        .into_iter()
+                        .cloned()
+                        .collect(),
+                    ..l.clone()
+                })
                 .collect(),
             Pin::Unknown(_) => self.releases.clone(),
         };
@@ -806,14 +837,24 @@ fn newest(rules: Rules, listed: &[Listed]) -> Option<&Listed> {
 }
 
 /// `listed` as a run's findings keep it, with its level against `pin`:
-/// none for the pin's own release and of an unknown pin.
+/// none for the pin's own release and of an unknown pin; and with the
+/// versions since the pin that hold a breaking change among its upstream
+/// facts, where there are any.
 fn found_release(rules: Rules, pin: Option<&str>, listed: &Listed) -> FoundRelease {
     let prerelease = listed
         .prerelease
         .unwrap_or_else(|| rules.marks_prerelease(&listed.version));
     let level = pin
         .filter(|pin| rules.order(&listed.version, pin) != Order::Same)
-        .map(|pin| rules.level(pin, &listed.version, prerelease));
+        .map(|pin| level(rules, pin, &listed.version, prerelease, &listed.breaking));
+    let breaking: Vec<&str> = pin
+        .map(|pin| since(rules, pin, &listed.version, &listed.breaking))
+        .into_iter()
+        .flatten()
+        .map(|b| b.version.as_str())
+        .collect();
+    let breaking =
+        (!breaking.is_empty()).then(|| (BREAKING.to_string(), Value::from(breaking).to_string()));
     FoundRelease {
         version: listed.version.clone(),
         tag: listed.tag.clone(),
@@ -826,6 +867,7 @@ fn found_release(rules: Rules, pin: Option<&str>, listed: &Listed) -> FoundRelea
             .upstream_facts
             .iter()
             .map(|(name, value)| (name.clone(), value.to_string()))
+            .chain(breaking)
             .collect(),
     }
 }

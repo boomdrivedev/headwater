@@ -11,7 +11,7 @@ use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin, Unread};
 use headwater_core::drive::RepositoryReport;
 use headwater_core::report::{AdvisoryAnswered, Answered};
-use headwater_core::seams::{Advisories, Advisory, Listed, Listing, NotesAnswer};
+use headwater_core::seams::{Advisories, Advisory, BreakingVersion, Listed, Listing, NotesAnswer};
 use headwater_core::{derive, Identity, Options, Reading, RepositoryState, RunAccount, TagScheme};
 use weir_capture::{read_declarations, read_line, Line};
 use weir_pack::{check_lines, RawPlace};
@@ -74,6 +74,8 @@ fn release(version: &str, notes: NotesAnswer) -> Listed {
         withdrawn: false,
         notes: Some(("github-release".into(), notes)),
         upstream_facts: BTreeMap::new(),
+        breaking: vec![],
+        breaking_unread: vec![],
     }
 }
 
@@ -443,6 +445,8 @@ fn listed_at(identity: &str, version: &str) -> (Identity, Vec<Answered>) {
                 withdrawn: false,
                 notes: Some(("fixture".into(), NotesAnswer::Text("a fix\n".into()))),
                 upstream_facts: BTreeMap::new(),
+                breaking: vec![],
+                breaking_unread: vec![],
             }]),
         }],
     )
@@ -824,6 +828,8 @@ fn branch_pin_capture_of_the_head_carries_the_move_to_it() {
                     NotesAnswer::Text("control-plane-v1.9.0 (archive sha256:dba0c4f8)".into()),
                 )),
                 upstream_facts: BTreeMap::new(),
+                breaking: vec![],
+                breaking_unread: vec![],
             }]),
         }],
     );
@@ -1212,5 +1218,128 @@ fn takes_capture_a_failure_names_its_repository() {
                 "boomdrivedev/crew: github-releases: HTTP 502"
             ),
         ]
+    );
+}
+
+/// `release` of sluice, with notes, where timber says that each of
+/// `versions` holds a breaking change, with its notes.
+fn broken(release_at: &str, versions: &[(&str, NotesAnswer)]) -> Listed {
+    Listed {
+        breaking: versions
+            .iter()
+            .map(|(version, notes)| BreakingVersion {
+                version: version.to_string(),
+                notes: Some(notes.clone()),
+            })
+            .collect(),
+        ..release(release_at, NotesAnswer::Text("- a fix\n".into()))
+    }
+}
+
+/// Notes whose section of breaking changes holds `lines`.
+fn broke(lines: &[&str]) -> NotesAnswer {
+    NotesAnswer::Text(format!("### Breaking changes\n- {}\n", lines.join("\n- ")))
+}
+
+const RENAMED: &str = "**queue**: Rename queue.toml to sluice.toml";
+
+/// The one offer of a run over `drive`, each repository pinning sluice on
+/// timber's `stable`, which lists `listed`; and its `repositories.json`.
+fn offer_of(drive: &[(&str, &str)], listed: Listed) -> (weir_capture::Offer, serde_json::Value) {
+    let drive = drive
+        .iter()
+        .map(|(repository, pin)| (*repository, sluice_at(pin, 42, ON_STABLE), "timber"))
+        .collect();
+    let raw = tempfile::tempdir().unwrap();
+    let lines = drive_lines(&drive_by(drive, &[listed]), raw.path());
+    let offers = drive_offers(&lines);
+    assert_eq!(offers.len(), 1);
+    let file = raw
+        .path()
+        .join(format!("{}/repositories.json", offers[0].key.as_str()));
+    let repositories = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    (offers[0].clone(), repositories)
+}
+
+/// The fact `breaking-changes` of 0.98.0's capture for a pin at 0.97.2, a
+/// lone value as a list of one.
+fn breaking_fact(versions: &[(&str, NotesAnswer)]) -> Option<Vec<String>> {
+    let (offer, _) = offer_of(&[("acme/web-app", "0.97.2")], broken("0.98.0", versions));
+    let facts = offer.facts.to_json();
+    let level = if versions.is_empty() {
+        "minor"
+    } else {
+        "major"
+    };
+    assert_eq!(facts["level"], level);
+    facts.get("breaking-changes").map(|fact| match fact {
+        serde_json::Value::String(one) => vec![one.clone()],
+        list => serde_json::from_value(list.clone()).unwrap(),
+    })
+}
+
+#[test]
+fn breaking_capture_carries_a_line_from_a_version_between() {
+    let fact = breaking_fact(&[("0.97.5", broke(&[RENAMED]))]);
+    assert_eq!(fact, Some(vec![RENAMED.to_string()]));
+}
+
+#[test]
+fn breaking_capture_says_where_the_notes_name_none() {
+    let fact = breaking_fact(&[("0.98.0", NotesAnswer::WroteNothing)]);
+    let said = "0.98.0 breaks something, and its notes do not say what.";
+    assert_eq!(fact, Some(vec![said.to_string()]));
+}
+
+#[test]
+fn breaking_capture_says_where_the_notes_are_unread() {
+    let fact = breaking_fact(&[("0.97.5", NotesAnswer::Unread("no history".into()))]);
+    let said = "0.97.5 breaks something, and its notes could not be read: no history.";
+    assert_eq!(fact, Some(vec![said.to_string()]));
+}
+
+#[test]
+fn breaking_capture_with_none_carries_no_fact() {
+    assert_eq!(breaking_fact(&[]), None);
+}
+
+/// Each line once, though two versions have it, oldest version first.
+#[test]
+fn breaking_capture_says_it_in_the_excerpt() {
+    let versions = [
+        ("0.98.0", broke(&["Drop --all", RENAMED])),
+        ("0.97.5", broke(&[RENAMED])),
+    ];
+    let (offer, _) = offer_of(&[("acme/web-app", "0.97.2")], broken("0.98.0", &versions));
+    assert_eq!(
+        offer.excerpt.unwrap().assertion,
+        format!("sluice 0.98.0 is released; acme/web-app pins 0.97.2. It breaks something: {RENAMED}; Drop --all")
+    );
+}
+
+#[test]
+fn breaking_capture_gives_each_repository_its_own() {
+    let drive = [("acme/web-app", "0.97.2"), ("acme/infra", "0.97.5")];
+    let listed = broken("0.97.6", &[("0.97.5", broke(&[RENAMED]))]);
+    let (_, repositories) = offer_of(&drive, listed);
+    assert_eq!(repositories[0]["level"], "major");
+    assert_eq!(repositories[0]["breaking_changes"][0]["version"], "0.97.5");
+    assert_eq!(
+        repositories[0]["breaking_changes"][0]["lines"],
+        serde_json::json!([RENAMED])
+    );
+    assert_eq!(repositories[1]["level"], "patch");
+    assert_eq!(repositories[1]["breaking_changes"], serde_json::json!([]));
+}
+
+/// Read as TOML, since the weir at headwater's pin does not read the field.
+#[test]
+fn trigger_the_declaration_names_timbers() {
+    let text =
+        std::fs::read_to_string(format!("{}/adapter.toml", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let declared: toml::Table = toml::from_str(&text).unwrap();
+    assert_eq!(
+        declared["adapter"]["headwater"]["trigger"].as_str(),
+        Some("timber")
     );
 }

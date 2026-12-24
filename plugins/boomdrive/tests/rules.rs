@@ -1,6 +1,14 @@
 //! The plugin's default rules, read as millpond reads a policy, and the
 //! first rule each capture of headwater's matches.
 
+use std::collections::BTreeMap;
+
+use headwater_core::config::Config;
+use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
+use headwater_core::drive::RepositoryReport;
+use headwater_core::report::{AdvisoriesReport, AdvisoriesStatus, Answered, NamedAdvisory};
+use headwater_core::seams::{BreakingVersion, Listed, Listing, NotesAnswer};
+use headwater_core::{derive, Identity, Options, Reading, RepositoryState, RunAccount, TagScheme};
 use serde_json::{json, Value};
 use weir_policy::{Answer, Facts, Outcome, People, Policy, Priority, Rule, Soaks, Stated};
 
@@ -103,6 +111,56 @@ fn default_rules_pass_another_sources_capture_by() {
     assert_eq!(rule, None);
 }
 
+/// A report of `status` for each status there is, naming no advisory, each
+/// reached from the one before it. The match has no wildcard, so a status
+/// added to headwater does not compile here until this list holds it.
+fn each_status() -> Vec<AdvisoriesReport> {
+    let next = |status: &AdvisoriesStatus| match status {
+        AdvisoriesStatus::Read { .. } => Some(AdvisoriesStatus::Unread {
+            reason: "OSV did not answer".into(),
+        }),
+        AdvisoriesStatus::Unread { .. } => Some(AdvisoriesStatus::KnownToNoLookup),
+        AdvisoriesStatus::KnownToNoLookup => Some(AdvisoriesStatus::PinUnknown),
+        AdvisoriesStatus::PinUnknown => None,
+    };
+    let first = AdvisoriesStatus::Read { affected: false };
+    std::iter::successors(Some(first), next)
+        .map(|status| AdvisoriesReport {
+            status,
+            lookups: vec![],
+            named: vec![],
+        })
+        .collect()
+}
+
+/// The `advisories` fact of each capture headwater can make: a list where
+/// an advisory names the release, and the word of each status where none
+/// does.
+fn each_advisories_fact() -> Vec<Value> {
+    let named = AdvisoriesReport {
+        status: AdvisoriesStatus::Read { affected: true },
+        lookups: vec![],
+        named: vec![NamedAdvisory {
+            advisory: "GHSA-35jh-r3h4-6jhm".into(),
+            aliases: vec![],
+            summary: None,
+            severity: vec![],
+            database_severity: None,
+            withdrawn: None,
+            link: Default::default(),
+            lookup: Default::default(),
+            pins: vec![],
+        }],
+    };
+    let facts: Vec<Value> = std::iter::once(named)
+        .chain(each_status())
+        .map(|report| report.fact())
+        .collect();
+    assert!(facts[0].is_array());
+    assert!(facts[1..].iter().all(Value::is_string), "{facts:?}");
+    facts
+}
+
 /// Every level a capture can hold, with every form of its advisories and
 /// a lookup that is timber or another, matches one rule, and the first
 /// launches the bump only for a patch or a minor (`a-rule-over-every-input-is-one-property-test`).
@@ -110,13 +168,7 @@ fn default_rules_pass_another_sources_capture_by() {
 fn default_rules_send_every_capture() {
     let policy = policy();
     let levels = ["patch", "minor", "major", "prerelease", "undecided"];
-    let advisories = [
-        json!(["GHSA-35jh-r3h4-6jhm"]),
-        json!("none"),
-        json!("unread"),
-        json!("known to no lookup"),
-        json!("pin unknown"),
-    ];
+    let advisories = each_advisories_fact();
     let lookups = [
         (json!("timber"), true),
         (json!("npm"), false),
@@ -182,4 +234,90 @@ fn timber_at_once_rule_leaves_a_major_to_a_person() {
     .unwrap();
     assert_eq!(rule.name, "release-to-a-person");
     assert!(matches!(rule.outcome, Outcome::Person(_)));
+}
+
+/// The facts of the capture that the plugin makes of sluice 0.98.0, a minor
+/// by its number, on timber's `stable`, for `acme/web-app`, which pins
+/// 0.97.2, where timber says that 0.98.0 holds a breaking change.
+fn facts_of_a_break() -> Value {
+    let identity = Identity::github("boomdrivedev", "sluice");
+    let declaration = Declaration {
+        description: "nix-flake".into(),
+        location: "flake.lock#/nodes/sluice".into(),
+        says: "github:boomdrivedev/sluice/v0.97.2".into(),
+        pin: Pin::Known("0.97.2".into()),
+        label: Some("sluice".into()),
+        tag_scheme: Some(TagScheme::default()),
+        range: None,
+        claims: vec![],
+        upstream: None,
+        registry: None,
+        tool: None,
+        revision: None,
+    };
+    let notes = NotesAnswer::Text("### Breaking changes\n- Drop --all\n".into());
+    let listed = Listed {
+        tag: "v0.98.0".into(),
+        version: "0.98.0".into(),
+        date: Some("2026-11-19T10:12:00Z".into()),
+        link: "https://github.com/boomdrivedev/sluice/releases/tag/v0.98.0".into(),
+        prerelease: Some(false),
+        withdrawn: false,
+        notes: Some(("timber".into(), notes.clone())),
+        upstream_facts: BTreeMap::new(),
+        breaking: vec![BreakingVersion {
+            version: "0.98.0".into(),
+            notes: Some(notes),
+        }],
+        breaking_unread: vec![],
+    };
+    let answered = Answered {
+        lookup: "timber".into(),
+        notes_lookup: Some("timber".into()),
+        asked_at: "2026-11-19T12:00:00Z".into(),
+        held: None,
+        listing: Listing::Listed(vec![listed]),
+    };
+    let reading = Reading {
+        state: RepositoryState {
+            path: "/work/web-app".into(),
+            commit: None,
+            changes: false,
+        },
+        deps: Deps {
+            dependencies: vec![Dependency {
+                identity: identity.clone(),
+                declarations: vec![declaration],
+            }],
+            unread: vec![],
+        },
+        config: Config::default(),
+        descriptions: vec!["nix-flake".into()],
+    };
+    let report = derive(
+        &reading,
+        &BTreeMap::from([(identity, vec![answered])]),
+        &BTreeMap::new(),
+        &RunAccount::default(),
+        &Options {
+            notes_bytes: None,
+            asked_at: "2026-11-19T12:00:00Z".into(),
+            headwater: "9c1786a960ddfa50f30e8739c1130313336b0c18".into(),
+            disregard_acknowledgements: false,
+        },
+    );
+    let run = headwater_boomdrive::run(&[RepositoryReport {
+        repository: "acme/web-app".into(),
+        report,
+    }]);
+    run.captures[0].offer.facts.to_json()
+}
+
+#[test]
+fn breaking_rule_sends_a_break_from_timber_to_a_person() {
+    let facts = facts_of_a_break();
+    assert_eq!(facts["lookup"], "timber");
+    let policy = policy();
+    let rule = first(&policy, "release", facts).unwrap();
+    assert_eq!(rule.name, "release-to-a-person");
 }

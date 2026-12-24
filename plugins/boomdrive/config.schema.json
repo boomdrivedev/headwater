@@ -14,7 +14,7 @@
       "minItems": 1
     },
     "drive": {
-      "description": "The drive whose store keeps the held state of each checkout's repository; HEADWATER_DRIVE, else local, where none is named",
+      "description": "The drive whose store keeps the held state of each checkout's repository, and the drive timber is asked about. Where none is named, HEADWATER_DRIVE names both; where neither does, the store is of local, and timber is asked about the drive that keeps each checkout's repository, else the host's default drive",
       "type": "string"
     }
   },
