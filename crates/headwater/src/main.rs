@@ -12,6 +12,7 @@ use headwater::{ack, capture, check, render, scan};
 use headwater_boomdrive::bump::{self, Ended, Params};
 use headwater_core::reading::repository;
 use headwater_core::{read_repository, Options};
+use headwater_lookups::HostTimber;
 use headwater_store::open::{command_drive, Build};
 use headwater_store::{DriveStore, NotesFolder};
 use time::format_description::well_known::Rfc3339;
@@ -298,9 +299,10 @@ fn main() -> ExitCode {
                     return ExitCode::FAILURE;
                 }
             };
+            let timber = HostTimber::triggered_by(configured.event);
             let run = capture::run(
                 &configured.checkouts,
-                || scan::Lookups::of_host(configured.named.clone()),
+                || scan::Lookups::with_timber(configured.named.clone(), &timber),
                 &DriveStore::of_host(configured.store, build()),
                 &NotesFolder::of_host(),
                 &options(None, false),

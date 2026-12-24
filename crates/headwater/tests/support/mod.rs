@@ -36,12 +36,35 @@ pub fn stable_of(name: &str, moves: &[&str], versions: &[(&str, &str)]) -> Value
         "versions": versions}]}})
 }
 
+/// `answer`, one of [`stable_of`]'s, where timber answers `breaking` to
+/// whether its version `version` holds a breaking change.
+#[allow(dead_code, reason = "the bump's tests ask of no breaking change")]
+pub fn saying(mut answer: Value, version: &str, breaking: Value) -> Value {
+    let versions = answer["value"]["repositories"][0]["versions"]
+        .as_array_mut()
+        .unwrap();
+    let one = versions.iter_mut().find(|v| v["version"] == version);
+    one.unwrap()["breaking"] = breaking;
+    answer
+}
+
+/// timber's answer that it could not read what it was asked, with its
+/// source's words `said`.
+#[allow(dead_code, reason = "the bump's tests ask of no breaking change")]
+pub fn unreadable(what: &str, said: &str) -> Value {
+    json!({"answer": "unreadable", "unreadable": {"what": what, "said": said,
+        "source": {"seam": "drive_store", "profile": "bound"}}})
+}
+
 /// A serving process of timber's on the socket of the state home `state`,
-/// which answers each question with `answer`; and each question it reads.
+/// in place of any before it, which answers each question with `answer`;
+/// and each question it reads.
 pub fn serve(state: &Path, answer: Value) -> Receiver<Value> {
     let folder = state.join("timber");
     std::fs::create_dir_all(&folder).unwrap();
-    let listener = UnixListener::bind(folder.join("drive-store.sock")).unwrap();
+    let socket = folder.join("drive-store.sock");
+    let _ = std::fs::remove_file(&socket);
+    let listener = UnixListener::bind(socket).unwrap();
     let (asked, questions) = channel();
     std::thread::spawn(move || {
         for stream in listener.incoming() {

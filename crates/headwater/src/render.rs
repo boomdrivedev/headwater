@@ -5,7 +5,9 @@
 //! it, when its newest scan began, and that it is due or when it falls
 //! due. A dependency's line says where the repository takes no update of
 //! it, its releases given all the same. Under each dependency, a lookup that failed beside a listing held
-//! says whose releases are given; each release's notes are given in the
+//! says whose releases are given; under a release, each version since the
+//! pin that holds a breaking change, with each line that says what broke, or
+//! why there is none; each release's notes are given in the
 //! leading portion asked for, cut at a line's end, with their whole size,
 //! a skipped release marked so, and how many releases its
 //! acknowledgements leave out, with each one that leaves one out;
@@ -233,6 +235,11 @@ fn release_text(out: &mut String, release: &ReleaseReport) {
         release.level.as_str(),
         release.link
     );
+    for change in &release.breaking_changes {
+        for line in change.lines_or(str::to_string) {
+            let _ = writeln!(out, "      breaking change in {}: {line}", change.version);
+        }
+    }
     for notes in &release.notes {
         match (notes.state, &notes.text) {
             ("text", Some(text)) => {

@@ -116,7 +116,8 @@ fn scope_of(unread: &UnreadCheck) -> String {
     }
 }
 
-/// The check for a person: a line for each pin held to a channel, a line
+/// The check for a person: a line for each pin held to a channel, with one
+/// under it where its channel's newer version is not offered, a line
 /// for each declaration that could not be read with its scope, and a last
 /// line of the counts.
 pub fn text(check: &Check) -> String {
@@ -138,6 +139,9 @@ pub fn text(check: &Check) -> String {
             pin.location,
             pin.channel
         );
+        if let Some(why) = &pin.not_offered {
+            let _ = writeln!(out, "  {why}");
+        }
     }
     for unread in &check.unread {
         let _ = writeln!(

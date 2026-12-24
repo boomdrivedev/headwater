@@ -686,3 +686,56 @@ fn repository_scope_check_binary_exits_1_on_an_address_it_cannot_parse() {
         )
     );
 }
+
+/// timber, whose `stable` of sluice held 0.97.2 and is at 0.98.0, of which
+/// timber could not read whether it holds a breaking change.
+struct SluiceUnread;
+
+impl VersionsSource for SluiceUnread {
+    fn versions(&self, _: &str, _: &str, name: &str) -> Result<Value, String> {
+        let versions = [("0.97.2", ""), ("0.98.0", "")];
+        let answer = support::stable_of(name, &["0.97.2", "0.98.0"], &versions);
+        let unread = support::unreadable("the word on sluice 0.98.0", "the store did not answer");
+        Ok(support::saying(answer, "0.98.0", unread))
+    }
+}
+
+/// The check of a checkout that pins sluice at `pin` on that `stable`.
+fn sluice_checked(pin: &str) -> headwater_core::check::Check {
+    let lock = format!(
+        r#"{{"nodes": {{
+  "sluice": {{"original": {{"type": "github", "owner": "boomdrivedev", "repo": "sluice", "ref": "v{pin}"}}}},
+  "root": {{"inputs": {{"sluice": "sluice"}}}}}}, "root": "root", "version": 7}}"#
+    );
+    let dir = checkout_of(&[("flake.lock", &lock)], BOOMDRIVEDEV_ON_TIMBER);
+    let recorded = answers();
+    let lookups = Lookups {
+        timber: SluiceUnread,
+        drive: on_d1(),
+        run: &recorded,
+    };
+    check(dir.path(), lookups).unwrap()
+}
+
+#[test]
+fn breaking_unread_check_says_why_and_passes() {
+    let checked = sluice_checked("0.97.2");
+    assert!(checked.passed());
+    let text = text(&checked);
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(lines[0].ends_with("timber stable: held"), "{text}");
+    let why = lines[1].trim();
+    assert!(why.starts_with("0.98.0 is not offered: "), "{text}");
+    assert!(why.contains("the store did not answer"), "{text}");
+    let document: Value = serde_json::from_str(&json(&checked)).unwrap();
+    assert_eq!(document["pins"][0]["not_offered"], why);
+    assert_eq!(document["pins"][0]["verdict"], "held");
+}
+
+#[test]
+fn breaking_unread_check_says_nothing_at_the_head() {
+    let checked = sluice_checked("0.98.0");
+    assert_eq!(text(&checked).lines().count(), 2, "{}", text(&checked));
+    let document: Value = serde_json::from_str(&json(&checked)).unwrap();
+    assert_eq!(document["pins"][0].get("not_offered"), None);
+}

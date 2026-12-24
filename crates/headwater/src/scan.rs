@@ -11,6 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use headwater_core::breaking_changes::hold_back;
 use headwater_core::config::{Config, DependencyChannel, Placed};
 use headwater_core::declaration::{Deps, Pin};
 use headwater_core::held::{self, Findings, Held, Recorded};
@@ -65,9 +66,17 @@ pub struct Lookups<G: github::GraphQl, S: timber::VersionsSource, R: Run, H: Htt
 impl Lookups<GhCli, HostTimber, HostRun, HostHttp, OsvHttps> {
     /// The host's own, for a command that names the drive `named`.
     pub fn of_host(named: Option<String>) -> Self {
+        Lookups::with_timber(named, HostTimber::default())
+    }
+}
+
+impl<S: timber::VersionsSource> Lookups<GhCli, S, HostRun, HostHttp, OsvHttps> {
+    /// The host's own, for a command that names the drive `named`, with
+    /// `timber` as the source of timber's answers.
+    pub fn with_timber(named: Option<String>, timber: S) -> Self {
         Lookups {
             github: GhCli,
-            timber: HostTimber::default(),
+            timber,
             drive: host_drive(named),
             run: HostRun,
             http: HostHttp::default(),
@@ -218,7 +227,9 @@ const TIMBER_AS_HELD: &str =
 /// why it names none, its held state kept in `store` and the notes its
 /// lookups read in `notes`: the held state read, the tiers due at the time
 /// asked found by it, the release lookups of their dependencies, of those
-/// two tiers name alike and of those on a timber channel asked, every known pin asked of the advisory
+/// two tiers name alike and of those on a timber channel asked, a release
+/// held back where a lookup could not read whether a version since the pin
+/// holds a breaking change, every known pin asked of the advisory
 /// lookups, the notes the lookups read kept, the run's findings recorded
 /// as one event where a tier was scanned by its cadence or timber answered
 /// otherwise than is held, and the report derived from the answers held
@@ -271,7 +282,7 @@ pub fn report<G: github::GraphQl, S: timber::VersionsSource, R: Run, H: Http, O:
         ..reading.clone()
     };
     let advisories = ask_advisories(reading, &[&Osv::new(osv)]);
-    let answers = ask(
+    let mut answers = ask(
         &due,
         github,
         (timber, &|| drive(repository.ok())),
@@ -280,6 +291,7 @@ pub fn report<G: github::GraphQl, S: timber::VersionsSource, R: Run, H: Http, O:
         python_index,
         &options.asked_at,
     );
+    hold_back(&due, &mut answers);
     // A tier asked at every run is not scanned by a cadence, so the event
     // names it no more than it names one that was not asked.
     let scanned: BTreeSet<String> = held::by_cadence(reading)
@@ -362,10 +374,10 @@ pub fn report<G: github::GraphQl, S: timber::VersionsSource, R: Run, H: Http, O:
     derive(reading, &given, &advisories, &run, options)
 }
 
-/// Each release of `given` with its notes: those this run's lookup read,
-/// kept on the host as it read them; else those the host keeps; else
-/// unread, saying this host keeps none, until its tier's next scan reads
-/// them.
+/// Each release of `given` with its notes, and each version that it says
+/// holds a breaking change with its own: those this run's lookup read, kept
+/// on the host as it read them; else those the host keeps; else unread,
+/// saying this host keeps none, until its tier's next scan reads them.
 fn with_notes(
     given: &mut BTreeMap<Identity, Vec<Answered>>,
     answers: &BTreeMap<Identity, Vec<Answered>>,
@@ -376,13 +388,16 @@ fn with_notes(
             let Some(lookup) = answer.notes_lookup.clone() else {
                 continue;
             };
-            let kept = |version: &str| {
-                let notes = match notes.read(identity, version, &lookup) {
-                    Ok(Some(kept)) => kept,
-                    Ok(None) => NotesAnswer::Unread(NONE_KEPT.to_string()),
-                    Err(why) => NotesAnswer::Unread(why),
-                };
-                Some((lookup.clone(), notes))
+            let kept = |version: &str| match notes.read(identity, version, &lookup) {
+                Ok(Some(kept)) => kept,
+                Ok(None) => NotesAnswer::Unread(NONE_KEPT.to_string()),
+                Err(why) => NotesAnswer::Unread(why),
+            };
+            let all_kept = |release: &mut Listed| {
+                release.notes = Some((lookup.clone(), kept(&release.version)));
+                for breaking in &mut release.breaking {
+                    breaking.notes = Some(kept(&breaking.version));
+                }
             };
             // This run's listing of the lookup, by version, where it listed.
             let now: Option<BTreeMap<&str, &Listed>> = answers
@@ -398,26 +413,29 @@ fn with_notes(
                 });
             if let Listing::Listed(releases) = &mut answer.listing {
                 for release in releases {
-                    release.notes = match &now {
-                        None => kept(&release.version),
-                        Some(now) => {
-                            let read = now
-                                .get(release.version.as_str())
-                                .and_then(|l| l.notes.clone());
-                            if let Some((by, answer)) = &read {
-                                // Notes the host cannot keep are read again
-                                // by the tier's next scan.
-                                let _ = notes.keep(identity, &release.version, by, answer);
-                            }
-                            read
-                        }
+                    let Some(now) = &now else {
+                        all_kept(release);
+                        continue;
                     };
+                    let read = now.get(release.version.as_str());
+                    release.notes = read.and_then(|l| l.notes.clone());
+                    // Notes the host cannot keep are read again by the
+                    // tier's next scan.
+                    if let Some((by, answer)) = &release.notes {
+                        let _ = notes.keep(identity, &release.version, by, answer);
+                    }
+                    for breaking in &mut release.breaking {
+                        breaking.notes = read
+                            .and_then(|l| l.breaking.iter().find(|b| b.version == breaking.version))
+                            .and_then(|b| b.notes.clone());
+                        if let Some(answer) = &breaking.notes {
+                            let _ = notes.keep(identity, &breaking.version, &lookup, answer);
+                        }
+                    }
                 }
             }
             if let Some(held) = &mut answer.held {
-                for release in &mut held.releases {
-                    release.notes = kept(&release.version);
-                }
+                held.releases.iter_mut().for_each(all_kept);
             }
         }
     }
