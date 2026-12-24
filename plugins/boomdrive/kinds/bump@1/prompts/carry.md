@@ -6,7 +6,7 @@ You are the {{stage}} stage of the bump {{name}}, working in the place {{place}}
 
 {{words}}
 
-{{/words}}The words name the bump's exit and the path of its output, which Flume keeps whole. Read that output first. It gives one line for each dependency, moved, met or not moved and why; then each step by hand that a release since a moved dependency's pin names; then each moved dependency whose notes could not be read; then the count. Each dependency the bump moved is already one commit on {{branch}}.
+{{/words}}The words name the bump's exit and the path of its output, which Flume keeps whole. Read that output first. It gives one line for each dependency, moved, met or not moved and why, and a line `not as moved` after a moved one whose commit, or the checkout after it, a git hook of the repository changed; then each step by hand that a release since a moved dependency's pin names; then each moved dependency whose notes could not be read; then the count. Each dependency the bump moved is already one commit on {{branch}}.
 
 What the bump's exit means:
 
@@ -15,10 +15,13 @@ What the bump's exit means:
 - 3: it moved or met every dependency, and a moved one's notes name a step that a host takes by hand, or could not be read.
 - 4: it moved nothing, since the checkout already pins every release.
 
+The version that a dependency's line names is the one that was judged. Move no dependency past it, whatever newer version its channel or its ecosystem offers, and move none to a version that its channel does not hold: any other version gets a judgement and a bump of its own. Where only another version would do, stop short with `flume needs --to ops`, saying which version and why.
+
 Then settle each one:
 
 - For each step by hand, and each moved dependency whose notes are unread: read the notes of each release from its pin up to its new one, and find each step met by what this place already takes in; or carry it in the change, in a commit on {{branch}}; or stop short to the drive's ops, saying the step and why it is not met.
-- For each dependency not moved: move it to its release by hand, as its ecosystem moves it, and commit that move on {{branch}}, one commit for the dependency; or stop short to the drive's ops, saying why it cannot move.
+- For each dependency not moved whose line says that its channel moved back from the version, or never held it: leave it where it is, and stop short to the drive's ops, saying so.
+- For each other dependency not moved: move it by hand to the version that its line names, and no further, as its ecosystem moves it, and commit that move on {{branch}}, one commit for the dependency; or stop short to the drive's ops, saying why it cannot move.
 - For exit 2: stop short to the drive's ops, saying what the bump refused.
 - For exit 4: stop short to the drive's ops, saying that nothing is left to move, since a place with nothing to move has nothing to land.
 

@@ -11,43 +11,58 @@ carries.
 
 ### Requirement: The host's serving process answers
 
-The lookup SHALL ask the host's timber serving process for the
-repository's status at `/<owner>/<name>/status.json`, at `127.0.0.1:7420`
-or the address `HEADWATER_TIMBER_ADDRESS` names, and SHALL send nothing
-of the repository but the owner and name asked about (37, 38, timber 132).
+The lookup SHALL ask the host's timber serving process the question
+`versions`, on the socket `drive-store.sock` of timber's state folder,
+`$XDG_STATE_HOME/timber`, else `~/.local/state/timber`. It SHALL send the
+drive asked about and the repository's owner and name, and nothing else.
+It SHALL start no process (37, 38;
+`timber-answers-for-a-followed-repository-as-for-the-drives-own`).
+
+#### Scenario: One question
+
+- **WHEN** a checkout of the drive `d1` holds sluice on timber's `stable`
+- **THEN** the lookup reads the socket's first line, and then writes `{"question":"versions","drive":"d1","repository":{"owner":"boomdrivedev","name":"sluice"}}`
 
 #### Scenario: No serving process
 
-- **WHEN** nothing answers at the address
-- **THEN** the identity is unreached, naming the address and that `timber status --page` in a checkout of the repository starts it
+- **WHEN** nothing answers on the socket
+- **THEN** the identity is unreached, naming the socket and that `timber status --page` in a checkout of the repository starts it
 
 ### Requirement: The channel's head alone
 
 The lookup SHALL list one release, the head of the channel the binding
 names, for the component the binding names or, where it names none, the
-component with no name or the repository's own name. It SHALL be dated by
-the promotion that moved the channel to it, linked to the GitHub release
-at the version's tag under the dependency's tag scheme, and carry the
-notes timber's status gives for that version. A channel with no head
-SHALL list none (C.3, C.4, timber 31, 134).
+component `repository` or the one of the repository's own name. It SHALL
+be dated by the move that brought the channel to it, linked to the GitHub
+release at the version's tag under the dependency's tag scheme, and carry
+the notes that timber gives for that version (C.3, C.4, timber 31, 134).
 
 #### Scenario: The stable channel behind the newest version
 
 - **WHEN** sluice publishes 0.22.0 and 0.22.1 and its `stable` channel's head is 0.22.0
-- **THEN** the lookup lists 0.22.0 alone, dated by its promotion, linked to `https://github.com/boomdrivedev/sluice/releases/tag/v0.22.0`, with its notes
+- **THEN** the lookup lists 0.22.0 alone, dated by its move, linked to `https://github.com/boomdrivedev/sluice/releases/tag/v0.22.0`, with its notes
 
 ### Requirement: A refusal is unreached
 
-The lookup SHALL answer unreached, with timber's words, where the status,
-its channels or the channel's chain is refused or unreadable, where the
-policy declares no such channel, or where the head names no version.
-Notes timber could not render, or does not carry for the version, SHALL be
-unread with the reason (43, 55).
+The lookup SHALL answer unreached, with timber's words, where the answer
+is `absent`, `refused` or `unreadable`, or the channel's head is; and
+where the answer, or the head, is of no form that it reads. It SHALL
+never read one of these as a channel that holds no version (43, 55).
+
+#### Scenario: A repository that the drive has nothing of
+
+- **WHEN** timber answers that the drive `d1` holds nothing of boomdrivedev/sluice
+- **THEN** sluice is unreached with those words, which name the repository and the drive
 
 #### Scenario: A channel the policy does not declare
 
-- **WHEN** the binding names the channel `beta` and timber's status declares none of that name
-- **THEN** the identity is unreached, saying timber's policy declares no channel `beta`
+- **WHEN** the binding names the channel `beta`, and timber's answer has no place for one of that name
+- **THEN** the identity is unreached, saying that nothing has moved `beta` or that the policy declares no such channel
+
+#### Scenario: A forked chain
+
+- **WHEN** the head of sluice's `stable` is refused, naming the claims of a fork, and the head of `beta` is answered
+- **THEN** sluice on `stable` is unreached with those words, and sluice on `beta` is listed
 
 ### Requirement: Timber alone answers what the binding names for it
 
@@ -74,30 +89,28 @@ gives it (51, C.3; `dependency-channel`).
 
 ### Requirement: The versions a channel held
 
-For the check, the lookup SHALL answer the versions a channel held: the
-version its head moved it to and the version each promotion of its chain
-moved it to. An empty channel SHALL have held none, and a refusal SHALL
-be unreached as it is for the head (`each-pin-on-main-is-on-its-dependency-channel`;
-timber 33, 105).
+For the check, the lookup SHALL answer the versions a channel held: its
+head, and each version that says a move of that channel brought the
+channel to it. A refusal SHALL be unreached as it is for the head
+(`each-pin-on-main-is-on-its-dependency-channel`; timber 33, 105).
 
 #### Scenario: Two promotions of stable
 
-- **WHEN** flume's `stable` was promoted to `0.31.0` and then `0.31.2`, and its `beta` is empty
-- **THEN** the lookup answers that `stable` held `0.31.0` and `0.31.2` with its head at `0.31.2`, and that `beta` held none
+- **WHEN** flume's `stable` moved to `0.31.0` and then to `0.31.2`, and its `beta` moved to `0.32.0`
+- **THEN** the lookup answers that `stable` held `0.31.0` and `0.31.2` with its head at `0.31.2`, and not `0.32.0`
 
-### Requirement: The notes of each version a component's channels held
+### Requirement: The notes of each version of a component
 
-For the bump, the lookup SHALL answer, from one status, a channel's head
-and the notes of each version that any channel of the same component
-held, as that status carries them. Notes timber could not render, or
-carries none of for such a version, SHALL be unread with the reason, and
-a refusal of the channel SHALL be unreached as it is for the head (55;
-timber 134).
+For the bump, the lookup SHALL answer, from one question, a channel's
+head, the channel's moves in their order, and the notes of each version
+of the same component, one that no channel held among them. Where
+another channel of the component is refused, it SHALL say so, since a
+version that it held may be missing (55; timber 134).
 
 #### Scenario: Two promotions since the pin
 
-- **WHEN** sluice's `stable` was promoted to 0.97.5 and then to 0.98.0, and timber's status carries both versions' notes
-- **THEN** the lookup answers the head 0.98.0, with 0.97.5's notes and 0.98.0's, having asked for the status once
+- **WHEN** sluice's `stable` moved to 0.97.5 and then to 0.98.0, and timber gives both versions' notes
+- **THEN** the lookup answers the head 0.98.0, with 0.97.5's notes and 0.98.0's, having asked once
 
 #### Scenario: A version held by another channel alone
 
@@ -106,10 +119,93 @@ timber 134).
 
 #### Scenario: A version whose notes the status leaves out
 
-- **WHEN** the chain promoted `stable` to 0.97.5 and then 0.98.0, and the status carries 0.98.0's notes alone
-- **THEN** 0.97.5's notes are unread, saying timber's status carries none for it
+- **WHEN** `stable` moved to 0.97.5 and then to 0.98.0, and timber's answer gives notes for 0.98.0 alone
+- **THEN** 0.97.5's notes are unread, saying that timber's answer carries none for it
+
+#### Scenario: A version that no channel held
+
+- **WHEN** sluice published 0.97.6, no channel moved to it, and `stable` moved from 0.97.5 to 0.98.0
+- **THEN** the lookup answers 0.97.6's notes among them
 
 #### Scenario: Another channel refused
 
-- **WHEN** the status answers `stable`'s chain and refuses `beta`'s
-- **THEN** the lookup answers `stable`'s head, and says the notes of the versions `beta` held are unread, with the refusal
+- **WHEN** timber answers `stable`'s head and refuses `beta`'s
+- **THEN** the lookup answers `stable`'s head, and says that `beta` was refused, with the refusal
+
+### Requirement: A version's notes are read, or unread with why
+
+Notes that timber answers as text SHALL be read, an empty text among
+them, which names no step. Notes that timber answers as `absent`,
+`refused` or `unreadable`, or in no form that the lookup reads, SHALL be
+unread, with timber's words. No notes that are unread SHALL be taken for
+notes that name no step (55;
+`an-update-lands-with-no-agent-only-where-no-release-asks-a-step-by-hand`).
+
+#### Scenario: An empty text
+
+- **WHEN** timber answers sluice 0.98.0's notes `ok` with an empty text
+- **THEN** its notes are read, and name no step
+
+#### Scenario: Absent notes
+
+- **WHEN** timber answers sluice 0.98.0's notes `absent`
+- **THEN** its notes are unread, saying that timber holds none for it
+
+#### Scenario: Unreadable notes
+
+- **WHEN** timber answers sluice 0.98.0's notes `unreadable`, since no checkout on the host has named boomdrivedev/sluice
+- **THEN** its notes are unread with that reason
+
+### Requirement: timber is asked about the checkout's drive
+
+Each question SHALL name the drive that the command names, by `--drive`,
+a capture's configuration or `HEADWATER_DRIVE`, else the drive that keeps
+the checkout's repository, else the host's default drive, as weir reads
+the host's files, else `local` on a host that has no `host.toml`.
+Where weir takes no drive for another reason, each package on a timber
+channel SHALL be unreached with weir's words
+(`every-tool-takes-its-drive-through-weirs-one-reading-of-host-toml`).
+
+#### Scenario: No drive named
+
+- **WHEN** `headwater bump` runs in a checkout of `acme/web`, which the host's drive `d1` keeps, with no `--drive` and no `HEADWATER_DRIVE`
+- **THEN** timber is asked about the drive `d1`
+
+#### Scenario: A drive named
+
+- **WHEN** `headwater check --drive d2` runs in the same checkout
+- **THEN** timber is asked about the drive `d2`
+
+#### Scenario: A host with no drive of its own
+
+- **WHEN** a command names no drive on a host that has no `host.toml`
+- **THEN** timber is asked about the drive `local`
+
+#### Scenario: Two drives keep the repository
+
+- **WHEN** the host's drives `d1` and `d2` both keep `acme/web`, and a command in its checkout names no drive
+- **THEN** each package on a timber channel is unreached, naming both drives, and timber is not asked
+
+### Requirement: A timber that does not know the question is unreached
+
+The lookup SHALL ask only where the serving process's first line names
+timber and a protocol of 8 or later. Otherwise each identity SHALL be
+unreached, naming the protocol that answered and that a newer timber is
+needed.
+
+#### Scenario: An older timber
+
+- **WHEN** the serving process's first line is `{"hello":"timber","protocol":7}`
+- **THEN** sluice is unreached, saying that this timber speaks protocol 7, that headwater needs 8 or later, and to update timber, and no question is written
+
+### Requirement: A channel that nothing has moved is unread
+
+timber gives no place to a channel that nothing has moved, whether or not
+the policy declares it. Where the answer has no place for the channel the
+binding names, the identity SHALL be unreached, saying that nothing has
+moved that channel yet, or that the policy declares none of that name.
+
+#### Scenario: A channel's name misspelt
+
+- **WHEN** the binding names sluice for the channel `stabel`, and timber's answer gives `beta` and `stable`
+- **THEN** sluice is unreached, saying that nothing has moved `stabel` or that no channel has that name, and naming `beta` and `stable`
