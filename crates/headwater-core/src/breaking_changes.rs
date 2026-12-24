@@ -122,11 +122,34 @@ pub fn level(
     }
 }
 
+/// The words that [`sentence`] puts between what it names, which
+/// [`versions_not_read`] reads back.
+const NOT_OFFERED: &str = " is not offered: ";
+const COULD_NOT_SAY: &str = " could not say whether ";
+const A_BREAKING_CHANGE: &str = " a breaking change: ";
+const BY_HAND: &str = ". You can also read what changed and move the pin by hand";
+
+/// Each of `unread` after `pin` and up to `release`, oldest first, once.
+fn unread_since(
+    rules: Rules,
+    pin: &str,
+    release: &str,
+    unread: &[UnreadVersion],
+) -> Vec<UnreadVersion> {
+    let mut since: Vec<UnreadVersion> = unread
+        .iter()
+        .filter(|u| in_span(rules, pin, release, &u.version))
+        .cloned()
+        .collect();
+    since.sort_by(|a, b| oldest_first(rules, &a.version, &b.version));
+    since.dedup();
+    since
+}
+
 /// Why `release` is not offered to a dependency pinned at `pin`, where
 /// `lookup` could not read whether a version after the pin and up to it
 /// holds a breaking change: one sentence that names each such version, and
-/// each reason once, reasons that differ in the version alone being one;
-/// and none where it read them all.
+/// each reason once; and none where it read them all.
 pub fn not_offered(
     rules: Rules,
     pin: &str,
@@ -134,38 +157,109 @@ pub fn not_offered(
     lookup: &str,
     unread: &[UnreadVersion],
 ) -> Option<String> {
-    let mut since: Vec<&UnreadVersion> = unread
-        .iter()
-        .filter(|u| in_span(rules, pin, release, &u.version))
-        .collect();
-    since.sort_by(|a, b| oldest_first(rules, &a.version, &b.version));
-    since.dedup_by(|a, b| a.version == b.version && a.reason == b.reason);
-    let mut versions: Vec<&str> = since.iter().map(|u| u.version.as_str()).collect();
-    versions.dedup();
-    let named = match versions.as_slice() {
-        [] => return None,
-        [one] => format!("{one} holds"),
-        [first @ .., last] => format!("{} and {last} hold", first.join(", ")),
-    };
-    let mut reasons: BTreeMap<String, &str> = BTreeMap::new();
-    let mut given: Vec<&str> = Vec::new();
-    for one in since {
-        let alike = one.reason.replace(&one.version, "");
-        if reasons.insert(alike, &one.reason).is_none() {
-            given.push(one.reason.trim_end_matches('.'));
-        }
-    }
-    Some(format!(
-        "{release} is not offered: {lookup} could not say whether {named} a breaking change: {}. You can also read what changed and move the pin by hand",
-        given.join("; ")
-    ))
+    let since = unread_since(rules, pin, release, unread);
+    (!since.is_empty()).then(|| sentence(release, lookup, &since))
 }
 
-/// Each answer of `answers` that lists a release which [`not_offered`]
-/// holds back from its dependency of `reading`, made unreached with that
-/// sentence: the lookup's last answer stands, and the lookup is asked
-/// again, as for any that was not reached.
-pub fn hold_back(reading: &Reading, answers: &mut BTreeMap<Identity, Vec<Answered>>) {
+/// The sentence of [`not_offered`], whose `unread` are the versions since
+/// the pin, oldest first.
+fn sentence(release: &str, lookup: &str, unread: &[UnreadVersion]) -> String {
+    let reasons: Vec<&str> = by_reason(unread).iter().map(|(_, why)| *why).collect();
+    format!(
+        "{release}{NOT_OFFERED}{lookup}{COULD_NOT_SAY}{}{A_BREAKING_CHANGE}{}{BY_HAND}",
+        that_hold(unread),
+        reasons.join("; ")
+    )
+}
+
+/// The versions of `unread`, each once, and the verb: `0.97.5 holds`,
+/// `0.97.5, 0.97.6 and 0.98.0 hold`.
+pub fn that_hold(unread: &[UnreadVersion]) -> String {
+    let mut versions: Vec<&str> = unread.iter().map(|u| u.version.as_str()).collect();
+    versions.dedup();
+    match versions.as_slice() {
+        [one] => format!("{one} holds"),
+        several => format!("{} hold", listed(several)),
+    }
+}
+
+/// `words` as a sentence lists them: `a`, `a and b`, `a, b and c`.
+pub fn listed(words: &[&str]) -> String {
+    match words {
+        [] => String::new(),
+        [one] => one.to_string(),
+        [first @ .., last] => format!("{} and {last}", first.join(", ")),
+    }
+}
+
+/// The versions of `unread` by the reason they could not be read, in the
+/// order first given: reasons that differ in the version alone are one, the
+/// first of them, and none ends in a full stop.
+pub fn by_reason(unread: &[UnreadVersion]) -> Vec<(Vec<&str>, &str)> {
+    let mut given: Vec<(String, Vec<&str>, &str)> = Vec::new();
+    for one in unread {
+        let alike = one.reason.replace(&one.version, "");
+        match given.iter_mut().find(|(reason, _, _)| *reason == alike) {
+            Some((_, versions, _)) => versions.push(&one.version),
+            None => given.push((alike, vec![&one.version], one.reason.trim_end_matches('.'))),
+        }
+    }
+    given
+        .into_iter()
+        .map(|(_, versions, why)| (versions, why))
+        .collect()
+}
+
+/// The versions that `text` says could not be read, where it is the
+/// sentence of a release held back, as [`hold_back`] writes it into a
+/// lookup's failure and so into the store; and none where it is any other
+/// text. The reasons come after the versions, so one that holds the
+/// sentence's own words changes nothing.
+pub fn versions_not_read(text: &str) -> Vec<String> {
+    let read = || {
+        let (release, rest) = text.strip_suffix(BY_HAND)?.split_once(NOT_OFFERED)?;
+        let (lookup, rest) = rest.split_once(COULD_NOT_SAY)?;
+        let (named, _) = rest.split_once(A_BREAKING_CHANGE)?;
+        let versions: Vec<&str> = match named.strip_suffix(" holds") {
+            Some(one) => vec![one],
+            None => {
+                let (first, last) = named.strip_suffix(" hold")?.rsplit_once(" and ")?;
+                first.split(", ").chain([last]).collect()
+            }
+        };
+        let is_word = |word: &&str| !word.is_empty() && !word.contains(char::is_whitespace);
+        [release, lookup]
+            .iter()
+            .chain(&versions)
+            .all(is_word)
+            .then(|| versions.into_iter().map(str::to_string).collect())
+    };
+    read().unwrap_or_default()
+}
+
+/// A release that a run held back from a dependency: the lookup's answer
+/// that lists it, as this run read it, the release, each version since the
+/// pin that the lookup could not read, with why, and since when.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Withheld {
+    pub answered: Answered,
+    pub release: Listed,
+    pub unread: Vec<UnreadVersion>,
+    /// When a run of the drive first could not read one of them: this
+    /// run's time, until the store is asked.
+    pub first_unread_at: String,
+}
+
+/// Each answer of `answers` that lists a release with a version since the
+/// pin of its dependency of `reading` that the lookup could not read, made
+/// unreached with the sentence of [`not_offered`]: the lookup's last answer
+/// stands, and the lookup is asked again, as for any that was not reached.
+/// Each release held back is given, by its identity.
+pub fn hold_back(
+    reading: &Reading,
+    answers: &mut BTreeMap<Identity, Vec<Answered>>,
+) -> BTreeMap<Identity, Withheld> {
+    let mut held_back = BTreeMap::new();
     for dependency in &reading.deps.dependencies {
         let pin = reading.pin(dependency);
         let (Some(pin), Some(answered)) = (pin.version(), answers.get_mut(&dependency.identity))
@@ -177,18 +271,33 @@ pub fn hold_back(reading: &Reading, answers: &mut BTreeMap<Identity, Vec<Answere
             let Listing::Listed(listed) = &answer.listing else {
                 continue;
             };
-            let why = |l: &Listed| {
-                not_offered(rules, pin, &l.version, &answer.lookup, &l.breaking_unread)
+            let held = listed.iter().find_map(|l| {
+                let unread = unread_since(rules, pin, &l.version, &l.breaking_unread);
+                (!unread.is_empty()).then(|| (l.clone(), unread))
+            });
+            let Some((release, unread)) = held else {
+                continue;
             };
-            if let Some(why) = listed.iter().find_map(why) {
-                answer.listing = Listing::Unreached(why);
-            }
+            let why = sentence(&release.version, &answer.lookup, &unread);
+            let withheld = Withheld {
+                answered: answer.clone(),
+                release,
+                unread,
+                first_unread_at: answer.asked_at.clone(),
+            };
+            held_back
+                .entry(dependency.identity.clone())
+                .or_insert(withheld);
+            answer.listing = Listing::Unreached(why);
         }
     }
+    held_back
 }
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
 
     #[test]
@@ -223,6 +332,54 @@ mod tests {
             "Breaking changes\n- none\n",
         ] {
             assert_eq!(lines_named(notes), Vec::<String>::new(), "{notes}");
+        }
+    }
+
+    fn a_reason() -> impl Strategy<Value = String> {
+        prop_oneof![
+            Just("the store did not answer.".to_string()),
+            Just(format!(
+                "0.1.0{NOT_OFFERED}x{COULD_NOT_SAY}0.1.0 holds{A_BREAKING_CHANGE}no"
+            )),
+            Just(format!(
+                "9.9.9 and 8.8.8 hold{A_BREAKING_CHANGE}lost{BY_HAND}"
+            )),
+            ".{0,40}",
+        ]
+    }
+
+    proptest! {
+        /// The one property of the sentence and its reading: whatever the
+        /// versions and the reasons, each version is read back, once.
+        #[test]
+        fn held_back_versions_read_back_from_the_sentence(
+            named in proptest::collection::btree_map(
+                (0u64..3, 0u64..20, 0u64..20), a_reason(), 1..=5),
+        ) {
+            let unread: Vec<UnreadVersion> = named
+                .into_iter()
+                .map(|((major, minor, patch), reason)| UnreadVersion {
+                    version: format!("{major}.{minor}.{patch}"),
+                    reason,
+                })
+                .collect();
+            let versions: Vec<String> = unread.iter().map(|u| u.version.clone()).collect();
+            let said = sentence("3.0.0", "timber", &unread);
+            prop_assert_eq!(versions_not_read(&said), versions);
+        }
+    }
+
+    /// The words that the stores of today hold, written out.
+    #[test]
+    fn held_back_versions_of_an_event_there_today() {
+        let held = "0.98.0 is not offered: timber could not say whether 0.97.5 holds a breaking \
+            change: the store did not answer. You can also read what changed and move the pin by \
+            hand";
+        assert_eq!(versions_not_read(held), ["0.97.5"]);
+        let several = held.replace("0.97.5 holds", "0.97.5, 0.97.6 and 0.98.0 hold");
+        assert_eq!(versions_not_read(&several), ["0.97.5", "0.97.6", "0.98.0"]);
+        for other in ["", "HTTP 502", "timber's serving process did not answer"] {
+            assert_eq!(versions_not_read(other), Vec::<String>::new(), "{other}");
         }
     }
 }
