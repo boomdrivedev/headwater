@@ -23,7 +23,9 @@ and D9), so cheap to change. Nothing here is proposed to Boom.
 
 It replaces, for a timber channel, the part of record 0013's D1 that sends
 a dependency to the head whichever release the parameters name, and the
-part of record 0023 that attests the head's tag.
+part of record 0023 that attests the head's tag. Record 0026 replaces one
+part of D1: a version that the channel moved back from is no failure of the
+bump.
 
 ## Context and problem statement
 

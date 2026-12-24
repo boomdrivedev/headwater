@@ -522,31 +522,50 @@ newest of them that `stable` holds.
 
 A channel holds a version that it moved to, until it moves back to an
 older one. The bump leaves out a version that the channel moved back from,
-until the channel takes that version again. Where `stable` went from 1.5.0
-back to 1.4.2, the launch for 1.5.0 moves nothing, and exits 1:
+until the channel takes that version again. A later fix, 1.5.1, does not
+bring 1.5.0 back: it has a launch of its own. A version that only another
+channel held is left out too. No capture offers such a version, so the bump
+says that `stable` never held it, and exits 1 for someone to look.
 
-```text
-not moved pkg:github/acme/forge 1.5.0: its dependency channel, timber stable, moved back from 1.5.0 to 1.4.2
-headwater bump: 0 moved, 0 met, 1 not moved, 0 with a step by hand
-```
-
-A later fix, 1.5.1, does not bring 1.5.0 back: it has a launch of its own.
-A version that only another channel held is left out too, and the bump
-says that `stable` never held it.
-
-No pin goes back. Where the checkout pins forge at 1.5.0 already, or past
-it, the launch for 1.5.0 asks timber nothing, moves nothing, commits
-nothing and exits 4, wherever `stable` is:
+A bump can find that its work is over before it starts. It then moves
+nothing, commits nothing and exits 4, in each of three cases. The first is
+a pin that is there already, since no pin goes back. Where the checkout pins
+forge at 1.5.0, or past it, the launch for 1.5.0 asks timber nothing,
+wherever `stable` is:
 
 ```text
 met pkg:github/acme/forge: the checkout pins 1.5.0
+nothing left to do: each version named is in the checkout already, or its channel has left it
 headwater bump: 0 moved, 1 met, 0 not moved, 0 with a step by hand
 ```
 
-Where timber cannot be asked, a dependency older than the version named is
-not moved, and the bump says why. On a branch, the bump moves a dependency
-only where the version named is the branch's head, and names it not moved,
-with the head, where the branch has moved since.
+The second is a channel that moved back from the version, whether or not it
+has moved on to a newer one since. Here `stable` went from 1.5.0 back to
+1.4.2:
+
+```text
+not moved pkg:github/acme/forge 1.5.0: its dependency channel, timber stable, moved back from 1.5.0 to 1.4.2, so nothing is left to do for it
+nothing left to do: each version named is in the checkout already, or its channel has left it
+headwater bump: 0 moved, 0 met, 1 not moved, 0 with a step by hand
+```
+
+The third is a branch that is at another commit. On a branch, the bump moves
+a dependency only to the branch's head, and a head that the launch does not
+name has a launch of its own. Say acme/web takes acme's schemas from the
+branch `stable`, and the launch names `1a77e0c`:
+
+```text
+not moved pkg:github/acme/schemas 1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9: its dependency channel, branch stable, has its head at c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00 now, so nothing is left to do for it
+nothing left to do: each version named is in the checkout already, or its channel has left it
+headwater bump: 0 moved, 0 met, 1 not moved, 0 with a step by hand
+```
+
+A dependency with nothing left to do holds back no other. A bump that moves
+React, and finds that `stable` moved back from forge, exits as it would for
+React alone.
+
+Where timber or the branch cannot be asked, a dependency that is not at the
+version named is not moved. The bump says why and exits 1.
 
 The steps by hand of a move on a timber channel come from timber. The bump
 reads the notes of each version that the tool published after the pin and

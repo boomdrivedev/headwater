@@ -39,7 +39,12 @@ hand from timber's notes of each version published since the pin and up to
 that one (record 0024). It moves a flake input pinned at a tag to the tag
 of that version, and a tool's archive inputs with it, in one commit
 (record 0023). A move that ends at any other version is not committed, and
-where a git hook of the repository changed a commit the bump says so. The
+where a git hook of the repository changed a commit the bump says so. A
+dependency has nothing left to do where the checkout pins its version or a
+newer one, where its channel moved back from the version, or where its
+branch is at another commit; a bump of such ones alone exits 4, which the
+kind `headwater/bump@2` ends with nothing submitted and no agent, on Flume
+v0.66.1 or later (record 0026). The
 timber lookup asks the host's timber its question `versions`, on its
 socket, about the checkout's drive (record 0025). A dependency on a branch is
 pinned at the commit its locks record; a scan asks the branch lookup,

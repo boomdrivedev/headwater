@@ -18,6 +18,11 @@
 //! (`no-pin-goes-back-with-a-channel-and-a-fix-goes-out-as-a-new-version`).
 //! On a branch, a release that is not the head is named not moved.
 //!
+//! A dependency has nothing left to do where the checkout pins its version
+//! or a newer one, where its channel moved back from the version, or where
+//! its branch is at another commit ([`Planned::nothing_left`]). Such a one
+//! holds back no other, and a bump of such ones alone exits 4.
+//!
 //! It runs no text the parameters carry: their `move` is read as nothing,
 //! and a version holds only characters a shell reads as text, so each
 //! move it runs is headwater's own words
@@ -208,6 +213,12 @@ pub enum Verdict {
         to: String,
         head: String,
     },
+    /// Nothing: the head of its branch `channel` is the commit `head`, which
+    /// the launch does not name.
+    MovedOn {
+        channel: DependencyChannel,
+        head: String,
+    },
     /// Nothing, and why the bump cannot move it.
     Cannot(String),
 }
@@ -228,11 +239,55 @@ pub struct Planned {
     pub commit: CommitType,
 }
 
+impl Planned {
+    /// Why nothing is left to do for this dependency, in words for a
+    /// person; none where something is.
+    pub fn nothing_left(&self) -> Option<String> {
+        match &self.verdict {
+            Verdict::Met => Some(pinned(self)),
+            Verdict::MovedBack {
+                channel,
+                version,
+                to,
+                head,
+            } => {
+                let since = if head == to {
+                    String::new()
+                } else {
+                    format!(", and its head is {head}")
+                };
+                Some(format!(
+                    "its dependency channel, {channel}, moved back from {version} to {to}{since}"
+                ))
+            }
+            Verdict::MovedOn { channel, head } => Some(format!(
+                "its dependency channel, {channel}, has its head at {head} now"
+            )),
+            Verdict::Move(_) | Verdict::Cannot(_) => None,
+        }
+    }
+}
+
+/// The version that the checkout pins `planned` at, in words.
+fn pinned(planned: &Planned) -> String {
+    format!(
+        "the checkout pins {}",
+        planned.pin.as_deref().unwrap_or("unknown")
+    )
+}
+
 /// Each dependency the parameters name, once, in the order of its first
 /// release.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Plan {
     pub planned: Vec<Planned>,
+}
+
+impl Plan {
+    /// Whether nothing is left to do for any dependency.
+    pub fn nothing_left(&self) -> bool {
+        self.planned.iter().all(|p| p.nothing_left().is_some())
+    }
 }
 
 /// One dependency that the parameters name: its declarations in the checkout
@@ -401,7 +456,7 @@ fn planned(named: &Named, reading: &Reading, head: Option<&Head>) -> Planned {
             match reading.config.dependency_channel(identity) {
                 None => as_named(to_release(dependency, pin, &newest.version, rules)),
                 Some(channel @ DependencyChannel::Git { .. }) => {
-                    as_named(to_commit(dependency, pin, &newest.version, &channel, head))
+                    as_named(to_commit(named, dependency, pin, &channel, head))
                 }
                 Some(channel @ DependencyChannel::Timber { .. }) => {
                     to_held(named, dependency, pin, &channel, head)
@@ -434,27 +489,38 @@ fn to_release(dependency: &Dependency, pin: &str, version: &str, rules: Rules) -
 }
 
 /// What the bump does for `dependency`, on the branch `channel` and pinned
-/// at `pin`, to reach the commit `version`: it meets one whose commit is
-/// the release, and otherwise moves it to that commit, with no order asked,
-/// where that is the branch's head.
+/// at `pin`, to reach the commit named: it meets one whose commit is the
+/// release, and otherwise moves it to that commit, with no order asked,
+/// where that is the branch's head. A head that the launch does not name has
+/// a capture of its own, so nothing is left to do here; one that it names
+/// before another commit has none, so someone looks.
 fn to_commit(
+    named: &Named,
     dependency: &Dependency,
     pin: &str,
-    version: &str,
     channel: &DependencyChannel,
     head: Option<&Head>,
 ) -> Verdict {
+    let version = &named.newest.version;
     if version == pin {
         return Verdict::Met;
     }
-    match answered(channel, head) {
-        Err(why) => Verdict::Cannot(why),
-        Ok((_, at)) if version == at || (version.len() >= 7 && at.starts_with(version)) => {
-            spelled(dependency, version, Rules::None, &[])
-        }
-        Ok((_, at)) => Verdict::Cannot(format!(
+    let at = match answered(channel, head) {
+        Err(why) => return Verdict::Cannot(why),
+        Ok((_, at)) => at,
+    };
+    let is_head = |commit: &str| commit == at || (commit.len() >= 7 && at.starts_with(commit));
+    if is_head(version) {
+        spelled(dependency, version, Rules::None, &[])
+    } else if named.releases.iter().any(|r| is_head(&r.version)) {
+        Verdict::Cannot(format!(
             "its dependency channel, {channel}, has its head at {at}, not {version}"
-        )),
+        ))
+    } else {
+        Verdict::MovedOn {
+            channel: channel.clone(),
+            head: at.to_string(),
+        }
     }
 }
 
@@ -463,7 +529,9 @@ fn to_commit(
 /// to the newest version named that the channel holds, and nowhere where
 /// the pin is there or past it, so no pin goes back. A pin at the newest
 /// version named is met whatever the channel says, or where it was not
-/// asked.
+/// asked. Where the channel holds none of the versions named, it moved back
+/// from them only where it once held each that is newer than the pin; one it
+/// never held is named, since no capture offers it.
 fn to_held(
     named: &Named,
     dependency: &Dependency,
@@ -491,15 +559,24 @@ fn to_held(
         releases.filter(|r| held(&r.version) == Holding::Holds),
     ) else {
         let version = &named.newest.version;
-        let verdict = match held(version) {
-            Holding::LeftFor(to) => Verdict::MovedBack {
+        let never = newest(
+            rules,
+            named
+                .releases
+                .iter()
+                .copied()
+                .filter(|r| !reached(rules, pin, r) && held(&r.version) == Holding::Never),
+        );
+        let verdict = match (never, held(version)) {
+            (None, Holding::LeftFor(to)) => Verdict::MovedBack {
                 channel: channel.clone(),
                 version: version.clone(),
                 to: to.to_string(),
                 head: at.to_string(),
             },
-            Holding::Never | Holding::Holds => Verdict::Cannot(format!(
-                "its dependency channel, {channel}, never held {version}; its head is {at}"
+            (never, _) => Verdict::Cannot(format!(
+                "its dependency channel, {channel}, never held {}; its head is {at}",
+                never.unwrap_or(named.newest).version
             )),
         };
         return stays(named.newest, verdict);
@@ -660,6 +737,9 @@ pub enum End {
     },
     /// The checkout pins its release or newer.
     Met,
+    /// Left where it is, since its channel has left its release, in the
+    /// words of [`Planned::nothing_left`]: nothing is left to do for it.
+    Out(String),
     /// Not moved, and why.
     NotMoved(String),
 }
@@ -679,6 +759,10 @@ pub enum Ended {
     Ran(Vec<Outcome>),
 }
 
+/// The exit of a bump that has nothing left to do for any dependency, which
+/// the kind `headwater/bump` reads.
+const NOTHING_LEFT: u8 = 4;
+
 impl Ended {
     fn outcomes(&self) -> &[Outcome] {
         match self {
@@ -695,8 +779,8 @@ impl Ended {
 
     /// The bump's report: a line for each dependency, and one more for each
     /// moved one whose commit is not what its moves made, then each step by
-    /// hand of each moved one and each whose notes are unread, then the
-    /// count.
+    /// hand of each moved one and each whose notes are unread, then, at exit
+    /// 4, that nothing is left to do, then the count.
     pub fn lines(&self) -> Vec<String> {
         let mut lines = Vec::new();
         if let Ended::Refused(words) = self {
@@ -717,7 +801,10 @@ impl Ended {
                         moves.join("; ")
                     )
                 }
-                End::Met => format!("met {identity}: the checkout pins {pin}"),
+                End::Met => format!("met {identity}: {}", pinned(planned)),
+                End::Out(why) => format!(
+                    "not moved {identity} {version}: {why}, so nothing is left to do for it"
+                ),
                 End::NotMoved(why) => format!("not moved {identity} {version}: {why}"),
             });
             if let End::Moved {
@@ -745,12 +832,18 @@ impl Ended {
                 ));
             }
         }
+        if self.exit() == NOTHING_LEFT {
+            lines.push(
+                "nothing left to do: each version named is in the checkout already, or its channel has left it"
+                    .to_string(),
+            );
+        }
         let count = |f: fn(&End) -> bool| self.outcomes().iter().filter(|o| f(&o.end)).count();
         lines.push(format!(
             "headwater bump: {} moved, {} met, {} not moved, {} with a step by hand",
             count(|e| matches!(e, End::Moved { .. })),
             count(|e| matches!(e, End::Met)),
-            count(|e| matches!(e, End::NotMoved(_))),
+            count(|e| matches!(e, End::NotMoved(_) | End::Out(_))),
             self.moved()
                 .filter(|o| o.planned.steps != Steps::None)
                 .count(),
@@ -758,9 +851,10 @@ impl Ended {
         lines
     }
 
-    /// The bump's exit: 2 refused; else 1 where a dependency was not
-    /// moved; else 3 where a moved one's steps are not none; else 4 where
-    /// none moved, every one met; else 0.
+    /// The bump's exit: 2 refused; else 1 where a dependency that still has
+    /// something to do was not moved; else 3 where a moved one's steps are
+    /// not none; else 4 where none moved, nothing being left to do for any;
+    /// else 0.
     pub fn exit(&self) -> u8 {
         if matches!(self, Ended::Refused(_)) {
             return 2;
@@ -771,7 +865,7 @@ impl Ended {
         } else if self.moved().any(|o| o.planned.steps != Steps::None) {
             3
         } else if self.moved().next().is_none() {
-            4
+            NOTHING_LEFT
         } else {
             0
         }
@@ -804,23 +898,10 @@ pub fn run(plan: &Plan, checkout: &Path, out: &mut dyn Write) -> Ended {
         .map(|planned| {
             let end = match (&planned.verdict, &unrestored) {
                 (Verdict::Met, _) => End::Met,
+                (Verdict::MovedBack { .. } | Verdict::MovedOn { .. }, _) => {
+                    End::Out(planned.nothing_left().unwrap_or_default())
+                }
                 (Verdict::Cannot(why), _) => End::NotMoved(why.clone()),
-                (
-                    Verdict::MovedBack {
-                        channel,
-                        version,
-                        to,
-                        head,
-                    },
-                    _,
-                ) => End::NotMoved(format!(
-                    "its dependency channel, {channel}, moved back from {version} to {to}{}",
-                    if head == to {
-                        String::new()
-                    } else {
-                        format!(", and its head is {head}")
-                    }
-                )),
                 (Verdict::Move(_), Some(why)) => End::NotMoved(format!(
                     "the tracked files were not restored after an earlier move: {why}"
                 )),

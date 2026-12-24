@@ -23,7 +23,8 @@ change is theirs.
 > else `none`, or `unread` where some notes could not be read. Beside that
 > adapter, the plugin carries the kind `headwater/bump`, whose
 > `headwater bump` moves each release a launch names, as the checkout
-> spells its move, and commits it, and the default rules a drive's policy
+> spells its move, and commits it, or, with nothing left to do, ends with
+> nothing submitted and no agent, and the default rules a drive's policy
 > takes, by which a patch or a minor from a timber channel, or one that an
 > advisory names, starts its bump at once, any other patch or minor is
 > gathered once a day, and every other release goes to a person. OSV is its advisory lookup: it is asked about every pin of each

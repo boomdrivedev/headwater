@@ -8,6 +8,7 @@ use std::path::Path;
 use std::process::Command;
 
 use headwater_boomdrive::bump::{plan, run, End, Ended, Params, Plan, Planned, Steps, Verdict};
+use headwater_core::config::DependencyChannel;
 use headwater_core::{read_repository, CommitType, Identity, Rules};
 
 const WATCH: &str = ".config/headwater-watch.toml";
@@ -613,4 +614,123 @@ fn timber_at_once_commit_opens_with_the_entrys_type() {
         git(path, &["log", "-1", "--format=%s"]).trim_end(),
         "fix(deps): bump flume from 0.56.0 to 0.57.0"
     );
+}
+
+/// `id` pinned at `pin`, with nothing left to do for `version` by
+/// `verdict`.
+fn left(id: &str, pin: &str, version: &str, verdict: Verdict) -> Planned {
+    Planned {
+        verdict,
+        ..planned(id, pin, version, vec![])
+    }
+}
+
+/// zod, pinned at 3.22.0, whose channel moved to 3.23.8 and then back.
+fn zod_moved_back() -> Planned {
+    let verdict = Verdict::MovedBack {
+        channel: DependencyChannel::Timber {
+            channel: "stable".into(),
+            component: None,
+        },
+        version: "3.23.8".into(),
+        to: "3.22.0".into(),
+        head: "3.22.0".into(),
+    };
+    left("pkg:npm/zod", "3.22.0", "3.23.8", verdict)
+}
+
+fn head(dir: &Path) -> String {
+    git(dir, &["rev-parse", "HEAD"])
+}
+
+/// A bump of all three cases runs nothing: the checkout's commit and files
+/// are what they were.
+#[test]
+fn nothing_left_run_changes_no_file_and_no_commit() {
+    let dir = checkout();
+    let path = dir.path();
+    let plan = Plan {
+        planned: vec![
+            left("pkg:npm/acme-cli", "1.2.0", "1.2.0", Verdict::Met),
+            zod_moved_back(),
+            left(
+                "pkg:github/acme/schemas",
+                "c0ffee0",
+                "1a77e0c",
+                Verdict::MovedOn {
+                    channel: DependencyChannel::Git {
+                        branch: "stable".into(),
+                    },
+                    head: "c0ffee0".into(),
+                },
+            ),
+        ],
+    };
+    assert!(plan.nothing_left());
+    let before = head(path);
+    let mut out = Vec::new();
+    let ended = run(&plan, path, &mut out);
+    assert!(matches!(
+        ends(&ended)[..],
+        [End::Met, End::Out(_), End::Out(_)]
+    ));
+    assert_eq!(ended.exit(), 4);
+    assert_eq!(out, b"");
+    assert_eq!(head(path), before);
+    assert_eq!(git(path, &["status", "--porcelain"]), "");
+}
+
+/// A dependency out of its channel holds back no other: acme-cli moves, in
+/// one commit, and the bump passes.
+#[test]
+fn nothing_left_run_moves_the_others() {
+    let dir = checkout();
+    let path = dir.path();
+    let moves = vec![pin_move("1.2.0", "1.3.0")];
+    let plan = Plan {
+        planned: vec![
+            zod_moved_back(),
+            planned("pkg:npm/acme-cli", "1.2.0", "1.3.0", moves.clone()),
+        ],
+    };
+    assert!(!plan.nothing_left());
+    let ended = run(&plan, path, &mut Vec::new());
+    assert_eq!(
+        ends(&ended),
+        vec![
+            &End::Out(zod_moved_back().nothing_left().unwrap()),
+            &moved(moves)
+        ]
+    );
+    assert_eq!(ended.exit(), 0);
+    assert_eq!(commits(path), "2");
+    assert_eq!(
+        std::fs::read_to_string(path.join(WATCH)).unwrap(),
+        WATCH_LIST.replace("\"1.2.0\"", "\"1.3.0\"")
+    );
+}
+
+/// An agent's repair on the place's branch stays: the bump has nothing left
+/// to do, and the branch still differs from the base by the repair alone.
+#[test]
+fn nothing_left_run_keeps_a_repair() {
+    let dir = checkout();
+    let path = dir.path();
+    let base = head(path);
+    git(path, &["switch", "-q", "-c", "bump/acme-cli"]);
+    std::fs::create_dir(path.join("src")).unwrap();
+    std::fs::write(path.join("src/app.ts"), "export const mended = true;\n").unwrap();
+    git(path, &["add", "src/app.ts"]);
+    git(path, &["commit", "-q", "-m", "fix: the app"]);
+    let repair = head(path);
+    let plan = Plan {
+        planned: vec![left("pkg:npm/acme-cli", "1.2.0", "1.2.0", Verdict::Met)],
+    };
+    assert_eq!(run(&plan, path, &mut Vec::new()).exit(), 4);
+    assert_eq!(head(path), repair);
+    assert_eq!(
+        git(path, &["diff", "--name-only", base.trim(), "HEAD"]),
+        "src/app.ts\n"
+    );
+    assert_eq!(git(path, &["status", "--porcelain"]), "");
 }
