@@ -28,15 +28,20 @@ use weir_capture::Failure;
 
 use crate::scan::{self, Lookups};
 
-/// The checkouts a run reads and the drive whose store keeps their held
-/// state: the checkouts of [`checkouts`], and the drive, the flag, else
-/// the configuration's, each empty one passed over, else
-/// `HEADWATER_DRIVE`, else `local`. The configuration is the JSON file
+/// What a run's flags and configuration give: the checkouts it reads, the
+/// drive whose store keeps their held state, and the drive it names, where
+/// it names one, which timber is then asked about too.
+pub struct Configured {
+    pub checkouts: Vec<PathBuf>,
+    pub store: DriveId,
+    pub named: Option<String>,
+}
+
+/// The checkouts of [`checkouts`]; the drive the run names, the flag, else
+/// the configuration's, each empty one passed over; and the store's drive,
+/// that one, else `HEADWATER_DRIVE`, else `local`. The configuration is the JSON file
 /// `CAPTURE_CONFIG` names, and none where it names none.
-pub fn configured(
-    repos: Vec<PathBuf>,
-    drive: Option<String>,
-) -> Result<(Vec<PathBuf>, DriveId), String> {
+pub fn configured(repos: Vec<PathBuf>, drive: Option<String>) -> Result<Configured, String> {
     let config = match std::env::var_os("CAPTURE_CONFIG") {
         None => Value::Null,
         Some(file) => {
@@ -54,7 +59,11 @@ pub fn configured(
             .filter(|d| !d.is_empty())
             .map(str::to_string)
     });
-    Ok((checkouts(repos, &config), command_drive(named.as_deref())?))
+    Ok(Configured {
+        checkouts: checkouts(repos, &config),
+        store: command_drive(named.as_deref())?,
+        named,
+    })
 }
 
 /// The checkouts a run reads: each of `repos`, the `--repo` flags, else
@@ -130,7 +139,7 @@ pub fn run<G, S, R, H, O>(
 ) -> Run
 where
     G: github::GraphQl,
-    S: timber::StatusSource,
+    S: timber::VersionsSource,
     R: Runs,
     H: Http,
     O: osv::OsvApi,

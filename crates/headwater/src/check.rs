@@ -13,33 +13,65 @@ use std::fmt::Write;
 use std::path::Path;
 
 use headwater_core::check::{self, Check, PinCheck, Scope, UnreadCheck, Verdict};
+use headwater_core::config::DependencyChannel;
 use headwater_core::config::{self, Config};
+use headwater_core::reading::repository;
+use headwater_core::seams::ChannelAnswers;
 use headwater_core::{read_repository, Pin};
 use headwater_lookups::channels::Channels;
 use headwater_lookups::git::Branches;
 use headwater_lookups::seams::{HostRun, Run};
-use headwater_lookups::timber::StatusSource;
-use headwater_lookups::HostServer;
+use headwater_lookups::timber::VersionsSource;
+use headwater_lookups::HostTimber;
 
-/// The lookups a check asks: any timber status source and any runner of
-/// `gh`, real or recorded.
-pub struct Lookups<S: StatusSource, R: Run> {
+use crate::scan::{host_drive, TimberDrive};
+
+/// The lookups a dependency channel is asked through, for a check and for
+/// a bump: any source of timber's versions and the drive it is asked about,
+/// and any runner of `gh`, real or recorded.
+pub struct Lookups<S: VersionsSource, R: Run> {
     pub timber: S,
+    pub drive: TimberDrive,
     pub run: R,
 }
 
-impl Default for Lookups<HostServer, HostRun> {
-    fn default() -> Self {
+impl Lookups<HostTimber, HostRun> {
+    /// The host's own, for a command that names the drive `named`.
+    pub fn of_host(named: Option<String>) -> Self {
         Lookups {
-            timber: HostServer::default(),
+            timber: HostTimber::default(),
+            drive: host_drive(named),
             run: HostRun,
         }
     }
 }
 
+/// Each dependency channel of `asks`, of the checkout at `repo`, asked
+/// once. The drive timber is asked about is taken only where one of them is
+/// a timber channel.
+pub fn ask<S: VersionsSource, R: Run>(
+    repo: &Path,
+    lookups: Lookups<S, R>,
+    asks: &[check::Asked],
+) -> ChannelAnswers {
+    let on_timber =
+        |asked: &check::Asked| matches!(asked.channel, DependencyChannel::Timber { .. });
+    let drive = if asks.iter().any(on_timber) {
+        (lookups.drive)(repository(repo).ok().as_deref())
+    } else {
+        Err("no package on a timber channel is asked about".to_string())
+    };
+    Channels {
+        timber: lookups.timber,
+        drive,
+        branches: Branches::new(lookups.run, repo),
+    }
+    .ask(asks)
+}
+
 /// The check of the checkout at `repo`, or why its binding refuses it,
 /// in which case nothing is asked.
-pub fn check<S: StatusSource, R: Run>(
+pub fn check<S: VersionsSource, R: Run>(
     repo: &Path,
     lookups: Lookups<S, R>,
 ) -> Result<Check, String> {
@@ -47,11 +79,7 @@ pub fn check<S: StatusSource, R: Run>(
         Config::parse(&text).map_err(|refused| refused.to_string())?;
     }
     let reading = read_repository(repo);
-    let channels = Channels {
-        timber: lookups.timber,
-        branches: Branches::new(lookups.run, repo),
-    };
-    let answers = channels.ask(&check::asks(&reading));
+    let answers = ask(repo, lookups, &check::asks(&reading));
     Ok(check::judge(&reading, &answers))
 }
 

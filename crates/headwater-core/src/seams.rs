@@ -72,22 +72,28 @@ impl Query {
     }
 }
 
-/// What a timber channel held: each version its head and the promotions
-/// of its chain moved it to, oldest first and each once, and its head; an
-/// empty channel held none and has no head. Beside them, for the bump,
-/// the notes of each version that any channel of its component held.
+/// What a timber channel held: each version that a move brought it to, in
+/// the order of the first move to each, and its head; an empty channel held
+/// none and has no head. Beside them, for the bump, each move in its order
+/// and the notes of each version of its component.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct ChannelHeld {
     pub head: Option<String>,
     pub versions: Vec<String>,
-    /// The bump's alone: no answer of the check gives them.
+    /// The version that each move brought the channel to, oldest move
+    /// first, a version once for each move to it, the head's move last. The
+    /// bump's alone: no answer of the check gives them.
+    #[serde(skip)]
+    pub moves: Vec<String>,
+    /// The bump's alone, as the moves are.
     #[serde(skip)]
     pub notes: ComponentNotes,
 }
 
-/// The notes of each version that any channel of one component held, each
-/// version once, and why each channel that could not be read was not, since
-/// the versions it held, and so their notes, are then unknown.
+/// The notes of each version of one component, whether or not a channel
+/// held it, and why each channel of it that could not be read was not,
+/// since a version that only such a channel names, and so its notes, is
+/// then unknown.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ComponentNotes {
     pub versions: Vec<(String, NotesAnswer)>,
@@ -163,6 +169,7 @@ impl ChannelAnswers {
         match self.of(identity, channel) {
             Err(why) => ChannelAnswer::Unreached(why),
             Ok(ChannelAnswered::Timber(held)) => ChannelAnswer::Held(ChannelHeld {
+                moves: vec![],
                 notes: ComponentNotes::default(),
                 ..held.clone()
             }),
@@ -201,9 +208,18 @@ impl ChannelAnswers {
         }
     }
 
-    /// The notes of each version that any channel of the component of
-    /// `channel` held for `identity`: none of a branch, or of a channel
-    /// that was not reached.
+    /// The version that each move brought `channel` to for `identity`,
+    /// oldest move first: none of a branch, or of a channel that was not
+    /// reached.
+    pub fn moves(&self, identity: &Identity, channel: &DependencyChannel) -> Vec<String> {
+        match self.of(identity, channel) {
+            Ok(ChannelAnswered::Timber(held)) => held.moves.clone(),
+            Ok(ChannelAnswered::Branch(_)) | Err(_) => vec![],
+        }
+    }
+
+    /// The notes of each version of the component of `channel` for
+    /// `identity`: none of a branch, or of a channel that was not reached.
     pub fn notes(&self, identity: &Identity, channel: &DependencyChannel) -> ComponentNotes {
         match self.of(identity, channel) {
             Ok(ChannelAnswered::Timber(held)) => held.notes.clone(),

@@ -1,0 +1,66 @@
+{
+  "answer": "ok",
+  "value": {
+    "drive": "d1",
+    "repositories": [
+      {
+        "repository": {
+          "owner": "boomdrivedev",
+          "name": "sluice"
+        },
+        "read": "source",
+        "channels": [
+          {
+            "component": "repository",
+            "channel": "stable",
+            "head": {
+              "answer": "ok",
+              "value": {
+                "version": "0.22.0",
+                "index": "sha256:5b1f5b1f5b1f5b1f5b1f5b1f5b1f5b1f5b1f5b1f5b1f5b1f5b1f5b1f5b1f5b1f",
+                "moved_at": 1795000000
+              }
+            }
+          }
+        ],
+        "versions": [
+          {
+            "component": "repository",
+            "version": "0.22.0",
+            "index": "sha256:5b1f5b1f5b1f5b1f5b1f5b1f5b1f5b1f5b1f5b1f5b1f5b1f5b1f5b1f5b1f5b1f",
+            "tag": "v0.22.0",
+            "moves": [
+              {
+                "channel": "stable",
+                "moved_at": 1795000000
+              }
+            ],
+            "notes": {
+              "answer": "ok",
+              "value": "## v0.22.0\n\n### Features\n\n- the channel moves\n"
+            },
+            "runs": {
+              "answer": "ok",
+              "value": []
+            }
+          },
+          {
+            "component": "repository",
+            "version": "0.22.1",
+            "index": "sha256:0a2e0a2e0a2e0a2e0a2e0a2e0a2e0a2e0a2e0a2e0a2e0a2e0a2e0a2e0a2e0a2e",
+            "tag": "v0.22.1",
+            "moves": [],
+            "notes": {
+              "answer": "ok",
+              "value": "## v0.22.1\n\n### Fixes\n\n- a fix\n"
+            },
+            "runs": {
+              "answer": "ok",
+              "value": []
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

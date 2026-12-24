@@ -33,27 +33,42 @@ use headwater_lookups::python_index::{self, PythonIndex};
 use headwater_lookups::seams::{HostHttp, HostRun, Http, Run};
 use headwater_lookups::timber::Bound;
 use headwater_lookups::{
-    github, osv, timber, GhCli, GitHubReleases, HostServer, Osv, OsvHttps, Timber,
+    github, osv, timber, GhCli, GitHubReleases, HostTimber, Osv, OsvHttps, Timber,
 };
+use headwater_store::open::command_timber_drive;
 
-/// The lookups a scan asks: any GitHub GraphQL endpoint, any timber status
-/// source, any runner of a package manager, any HTTP client and any
+/// How a run takes the drive that timber is asked about, from the
+/// repository its checkout names, where it names one. It is called only
+/// where a package on a timber channel is to be asked about.
+pub type TimberDrive = Box<dyn Fn(Option<&str>) -> Result<String, String>>;
+
+/// The drive a command that names `named` asks timber about, as the host's
+/// files give it.
+pub fn host_drive(named: Option<String>) -> TimberDrive {
+    Box::new(move |repository| command_timber_drive(named.as_deref(), repository))
+}
+
+/// The lookups a scan asks: any GitHub GraphQL endpoint, any source of
+/// timber's versions and the drive it is asked about, any runner of a package manager, any HTTP client and any
 /// transport to OSV's API, real or recorded, and the Python index the
 /// asker's environment names.
-pub struct Lookups<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http, O: osv::OsvApi> {
+pub struct Lookups<G: github::GraphQl, S: timber::VersionsSource, R: Run, H: Http, O: osv::OsvApi> {
     pub github: G,
     pub timber: S,
+    pub drive: TimberDrive,
     pub run: R,
     pub http: H,
     pub python_index: Option<String>,
     pub osv: O,
 }
 
-impl Default for Lookups<GhCli, HostServer, HostRun, HostHttp, OsvHttps> {
-    fn default() -> Self {
+impl Lookups<GhCli, HostTimber, HostRun, HostHttp, OsvHttps> {
+    /// The host's own, for a command that names the drive `named`.
+    pub fn of_host(named: Option<String>) -> Self {
         Lookups {
             github: GhCli,
-            timber: HostServer::default(),
+            timber: HostTimber::default(),
+            drive: host_drive(named),
             run: HostRun,
             http: HostHttp::default(),
             python_index: PythonIndex::<HostHttp>::environment_index(),
@@ -170,7 +185,7 @@ pub fn lookups_for(
 /// The report of the checkout at `repo`, the repository `repository` of
 /// the drive or why it names none, its held state kept in `store` and the
 /// notes its lookups read in `notes`.
-pub fn scan<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http, O: osv::OsvApi>(
+pub fn scan<G: github::GraphQl, S: timber::VersionsSource, R: Run, H: Http, O: osv::OsvApi>(
     repo: &Path,
     repository: Result<&str, &str>,
     lookups: Lookups<G, S, R, H, O>,
@@ -209,7 +224,7 @@ const TIMBER_AS_HELD: &str =
 /// otherwise than is held, and the report derived from the answers held
 /// with this run's. A held state that cannot be read leaves every tier due,
 /// and nothing is written over it.
-pub fn report<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http, O: osv::OsvApi>(
+pub fn report<G: github::GraphQl, S: timber::VersionsSource, R: Run, H: Http, O: osv::OsvApi>(
     reading: &Reading,
     repository: Result<&str, &str>,
     lookups: Lookups<G, S, R, H, O>,
@@ -220,6 +235,7 @@ pub fn report<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http, O: o
     let Lookups {
         github,
         timber,
+        drive,
         run,
         http,
         python_index,
@@ -258,7 +274,7 @@ pub fn report<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http, O: o
     let answers = ask(
         &due,
         github,
-        timber,
+        (timber, &|| drive(repository.ok())),
         &run,
         &http,
         python_index,
@@ -518,11 +534,13 @@ fn wanted(reading: &Reading, lookup: &str) -> bool {
 }
 
 /// Every dependency of the reading asked of its release lookups, batched
-/// by lookup, each answer marked as asked at `asked_at`.
-pub fn ask<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http>(
+/// by lookup, each answer marked as asked at `asked_at`. timber's source
+/// stands beside what takes the drive it is asked about, which is called
+/// only where a dependency on a timber channel is asked.
+pub fn ask<G: github::GraphQl, S: timber::VersionsSource, R: Run, H: Http>(
     reading: &Reading,
     graphql: G,
-    status: S,
+    (versions, drive): (S, &dyn Fn() -> Result<String, String>),
     run: &R,
     http: &H,
     python_index: Option<String>,
@@ -575,7 +593,7 @@ pub fn ask<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http>(
     record(&CargoIndex { http }, None);
     record(&DepsDev { http }, None);
     record(&GitHubReleases::new(graphql), Some(github::NOTES));
-    let bound = by_lookup
+    let bound: Vec<Bound> = by_lookup
         .get(timber::LOOKUP)
         .into_iter()
         .flatten()
@@ -587,13 +605,16 @@ pub fn ask<G: github::GraphQl, S: timber::StatusSource, R: Run, H: Http>(
             })
         })
         .collect();
-    record(
-        &Timber {
-            source: status,
-            bound,
-        },
-        Some(timber::NOTES),
-    );
+    if !bound.is_empty() {
+        record(
+            &Timber {
+                source: versions,
+                drive: drive(),
+                bound,
+            },
+            Some(timber::NOTES),
+        );
+    }
     let bound = by_lookup
         .get(git::LOOKUP)
         .into_iter()

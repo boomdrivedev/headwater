@@ -1,7 +1,7 @@
 //! `headwater check`'s judgement: each pin of each declaration of every
 //! dependency that has a dependency channel, held to that channel. A timber
-//! channel held a pin where its head, or a promotion of its chain, moved it
-//! to the pin's version, by the dependency's version rules; a branch held
+//! channel held a pin where a move brought it to the pin's version, by the
+//! dependency's version rules; a branch held
 //! one where the commit the lock records is on its line. A pin that gives
 //! nothing to ask about is refused, and one whose channel was not reached
 //! is unreached; either fails the check. A dependency no entry names is

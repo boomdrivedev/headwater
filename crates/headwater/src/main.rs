@@ -12,8 +12,6 @@ use headwater::{ack, capture, check, render, scan};
 use headwater_boomdrive::bump::{self, Ended, Params};
 use headwater_core::reading::repository;
 use headwater_core::{read_repository, Options};
-use headwater_lookups::channels::Channels;
-use headwater_lookups::git::Branches;
 use headwater_store::open::{command_drive, Build};
 use headwater_store::{DriveStore, NotesFolder};
 use time::format_description::well_known::Rfc3339;
@@ -60,8 +58,10 @@ enum Command {
         /// bytes for a person, by default
         #[arg(long)]
         notes_bytes: Option<usize>,
-        /// The drive whose store keeps the held state; HEADWATER_DRIVE, else
-        /// local, by default
+        /// The drive whose store keeps the held state, HEADWATER_DRIVE, else
+        /// local, by default; and the one timber is asked about,
+        /// HEADWATER_DRIVE, else the drive that keeps the checkout's
+        /// repository, else the host's default, by default
         #[arg(long)]
         drive: Option<String>,
         /// Give the report the pins alone decide: every release held as
@@ -119,8 +119,10 @@ enum Command {
         /// current directory
         #[arg(long)]
         repo: Vec<PathBuf>,
-        /// The drive whose store keeps the held state; the configuration's
-        /// `drive`, else HEADWATER_DRIVE, else local
+        /// The drive whose store keeps the held state, the configuration's
+        /// `drive`, else HEADWATER_DRIVE, else local; and the one timber is
+        /// asked about, the first two of these, else the drive that keeps
+        /// each checkout's repository, else the host's default
         #[arg(long)]
         drive: Option<String>,
     },
@@ -134,15 +136,26 @@ enum Command {
         /// Print the answer as one JSON document
         #[arg(long)]
         json: bool,
+        /// The drive timber is asked about; HEADWATER_DRIVE, else the drive
+        /// that keeps the checkout's repository, else the host's default,
+        /// by default
+        #[arg(long)]
+        drive: Option<String>,
     },
     /// The kind headwater/bump's one script: move each dependency the
-    /// parameters name to its release, or to its timber channel's head, as the checkout spells its move,
-    /// and commit each; the exit says whether the place may land with no
-    /// agent
+    /// parameters name to the newest version they name of it, on a timber
+    /// channel the newest of those the channel holds, as the checkout spells
+    /// its move, and commit each; the exit says whether the place may land
+    /// with no agent
     Bump {
         /// The checkout to move; the current directory by default
         #[arg(long, default_value = ".")]
         repo: PathBuf,
+        /// The drive timber is asked about; HEADWATER_DRIVE, else the drive
+        /// that keeps the checkout's repository, else the host's default,
+        /// by default
+        #[arg(long)]
+        drive: Option<String>,
         /// The parameters file a launch gives: a JSON list of each
         /// release's facts
         params: PathBuf,
@@ -180,29 +193,26 @@ fn ack(
     Ok(given)
 }
 
-/// The plan of the bump that `params` ask of the checkout `repo`: the head
-/// of each dependency channel it turns on asked first, each channel once,
-/// then each dependency's move spelled to where it may go. Nothing is asked
+/// The plan of the bump that `params` ask of the checkout `repo`: each
+/// dependency channel it turns on asked first, once, then each dependency's
+/// move spelled to where it may go. Nothing is asked
 /// where no dependency named has a channel.
 fn planned(
     params: &Params,
     reading: &headwater_core::Reading,
     repo: &std::path::Path,
+    drive: Option<String>,
 ) -> bump::Plan {
     let asked = bump::asks(params, reading);
     if asked.is_empty() {
         return bump::plan(params, reading, &[]);
     }
-    let lookups = check::Lookups::default();
-    let channels = Channels {
-        timber: lookups.timber,
-        branches: Branches::new(lookups.run, repo),
-    };
-    let answers = channels.ask(&asked);
+    let answers = check::ask(repo, check::Lookups::of_host(drive), &asked);
     let heads: Vec<bump::Head> = asked
         .into_iter()
         .map(|asked| bump::Head {
             head: answers.head(&asked.identity, &asked.channel),
+            moves: answers.moves(&asked.identity, &asked.channel),
             notes: answers.notes(&asked.identity, &asked.channel),
             identity: asked.identity,
             channel: asked.channel,
@@ -227,8 +237,8 @@ fn main() -> ExitCode {
             } else {
                 Some(notes_bytes.unwrap_or(600))
             };
-            let drive = match command_drive(drive.as_deref()) {
-                Ok(drive) => drive,
+            let store = match command_drive(drive.as_deref()) {
+                Ok(store) => store,
                 Err(why) => {
                     eprintln!("headwater scan: {why}");
                     return ExitCode::FAILURE;
@@ -238,8 +248,8 @@ fn main() -> ExitCode {
             let report = scan::scan(
                 &repo,
                 named.as_deref().map_err(String::as_str),
-                scan::Lookups::default(),
-                &DriveStore::of_host(drive, build()),
+                scan::Lookups::of_host(drive),
+                &DriveStore::of_host(store, build()),
                 &NotesFolder::of_host(),
                 &options(part, disregard_acknowledgements),
             );
@@ -261,7 +271,7 @@ fn main() -> ExitCode {
             repo,
             drive,
         } => {
-            let (checkouts, drive) = match capture::configured(repo, drive) {
+            let configured = match capture::configured(repo, drive) {
                 Ok(read) => read,
                 Err(why) => {
                     eprintln!("headwater capture: {why}");
@@ -269,9 +279,9 @@ fn main() -> ExitCode {
                 }
             };
             let run = capture::run(
-                &checkouts,
-                scan::Lookups::default,
-                &DriveStore::of_host(drive, build()),
+                &configured.checkouts,
+                || scan::Lookups::of_host(configured.named.clone()),
+                &DriveStore::of_host(configured.store, build()),
                 &NotesFolder::of_host(),
                 &options(None, false),
             );
@@ -332,8 +342,8 @@ fn main() -> ExitCode {
                 }
             }
         }
-        Command::Check { repo, json } => {
-            let checked = match check::check(&repo, check::Lookups::default()) {
+        Command::Check { repo, json, drive } => {
+            let checked = match check::check(&repo, check::Lookups::of_host(drive)) {
                 Ok(checked) => checked,
                 Err(refused) => {
                     eprintln!("headwater check: {refused}");
@@ -354,7 +364,11 @@ fn main() -> ExitCode {
                 ExitCode::from(1)
             }
         }
-        Command::Bump { repo, params } => {
+        Command::Bump {
+            repo,
+            drive,
+            params,
+        } => {
             let ended = match std::fs::read_to_string(&params) {
                 Err(error) => Ended::Refused(format!(
                     "params: {} cannot be read: {error}",
@@ -363,7 +377,7 @@ fn main() -> ExitCode {
                 Ok(text) => match Params::read(&text) {
                     Err(refusal) => Ended::Refused(refusal.to_string()),
                     Ok(params) => {
-                        let plan = planned(&params, &read_repository(&repo), &repo);
+                        let plan = planned(&params, &read_repository(&repo), &repo, drive);
                         bump::run(&plan, &repo, &mut out)
                     }
                 },

@@ -1,0 +1,124 @@
+{
+  "answer": "ok",
+  "value": {
+    "drive": "d1",
+    "repositories": [
+      {
+        "repository": {
+          "owner": "boomdrivedev",
+          "name": "flume"
+        },
+        "read": "source",
+        "channels": [
+          {
+            "component": "repository",
+            "channel": "beta",
+            "head": {
+              "answer": "ok",
+              "value": {
+                "version": "0.32.0",
+                "index": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+                "moved_at": 1793000002
+              }
+            }
+          },
+          {
+            "component": "repository",
+            "channel": "stable",
+            "head": {
+              "answer": "ok",
+              "value": {
+                "version": "0.31.2",
+                "index": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+                "moved_at": 1793000001
+              }
+            }
+          }
+        ],
+        "versions": [
+          {
+            "component": "repository",
+            "version": "0.31.0",
+            "index": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+            "tag": "v0.31.0",
+            "moves": [
+              {
+                "channel": "stable",
+                "moved_at": 1793000000
+              }
+            ],
+            "notes": {
+              "answer": "unreadable",
+              "unreadable": {
+                "source": {
+                  "seam": "host",
+                  "profile": "checkouts"
+                },
+                "what": "the notes of repository 0.31.0",
+                "said": "no checkout on this host has named boomdrivedev/flume"
+              }
+            },
+            "runs": {
+              "answer": "ok",
+              "value": []
+            }
+          },
+          {
+            "component": "repository",
+            "version": "0.31.2",
+            "index": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+            "tag": "v0.31.2",
+            "moves": [
+              {
+                "channel": "stable",
+                "moved_at": 1793000001
+              }
+            ],
+            "notes": {
+              "answer": "unreadable",
+              "unreadable": {
+                "source": {
+                  "seam": "host",
+                  "profile": "checkouts"
+                },
+                "what": "the notes of repository 0.31.2",
+                "said": "no checkout on this host has named boomdrivedev/flume"
+              }
+            },
+            "runs": {
+              "answer": "ok",
+              "value": []
+            }
+          },
+          {
+            "component": "repository",
+            "version": "0.32.0",
+            "index": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+            "tag": "v0.32.0",
+            "moves": [
+              {
+                "channel": "beta",
+                "moved_at": 1793000002
+              }
+            ],
+            "notes": {
+              "answer": "unreadable",
+              "unreadable": {
+                "source": {
+                  "seam": "host",
+                  "profile": "checkouts"
+                },
+                "what": "the notes of repository 0.32.0",
+                "said": "no checkout on this host has named boomdrivedev/flume"
+              }
+            },
+            "runs": {
+              "answer": "ok",
+              "value": []
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
