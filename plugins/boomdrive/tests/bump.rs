@@ -380,6 +380,7 @@ fn outcome(id: &str, pin: Option<&str>, version: &str, steps: Steps, end: End) -
                 End::Moved { moves, .. } => Verdict::Move(moves.clone()),
                 End::Met => Verdict::Met,
                 End::NotMoved(why) => Verdict::Cannot(why.clone()),
+                End::Out(_) => panic!("planned by its own verdict"),
             },
             commit: CommitType::Chore,
         },
@@ -503,6 +504,96 @@ fn bump_end_exit_follows_each_end() {
         Ended::Refused("params: a list of no releases".into()).lines()[0],
         "refused params: a list of no releases"
     );
+}
+
+/// How a run ends for forge, named at 1.5.0 and with nothing left to do by
+/// `verdict`.
+fn forge_out(verdict: Verdict) -> Outcome {
+    let met = outcome(
+        "pkg:github/acme/forge",
+        Some("1.3.0"),
+        "1.5.0",
+        Steps::None,
+        End::Met,
+    );
+    let planned = Planned {
+        verdict,
+        ..met.planned
+    };
+    let end = End::Out(planned.nothing_left().expect("nothing is left to do"));
+    Outcome { planned, end }
+}
+
+fn forge_moved_back(head: &str) -> Outcome {
+    forge_out(Verdict::MovedBack {
+        channel: stable(),
+        version: "1.5.0".into(),
+        to: "1.4.0".into(),
+        head: head.into(),
+    })
+}
+
+/// Each case's line, and the line of a bump with nothing left to do, each
+/// whole.
+#[test]
+fn nothing_left_end_lines_of_each_case() {
+    let ended = Ended::Ran(vec![
+        flume_met(),
+        forge_moved_back("1.4.0"),
+        forge_moved_back("1.5.1"),
+        forge_out(Verdict::MovedOn {
+            channel: on_branch_stable(),
+            head: MOVED_ON.into(),
+        }),
+    ]);
+    assert_eq!(
+        ended.lines(),
+        vec![
+            "met pkg:github/boomdrivedev/flume: the checkout pins 0.31.0",
+            "not moved pkg:github/acme/forge 1.5.0: its dependency channel, timber stable, moved back from 1.5.0 to 1.4.0, so nothing is left to do for it",
+            "not moved pkg:github/acme/forge 1.5.0: its dependency channel, timber stable, moved back from 1.5.0 to 1.4.0, and its head is 1.5.1, so nothing is left to do for it",
+            "not moved pkg:github/acme/forge 1.5.0: its dependency channel, branch stable, has its head at c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00 now, so nothing is left to do for it",
+            "nothing left to do: each version named is in the checkout already, or its channel has left it",
+            "headwater bump: 0 moved, 1 met, 3 not moved, 0 with a step by hand",
+        ]
+    );
+}
+
+/// A dependency with nothing left to do holds back no other: the exit is
+/// the one the others give, and 4 where there are none. Only at 4 does the
+/// bump say that nothing is left to do.
+#[test]
+fn nothing_left_end_exit_beside_each_other_end() {
+    for (beside, exit, count) in [
+        (None, 4, "0 moved, 0 met, 1 not moved, 0"),
+        (Some(flume_met()), 4, "0 moved, 1 met, 1 not moved, 0"),
+        (
+            Some(react_moved(Steps::None)),
+            0,
+            "1 moved, 0 met, 1 not moved, 0",
+        ),
+        (Some(sluice_moved()), 3, "1 moved, 0 met, 1 not moved, 1"),
+        (
+            Some(left_pad_not_moved()),
+            1,
+            "0 moved, 0 met, 2 not moved, 0",
+        ),
+    ] {
+        let ended = Ended::Ran(
+            beside
+                .into_iter()
+                .chain([forge_moved_back("1.4.0")])
+                .collect(),
+        );
+        assert_eq!(ended.exit(), exit, "{ended:?}");
+        let lines = ended.lines();
+        assert_eq!(
+            lines.last().unwrap(),
+            &format!("headwater bump: {count} with a step by hand")
+        );
+        let says = lines.iter().any(|l| l.starts_with("nothing left to do: "));
+        assert_eq!(says, exit == 4, "{lines:?}");
+    }
 }
 
 /// The binding that holds sluice to timber's `stable` and names react on
@@ -771,6 +862,83 @@ fn judged_version_plan_met_asks_nothing() {
     assert_eq!(asks(&params(SLUICE_AND_REACT), &older).len(), 1);
 }
 
+/// The first case: the checkout pins the version named, or a newer one.
+#[test]
+fn nothing_left_plan_pin_at_the_version_or_newer() {
+    for pin in ["0.98.0", "0.98.1"] {
+        let sluice = sluice_named(pin, &["0.98.0"], &[]);
+        assert_eq!(
+            sluice.nothing_left(),
+            Some(format!("the checkout pins {pin}"))
+        );
+    }
+}
+
+/// The second case: `stable` moved back from the version, and is there; and
+/// from each of two versions named, the words naming the newest.
+#[test]
+fn nothing_left_plan_moved_back() {
+    for (named, moves) in [
+        (&["0.98.0"][..], &["0.98.0", "0.97.5"][..]),
+        (&["0.97.6", "0.98.0"], &["0.97.6", "0.98.0", "0.97.5"]),
+        // One the pin is past is no part of the question.
+        (&["0.97.1", "0.98.0"], &["0.98.0", "0.97.5"]),
+    ] {
+        let sluice = sluice_named("0.97.2", named, &stable_moved(moves));
+        assert_eq!(
+            sluice.nothing_left().as_deref(),
+            Some("its dependency channel, timber stable, moved back from 0.98.0 to 0.97.5"),
+            "{named:?}"
+        );
+    }
+}
+
+/// `stable` moved back from the version, and then on to a newer one, which
+/// has a capture of its own.
+#[test]
+fn nothing_left_plan_moved_back_and_on_to_a_newer_one() {
+    let heads = stable_moved(&["0.98.0", "0.97.5", "0.98.1"]);
+    let sluice = sluice_named("0.97.2", &["0.98.0"], &heads);
+    assert_eq!(
+        sluice.nothing_left().as_deref(),
+        Some("its dependency channel, timber stable, moved back from 0.98.0 to 0.97.5, and its head is 0.98.1")
+    );
+}
+
+/// `stable` took the version again: the bump has its work back.
+#[test]
+fn nothing_left_plan_taken_again_moves() {
+    let heads = stable_moved(&["0.98.0", "0.97.5", "0.98.0"]);
+    let sluice = sluice_named("0.97.2", &["0.98.0"], &heads);
+    assert_eq!(sluice.nothing_left(), None);
+    assert_eq!(sluice.verdict, sluice_moves_to("0.98.0"));
+}
+
+/// `stable` never held the version, so no capture offered it, and someone
+/// looks.
+#[test]
+fn nothing_left_plan_never_held_is_not_one() {
+    let sluice = sluice_named("0.97.2", &["0.98.0"], &stable_moved(&["0.97.5"]));
+    assert_eq!(sluice.nothing_left(), None);
+}
+
+/// `stable` moved back from one version named, and never held the other:
+/// the bump names the other, whichever of the two is newer.
+#[test]
+fn nothing_left_plan_one_left_and_one_never_held_is_not_one() {
+    for (left, never) in [("0.98.0", "0.97.6"), ("0.97.6", "0.98.0")] {
+        let heads = stable_moved(&[left, "0.97.5"]);
+        let sluice = sluice_named("0.97.2", &["0.97.6", "0.98.0"], &heads);
+        assert_eq!(sluice.nothing_left(), None);
+        assert_eq!(
+            why_not(&sluice),
+            format!(
+                "its dependency channel, timber stable, never held {never}; its head is 0.97.5"
+            )
+        );
+    }
+}
+
 /// Nothing answers on timber's socket: a pin older than the version named
 /// is not moved, naming the socket, and one at it is met.
 #[test]
@@ -998,23 +1166,111 @@ fn branch_at(at: &str) -> Vec<Head> {
     }]
 }
 
-/// `stable` moved on after the capture: the release named is not its head,
-/// so schemas is not moved, naming the head, and a head it was never asked
-/// for moves nothing either.
+const MOVED_ON: &str = "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00";
+
+/// The one planned dependency of a plan, and the plan's own word on it: the
+/// two answer alike.
+fn only(plan: Plan) -> Planned {
+    let [planned] = &plan.planned[..] else {
+        panic!("one dependency: {plan:?}")
+    };
+    assert_eq!(plan.nothing_left(), planned.nothing_left().is_some());
+    planned.clone()
+}
+
+/// The words for a branch `stable` that is at another commit than the one
+/// named.
+fn branch_moved_on() -> Option<String> {
+    Some(format!(
+        "its dependency channel, branch stable, has its head at {MOVED_ON} now"
+    ))
+}
+
+/// A late bump of a branch: the lock records the head, and the launch names
+/// an older commit. Nothing is left to do, and nothing moves back.
 #[test]
-fn timber_at_once_plan_leaves_a_moved_branch_not_moved() {
-    const MOVED_ON: &str = "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00";
-    let reading = schemas_on_stable(&[Some(SCHEMAS_AT)]);
-    let planned = bump::plan(&schemas_at(STABLE_HEAD), &reading, &branch_at(MOVED_ON));
-    assert_eq!(planned.planned[0].version, STABLE_HEAD);
+fn nothing_left_plan_a_late_bump_of_a_branch() {
+    let reading = schemas_on_stable(&[Some(MOVED_ON)]);
+    let late = only(bump::plan(
+        &schemas_at(STABLE_HEAD),
+        &reading,
+        &branch_at(MOVED_ON),
+    ));
+    assert_eq!(late.version, STABLE_HEAD);
     assert_eq!(
-        planned.planned[0].verdict,
+        late.verdict,
+        Verdict::MovedOn {
+            channel: on_branch_stable(),
+            head: MOVED_ON.into(),
+        }
+    );
+    assert_eq!(late.nothing_left(), branch_moved_on());
+}
+
+/// The branch moved on after the capture, and the pin is behind both
+/// commits: the head has a capture of its own, so nothing is left to do. A
+/// commit at the head, or at the pin, is told apart.
+#[test]
+fn nothing_left_plan_a_branch_past_a_pin_behind_both() {
+    let reading = schemas_on_stable(&[Some(SCHEMAS_AT)]);
+    let at = |version: &str, head: &str| {
+        only(bump::plan(&schemas_at(version), &reading, &branch_at(head)))
+    };
+    assert_eq!(at(STABLE_HEAD, MOVED_ON).nothing_left(), branch_moved_on());
+    assert_eq!(at(STABLE_HEAD, STABLE_HEAD).nothing_left(), None);
+    assert_eq!(
+        at(SCHEMAS_AT, MOVED_ON).nothing_left(),
+        Some(format!("the checkout pins {SCHEMAS_AT}"))
+    );
+}
+
+/// The launch names the branch's head and then another commit: that head has
+/// no other bump, so someone looks.
+#[test]
+fn nothing_left_plan_a_head_named_and_not_last_is_not_one() {
+    let reading = schemas_on_stable(&[Some(SCHEMAS_AT)]);
+    let named = params(&format!(
+        r#"[{{"identity": "pkg:github/boomdrivedev/schemas", "version": "{MOVED_ON}"}},
+            {{"identity": "pkg:github/boomdrivedev/schemas", "version": "{STABLE_HEAD}"}}]"#
+    ));
+    let schemas = only(bump::plan(&named, &reading, &branch_at(MOVED_ON)));
+    assert_eq!(schemas.nothing_left(), None);
+    assert_eq!(
+        schemas.verdict,
         Verdict::Cannot(format!(
             "its dependency channel, branch stable, has its head at {MOVED_ON}, not {STABLE_HEAD}"
         ))
     );
-    let unasked = plan(&schemas_at(STABLE_HEAD), &reading);
-    assert!(matches!(unasked.planned[0].verdict, Verdict::Cannot(_)));
+}
+
+/// A channel that was not asked, or not reached, or that holds nothing says
+/// nothing of the version, so someone looks: on a branch and on timber.
+#[test]
+fn nothing_left_plan_an_unreached_channel_is_not_one() {
+    let reading = schemas_on_stable(&[Some(SCHEMAS_AT)]);
+    let without = |head: Result<Option<String>, String>| {
+        vec![Head {
+            head,
+            ..branch_at(MOVED_ON).remove(0)
+        }]
+    };
+    for heads in [
+        vec![],
+        without(Ok(None)),
+        without(Err("gh exited 1".into())),
+    ] {
+        let schemas = only(bump::plan(&schemas_at(STABLE_HEAD), &reading, &heads));
+        assert_eq!(schemas.nothing_left(), None, "{heads:?}");
+        assert!(matches!(schemas.verdict, Verdict::Cannot(_)), "{heads:?}");
+    }
+    for heads in [
+        vec![],
+        stable_without(Ok(None)),
+        stable_without(Err("no socket".into())),
+    ] {
+        let sluice = sluice_named("0.97.2", &["0.98.0"], &heads);
+        assert_eq!(sluice.nothing_left(), None, "{heads:?}");
+    }
 }
 
 /// The lock records schemas at the release: the bump meets it, and asks
