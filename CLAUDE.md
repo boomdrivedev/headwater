@@ -56,7 +56,11 @@ the release, makes the release a major one, for the report, the store's
 event and the capture alike (`breaking_changes.rs` in the core); one of
 which timber could not read holds the release back, its package unread with
 the reason, and one that says nothing is judged by its number (record
-0028). A dependency on a branch is
+0028). A release held back is in the report as `held_back`, and
+`headwater capture` offers it to a person at level `undecided`, under its
+key and then `held-back`: at once where an advisory names a pin, else a day
+after a run of the drive first could not read the version, which the store's
+table `unread_versions` keeps (record 0029). A dependency on a branch is
 pinned at the commit its locks record; a scan asks the branch lookup,
 the release lookup `branch`, which offers it the branch's head, and the
 bump moves it there (records 0013 to 0017). `.config/headwater.toml`'s

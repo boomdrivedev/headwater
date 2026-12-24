@@ -31,6 +31,10 @@ change is theirs.
 > on a timber channel is a major one where timber says that a version since
 > the pin holds a breaking change, and its report and its capture give the
 > line that says what broke; one that says nothing is judged by its number.
+> A release past a version that timber could not read is held back: no bump
+> starts for it, and it goes to a person with the reason and two ways out,
+> at once where an advisory names the pin, else after a day, once for each
+> version.
 > The adapter names timber as its trigger, so a channel's move runs it at
 > once on a host whose millpond runs sources for timber's events, and on its
 > schedule elsewhere; the run waits for that move, and one that timber could
