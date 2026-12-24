@@ -74,6 +74,8 @@ fn release(version: &str, notes: NotesAnswer) -> Listed {
         withdrawn: false,
         notes: Some(("github-release".into(), notes)),
         upstream_facts: BTreeMap::new(),
+        breaking: vec![],
+        breaking_unread: vec![],
     }
 }
 
@@ -443,6 +445,8 @@ fn listed_at(identity: &str, version: &str) -> (Identity, Vec<Answered>) {
                 withdrawn: false,
                 notes: Some(("fixture".into(), NotesAnswer::Text("a fix\n".into()))),
                 upstream_facts: BTreeMap::new(),
+                breaking: vec![],
+                breaking_unread: vec![],
             }]),
         }],
     )
@@ -824,6 +828,8 @@ fn branch_pin_capture_of_the_head_carries_the_move_to_it() {
                     NotesAnswer::Text("control-plane-v1.9.0 (archive sha256:dba0c4f8)".into()),
                 )),
                 upstream_facts: BTreeMap::new(),
+                breaking: vec![],
+                breaking_unread: vec![],
             }]),
         }],
     );

@@ -365,6 +365,8 @@ impl<'a> Asked<'a> {
             withdrawn: false,
             notes: Some((NOTES.to_string(), notes)),
             upstream_facts: Default::default(),
+            breaking: vec![],
+            breaking_unread: vec![],
         })
     }
 

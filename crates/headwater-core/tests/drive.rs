@@ -92,6 +92,8 @@ fn listed(version: &str) -> Listed {
         withdrawn: false,
         notes: Some(("fixture-notes".into(), NotesAnswer::Text("a fix\n".into()))),
         upstream_facts: BTreeMap::new(),
+        breaking: vec![],
+        breaking_unread: vec![],
     }
 }
 

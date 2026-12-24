@@ -258,6 +258,32 @@ pub struct Listed {
     /// The facts upstream states of the release, where the lookup gives
     /// any, given apart from headwater's own and never standing for them.
     pub upstream_facts: BTreeMap<String, serde_json::Value>,
+    /// Each version of the component that its publisher says holds a
+    /// breaking change, whether or not the lookup lists it and wherever it
+    /// stands against a pin, which a lookup is never told. None of a lookup
+    /// whose publishers say no such thing.
+    pub breaking: Vec<BreakingVersion>,
+    /// Each version of the component of which the lookup could not read
+    /// whether it holds a breaking change. A version of which the publisher
+    /// says nothing is in neither list.
+    pub breaking_unread: Vec<UnreadVersion>,
+}
+
+/// A version that its publisher says holds a breaking change, with its
+/// notes: none where the answer is one kept from an earlier run, until
+/// they are given from the host.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BreakingVersion {
+    pub version: String,
+    pub notes: Option<NotesAnswer>,
+}
+
+/// A version of which a lookup could not read whether it holds a breaking
+/// change, and why.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnreadVersion {
+    pub version: String,
+    pub reason: String,
 }
 
 /// A lookup's answer for one identity.

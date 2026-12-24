@@ -3009,6 +3009,8 @@ fn thirty_five_the_text_gives_each_tiers_scans() {
         withdrawn: false,
         notes: None,
         upstream_facts: Default::default(),
+        breaking: vec![],
+        breaking_unread: vec![],
     };
     let answers: BTreeMap<Identity, Vec<Answered>> = [
         (
@@ -3185,6 +3187,8 @@ fn twenty_one_a_capture_offers_no_dismissed_release() {
         withdrawn: false,
         notes: None,
         upstream_facts: BTreeMap::new(),
+        breaking: vec![],
+        breaking_unread: vec![],
     };
     let answers = BTreeMap::from([(
         Identity::parse("pkg:npm/lodash").unwrap(),
@@ -3348,6 +3352,8 @@ fn takes_text_marks_an_ignored_package() {
         withdrawn: false,
         notes: None,
         upstream_facts: Default::default(),
+        breaking: vec![],
+        breaking_unread: vec![],
     };
     let answers: BTreeMap<Identity, Vec<Answered>> = ["left-pad", "lodash"]
         .into_iter()

@@ -124,6 +124,8 @@ fn release(version: &str, prerelease: bool, notes: NotesAnswer) -> Listed {
         withdrawn: false,
         notes: Some(("fixture-notes".into(), notes)),
         upstream_facts: BTreeMap::new(),
+        breaking: vec![],
+        breaking_unread: vec![],
     }
 }
 
@@ -1267,6 +1269,8 @@ fn sluice_release(version: &str, notes: NotesAnswer) -> Listed {
         withdrawn: false,
         notes: Some(("github-release".into(), notes)),
         upstream_facts: BTreeMap::new(),
+        breaking: vec![],
+        breaking_unread: vec![],
     }
 }
 
@@ -2034,6 +2038,8 @@ fn schemas_report(commits: [&str; 2]) -> Report {
             text("control-plane-v1.9.0 (archive sha256:dba0c4f8)"),
         )),
         upstream_facts: BTreeMap::new(),
+        breaking: vec![],
+        breaking_unread: vec![],
     };
     let mut answers = BTreeMap::new();
     answers.insert(

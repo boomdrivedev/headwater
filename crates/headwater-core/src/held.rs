@@ -224,6 +224,8 @@ impl FoundRelease {
                     (name.clone(), value)
                 })
                 .collect(),
+            breaking: vec![],
+            breaking_unread: vec![],
         }
     }
 }
