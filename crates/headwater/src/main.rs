@@ -146,7 +146,10 @@ enum Command {
     /// parameters name to the newest version they name of it, on a timber
     /// channel the newest of those the channel holds, as the checkout spells
     /// its move, and commit each; the exit says whether the place may land
-    /// with no agent
+    /// with no agent: 0 where it may, 1 where a dependency was not moved, 2
+    /// where the parameters or the checkout were refused, 3 where a step by
+    /// hand is named or notes are unread, and 4 where nothing is left to do,
+    /// each version named being in the checkout already or left by its channel
     Bump {
         /// The checkout to move; the current directory by default
         #[arg(long, default_value = ".")]

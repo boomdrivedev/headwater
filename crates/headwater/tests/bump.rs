@@ -170,6 +170,7 @@ fn judged_version_binary_moves_nothing_back() {
     assert_eq!(
         String::from_utf8(out.stdout).unwrap(),
         "met pkg:github/boomdrivedev/sluice: the checkout pins 0.98.0\n\
+         nothing left to do: each version named is in the checkout already, or its channel has left it\n\
          headwater bump: 0 moved, 1 met, 0 not moved, 0 with a step by hand\n"
     );
     assert_eq!(out.status.code(), Some(4));
@@ -177,41 +178,60 @@ fn judged_version_binary_moves_nothing_back() {
     assert_eq!(git(dir.path(), &["status", "--porcelain"]), "");
 }
 
-/// A watch list pins sluice at 0.97.2, and spells no move, and `stable` is
-/// a major ahead: the bump names sluice not moved at 0.98.0, which the
-/// parameters name and it would move to, and not at 1.0.0. Where `stable`
-/// moved back from 0.98.0, it says so. timber is asked about the drive that
-/// keeps the checkout's repository.
-#[test]
-fn judged_version_binary_moves_to_the_version_named() {
-    let dir = sluice_checkout(
+/// A checkout whose watch list, which spells no move, pins sluice at 0.97.2,
+/// under the binding that holds sluice to timber's `stable`.
+fn sluice_watched() -> tempfile::TempDir {
+    sluice_checkout(
         ".config/headwater-watch.toml",
         "[[entry]]\nname = \"sluice\"\npurl = \"pkg:github/boomdrivedev/sluice\"\npin = \"0.97.2\"\n",
+    )
+}
+
+/// `stable` is a major ahead: the bump names sluice not moved at 0.98.0,
+/// which the parameters name and it would move to, and not at 1.0.0. timber
+/// is asked about the drive that keeps the checkout's repository.
+#[test]
+fn judged_version_binary_moves_to_the_version_named() {
+    let dir = sluice_watched();
+    let (out, drives) = bump_sluice(dir.path(), &["0.98.0", "1.0.0"]);
+    assert_eq!(drives, vec!["d1"]);
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "not moved pkg:github/boomdrivedev/sluice 0.98.0: its declaration .config/headwater-watch.toml#/entry/sluice spells no move\n\
+         headwater bump: 0 moved, 0 met, 1 not moved, 0 with a step by hand\n"
     );
-    for (moves, why) in [
-        (
-            &["0.98.0", "1.0.0"][..],
-            "its declaration .config/headwater-watch.toml#/entry/sluice spells no move",
-        ),
-        (
-            &["0.98.0", "0.97.5"],
-            "its dependency channel, timber stable, moved back from 0.98.0 to 0.97.5",
-        ),
-        (
-            &["0.98.0", "0.97.5", "0.98.1"],
-            "its dependency channel, timber stable, moved back from 0.98.0 to 0.97.5, and its head is 0.98.1",
-        ),
-    ] {
-        let (out, drives) = bump_sluice(dir.path(), moves);
-        assert_eq!(drives, vec!["d1"]);
-        assert_eq!(
-            String::from_utf8(out.stdout).unwrap(),
-            format!(
-                "not moved pkg:github/boomdrivedev/sluice 0.98.0: {why}\n\
-                 headwater bump: 0 moved, 0 met, 1 not moved, 0 with a step by hand\n"
-            )
-        );
-        assert_eq!(out.status.code(), Some(1));
-        assert_eq!(commits(dir.path()), "1");
-    }
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(commits(dir.path()), "1");
+}
+
+/// The bump of sluice from 0.97.2 with `stable` moved to each of `moves`
+/// says `words` of it, asks timber once, exits 4 and changes nothing.
+fn nothing_left_for_sluice(moves: &[&str], words: &str) {
+    let dir = sluice_watched();
+    let (out, drives) = bump_sluice(dir.path(), moves);
+    assert_eq!(drives, vec!["d1"]);
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        format!(
+            "not moved pkg:github/boomdrivedev/sluice 0.98.0: its dependency channel, timber stable, {words}, so nothing is left to do for it\n\
+             nothing left to do: each version named is in the checkout already, or its channel has left it\n\
+             headwater bump: 0 moved, 0 met, 1 not moved, 0 with a step by hand\n"
+        )
+    );
+    assert_eq!(out.status.code(), Some(4));
+    assert_eq!(commits(dir.path()), "1");
+    assert_eq!(git(dir.path(), &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn nothing_left_binary_moved_back() {
+    nothing_left_for_sluice(&["0.98.0", "0.97.5"], "moved back from 0.98.0 to 0.97.5");
+}
+
+#[test]
+fn nothing_left_binary_moved_back_and_on() {
+    nothing_left_for_sluice(
+        &["0.98.0", "0.97.5", "0.98.1"],
+        "moved back from 0.98.0 to 0.97.5, and its head is 0.98.1",
+    );
 }
