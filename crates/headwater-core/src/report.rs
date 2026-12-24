@@ -10,13 +10,16 @@ use serde::Serialize;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
+use crate::breaking_changes::{self, BreakingChange, Withheld};
 use crate::config::Placed;
 use crate::declaration::{Declaration, Dependency, Pin, Unread};
 use crate::held::{time_of, Acknowledgement, HeldAnswer, TierScans, Word};
 use crate::host_steps::{steps_named, HostSteps, NamedStep, UnreadNotes};
 use crate::identity::Identity;
 use crate::reading::{Reading, RepositoryState};
-use crate::seams::{Advisories, Listed, Listing, NotesAnswer, Severity};
+use crate::seams::{
+    Advisories, BreakingVersion, Listed, Listing, NotesAnswer, Severity, UnreadVersion,
+};
 use crate::version::{Level, Order, Rules};
 
 /// What the asker chose.
@@ -70,6 +73,9 @@ pub struct RunAccount {
     /// Every acknowledgement the held state keeps of the repository's
     /// releases, oldest first.
     pub acknowledgements: Vec<Acknowledgement>,
+    /// The release that the run held back from a dependency, by its
+    /// identity, since a version after the pin could not be read.
+    pub held_back: BTreeMap<Identity, Withheld>,
 }
 
 /// Where the held state is kept, the drive, the store and the repository
@@ -225,6 +231,35 @@ pub struct AdvisoriesReport {
     pub named: Vec<NamedAdvisory>,
 }
 
+impl AdvisoriesReport {
+    /// The `advisories` fact of a capture: the identities of the
+    /// advisories, not withdrawn, naming the dependency's pins; else a word
+    /// a recorder's rule can match, never a list of no values, which weir
+    /// refuses. The default rules leave each of these words out where a rule
+    /// is for a release that an advisory names.
+    pub fn fact(&self) -> Value {
+        match &self.status {
+            AdvisoriesStatus::Read { .. } => {
+                let mut ids: Vec<&str> = self
+                    .named
+                    .iter()
+                    .filter(|a| a.withdrawn.is_none())
+                    .map(|a| a.advisory.as_str())
+                    .collect();
+                ids.dedup();
+                if ids.is_empty() {
+                    json!("none")
+                } else {
+                    json!(ids)
+                }
+            }
+            AdvisoriesStatus::Unread { .. } => json!("unread"),
+            AdvisoriesStatus::KnownToNoLookup => json!("known to no lookup"),
+            AdvisoriesStatus::PinUnknown => json!("pin unknown"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct DependencyReport {
     pub identity: Identity,
@@ -248,6 +283,9 @@ pub struct DependencyReport {
     /// Releases whose order against the pin is undecided, given beside the
     /// newer ones and never left out.
     pub undecided: Vec<ReleaseReport>,
+    /// The release held back, since a version after the pin could not be
+    /// read: never among the newer ones, and null where none is.
+    pub held_back: Option<HeldBack>,
     /// The newest release listed, given where the pin is unknown.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub newest: Option<ReleaseReport>,
@@ -259,6 +297,22 @@ pub struct DependencyReport {
     /// Every acknowledgement given of its releases, oldest first, whether
     /// or not its release is still in any report (24).
     pub acknowledgements: Vec<AcknowledgementReport>,
+}
+
+/// A release held back from a dependency, since `lookup` could not read
+/// whether each version of `unread` holds a breaking change.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct HeldBack {
+    /// The release, at level undecided whatever its number and whatever
+    /// another version breaks: nobody knows yet what it holds.
+    pub release: ReleaseReport,
+    pub lookup: String,
+    /// Each version since the pin that could not be read, oldest first,
+    /// with why.
+    pub unread: Vec<UnreadVersion>,
+    /// When a run of the drive first could not read one of them, in
+    /// RFC 3339.
+    pub first_unread_at: String,
 }
 
 /// One acknowledgement of a release of a dependency, as given.
@@ -324,6 +378,11 @@ pub struct ReleaseReport {
     /// release from the pin up to this one; none for a release that is not
     /// newer than a known pin.
     pub host_steps: Option<HostSteps>,
+    /// Each version after the pin and up to this one that holds a breaking
+    /// change, oldest first, with the lines of its notes that say what
+    /// broke: any makes the level major. None of a release that is not
+    /// newer than a known pin.
+    pub breaking_changes: Vec<BreakingChange>,
     /// Whether it was skipped, and is held beside a newer release that is
     /// not withdrawn (21).
     pub skipped: bool,
@@ -345,7 +404,10 @@ pub fn derive(
     let mut unplaced = Vec::new();
     for dependency in &reading.deps.dependencies {
         let none = Vec::new();
-        let answered = answers.get(&dependency.identity).unwrap_or(&none);
+        let answered = Lookups {
+            answered: answers.get(&dependency.identity).unwrap_or(&none),
+            withheld: run.held_back.get(&dependency.identity),
+        };
         let none = Vec::new();
         let advised = advisories.get(&dependency.identity).unwrap_or(&none);
         let advisories = advisories_report(dependency, reading.rules(dependency), advised);
@@ -453,12 +515,20 @@ struct Merged<'a> {
     accounts: Vec<(&'a Answered, &'a Listed)>,
 }
 
+/// What the release lookups gave of one dependency: each one's answer, and
+/// the release that the run held back.
+#[derive(Clone, Copy)]
+struct Lookups<'a> {
+    answered: &'a [Answered],
+    withheld: Option<&'a Withheld>,
+}
+
 fn dependency_report(
     reading: &Reading,
     dependency: &Dependency,
     tier: Option<&str>,
     tier_prereleases: bool,
-    answered: &[Answered],
+    Lookups { answered, withheld }: Lookups<'_>,
     advisories: AdvisoriesReport,
     options: &Options,
 ) -> DependencyReport {
@@ -531,7 +601,7 @@ fn dependency_report(
     }
 
     let rules = reading.rules(dependency);
-    let advisories_fact = advisories_fact(&advisories);
+    let advisories_fact = advisories.fact();
     let context = Context {
         rules,
         dependency,
@@ -544,6 +614,7 @@ fn dependency_report(
     let mut newer = Vec::new();
     let mut undecided = Vec::new();
     let mut prereleases_left_out = 0;
+    let mut held_back = None;
     if let Pin::Known(pin_version) = &pin {
         let pin_is_prerelease = rules.marks_prerelease(pin_version);
         // A release's place against the pin: on a branch, which orders no
@@ -578,6 +649,22 @@ fn dependency_report(
                 Order::Same | Order::Older => {}
             }
         }
+        // None where the last answer gives the release, so that it stands
+        // among those above, or is left out of them by its own rule.
+        let given = |w: &&Withheld| {
+            merged.iter().any(|m| {
+                m.version == w.release.version
+                    || rules.order(&m.version, &w.release.version) == Order::Same
+            })
+        };
+        if let Some(withheld) = withheld.filter(|w| !given(w)) {
+            let one = context.held_back(withheld);
+            if one.release.prerelease && !(pin_is_prerelease || tier_prereleases) {
+                prereleases_left_out += 1;
+            } else {
+                held_back = Some(one);
+            }
+        }
     }
     newer.sort_by(|a, b| newest_first(rules, &a.version, &b.version));
     undecided.sort_by(|a, b| a.version.cmp(&b.version));
@@ -610,6 +697,7 @@ fn dependency_report(
         advisories,
         newer: (matches!(pin, Pin::Known(_)) && any_listed).then_some(newer),
         undecided,
+        held_back,
         newest,
         prereleases_left_out,
         left_out_by_acknowledgements: 0,
@@ -674,27 +762,30 @@ fn acknowledged(
             .any(|(other, withdrawn)| !withdrawn && rules.order(other, version) == Order::Newer)
     };
     let mut left_out = 0;
-    let mut decide = |releases: &mut Vec<ReleaseReport>| {
-        releases.retain_mut(|release| match word(&release.version) {
-            Some(Word::Dismissed) => {
-                left_out += 1;
-                false
-            }
-            Some(Word::Skipped) if newer_listed(&release.version) => {
-                release.skipped = true;
-                true
-            }
-            Some(Word::Skipped) => {
-                left_out += 1;
-                false
-            }
-            Some(Word::Withdrawn) | None => true,
-        });
+    // Whether a report holds the release, by the word given of it.
+    let mut holds = |release: &mut ReleaseReport| match word(&release.version) {
+        Some(Word::Dismissed) => {
+            left_out += 1;
+            false
+        }
+        Some(Word::Skipped) if newer_listed(&release.version) => {
+            release.skipped = true;
+            true
+        }
+        Some(Word::Skipped) => {
+            left_out += 1;
+            false
+        }
+        Some(Word::Withdrawn) | None => true,
     };
     if let Some(newer) = &mut report.newer {
-        decide(newer);
+        newer.retain_mut(&mut holds);
     }
-    decide(&mut report.undecided);
+    report.undecided.retain_mut(&mut holds);
+    report.held_back = report
+        .held_back
+        .take()
+        .and_then(|mut held| holds(&mut held.release).then_some(held));
     report.left_out_by_acknowledgements = left_out;
 }
 
@@ -865,33 +956,8 @@ pub(crate) fn advisories_report(
     }
 }
 
-/// The `advisories` fact: the identities of the advisories, not
-/// withdrawn, naming the dependency's pins; else a word a recorder's rule
-/// can match, never a list of no values, which weir refuses.
-fn advisories_fact(advisories: &AdvisoriesReport) -> Value {
-    match &advisories.status {
-        AdvisoriesStatus::Read { .. } => {
-            let mut ids: Vec<&str> = advisories
-                .named
-                .iter()
-                .filter(|a| a.withdrawn.is_none())
-                .map(|a| a.advisory.as_str())
-                .collect();
-            ids.dedup();
-            if ids.is_empty() {
-                json!("none")
-            } else {
-                json!(ids)
-            }
-        }
-        AdvisoriesStatus::Unread { .. } => json!("unread"),
-        AdvisoriesStatus::KnownToNoLookup => json!("known to no lookup"),
-        AdvisoriesStatus::PinUnknown => json!("pin unknown"),
-    }
-}
-
 /// Oldest first by the dependency's version rules, then by spelling.
-fn oldest_first(rules: Rules, a: &str, b: &str) -> Ordering {
+pub(crate) fn oldest_first(rules: Rules, a: &str, b: &str) -> Ordering {
     match rules.order(a, b) {
         Order::Older => Ordering::Less,
         Order::Newer => Ordering::Greater,
@@ -934,8 +1000,13 @@ impl Context<'_> {
         } else {
             marks.iter().any(|m| *m)
         };
+        let breaking: Vec<BreakingVersion> = merged
+            .accounts
+            .iter()
+            .flat_map(|(_, l)| l.breaking.iter().cloned())
+            .collect();
         let level = self.pin.map_or(Level::Undecided, |pin| {
-            self.rules.level(pin, &version, prerelease)
+            breaking_changes::level(self.rules, pin, &version, prerelease, &breaking)
         });
         let (_, first) = merged.accounts[0];
         let date = merged.accounts.iter().find_map(|(_, l)| l.date.clone());
@@ -1017,8 +1088,68 @@ impl Context<'_> {
             facts,
             upstream_facts,
             host_steps: None,
+            breaking_changes: self.breaking_changes(merged),
             skipped: false,
         }
+    }
+}
+
+impl Context<'_> {
+    /// `withheld` as a report gives it: its release as any other's is
+    /// built, with the steps by hand of each release that its lookup lists
+    /// since the pin and up to it, and its level undecided.
+    fn held_back(&self, withheld: &Withheld) -> HeldBack {
+        let answered = &withheld.answered;
+        fn merged<'a>(answered: &'a Answered, listed: &'a Listed) -> Merged<'a> {
+            Merged {
+                version: listed.version.clone(),
+                accounts: vec![(answered, listed)],
+            }
+        }
+        let listed: Vec<Merged> = match &answered.listing {
+            Listing::Listed(listed) => listed
+                .iter()
+                .filter(|l| {
+                    self.pin
+                        .is_some_and(|pin| self.rules.order(&l.version, pin) == Order::Newer)
+                })
+                .map(|l| merged(answered, l))
+                .collect(),
+            Listing::Unreached(_) => vec![],
+        };
+        let mut since_pin: Vec<ReleaseSteps> = listed.iter().map(release_steps).collect();
+        since_pin.sort_by(|a, b| oldest_first(self.rules, a.version, b.version));
+        let mut release = self.release(&merged(answered, &withheld.release));
+        release.host_steps = Some(host_steps(self.rules, &since_pin, &release.version));
+        release.level = Level::Undecided;
+        release
+            .facts
+            .insert("level".into(), json!(Level::Undecided.as_str()));
+        HeldBack {
+            release,
+            lookup: answered.lookup.clone(),
+            unread: withheld.unread.clone(),
+            first_unread_at: withheld.first_unread_at.clone(),
+        }
+    }
+
+    /// The breaking changes of `merged` since the pin, each version once, by
+    /// the first account that names it, oldest first.
+    fn breaking_changes(&self, merged: &Merged) -> Vec<BreakingChange> {
+        let Some(pin) = self.pin else {
+            return vec![];
+        };
+        let mut changes: Vec<BreakingChange> = Vec::new();
+        for (answered, listed) in &merged.accounts {
+            let lookup = answered.notes_lookup.as_ref().unwrap_or(&answered.lookup);
+            for one in breaking_changes::since(self.rules, pin, &merged.version, &listed.breaking) {
+                if !changes.iter().any(|c| c.version == one.version) {
+                    changes.push(BreakingChange::of(one, lookup));
+                }
+            }
+        }
+        changes.sort_by(|a, b| oldest_first(self.rules, &a.version, &b.version));
+        changes
     }
 }
 

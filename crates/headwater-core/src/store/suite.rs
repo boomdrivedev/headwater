@@ -9,7 +9,7 @@ use std::sync::Barrier;
 
 use crate::held::{
     Acknowledgement, Findings, Found, FoundLookup, FoundPin, FoundRelease, FoundScan, Held,
-    Recorded, Word,
+    Recorded, UnreadRun, UnreadVersions, Word,
 };
 use crate::store::{Store, Version, WriteError};
 
@@ -101,6 +101,101 @@ pub fn acknowledged(version: &str, word: Word, by: &str, at: &str) -> Recorded {
     })
 }
 
+/// `event`, a run's findings, as a run of `repository` records them.
+fn of(repository: &str, event: Recorded) -> Recorded {
+    let Recorded::Scanned(findings) = event else {
+        panic!("not a run's findings: {event:?}")
+    };
+    Recorded::Scanned(Findings {
+        repository: repository.to_string(),
+        ..findings
+    })
+}
+
+/// Each of `runs`, a repository, a version and when it was asked.
+fn unread_runs(runs: &[(&str, &str, &str)]) -> std::collections::BTreeSet<UnreadRun> {
+    runs.iter()
+        .map(|(repository, version, asked_at)| UnreadRun {
+            repository: repository.to_string(),
+            version: version.to_string(),
+            asked_at: asked_at.to_string(),
+        })
+        .collect()
+}
+
+/// The versions that a run could not read, over every repository of the
+/// drive, whatever the order their events are recorded in, and each
+/// repository's last answer beside them.
+fn suite_of_unread_versions<S: Store>(fresh: impl Fn() -> S) {
+    const SLUICE: &str = "pkg:github/boomdrivedev/sluice";
+    let one = "0.98.0 is not offered: timber could not say whether 0.97.5 holds a breaking \
+        change: the store did not answer. You can also read what changed and move the pin by hand";
+    let several = one.replace("0.97.5 holds", "0.97.5, 0.97.6 and 0.98.0 hold");
+    let sluice = |at: &str, answer| run(at, &[(SLUICE, "timber", answer)]);
+    let unread = |store: &S| {
+        store
+            .unread_versions(SLUICE, "timber")
+            .unwrap_or_else(|why| panic!("the read failed: {why}"))
+    };
+
+    // A store that holds nothing gives nothing.
+    let store = fresh();
+    assert_eq!(unread(&store), UnreadVersions::default());
+
+    // Two repositories, the later run recorded first: the same in either
+    // order.
+    let nine = of(OTHER, sluice("2026-12-08T09:00:00Z", Err(one)));
+    let ten = sluice("2026-12-08T10:00:00Z", Err(one));
+    for events in [[&nine, &ten], [&ten, &nine]] {
+        let store = fresh();
+        for event in events {
+            record(&store, event.repository(), event);
+        }
+        let runs = unread_runs(&[
+            (OTHER, "0.97.5", "2026-12-08T09:00:00Z"),
+            (REPOSITORY, "0.97.5", "2026-12-08T10:00:00Z"),
+        ]);
+        let answers = BTreeMap::new();
+        assert_eq!(unread(&store), UnreadVersions { runs, answers });
+    }
+
+    // Several versions in one run, each at that run's time; an answer after
+    // it, which stands beside them; a run that did not reach the lookup,
+    // which gives no version; and another lookup's and another identity's,
+    // which are neither.
+    let store = fresh();
+    let answered = sluice("2026-12-08T10:00:00Z", Ok("0.98.0"));
+    let others = run(
+        "2026-12-08T12:00:00Z",
+        &[
+            (SLUICE, "github-releases", Err(one)),
+            ("pkg:github/boomdrivedev/flume", "timber", Err(one)),
+        ],
+    );
+    for event in [
+        &sluice("2026-12-08T09:00:00Z", Err(&several)),
+        &answered,
+        &sluice("2026-12-08T11:00:00Z", Err("nothing answers")),
+        &others,
+    ] {
+        record(&store, REPOSITORY, event);
+    }
+    let given = unread(&store);
+    assert_eq!(
+        given.runs,
+        unread_runs(&[
+            (REPOSITORY, "0.97.5", "2026-12-08T09:00:00Z"),
+            (REPOSITORY, "0.97.6", "2026-12-08T09:00:00Z"),
+            (REPOSITORY, "0.98.0", "2026-12-08T09:00:00Z"),
+        ])
+    );
+    let last = fold([&answered]).identities[SLUICE].lookups["timber"]
+        .answer
+        .clone();
+    assert_eq!(given.answers.get(REPOSITORY), last.as_ref());
+    assert_eq!(given.answers.len(), 1);
+}
+
 /// The held state the core's fold gives of `events`.
 fn fold<'a>(events: impl IntoIterator<Item = &'a Recorded>) -> Held {
     let mut held = Held::default();
@@ -133,6 +228,8 @@ fn read(store: &dyn Store, repository: &str) -> (Held, Version) {
 
 /// Every case of the seam, each against a fresh store `fresh` makes.
 pub fn suite<S: Store + Sync>(fresh: impl Fn() -> S) {
+    suite_of_unread_versions(&fresh);
+
     // An absent repository reads empty at version 0.
     let store = fresh();
     assert_eq!(read(&store, REPOSITORY), (Held::default(), Version(0)));

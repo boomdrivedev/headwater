@@ -211,6 +211,8 @@ fn listed(identity: &Identity, branch: &str, head: Head) -> Listed {
         withdrawn: false,
         notes: Some((NOTES.to_string(), notes)),
         upstream_facts: BTreeMap::new(),
+        breaking: vec![],
+        breaking_unread: vec![],
     }
 }
 

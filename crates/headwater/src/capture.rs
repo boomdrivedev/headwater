@@ -11,7 +11,12 @@
 //! path, saying why, before every failure of a repository's report. Each
 //! other checkout is scanned in order, keeping its held state in the
 //! drive's store as a scan of it alone keeps it.
+//!
+//! A run that an event of the drive's timber store triggered is handed the
+//! event's number in `CAPTURE_TRIGGER`, and names it in each question it
+//! asks timber, whichever checkout the question is for.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use headwater_boomdrive::Run;
@@ -28,15 +33,53 @@ use weir_capture::Failure;
 
 use crate::scan::{self, Lookups};
 
-/// The checkouts a run reads and the drive whose store keeps their held
-/// state: the checkouts of [`checkouts`], and the drive, the flag, else
-/// the configuration's, each empty one passed over, else
-/// `HEADWATER_DRIVE`, else `local`. The configuration is the JSON file
-/// `CAPTURE_CONFIG` names, and none where it names none.
-pub fn configured(
-    repos: Vec<PathBuf>,
-    drive: Option<String>,
-) -> Result<(Vec<PathBuf>, DriveId), String> {
+/// What a run's flags and configuration give: the checkouts it reads, the
+/// drive whose store keeps their held state, the drive it names, where it
+/// names one, which timber is then asked about too, and the number of the
+/// event that triggered it, where one did.
+pub struct Configured {
+    pub checkouts: Vec<PathBuf>,
+    pub store: DriveId,
+    pub named: Option<String>,
+    pub event: Option<u64>,
+}
+
+/// The variable that hands a run the number of the event that triggered
+/// it, as weir names it from its commit `cd29595e` on.
+const CAPTURE_TRIGGER: &str = "CAPTURE_TRIGGER";
+
+/// The greatest number of an event, 2^53 - 1, which each reader of JSON
+/// holds whole.
+const LAST_EVENT: u64 = (1 << 53) - 1;
+
+/// The number of the event that `given`, the value of `CAPTURE_TRIGGER`,
+/// names, and none where it is unset or empty. A value that is no such
+/// number is refused: a run that dropped it would answer from before the
+/// event.
+fn event(given: Option<&OsStr>) -> Result<Option<u64>, String> {
+    let Some(given) = given.filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    given
+        .to_str()
+        .filter(|text| text.bytes().all(|b| b.is_ascii_digit()))
+        .and_then(|text| text.parse().ok())
+        .filter(|number| (1..=LAST_EVENT).contains(number))
+        .map(Some)
+        .ok_or_else(|| {
+            format!(
+                "{CAPTURE_TRIGGER} is {given:?}, which is no number of an event, a whole number from 1 to {LAST_EVENT}"
+            )
+        })
+}
+
+/// The checkouts of [`checkouts`]; the drive the run names, the flag, else
+/// the configuration's, each empty one passed over; and the store's drive,
+/// that one, else `HEADWATER_DRIVE`, else `local`; and the event of
+/// `CAPTURE_TRIGGER`, refused before anything is read. The configuration is
+/// the JSON file `CAPTURE_CONFIG` names, and none where it names none.
+pub fn configured(repos: Vec<PathBuf>, drive: Option<String>) -> Result<Configured, String> {
+    let event = event(std::env::var_os(CAPTURE_TRIGGER).as_deref())?;
     let config = match std::env::var_os("CAPTURE_CONFIG") {
         None => Value::Null,
         Some(file) => {
@@ -54,7 +97,12 @@ pub fn configured(
             .filter(|d| !d.is_empty())
             .map(str::to_string)
     });
-    Ok((checkouts(repos, &config), command_drive(named.as_deref())?))
+    Ok(Configured {
+        checkouts: checkouts(repos, &config),
+        store: command_drive(named.as_deref())?,
+        named,
+        event,
+    })
 }
 
 /// The checkouts a run reads: each of `repos`, the `--repo` flags, else
@@ -130,7 +178,7 @@ pub fn run<G, S, R, H, O>(
 ) -> Run
 where
     G: github::GraphQl,
-    S: timber::StatusSource,
+    S: timber::VersionsSource,
     R: Runs,
     H: Http,
     O: osv::OsvApi,

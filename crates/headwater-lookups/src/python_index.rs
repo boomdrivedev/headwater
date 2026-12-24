@@ -160,6 +160,8 @@ fn versions(page: &Value, link: impl Fn(&str) -> String) -> Vec<Listed> {
                 notes: None,
                 upstream_facts: Default::default(),
                 version,
+                breaking: vec![],
+                breaking_unread: vec![],
             }
         })
         .collect()

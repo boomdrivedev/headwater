@@ -52,12 +52,13 @@ use serde_json::Value;
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
+use crate::breaking_changes::{self, level, versions_not_read};
 use crate::config::Placed;
 use crate::declaration::{Dependency, Pin};
 use crate::identity::Identity;
 use crate::reading::Reading;
 use crate::report::{advisories_report, named_alike, AdvisoryAnswered, Answered};
-use crate::seams::{Advisories, Listed, Listing};
+use crate::seams::{Advisories, BreakingVersion, Listed, Listing, UnreadVersion};
 use crate::version::{Level, Order, Rules};
 
 /// One event of a repository's held state, as the core reads it: a run's
@@ -199,14 +200,28 @@ pub struct FoundRelease {
     /// and of an unknown pin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<Level>,
-    /// The facts upstream states of it, each value as its JSON text.
+    /// The facts upstream states of it, each value as its JSON text. Among
+    /// them, as [`BREAKING`], each version after the answer's pin and up to
+    /// this one that its publisher says holds a breaking change.
     pub upstream_facts: BTreeMap<String, String>,
 }
 
+/// The upstream fact that keeps the versions that hold a breaking change:
+/// a JSON list of their names, oldest first. It is a fact and no property
+/// of its own, since the schema admits no other property, and an older
+/// headwater on another host of the drive reads the event all the same.
+const BREAKING: &str = "breaking";
+
 impl FoundRelease {
     /// The release as a lookup lists it, with no notes: each upstream fact
-    /// read back from its JSON text.
+    /// read back from its JSON text, and the versions that hold a breaking
+    /// change taken from among them.
     pub fn listed(&self) -> Listed {
+        let breaking: Vec<String> = self
+            .upstream_facts
+            .get(BREAKING)
+            .and_then(|text| serde_json::from_str(text).ok())
+            .unwrap_or_default();
         Listed {
             tag: self.tag.clone(),
             version: self.version.clone(),
@@ -218,12 +233,21 @@ impl FoundRelease {
             upstream_facts: self
                 .upstream_facts
                 .iter()
+                .filter(|(name, _)| *name != BREAKING)
                 .map(|(name, text)| {
                     let value =
                         serde_json::from_str(text).unwrap_or_else(|_| Value::String(text.clone()));
                     (name.clone(), value)
                 })
                 .collect(),
+            breaking: breaking
+                .into_iter()
+                .map(|version| BreakingVersion {
+                    version,
+                    notes: None,
+                })
+                .collect(),
+            breaking_unread: vec![],
         }
     }
 }
@@ -381,6 +405,72 @@ impl FoundLookup {
             reason: reason.clone(),
         })
     }
+
+    /// Each version that the lookup could not read, where it failed since a
+    /// version after the pin could not be read; none where it failed for
+    /// any other reason, or answered.
+    pub fn versions_not_read(&self) -> Vec<String> {
+        self.failure()
+            .map(|failure| versions_not_read(&failure.reason))
+            .unwrap_or_default()
+    }
+}
+
+/// What the drive's store holds of the versions of one identity that one
+/// release lookup could not read, over every repository of the drive.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct UnreadVersions {
+    /// Each version that a run could not read, with that run.
+    pub runs: BTreeSet<UnreadRun>,
+    /// The lookup's last answer for each repository that has one.
+    pub answers: BTreeMap<String, HeldAnswer>,
+}
+
+/// One version that one run, of one repository, could not read.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct UnreadRun {
+    pub repository: String,
+    pub version: String,
+    /// When the lookup was asked, in RFC 3339.
+    pub asked_at: String,
+}
+
+/// When a run of the drive first could not read one of `unread`, by what
+/// its store holds, `reads`: the earliest such run that no later answer
+/// followed, and `now`, this run's own time, where there is none before it.
+/// An answer follows a run where it was asked at a pin older than the
+/// version and lists a release at or past it, since a run that could not
+/// read the version would have held that release back.
+pub fn since(rules: Rules, unread: &[UnreadVersion], reads: &UnreadVersions, now: &str) -> String {
+    let names = |run: &UnreadRun| {
+        unread.iter().any(|u| {
+            u.version == run.version || rules.order(&u.version, &run.version) == Order::Same
+        })
+    };
+    let followed = |run: &UnreadRun| {
+        reads.answers.values().any(|answer| {
+            compare(&answer.asked_at, &run.asked_at) == Ordering::Greater
+                && answer
+                    .pin
+                    .as_deref()
+                    .is_some_and(|pin| rules.order(pin, &run.version) == Order::Older)
+                && answer.releases.iter().any(|l| {
+                    matches!(
+                        rules.order(&l.version, &run.version),
+                        Order::Newer | Order::Same
+                    )
+                })
+        })
+    };
+    reads
+        .runs
+        .iter()
+        .filter(|run| time_of(&run.asked_at).is_some() && names(run) && !followed(run))
+        .map(|run| run.asked_at.as_str())
+        .chain([now])
+        .min_by(|a, b| compare(a, b))
+        .unwrap_or(now)
+        .to_string()
 }
 
 impl Held {
@@ -493,7 +583,8 @@ impl HeldAnswer {
 
     /// The answer as it stands for a dependency pinned at `pin` now: the
     /// releases newer than a known pin and those whose order against it is
-    /// undecided, or every release of an unknown pin's answer.
+    /// undecided, or every release of an unknown pin's answer; and of each,
+    /// the versions after the pin that hold a breaking change.
     fn for_pin(&self, rules: Rules, pin: &Pin) -> HeldAnswer {
         let releases = match pin {
             Pin::Known(now) => self
@@ -505,7 +596,13 @@ impl HeldAnswer {
                         Order::Newer | Order::Undecided
                     )
                 })
-                .cloned()
+                .map(|l| Listed {
+                    breaking: breaking_changes::since(rules, now, &l.version, &l.breaking)
+                        .into_iter()
+                        .cloned()
+                        .collect(),
+                    ..l.clone()
+                })
                 .collect(),
             Pin::Unknown(_) => self.releases.clone(),
         };
@@ -806,14 +903,24 @@ fn newest(rules: Rules, listed: &[Listed]) -> Option<&Listed> {
 }
 
 /// `listed` as a run's findings keep it, with its level against `pin`:
-/// none for the pin's own release and of an unknown pin.
+/// none for the pin's own release and of an unknown pin; and with the
+/// versions since the pin that hold a breaking change among its upstream
+/// facts, where there are any.
 fn found_release(rules: Rules, pin: Option<&str>, listed: &Listed) -> FoundRelease {
     let prerelease = listed
         .prerelease
         .unwrap_or_else(|| rules.marks_prerelease(&listed.version));
     let level = pin
         .filter(|pin| rules.order(&listed.version, pin) != Order::Same)
-        .map(|pin| rules.level(pin, &listed.version, prerelease));
+        .map(|pin| level(rules, pin, &listed.version, prerelease, &listed.breaking));
+    let breaking: Vec<&str> = pin
+        .map(|pin| breaking_changes::since(rules, pin, &listed.version, &listed.breaking))
+        .into_iter()
+        .flatten()
+        .map(|b| b.version.as_str())
+        .collect();
+    let breaking =
+        (!breaking.is_empty()).then(|| (BREAKING.to_string(), Value::from(breaking).to_string()));
     FoundRelease {
         version: listed.version.clone(),
         tag: listed.tag.clone(),
@@ -826,6 +933,7 @@ fn found_release(rules: Rules, pin: Option<&str>, listed: &Listed) -> FoundRelea
             .upstream_facts
             .iter()
             .map(|(name, value)| (name.clone(), value.to_string()))
+            .chain(breaking)
             .collect(),
     }
 }

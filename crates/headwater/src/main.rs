@@ -12,8 +12,7 @@ use headwater::{ack, capture, check, render, scan};
 use headwater_boomdrive::bump::{self, Ended, Params};
 use headwater_core::reading::repository;
 use headwater_core::{read_repository, Options};
-use headwater_lookups::channels::Channels;
-use headwater_lookups::git::Branches;
+use headwater_lookups::HostTimber;
 use headwater_store::open::{command_drive, Build};
 use headwater_store::{DriveStore, NotesFolder};
 use time::format_description::well_known::Rfc3339;
@@ -60,8 +59,10 @@ enum Command {
         /// bytes for a person, by default
         #[arg(long)]
         notes_bytes: Option<usize>,
-        /// The drive whose store keeps the held state; HEADWATER_DRIVE, else
-        /// local, by default
+        /// The drive whose store keeps the held state, HEADWATER_DRIVE, else
+        /// local, by default; and the one timber is asked about,
+        /// HEADWATER_DRIVE, else the drive that keeps the checkout's
+        /// repository, else the host's default, by default
         #[arg(long)]
         drive: Option<String>,
         /// Give the report the pins alone decide: every release held as
@@ -119,8 +120,10 @@ enum Command {
         /// current directory
         #[arg(long)]
         repo: Vec<PathBuf>,
-        /// The drive whose store keeps the held state; the configuration's
-        /// `drive`, else HEADWATER_DRIVE, else local
+        /// The drive whose store keeps the held state, the configuration's
+        /// `drive`, else HEADWATER_DRIVE, else local; and the one timber is
+        /// asked about, the first two of these, else the drive that keeps
+        /// each checkout's repository, else the host's default
         #[arg(long)]
         drive: Option<String>,
     },
@@ -134,15 +137,37 @@ enum Command {
         /// Print the answer as one JSON document
         #[arg(long)]
         json: bool,
+        /// The drive timber is asked about; HEADWATER_DRIVE, else the drive
+        /// that keeps the checkout's repository, else the host's default,
+        /// by default
+        #[arg(long)]
+        drive: Option<String>,
     },
     /// The kind headwater/bump's one script: move each dependency the
-    /// parameters name to its release, or to its timber channel's head, as the checkout spells its move,
-    /// and commit each; the exit says whether the place may land with no
-    /// agent
+    /// parameters name to the newest version they name of it, on a timber
+    /// channel the newest of those the channel holds, as the checkout spells
+    /// its move, and commit each; the exit says whether the place may land
+    /// with no agent: 0 where it may, 1 where a dependency was not moved, 2
+    /// where the parameters or the checkout were refused, 3 where a step by
+    /// hand is named or notes are unread, 4 where nothing is left to do,
+    /// each version named being in the checkout already or left by its
+    /// channel, and 5 where a conflict is left to an agent.
+    ///
+    /// Where FLUME_CONFLICT_REVISION names a revision, the base's that the
+    /// place's submission is in conflict with, the bump first merges it into
+    /// the checkout's branch, with the base's copy of each file that its
+    /// moves changed, and then moves each dependency again. It exits 5, the
+    /// branch as it was, where another file is in conflict or a file that it
+    /// moved holds another change
     Bump {
         /// The checkout to move; the current directory by default
         #[arg(long, default_value = ".")]
         repo: PathBuf,
+        /// The drive timber is asked about; HEADWATER_DRIVE, else the drive
+        /// that keeps the checkout's repository, else the host's default,
+        /// by default
+        #[arg(long)]
+        drive: Option<String>,
         /// The parameters file a launch gives: a JSON list of each
         /// release's facts
         params: PathBuf,
@@ -180,35 +205,41 @@ fn ack(
     Ok(given)
 }
 
-/// The plan of the bump that `params` ask of the checkout `repo`: the head
-/// of each dependency channel it turns on asked first, each channel once,
-/// then each dependency's move spelled to where it may go. Nothing is asked
+/// The plan of the bump that `params` ask of the checkout `repo`: each
+/// dependency channel it turns on asked first, once, then each dependency's
+/// move spelled to where it may go. Nothing is asked
 /// where no dependency named has a channel.
 fn planned(
     params: &Params,
     reading: &headwater_core::Reading,
     repo: &std::path::Path,
+    drive: Option<String>,
 ) -> bump::Plan {
     let asked = bump::asks(params, reading);
     if asked.is_empty() {
         return bump::plan(params, reading, &[]);
     }
-    let lookups = check::Lookups::default();
-    let channels = Channels {
-        timber: lookups.timber,
-        branches: Branches::new(lookups.run, repo),
-    };
-    let answers = channels.ask(&asked);
+    let answers = check::ask(repo, check::Lookups::of_host(drive), &asked);
     let heads: Vec<bump::Head> = asked
         .into_iter()
         .map(|asked| bump::Head {
             head: answers.head(&asked.identity, &asked.channel),
+            moves: answers.moves(&asked.identity, &asked.channel),
             notes: answers.notes(&asked.identity, &asked.channel),
             identity: asked.identity,
             channel: asked.channel,
         })
         .collect();
     bump::plan(params, reading, &heads)
+}
+
+/// Takes the revision that Flume says the place is in conflict with into the
+/// checkout `repo`; nothing where it names none.
+fn take_in(repo: &std::path::Path, out: &mut dyn Write) -> Result<(), bump::Stopped> {
+    match std::env::var_os(bump::CONFLICT_REVISION) {
+        None => Ok(()),
+        Some(revision) => bump::take_in(repo, &revision.to_string_lossy(), out),
+    }
 }
 
 fn main() -> ExitCode {
@@ -227,8 +258,8 @@ fn main() -> ExitCode {
             } else {
                 Some(notes_bytes.unwrap_or(600))
             };
-            let drive = match command_drive(drive.as_deref()) {
-                Ok(drive) => drive,
+            let store = match command_drive(drive.as_deref()) {
+                Ok(store) => store,
                 Err(why) => {
                     eprintln!("headwater scan: {why}");
                     return ExitCode::FAILURE;
@@ -238,8 +269,8 @@ fn main() -> ExitCode {
             let report = scan::scan(
                 &repo,
                 named.as_deref().map_err(String::as_str),
-                scan::Lookups::default(),
-                &DriveStore::of_host(drive, build()),
+                scan::Lookups::of_host(drive),
+                &DriveStore::of_host(store, build()),
                 &NotesFolder::of_host(),
                 &options(part, disregard_acknowledgements),
             );
@@ -261,17 +292,18 @@ fn main() -> ExitCode {
             repo,
             drive,
         } => {
-            let (checkouts, drive) = match capture::configured(repo, drive) {
+            let configured = match capture::configured(repo, drive) {
                 Ok(read) => read,
                 Err(why) => {
                     eprintln!("headwater capture: {why}");
                     return ExitCode::FAILURE;
                 }
             };
+            let timber = HostTimber::triggered_by(configured.event);
             let run = capture::run(
-                &checkouts,
-                scan::Lookups::default,
-                &DriveStore::of_host(drive, build()),
+                &configured.checkouts,
+                || scan::Lookups::with_timber(configured.named.clone(), &timber),
+                &DriveStore::of_host(configured.store, build()),
                 &NotesFolder::of_host(),
                 &options(None, false),
             );
@@ -332,8 +364,8 @@ fn main() -> ExitCode {
                 }
             }
         }
-        Command::Check { repo, json } => {
-            let checked = match check::check(&repo, check::Lookups::default()) {
+        Command::Check { repo, json, drive } => {
+            let checked = match check::check(&repo, check::Lookups::of_host(drive)) {
                 Ok(checked) => checked,
                 Err(refused) => {
                     eprintln!("headwater check: {refused}");
@@ -354,7 +386,11 @@ fn main() -> ExitCode {
                 ExitCode::from(1)
             }
         }
-        Command::Bump { repo, params } => {
+        Command::Bump {
+            repo,
+            drive,
+            params,
+        } => {
             let ended = match std::fs::read_to_string(&params) {
                 Err(error) => Ended::Refused(format!(
                     "params: {} cannot be read: {error}",
@@ -362,10 +398,15 @@ fn main() -> ExitCode {
                 )),
                 Ok(text) => match Params::read(&text) {
                     Err(refusal) => Ended::Refused(refusal.to_string()),
-                    Ok(params) => {
-                        let plan = planned(&params, &read_repository(&repo), &repo);
-                        bump::run(&plan, &repo, &mut out)
-                    }
+                    // The revision comes in before the checkout is read, so
+                    // the plan starts from the base's pins.
+                    Ok(params) => match take_in(&repo, &mut out) {
+                        Err(stopped) => stopped.into(),
+                        Ok(()) => {
+                            let plan = planned(&params, &read_repository(&repo), &repo, drive);
+                            bump::run(&plan, &repo, &mut out)
+                        }
+                    },
                 },
             };
             for line in ended.lines() {

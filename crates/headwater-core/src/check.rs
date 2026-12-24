@@ -1,7 +1,7 @@
 //! `headwater check`'s judgement: each pin of each declaration of every
 //! dependency that has a dependency channel, held to that channel. A timber
-//! channel held a pin where its head, or a promotion of its chain, moved it
-//! to the pin's version, by the dependency's version rules; a branch held
+//! channel held a pin where a move brought it to the pin's version, by the
+//! dependency's version rules; a branch held
 //! one where the commit the lock records is on its line. A pin that gives
 //! nothing to ask about is refused, and one whose channel was not reached
 //! is unreached; either fails the check. A dependency no entry names is
@@ -10,17 +10,20 @@
 //! gives names a repository that a `[[timber]]` or `[[git]]` entry names,
 //! or where it gives no address the check can parse; any other is outside
 //! the check's scope, listed with its type and address, and fails
-//! nothing.
+//! nothing. Beside the verdict of a pin whose timber channel is at a newer
+//! version, the check gives why that one is not offered, where a scan would
+//! say so; it fails nothing.
 //!
 //! The judgement reaches no lookup and writes nothing: it reads one
 //! reading and the answers its channels gave.
 
 use serde::Serialize;
 
+use crate::breaking_changes::not_offered;
 use crate::config::DependencyChannel;
 use crate::declaration::{Declaration, Dependency, Input, Pin, Unread};
 use crate::identity::Identity;
-use crate::reading::{Reading, RepositoryState};
+use crate::reading::{Reading, RepositoryState, TIMBER};
 use crate::seams::{ChannelAnswer, ChannelAnswers};
 use crate::version::Order;
 
@@ -57,6 +60,11 @@ pub struct PinCheck {
     pub channel: DependencyChannel,
     #[serde(flatten)]
     pub verdict: Verdict,
+    /// Why the newer version that its channel is at is not offered, where
+    /// timber could not read whether one since the pin holds a breaking
+    /// change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub not_offered: Option<String>,
 }
 
 /// Whether a declaration that could not be read is in the check's scope.
@@ -203,6 +211,7 @@ pub fn judge(reading: &Reading, answers: &ChannelAnswers) -> Check {
                 revision: declaration.revision.clone(),
                 channel: channel.clone(),
                 verdict,
+                not_offered: held_back(dependency, declaration, &channel, answers),
             });
         }
     }
@@ -229,6 +238,26 @@ pub fn judge(reading: &Reading, answers: &ChannelAnswers) -> Check {
         unread,
         counts,
     }
+}
+
+/// Why the head of the timber channel `channel` is not offered to the pin
+/// of `declaration`, as a scan says it.
+fn held_back(
+    dependency: &Dependency,
+    declaration: &Declaration,
+    channel: &DependencyChannel,
+    answers: &ChannelAnswers,
+) -> Option<String> {
+    let ChannelAnswer::Held(held) = answers.answer(&dependency.identity, channel, None) else {
+        return None;
+    };
+    not_offered(
+        dependency.rules(),
+        declaration.pin.version()?,
+        held.head.as_deref()?,
+        TIMBER,
+        &held.breaking_unread,
+    )
 }
 
 /// The name a pin's lines give the dependency: its declaration's label,
