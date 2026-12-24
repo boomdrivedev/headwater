@@ -5,10 +5,17 @@
 # with no agent. Where the bump exits 4, nothing is left to do for any
 # release: the place goes to its end with no agent too, and Flume submits
 # nothing where it holds no change against its base, and submits it where an
-# agent's repair is still in its files. Any other end reaches `carry`, an
-# agent that finds each step met, carries it, or asks the drive's ops, and
-# moves by hand each dependency the bump could not. A submission the merge
-# queue fails reaches `fix`, an agent that mends the change.
+# agent's repair is still in its files. Any other end but exit 5 reaches
+# `carry`, an agent that finds each step met, carries it, or asks the drive's
+# ops, and moves by hand each dependency the bump could not. A submission the
+# merge queue fails reaches `fix`, an agent that mends the change.
+#
+# A submission in conflict with its base goes back to `move`: the bump merges
+# the revision that Flume names in FLUME_CONFLICT_REVISION, and moves each
+# dependency again, with no agent. Past five submissions the conflict goes to
+# `fix`, and so does one that the bump leaves to an agent, exiting 5. `move`
+# takes six failures on, one of its first run and one of each run after a
+# conflict, so no conflict meets its bound.
 # (an-update-lands-with-no-agent-only-where-no-release-asks-a-step-by-hand;
 # a-bump-holds-one-version-and-its-script-makes-it-again-on-a-conflict)
 #
@@ -27,10 +34,11 @@ initial = "move"
 
 [kinds.bump.regions.main.states.move]
 machine = "command"
-params = { command = ["headwater", "bump", "{{params}}"], max_send_backs = 1 }
+params = { command = ["headwater", "bump", "{{params}}"], max_send_backs = 6 }
 transitions = [
   { when = { final = "passed" }, to = "landing" },
   { when = { ev = "stage.exit", is = 4 }, to = "landing" },
+  { when = { ev = "stage.exit", is = 5 }, to = "fix" },
   { when = { final = "failed" }, to = "carry" },
 ]
 
@@ -56,4 +64,9 @@ transitions = [{ when = { final = "passed" }, to = "landing" }]
 final = true
 transitions = [
   { when = { ev = "place.submission", is = "failed" }, to = "fix" },
+  { when = { all = [
+    { ev = "place.submission", is = "conflict" },
+    { ev = "place.submissions", lte = 5 },
+  ] }, to = "move" },
+  { when = { ev = "place.submission", is = "conflict" }, to = "fix" },
 ]
