@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 63,
+  "branch": "bolt/bumps-never-go-in-circles",
+  "head": "f36c1cb4ae754f61545f52e4c505e00041de8fb0",
+  "from": {
+    "agent": "change/a-bump-with-nothing-left-to-do-ends-by-itself",
+    "worktree": "change/a-bump-with-nothing-left-to-do-ends-by-itself",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/change--a-bump-with-nothing-left-to-do-ends-by-itself",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-24T02:46:20Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "52ece763f8909f02c28c193c8b2a2c2b5920f239",
+    "on": "24fe97726f413e7b04b359ec7820dde3b4821661",
+    "submissions": [
+      63
+    ]
+  },
+  "result": "passed",
+  "landed_as": "d6745c7fc4594b3ce17a03636e092228fc4ecd1f",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 68000,
+  "span": "00-d19fdf8417b9bc2fd6647bd0a50c1e4f-c461e2a2c58c6c19-01"
+}

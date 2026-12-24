@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 66,
+  "branch": "bolt/bumps-never-go-in-circles",
+  "head": "5e75ab289ada3baa1a00eaf937de1f04875520d5",
+  "from": {
+    "agent": "change/headwater-takes-a-breaking-version-as-a-major-one",
+    "worktree": "change/headwater-takes-a-breaking-version-as-a-major-one",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/change--headwater-takes-a-breaking-version-as-a-major-one",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-24T07:42:27Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "69099559b564eb71f73bf558239a5ee2e9133242",
+    "on": "d2ddbf040102b38d19cb24a3d147540b21b73774",
+    "submissions": [
+      66
+    ]
+  },
+  "result": "passed",
+  "landed_as": "11b245efeac73767746eee917753ffbba1809f59",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 93000,
+  "span": "00-dcf614628101a1d6b9a6d22682fbffc7-df7915b624a63b5b-01"
+}

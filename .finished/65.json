@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 65,
+  "branch": "bolt/bumps-never-go-in-circles",
+  "head": "5bc55c65fea3b67318e8ffc465246629afb1556e",
+  "from": {
+    "agent": "fix/bumps-never-go-in-circles--a-version-never-held-reaches-an-agent",
+    "worktree": "fix/bumps-never-go-in-circles--a-version-never-held-reaches-an-agent",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/fix--bumps-never-go-in-circles--a-version-never-held-reaches-an-agent",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-24T05:44:41Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "45aa26ff7d1d0f31b32606a51f897c95a9b646fb",
+    "on": "2ca343996e8116e30935c23acea8259a59ca648a",
+    "submissions": [
+      65
+    ]
+  },
+  "result": "passed",
+  "landed_as": "d2ddbf040102b38d19cb24a3d147540b21b73774",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 155000,
+  "span": "00-89f99d847921c83ede9ecaf075475320-e930262af437e320-01"
+}

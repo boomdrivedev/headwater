@@ -1,0 +1,5 @@
+{"id":62,"state":"landed","worktree":"change/a-bump-takes-only-the-version-that-was-judged"}
+{"id":63,"state":"landed","worktree":"change/a-bump-with-nothing-left-to-do-ends-by-itself"}
+{"id":64,"state":"landed","worktree":"change/a-bump-in-conflict-is-made-again-by-its-own-script"}
+{"id":65,"state":"landed","worktree":"fix/bumps-never-go-in-circles--a-version-never-held-reaches-an-agent"}
+{"id":66,"state":"landed","worktree":"change/headwater-takes-a-breaking-version-as-a-major-one"}

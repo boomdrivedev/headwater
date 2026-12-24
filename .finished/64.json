@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 64,
+  "branch": "bolt/bumps-never-go-in-circles",
+  "head": "e0c0860267346e7362912cb85b0fbc7f827382ac",
+  "from": {
+    "agent": "change/a-bump-in-conflict-is-made-again-by-its-own-script",
+    "worktree": "change/a-bump-in-conflict-is-made-again-by-its-own-script",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/change--a-bump-in-conflict-is-made-again-by-its-own-script",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-24T05:19:26Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "f987371c78e41c06bd136c00be7f54af1d9e9fe5",
+    "on": "d6745c7fc4594b3ce17a03636e092228fc4ecd1f",
+    "submissions": [
+      64
+    ]
+  },
+  "result": "passed",
+  "landed_as": "2ca343996e8116e30935c23acea8259a59ca648a",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 132000,
+  "span": "00-889fa54dc8766bd5819914ba37b5c5d1-b46898df47029297-01"
+}
