@@ -11,14 +11,16 @@
 //! since any of their pins, with the advisories naming the pin of any of
 //! them and each lookup that lists the release for any of them, so a
 //! version that one of them takes from its timber channel says so whichever
-//! pin is oldest.
+//! pin is oldest. So it is with the breaking changes since the pin of any of
+//! them, any of which makes the level major.
 
 use serde_json::{json, Map, Value};
 
+use crate::breaking_changes::BreakingChange;
 use crate::declaration::Dependency;
 use crate::identity::Identity;
-use crate::report::{DependencyReport, ReleaseReport, Report};
-use crate::version::{Order, Rules};
+use crate::report::{oldest_first, DependencyReport, ReleaseReport, Report};
+use crate::version::{Level, Order, Rules};
 use crate::watch;
 
 /// One repository of the drive, named by its clone's `origin`, with the
@@ -58,9 +60,13 @@ pub struct DriveRelease<'a> {
     /// The use of the one of them whose pin is oldest, the first read
     /// where two are alike or undecided.
     pub stated: Use<'a>,
-    /// The stated release's facts, with `advisories` those naming the pin
-    /// of any repository they are stated for, and `lookup` each release
-    /// lookup that lists the release for any of them.
+    /// Each breaking change since the pin of any repository its facts are
+    /// stated for, each version once, oldest first.
+    pub breaking_changes: Vec<BreakingChange>,
+    /// The stated release's facts, with `level` major where there is any
+    /// such change, `advisories` those naming the pin of any repository they
+    /// are stated for, and `lookup` each release lookup that lists the
+    /// release for any of them.
     pub facts: Map<String, Value>,
     /// The first label a watch-list declaration of the identity gives in
     /// any report read, whether or not its repository uses an older
@@ -144,6 +150,10 @@ fn drive_release<'a>(
         facts.insert("advisories".to_string(), advisories);
     }
     facts.insert("lookup".to_string(), json!(lookups(&stated_uses)));
+    let breaking_changes = breaking_changes(rules, &stated_uses);
+    if !breaking_changes.is_empty() {
+        facts.insert("level".to_string(), json!(Level::Major.as_str()));
+    }
     DriveRelease {
         identity: &first.dependency.identity,
         version: &first.release.version,
@@ -152,6 +162,7 @@ fn drive_release<'a>(
         offered_to,
         stated_for,
         stated,
+        breaking_changes,
         facts,
     }
 }
@@ -225,6 +236,24 @@ fn lookups<'a>(uses: &[Use<'a>]) -> Vec<&'a str> {
         }
     }
     lookups
+}
+
+/// The breaking changes that the release has against the pin of any of
+/// `uses`, each version once, oldest first: as the first use that has lines
+/// of it gives it, else as the first that names it.
+fn breaking_changes(rules: Rules, uses: &[Use<'_>]) -> Vec<BreakingChange> {
+    let mut changes: Vec<BreakingChange> = Vec::new();
+    for change in uses.iter().flat_map(|u| &u.release.breaking_changes) {
+        match changes.iter_mut().find(|c| c.version == change.version) {
+            None => changes.push(change.clone()),
+            Some(given) if given.lines.is_empty() && !change.lines.is_empty() => {
+                *given = change.clone();
+            }
+            Some(_) => {}
+        }
+    }
+    changes.sort_by(|a, b| oldest_first(rules, &a.version, &b.version));
+    changes
 }
 
 /// The first label a watch-list declaration of `identity` gives in any of

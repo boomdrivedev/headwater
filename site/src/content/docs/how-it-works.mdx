@@ -79,6 +79,31 @@ watch list says so (6). headwater never orders two versions by their
 dates or their spelling. A release it cannot place against the pin is
 reported as undecided, beside the newer ones (7).
 
+The two versions give the step's level: a patch, a minor or a major. A
+package on a timber channel can say more. timber answers, of each version
+its repository published, whether that version holds a breaking change, as
+its own commits say it. A release is a major one where any version after
+the pin, up to that release, holds one. This matters most below 1.0.0,
+where a breaking change and a feature both raise the second number. Say
+acme/web pins acme's forge at 0.4.1, and forge's `stable` is at 0.5.0. The
+commit `feat!: rename forge.yml to forge.toml` went out in 0.4.2, a version
+that `stable` never held. The report gives 0.5.0 as a major one, and says
+what broke:
+
+```text
+  forge  pkg:github/acme/forge  pins 0.4.1  1 newer
+    0.5.0          major      2026-12-18  https://github.com/acme/forge/releases/tag/v0.5.0
+      breaking change in 0.4.2: Rename forge.yml to forge.toml
+```
+
+The line comes from 0.4.2's own notes: each item under their heading
+`Breaking changes`, and each item that git-cliff marks `[**breaking**]`.
+Where the notes hold no such line, or cannot be read, the report says so,
+and the release is a major one all the same. headwater reads the notes for
+the words alone, and never decides from them that something broke. A version
+that says nothing either way is judged by its number, as each package on no
+timber channel is.
+
 headwater reads no record of what it reported before. Every scan reports
 a release until the pin reaches it, so a bump that lands is the only
 thing that clears one, and no one has to mark it done (9).
@@ -187,6 +212,22 @@ mend:
   Either the name is wrong, or the channel is new and nothing has moved it
   yet. headwater says both, with the channels that have moved, so check
   the name, or wait for the channel's first version.
+
+timber can also answer about the package and still fail to read whether one
+of its versions holds a breaking change. The usual cause is a package of
+another drive whose repository has no checkout on your computer, since
+timber reads that repository's versions through one. headwater then offers
+no release that stands at or after that version, and never takes the
+missing answer for a no. The package is unread at each run until timber can
+read the version. The report names the version and the reason, gives the
+last answer it holds beside them, and `headwater check` says the same under
+the pin and still passes. You have two ways out:
+
+- Clone the package's repository on that computer and run `timber status`
+  in the checkout, so that timber can read the version. The next run then
+  offers the release.
+- Read what changed yourself, and move the pin by hand. A version at or
+  before the pin holds nothing back.
 
 What it holds stands in headwater's store for the drive,
 `headwater_<drive>`, kept for each repository of the drive by the owner

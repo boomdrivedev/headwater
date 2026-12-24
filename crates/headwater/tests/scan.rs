@@ -755,7 +755,8 @@ fn headwater_in(home: &Path) -> Command {
         .env("XDG_STATE_HOME", home.join("state"))
         .env("XDG_DATA_HOME", home.join("data"))
         .env("XDG_CONFIG_HOME", home.join("config"))
-        .env_remove("HEADWATER_DRIVE");
+        .env_remove("HEADWATER_DRIVE")
+        .env_remove("CAPTURE_TRIGGER");
     command
 }
 
@@ -3009,6 +3010,8 @@ fn thirty_five_the_text_gives_each_tiers_scans() {
         withdrawn: false,
         notes: None,
         upstream_facts: Default::default(),
+        breaking: vec![],
+        breaking_unread: vec![],
     };
     let answers: BTreeMap<Identity, Vec<Answered>> = [
         (
@@ -3185,6 +3188,8 @@ fn twenty_one_a_capture_offers_no_dismissed_release() {
         withdrawn: false,
         notes: None,
         upstream_facts: BTreeMap::new(),
+        breaking: vec![],
+        breaking_unread: vec![],
     };
     let answers = BTreeMap::from([(
         Identity::parse("pkg:npm/lodash").unwrap(),
@@ -3348,6 +3353,8 @@ fn takes_text_marks_an_ignored_package() {
         withdrawn: false,
         notes: None,
         upstream_facts: Default::default(),
+        breaking: vec![],
+        breaking_unread: vec![],
     };
     let answers: BTreeMap<Identity, Vec<Answered>> = ["left-pad", "lodash"]
         .into_iter()
@@ -3415,6 +3422,15 @@ fn image_checkout_of(dir: &Path, repository: Option<&str>) {
 /// breach of them, and the completion's failures, each `what` with its
 /// `why`.
 fn capture_of(home: &Path, repositories: &[&Path]) -> (Vec<String>, Vec<(String, String)>) {
+    capture_in(home, repositories, &[])
+}
+
+/// [`capture_of`], with each of `variables` in the run's environment.
+fn capture_in(
+    home: &Path,
+    repositories: &[&Path],
+    variables: &[(&str, &str)],
+) -> (Vec<String>, Vec<(String, String)>) {
     let raw = tempfile::tempdir().unwrap();
     let config = home.join("capture.json");
     std::fs::write(&config, json!({"repositories": repositories}).to_string()).unwrap();
@@ -3422,6 +3438,7 @@ fn capture_of(home: &Path, repositories: &[&Path]) -> (Vec<String>, Vec<(String,
         .args(["capture", "--raw-dir"])
         .arg(raw.path())
         .env("CAPTURE_CONFIG", &config)
+        .envs(variables.iter().copied())
         .output()
         .unwrap();
     assert!(
@@ -3521,4 +3538,377 @@ fn takes_capture_a_second_checkout_of_one_repository_fails() {
         "{failed:?}"
     );
     assert_eq!(held_version(home.path(), "acme/web-app"), Version(1));
+}
+
+/// timber, giving one answer to each question, or none, with why.
+struct Answering(Result<Value, String>);
+
+impl VersionsSource for Answering {
+    fn versions(&self, _: &str, _: &str, _: &str) -> Result<Value, String> {
+        self.0.clone()
+    }
+}
+
+/// A line of 0.97.5's notes that says what broke.
+const RENAMED: &str = "**queue**: Rename queue.toml to sluice.toml";
+
+/// timber's answer about sluice: `stable` at 0.98.0, and 0.97.5, which no
+/// channel held, holding a breaking change, with the notes `notes`.
+fn broke_between(notes: &str) -> Value {
+    let versions = [("0.97.5", notes), ("0.98.0", "## Fixes\n")];
+    let answer = support::stable_of("sluice", &["0.98.0"], &versions);
+    support::saying(answer, "0.97.5", json!({"answer": "ok", "value": true}))
+}
+
+/// timber's answer about sluice: `stable` at 0.98.0, of which timber could
+/// not read whether it holds a breaking change.
+fn head_unread() -> Value {
+    let answer = support::stable_of("sluice", &["0.98.0"], &[("0.98.0", "## Fixes\n")]);
+    let unread = support::unreadable("the word on sluice 0.98.0", "the store did not answer");
+    support::saying(answer, "0.98.0", unread)
+}
+
+/// sluice, on `stable`, pinned at `pin`.
+fn sluice_pinned_at(pin: &str) -> Reading {
+    let mut reading = github_reading(FAMILY_ON_STABLE, &["boomdrivedev/sluice"]);
+    reading.deps.dependencies[0].declarations[0].pin = Pin::Known(pin.into());
+    reading
+}
+
+/// The scan at `at_time` of sluice pinned at `pin`, where timber gives
+/// `answer`, its held state in `store` and its notes in `notes`.
+fn sluice_scan(
+    pin: &str,
+    answer: Result<Value, &str>,
+    store: &dyn Store,
+    notes: &dyn Notes,
+    at_time: &str,
+) -> Report {
+    report(
+        &sluice_pinned_at(pin),
+        Ok(REPOSITORY),
+        Lookups {
+            github: NoGitHub,
+            timber: Answering(answer.map_err(str::to_string)),
+            drive: on_d1(),
+            run: Offline,
+            http: Offline,
+            python_index: None,
+            osv: NoOsv,
+        },
+        store,
+        notes,
+        &at(at_time),
+    )
+}
+
+/// The report's sluice, and its one newer release.
+fn newer_sluice(run: &Report) -> (&DependencyReport, &headwater_core::report::ReleaseReport) {
+    let sluice = dependency(run, "pkg:github/boomdrivedev/sluice");
+    let [release] = sluice.newer.as_deref().unwrap() else {
+        panic!("{:?}", sluice.newer)
+    };
+    (sluice, release)
+}
+
+/// timber answered of a breaking change, and in the next run nothing
+/// answers: the kept answer's release is still a major one, with the line
+/// from the notes that this host kept, until the pin is past the change.
+#[test]
+fn breaking_scan_stands_while_timber_does_not_answer() {
+    let (store, notes) = (Memory::default(), MemoryNotes::default());
+    let answer = broke_between(&format!("### Breaking changes\n- {RENAMED}\n"));
+    let scanned = |pin, answer, at_time| sluice_scan(pin, answer, &store, &notes, at_time);
+    let first = scanned("0.97.2", Ok(answer), "2026-12-08T09:00:00Z");
+    assert_eq!(newer_sluice(&first).0.status, Status::Read);
+    let second = scanned("0.97.2", Err("no answer"), "2026-12-08T09:01:00Z");
+    assert!(matches!(
+        newer_sluice(&second).0.status,
+        Status::Unread { .. }
+    ));
+    for run in [&first, &second] {
+        let (_, release) = newer_sluice(run);
+        assert_eq!(
+            (release.version.as_str(), release.level.as_str()),
+            ("0.98.0", "major")
+        );
+        assert_eq!(release.breaking_changes.len(), 1);
+        assert_eq!(release.breaking_changes[0].version, "0.97.5");
+        assert_eq!(release.breaking_changes[0].lines, vec![RENAMED]);
+    }
+    let past = scanned("0.97.5", Err("no answer"), "2026-12-08T09:02:00Z");
+    let (_, release) = newer_sluice(&past);
+    assert_eq!(release.level.as_str(), "minor");
+    assert_eq!(release.breaking_changes, vec![]);
+}
+
+#[test]
+fn breaking_scan_on_a_second_host_says_it_keeps_no_notes() {
+    let store = Memory::default();
+    let answer = broke_between(&format!("### Breaking changes\n- {RENAMED}\n"));
+    let scanned =
+        |answer, at_time| sluice_scan("0.97.2", answer, &store, &MemoryNotes::default(), at_time);
+    scanned(Ok(answer), "2026-12-08T09:00:00Z");
+    let elsewhere = scanned(Err("no answer"), "2026-12-08T09:01:00Z");
+    let (_, release) = newer_sluice(&elsewhere);
+    assert_eq!(release.level.as_str(), "major");
+    let change = &release.breaking_changes[0];
+    assert_eq!(change.lines, Vec::<String>::new());
+    assert_eq!(change.unread.as_deref(), Some(NONE_KEPT));
+}
+
+/// The text of a scan of sluice pinned at 0.97.2, where 0.97.5 broke with
+/// `notes`.
+fn text_of_a_break(notes: &str) -> String {
+    render::text(&sluice_scan(
+        "0.97.2",
+        Ok(broke_between(notes)),
+        &Memory::default(),
+        &MemoryNotes::default(),
+        "2026-12-08T09:00:00Z",
+    ))
+}
+
+/// Each line under its release, before that release's own notes.
+#[test]
+fn breaking_text_gives_each_line() {
+    let text = text_of_a_break(&format!(
+        "### Breaking changes\n- {RENAMED}\n- Drop --all\n"
+    ));
+    let lines: Vec<&str> = text.lines().map(str::trim).collect();
+    let first = lines
+        .iter()
+        .position(|l| *l == format!("breaking change in 0.97.5: {RENAMED}"))
+        .unwrap_or_else(|| panic!("{text}"));
+    assert_eq!(lines[first + 1], "breaking change in 0.97.5: Drop --all");
+    assert!(lines[first - 1].contains("0.98.0"), "{text}");
+    assert!(lines[first - 1].contains("major"), "{text}");
+    let notes = lines.iter().position(|l| l.contains("## Fixes")).unwrap();
+    assert!(notes > first + 1, "{text}");
+}
+
+#[test]
+fn breaking_text_says_where_notes_name_none() {
+    let text = text_of_a_break("## Fixes\n");
+    let said = "breaking change in 0.97.5: its notes do not say what";
+    assert!(text.lines().any(|l| l.trim() == said), "{text}");
+}
+
+/// timber cannot read of the new head: sluice is unread at each run with
+/// the reason, the last answer stands, and the failure is one event however
+/// many runs it lasts.
+#[test]
+fn breaking_unread_scan_keeps_the_last_answer_and_one_event() {
+    let (store, notes) = (Memory::default(), MemoryNotes::default());
+    let before = support::stable_of("sluice", &["0.97.5"], &[("0.97.5", "## Fixes\n")]);
+    sluice_scan("0.97.2", Ok(before), &store, &notes, "2026-12-08T09:00:00Z");
+    for at_time in ["2026-12-08T09:01:00Z", "2026-12-08T09:02:00Z"] {
+        let run = sluice_scan("0.97.2", Ok(head_unread()), &store, &notes, at_time);
+        let (sluice, release) = newer_sluice(&run);
+        let Status::Unread { reason } = &sluice.status else {
+            panic!("sluice is read: {sluice:?}")
+        };
+        for word in ["0.98.0 is not offered", "the store did not answer"] {
+            assert!(reason.contains(word), "{reason}");
+        }
+        assert_eq!(release.version, "0.97.5");
+        assert_eq!(store.events(REPOSITORY).len(), 2);
+    }
+}
+
+#[test]
+fn breaking_unread_capture_fails_the_package() {
+    let store = Memory::default();
+    for at_time in ["2026-12-08T09:00:00Z", "2026-12-08T09:01:00Z"] {
+        let notes = MemoryNotes::default();
+        let run = headwater_boomdrive::run(&[RepositoryReport {
+            repository: REPOSITORY.into(),
+            report: sluice_scan("0.97.2", Ok(head_unread()), &store, &notes, at_time),
+        }]);
+        assert_eq!(run.captures, vec![]);
+        let [failed] = run.failed.as_slice() else {
+            panic!("{:?}", run.failed)
+        };
+        assert_eq!(failed.what, "pkg:github/boomdrivedev/sluice");
+        for word in [
+            REPOSITORY,
+            "0.98.0 is not offered",
+            "the store did not answer",
+        ] {
+            assert!(failed.why.contains(word), "{}", failed.why);
+        }
+    }
+}
+
+/// A checkout of `repository` whose flake pins sluice at 0.97.2, on
+/// timber's `stable`.
+fn sluice_checkout_of(repository: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let lock = r#"{"nodes": {
+      "sluice": {"original": {"type": "github", "owner": "boomdrivedev", "repo": "sluice", "ref": "v0.97.2"}},
+      "root": {"inputs": {"sluice": "sluice"}}}, "root": "root", "version": 7}"#;
+    checkout(dir.path(), lock, Some(CONFIG));
+    let origin = format!("https://github.com/{repository}");
+    git_in(dir.path(), &["remote", "add", "origin", &origin]);
+    dir
+}
+
+/// timber's answer about sluice, `stable` at `head`.
+fn stable_at(head: &str) -> Value {
+    support::stable_of("sluice", &[head], &[(head, "## Fixes\n")])
+}
+
+/// timber's answer that its copy does not hold the event 4190.
+fn event_not_held() -> Value {
+    support::unreadable(
+        "event 4190 of the store timber_d1",
+        "this computer does not hold it yet: its copy holds events up to 4189. Ask again later.",
+    )
+}
+
+/// A capture's lines and failures over `checkouts` in the drive `d1`, run
+/// by the event 4190 where `triggered`.
+fn triggered_capture(
+    home: &Path,
+    checkouts: &[&Path],
+    triggered: bool,
+) -> (Vec<String>, Vec<(String, String)>) {
+    let variables = [("HEADWATER_DRIVE", "d1"), ("CAPTURE_TRIGGER", "4190")];
+    let variables = if triggered {
+        &variables[..]
+    } else {
+        &variables[..1]
+    };
+    capture_in(home, checkouts, variables)
+}
+
+/// Waits until a run started now is asked in a later second than any before
+/// it, since the held state orders answers by the second they were asked in.
+fn a_second_later() {
+    std::thread::sleep(std::time::Duration::from_secs(1));
+}
+
+/// Whether one of a capture's lines offers sluice's `version`.
+fn offers_sluice(lines: &[String], version: &str) -> bool {
+    let key = format!("release/github/boomdrivedev/sluice/{version}");
+    lines.iter().any(|line| {
+        matches!(weir_capture::read_line(line), Ok(weir_capture::Line::Offer(offer)) if offer.key.as_str() == key)
+    })
+}
+
+#[test]
+fn trigger_capture_names_the_event_for_each_checkout() {
+    let home = tempfile::tempdir().unwrap();
+    let (web_app, infra) = (
+        sluice_checkout_of("acme/web-app"),
+        sluice_checkout_of("acme/infra"),
+    );
+    let questions = support::serve(&home.path().join("state"), stable_at("0.97.5"));
+    triggered_capture(home.path(), &[web_app.path(), infra.path()], true);
+    let asked: Vec<Value> = questions.try_iter().collect();
+    assert_eq!(asked.len(), 2);
+    for question in asked {
+        assert_eq!(
+            (&question["drive"], &question["event"]),
+            (&json!("d1"), &json!(4190))
+        );
+    }
+}
+
+/// `stable` is at 0.97.5, then the event 4190 moves it to 0.98.0: the run
+/// that the event triggered offers 0.98.0.
+#[test]
+fn trigger_capture_offers_the_move_that_timber_holds() {
+    let home = tempfile::tempdir().unwrap();
+    let web_app = sluice_checkout_of("acme/web-app");
+    for (head, triggered) in [("0.97.5", false), ("0.98.0", true)] {
+        let _questions = support::serve(&home.path().join("state"), stable_at(head));
+        let (lines, failed) = triggered_capture(home.path(), &[web_app.path()], triggered);
+        assert!(offers_sluice(&lines, head), "{lines:?}");
+        assert_eq!(failed, vec![]);
+        a_second_later();
+    }
+}
+
+/// Holds that `failed` names sluice once for each of `repositories`, with
+/// timber's words of the event.
+fn fails_sluice(failed: &[(String, String)], repositories: &[&str]) {
+    assert_eq!(failed.len(), repositories.len(), "{failed:?}");
+    for ((what, why), repository) in failed.iter().zip(repositories) {
+        assert_eq!(what, "pkg:github/boomdrivedev/sluice");
+        assert!(why.starts_with(&format!("{repository}: timber: ")), "{why}");
+        assert!(why.contains("event 4190 of the store timber_d1"), "{why}");
+    }
+}
+
+#[test]
+fn trigger_capture_with_nothing_kept_still_fails_the_package() {
+    let home = tempfile::tempdir().unwrap();
+    let web_app = sluice_checkout_of("acme/web-app");
+    let _questions = support::serve(&home.path().join("state"), event_not_held());
+    let (lines, failed) = triggered_capture(home.path(), &[web_app.path()], true);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    fails_sluice(&failed, &["acme/web-app"]);
+}
+
+/// Two checkouts whose sluice is kept at 0.97.5, and an event that timber
+/// does not hold: timber is asked once, and each checkout's sluice fails
+/// and is offered as before.
+#[test]
+fn trigger_capture_fails_each_package_and_keeps_its_offers() {
+    let home = tempfile::tempdir().unwrap();
+    let (web_app, infra) = (
+        sluice_checkout_of("acme/web-app"),
+        sluice_checkout_of("acme/infra"),
+    );
+    let checkouts = [web_app.path(), infra.path()];
+    let _before = support::serve(&home.path().join("state"), stable_at("0.97.5"));
+    triggered_capture(home.path(), &checkouts, false);
+    a_second_later();
+    let questions = support::serve(&home.path().join("state"), event_not_held());
+    let (lines, failed) = triggered_capture(home.path(), &checkouts, true);
+    assert_eq!(questions.try_iter().count(), 1);
+    assert!(offers_sluice(&lines, "0.97.5"), "{lines:?}");
+    fails_sluice(&failed, &["acme/web-app", "acme/infra"]);
+}
+
+#[test]
+fn trigger_capture_refuses_a_value_that_is_no_number() {
+    let home = tempfile::tempdir().unwrap();
+    let web_app = sluice_checkout_of("acme/web-app");
+    let questions = support::serve(&home.path().join("state"), stable_at("0.97.5"));
+    for value in ["soon", "0", "-1", "+7", "9007199254740992"] {
+        let out = headwater_in(home.path())
+            .args(["capture", "--raw-dir"])
+            .arg(home.path().join("raw"))
+            .arg("--repo")
+            .arg(web_app.path())
+            .env("CAPTURE_TRIGGER", value)
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "{value}");
+        assert!(out.stdout.is_empty(), "{value}");
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(said.contains("CAPTURE_TRIGGER"), "{said}");
+        assert!(said.contains(value), "{said}");
+    }
+    assert_eq!(questions.try_iter().count(), 0);
+    assert!(!home.path().join("state/headwater").exists());
+}
+
+#[test]
+fn trigger_scan_names_no_event() {
+    let home = tempfile::tempdir().unwrap();
+    let web_app = sluice_checkout_of("acme/web-app");
+    let questions = support::serve(&home.path().join("state"), stable_at("0.97.5"));
+    let out = headwater_in(home.path())
+        .args(["scan", "--drive", "d1", "--repo"])
+        .arg(web_app.path())
+        .env("CAPTURE_TRIGGER", "4190")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let asked: Vec<Value> = questions.try_iter().collect();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].get("event"), None);
 }

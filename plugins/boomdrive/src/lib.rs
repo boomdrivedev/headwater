@@ -21,12 +21,14 @@
 //!   lookup that lists the release for any of them as `lookup`; with
 //!   `offered_to`, each repository it is offered to, where any is; the
 //!   move to it that each declaration's ecosystem spells as `move` where
-//!   any does; the steps that a host takes by hand, which the notes of
+//!   any does; where a version since any of their pins holds a breaking
+//!   change, the level `major` and each line that says what broke, as
+//!   `breaking-changes`; the steps that a host takes by hand, which the notes of
 //!   each release from the pin up to it name, as `host-steps`; and the
 //!   facts upstream states apart, each under `upstream-`;
 //! - it is its own excerpt: the notes, asserted by the upstream, of kind
 //!   `ask`, saying that the release is out and what each of those
-//!   repositories pins, and arguing with the declarations a move changes,
+//!   repositories pins, then what broke, and arguing with the declarations a move changes,
 //!   each place written under its repository.
 //!
 //! It builds every line from the core's releases of the drive, and
@@ -197,12 +199,16 @@ fn capture(drive: &DriveRelease<'_>) -> Result<Capture, String> {
             }
         }
     }
+    let broke = match breaking_lines(drive) {
+        lines if lines.is_empty() => String::new(),
+        lines => format!(" It breaks something: {}", lines.join("; ")),
+    };
     let excerpt = notes.map(|text| Excerpt {
         text,
         kind: Nature::Ask,
         asserted_by: upstream,
         assertion: format!(
-            "{label} {} is released; {}.",
+            "{label} {} is released; {}.{broke}",
             drive.version,
             pins.join(", ")
         ),
@@ -227,6 +233,24 @@ fn capture(drive: &DriveRelease<'_>) -> Result<Capture, String> {
     })
 }
 
+/// Each line that says what broke in the versions since the pins the facts
+/// are stated for, once, oldest version first; and of a version with no
+/// such line, that it breaks something, and that its notes do not say what
+/// or could not be read.
+fn breaking_lines(drive: &DriveRelease<'_>) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for change in &drive.breaking_changes {
+        let of_change = change
+            .lines_or(|instead| format!("{} breaks something, and {instead}.", change.version));
+        for line in of_change {
+            if !lines.contains(&line) {
+                lines.push(line);
+            }
+        }
+    }
+    lines
+}
+
 /// The places of a dependency's declarations in its repository: each
 /// declaration's location and claims, each once, in order.
 fn places(dependency: &DependencyReport) -> Vec<String> {
@@ -243,7 +267,7 @@ fn places(dependency: &DependencyReport) -> Vec<String> {
 
 /// One repository's use of a release, as `repositories.json` gives it:
 /// whether the release is offered to it, its pin, and the release's level,
-/// advisories, steps by hand and moves against that pin, with the places
+/// breaking changes, advisories, steps by hand and moves against that pin, with the places
 /// of its declarations.
 fn repository_use(used: &Use<'_>) -> Value {
     json!({
@@ -251,6 +275,7 @@ fn repository_use(used: &Use<'_>) -> Value {
         "offered": used.offered,
         "pin": used.dependency.pin.version,
         "level": used.release.level,
+        "breaking_changes": used.release.breaking_changes,
         "advisories": used.release.facts.get("advisories"),
         "host_steps": used.release.host_steps.as_ref().map(|s| s.fact()),
         "moves": moves(used.dependency, used.release),
@@ -285,7 +310,8 @@ pub fn moves(dependency: &DependencyReport, release: &ReleaseReport) -> Vec<Stri
 
 /// The release's facts as the core states them for the repositories it
 /// is offered to, `offered_to` where any is, the move to it as text where
-/// any declaration of the stated repository spells one, the steps that a
+/// any declaration of the stated repository spells one, each line that says
+/// what broke since the pins where any version did, the steps that a
 /// host takes by hand since its pin, and the facts upstream states apart,
 /// each name under `upstream-`, stated as the offer's facts through weir,
 /// which refuses a fact it cannot state, a list of no values among them.
@@ -299,6 +325,10 @@ fn facts(drive: &DriveRelease<'_>) -> Result<Facts, String> {
     let moves = moves(stated.dependency, release);
     if !moves.is_empty() {
         all.insert("move".to_string(), Value::String(moves.join("; ")));
+    }
+    let broke = breaking_lines(drive);
+    if !broke.is_empty() {
+        all.insert("breaking-changes".to_string(), json!(broke));
     }
     let steps = release.host_steps.as_ref().ok_or_else(|| {
         format!(

@@ -27,7 +27,14 @@ change is theirs.
 > nothing submitted and no agent, and the default rules a drive's policy
 > takes, by which a patch or a minor from a timber channel, or one that an
 > advisory names, starts its bump at once, any other patch or minor is
-> gathered once a day, and every other release goes to a person. OSV is its advisory lookup: it is asked about every pin of each
+> gathered once a day, and every other release goes to a person. A release
+> on a timber channel is a major one where timber says that a version since
+> the pin holds a breaking change, and its report and its capture give the
+> line that says what broke; one that says nothing is judged by its number.
+> The adapter names timber as its trigger, so a channel's move runs it at
+> once on a host whose millpond runs sources for timber's events, and on its
+> schedule elsewhere; the run waits for that move, and one that timber could
+> not answer in time is run again. OSV is its advisory lookup: it is asked about every pin of each
 > npm, PyPI, Cargo, Go, Maven, NuGet and RubyGems identity, and reports
 > each dependency an advisory names as affected. Every
 > other identity, each flake input among them, is known to no advisory
