@@ -7,12 +7,15 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use headwater_core::breaking_changes::hold_back;
 use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
-use headwater_core::drive::{releases, DriveRelease, RepositoryReport};
+use headwater_core::drive::{held_back, releases, DriveRelease, RepositoryReport};
 use headwater_core::held::{Acknowledgement, Word};
 use headwater_core::report::{AdvisoryAnswered, Answered};
-use headwater_core::seams::{Advisories, Advisory, BreakingVersion, Listed, Listing, NotesAnswer};
+use headwater_core::seams::{
+    Advisories, Advisory, BreakingVersion, Listed, Listing, NotesAnswer, UnreadVersion,
+};
 use headwater_core::{derive, Identity, Options, Reading, RepositoryState, RunAccount, TagScheme};
 use proptest::prelude::*;
 use serde_json::json;
@@ -662,4 +665,207 @@ fn breaking_drive_leaves_out_a_repository_that_ignores_it() {
     let release = release(&given, "0.97.6");
     assert_eq!(release.facts["level"], json!("patch"));
     assert_eq!(release.breaking_changes, vec![]);
+}
+
+const APP: &str = "pkg:github/acme/app";
+const DAY_AGO: &str = "2026-12-14T08:00:00Z";
+const NOW: &str = "2026-12-15T08:00:00Z";
+
+/// One repository that pins app on timber's `stable`, whose head is
+/// 0.98.0, where timber could not read of it.
+struct HeldRepo<'a> {
+    name: &'a str,
+    pin: &'a str,
+    config: &'a str,
+    /// What the advisory lookup answered of the pin.
+    advised: Advisories,
+    /// When a run of the drive first could not read 0.98.0.
+    first_unread_at: &'a str,
+    breaking: &'a [&'a str],
+}
+
+impl<'a> HeldRepo<'a> {
+    fn new(name: &'a str, pin: &'a str, first_unread_at: &'a str) -> HeldRepo<'a> {
+        HeldRepo {
+            name,
+            pin,
+            config: "",
+            advised: Advisories::Read(vec![]),
+            first_unread_at,
+            breaking: &[],
+        }
+    }
+
+    /// Its report, at [`NOW`].
+    fn report(self) -> RepositoryReport {
+        let id = Identity::parse(APP).unwrap();
+        let reading = reading(
+            vec![Dependency {
+                identity: id.clone(),
+                declarations: vec![declared(
+                    "nix-flake",
+                    "flake.lock#/nodes/app",
+                    self.pin,
+                    None,
+                )],
+            }],
+            self.config,
+        );
+        let mut answers = answered("timber", &["0.98.0"]);
+        let Listing::Listed(releases) = &mut answers[0].listing else {
+            panic!("not listed")
+        };
+        releases[0].breaking_unread = vec![UnreadVersion {
+            version: "0.98.0".into(),
+            reason: "no checkout has named it".into(),
+        }];
+        releases[0].breaking = self
+            .breaking
+            .iter()
+            .map(|version| BreakingVersion {
+                version: version.to_string(),
+                notes: Some(notes_breaking("Drop --all")),
+            })
+            .collect();
+        let mut answers = BTreeMap::from([(id.clone(), answers)]);
+        let mut withheld = hold_back(&reading, &mut answers);
+        withheld.get_mut(&id).unwrap().first_unread_at = self.first_unread_at.into();
+        let advised = AdvisoryAnswered {
+            lookup: "advisories".into(),
+            version: self.pin.into(),
+            answer: self.advised,
+        };
+        let run = RunAccount {
+            held_back: withheld,
+            ..RunAccount::default()
+        };
+        assert_eq!(options().asked_at, NOW);
+        let advised = BTreeMap::from([(id, vec![advised])]);
+        RepositoryReport {
+            repository: self.name.into(),
+            report: derive(&reading, &answers, &advised, &run, &options()),
+        }
+    }
+}
+
+/// How many releases held back are due for `repo` alone, first unread now.
+fn due_at_once(advised: Advisories) -> usize {
+    let repo = HeldRepo {
+        advised,
+        ..HeldRepo::new("acme/web-app", "0.97.2", NOW)
+    };
+    held_back(&[repo.report()]).len()
+}
+
+#[test]
+fn held_back_drive_an_advisory_is_at_once() {
+    let named = HeldRepo {
+        advised: Advisories::Read(vec![ghsa_rr8g()]),
+        ..HeldRepo::new("acme/web-app", "0.97.2", NOW)
+    };
+    let read = [
+        HeldRepo::new("acme/infra", "0.97.0", NOW).report(),
+        named.report(),
+    ];
+    let given = held_back(&read);
+    assert_eq!(given.len(), 1);
+    let facts = &given[0].release.facts;
+    assert_eq!(facts["advisories"], json!(["GHSA-rr8g-9fpq-6wmg"]));
+    assert_eq!(facts["level"], "undecided");
+    assert!(releases(&read).is_empty());
+}
+
+/// Advisories that could not be read are no advisory, and are said to be
+/// unread once the day has passed.
+#[test]
+fn held_back_drive_unread_advisories_wait() {
+    let unread = || Advisories::Unreached("HTTP 502".into());
+    assert_eq!(due_at_once(unread()), 0);
+    let read = [HeldRepo {
+        advised: unread(),
+        ..HeldRepo::new("acme/web-app", "0.97.2", DAY_AGO)
+    }
+    .report()];
+    assert_eq!(held_back(&read)[0].release.facts["advisories"], "unread");
+}
+
+#[test]
+fn held_back_drive_a_withdrawn_advisory_waits() {
+    let withdrawn = Advisory {
+        withdrawn: Some("2026-12-10T00:00:00Z".into()),
+        ..ghsa_rr8g()
+    };
+    assert_eq!(due_at_once(Advisories::Read(vec![withdrawn])), 0);
+    assert_eq!(due_at_once(Advisories::Read(vec![ghsa_rr8g()])), 1);
+}
+
+#[test]
+fn held_back_drive_a_second_short_of_a_day_is_none() {
+    let read = [HeldRepo::new("acme/web-app", "0.97.2", "2026-12-14T08:00:01Z").report()];
+    assert_eq!(held_back(&read), vec![]);
+}
+
+/// The earliest of the repositories' times counts, whichever is read first.
+#[test]
+fn held_back_drive_a_day_is_given() {
+    let mut read = vec![
+        HeldRepo::new("acme/web-app", "0.97.2", NOW).report(),
+        HeldRepo::new("acme/infra", "0.97.2", DAY_AGO).report(),
+    ];
+    for _ in 0..2 {
+        let given = held_back(&read);
+        assert_eq!(given.len(), 1);
+        assert_eq!(given[0].first_unread_at, DAY_AGO);
+        assert_eq!(given[0].lookup, "timber");
+        let unread: Vec<&str> = given[0].unread.iter().map(|u| u.version.as_str()).collect();
+        assert_eq!(unread, ["0.98.0"]);
+        read.reverse();
+    }
+}
+
+#[test]
+fn held_back_drive_states_the_oldest_pin() {
+    let read = [
+        HeldRepo::new("acme/infra", "0.97.4", DAY_AGO).report(),
+        HeldRepo::new("acme/web-app", "0.97.2", DAY_AGO).report(),
+    ];
+    let given = held_back(&read);
+    assert_eq!(given.len(), 1);
+    assert_eq!(pin_of(&given[0].release), "0.97.2");
+    assert_eq!(
+        given[0].release.offered_to,
+        names(&["acme/infra", "acme/web-app"])
+    );
+}
+
+#[test]
+fn held_back_drive_stays_undecided_beside_a_known_break() {
+    let read = [HeldRepo {
+        breaking: &["0.97.5"],
+        ..HeldRepo::new("acme/web-app", "0.97.2", DAY_AGO)
+    }
+    .report()];
+    let given = held_back(&read);
+    assert_eq!(given[0].release.facts["level"], "undecided");
+    assert_eq!(given[0].release.breaking_changes[0].version, "0.97.5");
+}
+
+/// A repository that ignores the package takes no part: its older time and
+/// pin count for nothing, and where it is the only one, nothing is given.
+#[test]
+fn held_back_drive_none_where_no_repository_takes_it() {
+    let ignoring = || {
+        HeldRepo {
+            config: "[updates]\nignore = [\"pkg:github/acme/app\"]\n",
+            ..HeldRepo::new("acme/web-app", "0.97.0", DAY_AGO)
+        }
+        .report()
+    };
+    assert_eq!(held_back(&[ignoring()]), vec![]);
+    let taking = |first| HeldRepo::new("acme/infra", "0.97.2", first).report();
+    assert_eq!(held_back(&[ignoring(), taking(NOW)]), vec![]);
+    let read = [ignoring(), taking(DAY_AGO)];
+    let given = held_back(&read);
+    assert_eq!(given[0].release.offered_to, names(&["acme/infra"]));
+    assert_eq!(pin_of(&given[0].release), "0.97.2");
 }

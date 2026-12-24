@@ -13,7 +13,7 @@ use headwater::scan::{report, scan, Lookups, TimberDrive};
 use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
 use headwater_core::drive::RepositoryReport;
-use headwater_core::held::{Acknowledgement, Held, Recorded as Event, Word};
+use headwater_core::held::{Acknowledgement, Held, Recorded as Event, UnreadVersions, Word};
 use headwater_core::held::{HeldAnswer, TierScans};
 use headwater_core::notes::{MemoryNotes, Notes, NONE_KEPT};
 use headwater_core::reading::repository as repository_of;
@@ -2506,6 +2506,9 @@ impl Store for Unwritable {
             "the store at /state/stores/headwater_local: Permission denied (os error 13)".into(),
         ))
     }
+    fn unread_versions(&self, identity: &str, lookup: &str) -> Result<UnreadVersions, String> {
+        self.0.unread_versions(identity, lookup)
+    }
 }
 
 /// A held state that cannot be written never keeps the report from being
@@ -3067,6 +3070,7 @@ fn thirty_five_the_text_gives_each_tiers_scans() {
             reason: Some("Permission denied (os error 13)".into()),
         },
         acknowledgements: vec![],
+        held_back: BTreeMap::new(),
     };
     let text = render::text(&derive(
         &reading,
@@ -3584,9 +3588,21 @@ fn sluice_scan(
     notes: &dyn Notes,
     at_time: &str,
 ) -> Report {
+    sluice_scan_of(REPOSITORY, pin, answer, store, notes, at_time)
+}
+
+/// The same scan, of the repository `repository`.
+fn sluice_scan_of(
+    repository: &str,
+    pin: &str,
+    answer: Result<Value, &str>,
+    store: &dyn Store,
+    notes: &dyn Notes,
+    at_time: &str,
+) -> Report {
     report(
         &sluice_pinned_at(pin),
-        Ok(REPOSITORY),
+        Ok(repository),
         Lookups {
             github: NoGitHub,
             timber: Answering(answer.map_err(str::to_string)),
@@ -3911,4 +3927,175 @@ fn trigger_scan_names_no_event() {
     let asked: Vec<Value> = questions.try_iter().collect();
     assert_eq!(asked.len(), 1);
     assert_eq!(asked[0].get("event"), None);
+}
+
+/// The scan of `repository` at `at_time`, sluice pinned at 0.97.2, where
+/// timber cannot read 0.98.0, `stable`'s head.
+fn held_back_scan(repository: &str, store: &dyn Store, at_time: &str) -> Report {
+    let notes = MemoryNotes::default();
+    sluice_scan_of(
+        repository,
+        "0.97.2",
+        Ok(head_unread()),
+        store,
+        &notes,
+        at_time,
+    )
+}
+
+/// Since when the report's sluice is held back.
+fn first_unread(run: &Report) -> &str {
+    let sluice = dependency(run, "pkg:github/boomdrivedev/sluice");
+    &sluice.held_back.as_ref().unwrap().first_unread_at
+}
+
+#[test]
+fn held_back_scan_counts_from_the_first_run_of_the_drive() {
+    let store = Memory::default();
+    let nine = held_back_scan("acme/infra", &store, "2026-12-08T09:00:00Z");
+    assert_eq!(first_unread(&nine), "2026-12-08T09:00:00Z");
+    let fifteen = held_back_scan("acme/web-app", &store, "2026-12-08T15:00:00Z");
+    assert_eq!(first_unread(&fifteen), "2026-12-08T09:00:00Z");
+}
+
+/// A store that cannot be read.
+struct Unreadable;
+
+impl Store for Unreadable {
+    fn place(&self) -> Place {
+        Memory::default().place()
+    }
+    fn read(&self, _: &str) -> Result<(Held, Version), String> {
+        Err("no such store".into())
+    }
+    fn record(&self, _: &str, _: Version, _: &Event) -> Result<(), WriteError> {
+        Err(WriteError::Failed("no such store".into()))
+    }
+    fn unread_versions(&self, _: &str, _: &str) -> Result<UnreadVersions, String> {
+        Err("no such store".into())
+    }
+}
+
+#[test]
+fn held_back_scan_with_no_store_counts_from_now() {
+    let run = held_back_scan("acme/web-app", &Unreadable, "2026-12-08T15:00:00Z");
+    assert_eq!(first_unread(&run), "2026-12-08T15:00:00Z");
+}
+
+#[test]
+fn held_back_scan_json_gives_it() {
+    let store = Memory::default();
+    let run = held_back_scan("acme/web-app", &store, "2026-12-08T09:00:00Z");
+    let json = serde_json::to_value(&run).unwrap();
+    let held = &json["tiers"][0]["dependencies"][0]["held_back"];
+    assert_eq!(held["release"]["version"], "0.98.0");
+    assert_eq!(held["release"]["level"], "undecided");
+    assert_eq!(held["lookup"], "timber");
+    assert_eq!(held["first_unread_at"], "2026-12-08T09:00:00Z");
+    let [unread] = held["unread"].as_array().unwrap().as_slice() else {
+        panic!("{held}")
+    };
+    assert_eq!(unread["version"], "0.98.0");
+    let why = unread["reason"].as_str().unwrap();
+    assert!(why.contains("the store did not answer"), "{why}");
+}
+
+/// timber's answer about sluice: `stable` at 0.98.0, which holds no
+/// breaking change.
+fn head_read() -> Value {
+    let answer = support::stable_of("sluice", &["0.98.0"], &[("0.98.0", "## Fixes\n")]);
+    support::saying(answer, "0.98.0", json!({"answer": "ok", "value": false}))
+}
+
+/// What a capture at `at_time` offers of `repository`, sluice pinned at
+/// 0.97.2, where timber gives `answer`: each key with its level; and each
+/// package that it fails.
+fn held_back_run(
+    repository: &str,
+    answer: Value,
+    store: &dyn Store,
+    at_time: &str,
+) -> (Vec<(String, String)>, Vec<String>) {
+    let notes = MemoryNotes::default();
+    let run = headwater_boomdrive::run(&[RepositoryReport {
+        repository: repository.into(),
+        report: sluice_scan_of(repository, "0.97.2", Ok(answer), store, &notes, at_time),
+    }]);
+    let offered = run
+        .captures
+        .iter()
+        .map(|c| {
+            let level = c.offer.facts.to_json()["level"]
+                .as_str()
+                .unwrap()
+                .to_string();
+            (c.offer.key.as_str().to_string(), level)
+        })
+        .collect();
+    (offered, run.failed.into_iter().map(|f| f.what).collect())
+}
+
+const SLUICE_0_98: &str = "release/github/boomdrivedev/sluice/0.98.0";
+
+/// The offer of 0.98.0 as an ordinary release, a minor, and as one held
+/// back.
+fn ordinary() -> Vec<(String, String)> {
+    vec![(SLUICE_0_98.into(), "minor".into())]
+}
+
+fn held_back_offer() -> Vec<(String, String)> {
+    vec![(format!("{SLUICE_0_98}/held-back"), "undecided".into())]
+}
+
+#[test]
+fn held_back_run_says_nothing_of_a_read_that_failed_once() {
+    let store = Memory::default();
+    let run = |answer, at_time| held_back_run("acme/web-app", answer, &store, at_time);
+    let failed = vec!["pkg:github/boomdrivedev/sluice".to_string()];
+    assert_eq!(run(head_unread(), "2026-12-08T09:00:00Z"), (vec![], failed));
+    assert_eq!(
+        run(head_read(), "2026-12-08T10:00:00Z"),
+        (ordinary(), vec![])
+    );
+}
+
+/// The first run that could not read it was another repository's: a minute
+/// short of a day after it says nothing, and a day after it offers it.
+#[test]
+fn held_back_run_offers_it_a_day_after_another_repositorys_run() {
+    let store = Memory::default();
+    let run = |repository, at_time| held_back_run(repository, head_unread(), &store, at_time).0;
+    assert_eq!(run("acme/infra", "2026-12-08T09:00:00Z"), vec![]);
+    assert_eq!(run("acme/web-app", "2026-12-09T08:59:00Z"), vec![]);
+    assert_eq!(
+        run("acme/web-app", "2026-12-09T09:00:00Z"),
+        held_back_offer()
+    );
+}
+
+#[test]
+fn held_back_run_offers_the_ordinary_capture_once_read() {
+    let store = Memory::default();
+    let run = |answer, at_time| held_back_run("acme/web-app", answer, &store, at_time).0;
+    assert_eq!(run(head_unread(), "2026-12-08T09:00:00Z"), vec![]);
+    assert_eq!(
+        run(head_unread(), "2026-12-09T09:00:00Z"),
+        held_back_offer()
+    );
+    assert_eq!(run(head_read(), "2026-12-09T10:00:00Z"), ordinary());
+}
+
+/// Offered or not, the package fails each run while the version cannot be
+/// read, so that its source runs again.
+#[test]
+fn held_back_run_still_fails_the_package() {
+    let store = Memory::default();
+    for at_time in [
+        "2026-12-08T09:00:00Z",
+        "2026-12-09T09:00:00Z",
+        "2026-12-10T09:00:00Z",
+    ] {
+        let (_, failed) = held_back_run("acme/web-app", head_unread(), &store, at_time);
+        assert_eq!(failed, ["pkg:github/boomdrivedev/sluice"], "{at_time}");
+    }
 }

@@ -223,11 +223,17 @@ read the version. The report names the version and the reason, gives the
 last answer it holds beside them, and `headwater check` says the same under
 the pin and still passes. You have two ways out:
 
-- Clone the package's repository on that computer and run `timber status`
-  in the checkout, so that timber can read the version. The next run then
-  offers the release.
+- Clone the package's repository on that computer, run
+  `timber status --page` in the checkout, and keep the checkout there, so
+  that timber can read the version. The next run then offers the release.
 - Read what changed yourself, and move the pin by hand. A version at or
   before the pin holds nothing back.
+
+A person hears of such a release through a [capture of its
+own](/how-it-fits/#a-release-that-is-held-back): at once where an advisory
+names the pin, else once a day has passed since a run of any of the drive's
+repositories first could not read the version. It comes once for each
+version of a package, and a read that failed once says nothing.
 
 What it holds stands in headwater's store for the drive,
 `headwater_<drive>`, kept for each repository of the drive by the owner
@@ -239,7 +245,8 @@ has checked out (28, 61, 63). A scan takes its drive from `--drive`, else
 `~/.local/state/headwater`, and syncs through Boomdrive's cloud while an
 account's `host.toml` names the drive and lists `headwater` among its
 `stores`; the drive `local` never syncs. A
-scan opens the store once to read the held state and once to write its
+scan opens the store once to read the held state, once more for each
+release it holds back, to learn since when, and once to write its
 findings, and never holds it while a source answers:
 
 ```text

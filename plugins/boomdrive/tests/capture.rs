@@ -16,6 +16,10 @@ use headwater_core::{derive, Identity, Options, Reading, RepositoryState, RunAcc
 use weir_capture::{read_declarations, read_line, Line};
 use weir_pack::{check_lines, RawPlace};
 
+mod support;
+
+use support::{flake as app_flake, Repo, DAY_AGO, NOW};
+
 fn reading() -> Reading {
     let declaration = Declaration {
         description: "nix-flake".into(),
@@ -1342,4 +1346,118 @@ fn trigger_the_declaration_names_timbers() {
         declared["adapter"]["headwater"]["trigger"].as_str(),
         Some("timber")
     );
+}
+
+const APP_KEY: &str = "release/github/acme/app/0.98.0";
+
+/// `acme/web-app`, whose app at 0.97.2 is held back from 0.98.0 since
+/// `first_unread_at`.
+fn web_app(first_unread_at: &'static str) -> Repo {
+    Repo::new("acme/web-app", vec![app_flake("0.97.2")], first_unread_at)
+}
+
+/// The offers of a run over `repos`, which the pack finds no breach of.
+fn offers_over(repos: Vec<Repo>) -> Vec<weir_capture::Offer> {
+    let reports: Vec<RepositoryReport> = repos.into_iter().map(Repo::report).collect();
+    let raw = tempfile::tempdir().unwrap();
+    let lines = drive_lines(&reports, raw.path());
+    drive_offers(&lines).into_iter().cloned().collect()
+}
+
+/// A day has passed: one offer, under the ordinary key and `held-back`, its
+/// raw files under it, at level undecided, in headwater's own words, and no
+/// fact that marks it.
+#[test]
+fn held_back_capture_passes_the_pack() {
+    let given = offers_over(vec![web_app(DAY_AGO)]);
+    let [offer] = given.as_slice() else {
+        panic!("{given:?}")
+    };
+    let key = format!("{APP_KEY}/held-back");
+    assert_eq!(offer.key.as_str(), key);
+    let files = ["notes.md", "release.json", "repositories.json"];
+    assert_eq!(offer.raw, files.map(|file| format!("{key}/{file}")));
+    let facts = offer.facts.to_json();
+    assert_eq!(facts["level"], "undecided");
+    assert_eq!(facts["pin"], "0.97.2");
+    assert_eq!(facts["offered_to"], "acme/web-app");
+    assert!(!facts.to_string().contains("held"), "{facts}");
+    let excerpt = offer.excerpt.as_ref().unwrap();
+    assert_eq!(excerpt.asserted_by, "headwater");
+    assert_eq!(excerpt.position, "scan");
+    assert_eq!(excerpt.kind, weir_capture::Nature::Ask);
+    assert_eq!(
+        excerpt.assertion,
+        "app 0.98.0 is released and held back; acme/web-app pins 0.97.2."
+    );
+    assert_eq!(offers_over(vec![web_app(NOW)]), vec![]);
+}
+
+/// Two runs, two hosts, or two repositories in either order: one key.
+#[test]
+fn held_back_capture_keeps_one_key_over_runs_and_repositories() {
+    let infra = || Repo::new("acme/infra", vec![app_flake("0.97.4")], DAY_AGO);
+    for repos in [
+        vec![web_app(DAY_AGO)],
+        vec![web_app("2026-12-01T09:00:00Z")],
+        vec![web_app(DAY_AGO), infra()],
+        vec![infra(), web_app(NOW)],
+    ] {
+        let given = offers_over(repos);
+        let keys: Vec<&str> = given.iter().map(|o| o.key.as_str()).collect();
+        assert_eq!(keys, [format!("{APP_KEY}/held-back")]);
+    }
+}
+
+/// The version is read: the ordinary offer comes, under its own key, as
+/// what the versions then say, and nothing is held back.
+#[test]
+fn held_back_capture_leaves_the_ordinary_key_free() {
+    let mut read = web_app(DAY_AGO);
+    read.unread = vec![];
+    let given = offers_over(vec![read]);
+    assert_eq!(given.len(), 1);
+    assert_eq!(given[0].key.as_str(), APP_KEY);
+    assert_eq!(given[0].facts.to_json()["level"], "minor");
+}
+
+/// 0.97.5 cannot be read, and `acme/infra` is past it: one run offers
+/// 0.98.0 to it as ever, and to `acme/web-app` as held back.
+#[test]
+fn held_back_capture_beside_an_ordinary_one() {
+    let mut repos = vec![
+        web_app(DAY_AGO),
+        Repo::new("acme/infra", vec![app_flake("0.97.5")], DAY_AGO),
+    ];
+    for repo in &mut repos {
+        repo.unread[0].version = "0.97.5".into();
+    }
+    let given = offers_over(repos);
+    let offered: Vec<(&str, serde_json::Value)> = given
+        .iter()
+        .map(|o| (o.key.as_str(), o.facts.to_json()["offered_to"].clone()))
+        .collect();
+    let held = format!("{APP_KEY}/held-back");
+    assert_eq!(
+        offered,
+        [
+            (APP_KEY, "acme/infra".into()),
+            (held.as_str(), "acme/web-app".into()),
+        ]
+    );
+}
+
+#[test]
+fn held_back_capture_has_words_where_there_are_no_notes() {
+    for notes in [
+        NotesAnswer::WroteNothing,
+        NotesAnswer::Unread("lost".into()),
+    ] {
+        let mut repo = web_app(DAY_AGO);
+        repo.notes = notes;
+        let given = offers_over(vec![repo]);
+        assert!(!given[0].raw.iter().any(|file| file.ends_with("notes.md")));
+        let text = &given[0].excerpt.as_ref().unwrap().text;
+        assert!(text.contains("There are two ways out."), "{text}");
+    }
 }

@@ -39,9 +39,9 @@ ureq = { version = "3", default-features = false, features = [
   "rustls",
   "gzip",
 ] }
-# The family's shared crates, at one revision of weir's main, d9d6029e,
-# weir v0.2.2, the revision flume's main takes, whose weir-attach reads the
-# `stores` of each drive of a host.toml. It holds weir-resident's opening
+# The family's shared crates, at one revision of weir's main, 9485643a,
+# weir v0.2.2 with the mend of how weir-resident reads a process's start
+# time, whose weir-attach reads the `stores` of each drive of a host.toml. It holds weir-resident's opening
 # of a tool's store, the check of each event of a commit as the cloud
 # speaks the store, and the store's sync health: the family's limit for a
 # try of a call to a remote and a command run to it, the capture contract an
@@ -49,28 +49,28 @@ ureq = { version = "3", default-features = false, features = [
 # and the readers of a kind's package and of a policy's rules, as Flume and
 # millpond read them. It reads a package whose one kind is a statechart
 # kind, as the plugin's kind `headwater/bump` is.
-weir-bounded = { git = "https://github.com/boomdrivedev/weir", rev = "d9d6029e01f858e326396da167ea8517b31f0780" }
-weir-capture = { git = "https://github.com/boomdrivedev/weir", rev = "d9d6029e01f858e326396da167ea8517b31f0780" }
-weir-pack = { git = "https://github.com/boomdrivedev/weir", rev = "d9d6029e01f858e326396da167ea8517b31f0780" }
-weir-kinds = { git = "https://github.com/boomdrivedev/weir", rev = "d9d6029e01f858e326396da167ea8517b31f0780" }
-weir-policy = { git = "https://github.com/boomdrivedev/weir", rev = "d9d6029e01f858e326396da167ea8517b31f0780" }
+weir-bounded = { git = "https://github.com/boomdrivedev/weir", rev = "9485643a3366cf0215df4f05cbd8b484aa65cbf6" }
+weir-capture = { git = "https://github.com/boomdrivedev/weir", rev = "9485643a3366cf0215df4f05cbd8b484aa65cbf6" }
+weir-pack = { git = "https://github.com/boomdrivedev/weir", rev = "9485643a3366cf0215df4f05cbd8b484aa65cbf6" }
+weir-kinds = { git = "https://github.com/boomdrivedev/weir", rev = "9485643a3366cf0215df4f05cbd8b484aa65cbf6" }
+weir-policy = { git = "https://github.com/boomdrivedev/weir", rev = "9485643a3366cf0215df4f05cbd8b484aa65cbf6" }
 # headwater's store for each drive, opened through weir's one way for a
 # tool to open its store for a drive
 # (a-tool-opens-its-store-for-a-drive-through-weir-resident), at the
 # revision of weir's other crates.
-weir-resident = { git = "https://github.com/boomdrivedev/weir", rev = "d9d6029e01f858e326396da167ea8517b31f0780" }
+weir-resident = { git = "https://github.com/boomdrivedev/weir", rev = "9485643a3366cf0215df4f05cbd8b484aa65cbf6" }
 # The check that the store's committed Rust is what weir's generator
 # writes from `schema/`, with no weir binary and no Node
 # (each-stores-events-have-one-schema-and-one-generator).
-weir-schema = { git = "https://github.com/boomdrivedev/weir", rev = "d9d6029e01f858e326396da167ea8517b31f0780" }
+weir-schema = { git = "https://github.com/boomdrivedev/weir", rev = "9485643a3366cf0215df4f05cbd8b484aa65cbf6" }
 # The one check of each event against its version, which the generated
 # events call.
-weir-instance = { git = "https://github.com/boomdrivedev/weir", rev = "d9d6029e01f858e326396da167ea8517b31f0780" }
+weir-instance = { git = "https://github.com/boomdrivedev/weir", rev = "9485643a3366cf0215df4f05cbd8b484aa65cbf6" }
 # A host's attachment to the cloud: the accounts' host.toml, which names
 # the drives and, for each, the stores that sync, and the host's key the
 # sync's tokens are asked with
 # (a-hosts-attachment-lies-in-flumes-configuration-folder).
-weir-attach = { git = "https://github.com/boomdrivedev/weir", rev = "d9d6029e01f858e326396da167ea8517b31f0780" }
+weir-attach = { git = "https://github.com/boomdrivedev/weir", rev = "9485643a3366cf0215df4f05cbd8b484aa65cbf6" }
 # LiveStore's Rust client, its core, its schema, its sync and the sync's
 # backend in the cloud, at the source and revision that weir's workspace
 # names at the revision headwater takes weir at, afterthought's

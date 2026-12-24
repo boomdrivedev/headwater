@@ -52,13 +52,13 @@ use serde_json::Value;
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
-use crate::breaking_changes::{level, since};
+use crate::breaking_changes::{self, level, versions_not_read};
 use crate::config::Placed;
 use crate::declaration::{Dependency, Pin};
 use crate::identity::Identity;
 use crate::reading::Reading;
 use crate::report::{advisories_report, named_alike, AdvisoryAnswered, Answered};
-use crate::seams::{Advisories, BreakingVersion, Listed, Listing};
+use crate::seams::{Advisories, BreakingVersion, Listed, Listing, UnreadVersion};
 use crate::version::{Level, Order, Rules};
 
 /// One event of a repository's held state, as the core reads it: a run's
@@ -405,6 +405,72 @@ impl FoundLookup {
             reason: reason.clone(),
         })
     }
+
+    /// Each version that the lookup could not read, where it failed since a
+    /// version after the pin could not be read; none where it failed for
+    /// any other reason, or answered.
+    pub fn versions_not_read(&self) -> Vec<String> {
+        self.failure()
+            .map(|failure| versions_not_read(&failure.reason))
+            .unwrap_or_default()
+    }
+}
+
+/// What the drive's store holds of the versions of one identity that one
+/// release lookup could not read, over every repository of the drive.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct UnreadVersions {
+    /// Each version that a run could not read, with that run.
+    pub runs: BTreeSet<UnreadRun>,
+    /// The lookup's last answer for each repository that has one.
+    pub answers: BTreeMap<String, HeldAnswer>,
+}
+
+/// One version that one run, of one repository, could not read.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct UnreadRun {
+    pub repository: String,
+    pub version: String,
+    /// When the lookup was asked, in RFC 3339.
+    pub asked_at: String,
+}
+
+/// When a run of the drive first could not read one of `unread`, by what
+/// its store holds, `reads`: the earliest such run that no later answer
+/// followed, and `now`, this run's own time, where there is none before it.
+/// An answer follows a run where it was asked at a pin older than the
+/// version and lists a release at or past it, since a run that could not
+/// read the version would have held that release back.
+pub fn since(rules: Rules, unread: &[UnreadVersion], reads: &UnreadVersions, now: &str) -> String {
+    let names = |run: &UnreadRun| {
+        unread.iter().any(|u| {
+            u.version == run.version || rules.order(&u.version, &run.version) == Order::Same
+        })
+    };
+    let followed = |run: &UnreadRun| {
+        reads.answers.values().any(|answer| {
+            compare(&answer.asked_at, &run.asked_at) == Ordering::Greater
+                && answer
+                    .pin
+                    .as_deref()
+                    .is_some_and(|pin| rules.order(pin, &run.version) == Order::Older)
+                && answer.releases.iter().any(|l| {
+                    matches!(
+                        rules.order(&l.version, &run.version),
+                        Order::Newer | Order::Same
+                    )
+                })
+        })
+    };
+    reads
+        .runs
+        .iter()
+        .filter(|run| time_of(&run.asked_at).is_some() && names(run) && !followed(run))
+        .map(|run| run.asked_at.as_str())
+        .chain([now])
+        .min_by(|a, b| compare(a, b))
+        .unwrap_or(now)
+        .to_string()
 }
 
 impl Held {
@@ -531,7 +597,7 @@ impl HeldAnswer {
                     )
                 })
                 .map(|l| Listed {
-                    breaking: since(rules, now, &l.version, &l.breaking)
+                    breaking: breaking_changes::since(rules, now, &l.version, &l.breaking)
                         .into_iter()
                         .cloned()
                         .collect(),
@@ -848,7 +914,7 @@ fn found_release(rules: Rules, pin: Option<&str>, listed: &Listed) -> FoundRelea
         .filter(|pin| rules.order(&listed.version, pin) != Order::Same)
         .map(|pin| level(rules, pin, &listed.version, prerelease, &listed.breaking));
     let breaking: Vec<&str> = pin
-        .map(|pin| since(rules, pin, &listed.version, &listed.breaking))
+        .map(|pin| breaking_changes::since(rules, pin, &listed.version, &listed.breaking))
         .into_iter()
         .flatten()
         .map(|b| b.version.as_str())

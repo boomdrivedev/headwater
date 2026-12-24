@@ -13,7 +13,7 @@ use std::sync::Mutex;
 
 use serde::Serialize;
 
-use crate::held::{Held, Recorded};
+use crate::held::{Held, Recorded, UnreadRun, UnreadVersions};
 
 #[cfg(feature = "suite")]
 pub mod suite;
@@ -61,6 +61,11 @@ pub trait Store {
     /// `event` recorded for `repository`, whole, only where its held state
     /// is still at `read`; an event naming another repository is refused.
     fn record(&self, repository: &str, read: Version, event: &Recorded) -> Result<(), WriteError>;
+    /// The versions of `identity` that `lookup` could not read, over every
+    /// repository of the drive: each run that could not, and the lookup's
+    /// last answer for each repository; `Err` with why where the store
+    /// cannot be read.
+    fn unread_versions(&self, identity: &str, lookup: &str) -> Result<UnreadVersions, String>;
 }
 
 /// The fake: each repository's events, kept in memory, each read folding
@@ -131,5 +136,43 @@ impl Store for Memory {
         }
         recorded.push(event.clone());
         Ok(())
+    }
+
+    fn unread_versions(&self, identity: &str, lookup: &str) -> Result<UnreadVersions, String> {
+        let events = self.events.lock().map_err(|e| e.to_string())?;
+        let mut unread = UnreadVersions::default();
+        for (repository, recorded) in events.iter() {
+            let mut held = Held::default();
+            for event in recorded {
+                held.apply(event);
+                let Recorded::Scanned(findings) = event else {
+                    continue;
+                };
+                let asked = findings
+                    .dependencies
+                    .iter()
+                    .filter(|found| found.scanned.is_some() && found.identity == identity)
+                    .flat_map(|found| &found.lookups)
+                    .filter(|asked| asked.lookup == lookup);
+                for asked in asked {
+                    for version in asked.versions_not_read() {
+                        unread.runs.insert(UnreadRun {
+                            repository: repository.clone(),
+                            version,
+                            asked_at: asked.asked_at.clone(),
+                        });
+                    }
+                }
+            }
+            let answer = held
+                .identities
+                .get(identity)
+                .and_then(|held| held.lookups.get(lookup))
+                .and_then(|held| held.answer.clone());
+            unread
+                .answers
+                .extend(answer.map(|answer| (repository.clone(), answer)));
+        }
+        Ok(unread)
     }
 }
