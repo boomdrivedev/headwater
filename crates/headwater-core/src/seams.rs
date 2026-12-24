@@ -88,6 +88,11 @@ pub struct ChannelHeld {
     /// The bump's alone, as the moves are.
     #[serde(skip)]
     pub notes: ComponentNotes,
+    /// Each version of the component of which timber could not read whether
+    /// it holds a breaking change, by which the check says why a newer
+    /// version is not offered.
+    #[serde(skip)]
+    pub breaking_unread: Vec<UnreadVersion>,
 }
 
 /// The notes of each version of one component, whether or not a channel
