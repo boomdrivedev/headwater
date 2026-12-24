@@ -23,12 +23,19 @@
 //! its branch is at another commit ([`Planned::nothing_left`]). Such a one
 //! holds back no other, and a bump of such ones alone exits 4.
 //!
+//! Where the merge queue found the place in conflict with a revision of its
+//! base, the bump first merges that revision, with the base's copy of each
+//! file that its own moves changed, and then moves each dependency again
+//! ([`take_in`]). A conflict in anything else is left as it was, for an
+//! agent, at exit 5. It never rebases.
+//!
 //! It runs no text the parameters carry: their `move` is read as nothing,
 //! and a version holds only characters a shell reads as text, so each
 //! move it runs is headwater's own words
 //! (`headwaters-plugin-carries-the-whole-update-path-as-one-package`).
 
 use std::cmp::Ordering;
+use std::collections::BTreeSet;
 use std::fmt;
 use std::io::Write;
 use std::path::Path;
@@ -751,11 +758,13 @@ pub struct Outcome {
     pub end: End,
 }
 
-/// The end of a bump: refused with its words, running nothing, or each
-/// planned dependency's outcome, in the plan's order.
+/// The end of a bump: refused with its words, running nothing; a conflict
+/// left to an agent, with why, planning nothing; or each planned
+/// dependency's outcome, in the plan's order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ended {
     Refused(String),
+    Contested(String),
     Ran(Vec<Outcome>),
 }
 
@@ -763,10 +772,14 @@ pub enum Ended {
 /// the kind `headwater/bump` reads.
 const NOTHING_LEFT: u8 = 4;
 
+/// The exit of a bump that leaves a conflict to an agent, which the kind
+/// `headwater/bump` reads.
+const CONTESTED: u8 = 5;
+
 impl Ended {
     fn outcomes(&self) -> &[Outcome] {
         match self {
-            Ended::Refused(_) => &[],
+            Ended::Refused(_) | Ended::Contested(_) => &[],
             Ended::Ran(outcomes) => outcomes,
         }
     }
@@ -783,8 +796,10 @@ impl Ended {
     /// 4, that nothing is left to do, then the count.
     pub fn lines(&self) -> Vec<String> {
         let mut lines = Vec::new();
-        if let Ended::Refused(words) = self {
-            lines.push(format!("refused {words}"));
+        match self {
+            Ended::Refused(words) => lines.push(format!("refused {words}")),
+            Ended::Contested(why) => lines.push(format!("left to an agent: {why}")),
+            Ended::Ran(_) => {}
         }
         for Outcome { planned, end } in self.outcomes() {
             let Planned {
@@ -851,13 +866,16 @@ impl Ended {
         lines
     }
 
-    /// The bump's exit: 2 refused; else 1 where a dependency that still has
+    /// The bump's exit: 2 refused; 5 where it left a conflict to an agent;
+    /// else 1 where a dependency that still has
     /// something to do was not moved; else 3 where a moved one's steps are
     /// not none; else 4 where none moved, nothing being left to do for any;
     /// else 0.
     pub fn exit(&self) -> u8 {
-        if matches!(self, Ended::Refused(_)) {
-            return 2;
+        match self {
+            Ended::Refused(_) => return 2,
+            Ended::Contested(_) => return CONTESTED,
+            Ended::Ran(_) => {}
         }
         let outcomes = self.outcomes();
         if outcomes.iter().any(|o| matches!(o.end, End::NotMoved(_))) {
@@ -872,6 +890,247 @@ impl Ended {
     }
 }
 
+/// The variable in which Flume gives a command of a place whose submission
+/// is in conflict the base's revision that the merge queue tested against.
+pub const CONFLICT_REVISION: &str = "FLUME_CONFLICT_REVISION";
+
+/// Why the bump took no revision in, and so plans nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Stopped {
+    /// The revision or the checkout is refused, with these words.
+    Refused(String),
+    /// The conflict is not the bump's own, and why. The branch and the
+    /// tracked files are as they were.
+    Contested(String),
+}
+
+impl From<Stopped> for Ended {
+    fn from(stopped: Stopped) -> Ended {
+        match stopped {
+            Stopped::Refused(words) => Ended::Refused(words),
+            Stopped::Contested(why) => Ended::Contested(why),
+        }
+    }
+}
+
+/// Merges `revision`, the base's that the bump's change conflicts with, into
+/// the branch of the checkout at `checkout`, and commits the merge; nothing
+/// where the branch holds it already. The merge holds the base's copy of
+/// each file that a move's commit on the branch changed, in conflict or not,
+/// since a file merged cleanly can hold a move's claim without its pin. Each
+/// move is then to run again, from the base's pins. It says to `out` what it
+/// did.
+///
+/// It stops, for an agent, where that would lose or cannot settle something:
+/// another file is in conflict, a moved file holds a change that no move
+/// made, or the revision holds no such file.
+pub fn take_in(checkout: &Path, revision: &str, out: &mut dyn Write) -> Result<(), Stopped> {
+    let full = matches!(revision.len(), 40 | 64) && revision.chars().all(|c| c.is_ascii_hexdigit());
+    if !full {
+        return Err(Stopped::Refused(format!(
+            "{CONFLICT_REVISION}: {revision:?} is no full commit id"
+        )));
+    }
+    unchanged(checkout).map_err(Stopped::Refused)?;
+    // The bump ends no merge that it did not begin.
+    if merging(checkout) {
+        return Err(Stopped::Refused(
+            "the checkout: a merge is under way in it".to_string(),
+        ));
+    }
+    let short = &revision[..12];
+    let contested = |why: String| Stopped::Contested(format!("the conflict with {short}: {why}"));
+
+    git(checkout, &["rev-list", "-1", revision]).map_err(contested)?;
+    let base = git(checkout, &["merge-base", "HEAD", revision])
+        .map_err(|_| contested("the branch shares no commit with it".to_string()))?;
+    let base = base.trim();
+    if base.eq_ignore_ascii_case(revision) {
+        let _ = writeln!(out, "took in nothing: the branch holds {short} already");
+        return Ok(());
+    }
+    let files = moved_files(checkout, base, revision).map_err(contested)?;
+    let merged = merge(checkout, revision, &files)
+        .and_then(|()| {
+            let mut body = "The base's copy of each file that the bump moved:\n".to_string();
+            for file in &files {
+                body.push('\n');
+                body.push_str(file);
+            }
+            let subject = format!("chore(deps): take in {short} after a conflict");
+            commit(checkout, "the merge", &subject, &body)
+                .map_err(|why| format!("its merge's commit failed: {why}"))
+        })
+        .map_err(|why| {
+            if !merging(checkout) {
+                return contested(why);
+            }
+            contested(match git(checkout, &["merge", "--abort"]) {
+                Ok(_) => why,
+                Err(failed) => format!("{why}; ending the merge: {failed}"),
+            })
+        })?;
+    let files: Vec<&str> = files.iter().map(String::as_str).collect();
+    let _ = writeln!(
+        out,
+        "took in {short}: the base's copy of {}",
+        if files.is_empty() {
+            "no file, since no move is on the branch".to_string()
+        } else {
+            files.join(", ")
+        }
+    );
+    if let Some(hook) = merged {
+        let _ = writeln!(out, "not as merged {short}: {hook}");
+    }
+    Ok(())
+}
+
+/// Each file that a move's commit changed, of the commits from `base` up to
+/// the branch's head; or why the base's copy at `revision` cannot take the
+/// place of one. A file's copy at the head is a move's own where it is the
+/// one that the last such commit left, or the one of `base`.
+fn moved_files(checkout: &Path, base: &str, revision: &str) -> Result<BTreeSet<String>, String> {
+    let since = format!("{base}..HEAD");
+    let log = git(
+        checkout,
+        &[
+            "log",
+            "--no-merges",
+            "--topo-order",
+            "--no-show-signature",
+            "--format=%H %s",
+            &since,
+        ],
+    )?;
+    let moves = log
+        .lines()
+        .filter_map(|line| line.split_once(' '))
+        .filter(|(_, subject)| is_move_subject(subject));
+    let mut files = BTreeSet::new();
+    let mut unfit = Vec::new();
+    // The newest commit comes first, so a file is met at its last move.
+    for (commit, _) in moves {
+        let changed = git(
+            checkout,
+            &[
+                "diff-tree",
+                "--no-commit-id",
+                "--name-only",
+                "--no-renames",
+                "-r",
+                "-z",
+                commit,
+            ],
+        )?;
+        for file in paths(&changed) {
+            if files.contains(&file) {
+                continue;
+            }
+            let head = copy_at(checkout, "HEAD", &file)?;
+            if head != copy_at(checkout, commit, &file)? && head != copy_at(checkout, base, &file)?
+            {
+                unfit.push(format!("{file} holds a change that no move made"));
+            } else if !copy_at(checkout, revision, &file)?.contains(" blob ") {
+                unfit.push(format!("{file} is no file in the base now"));
+            }
+            files.insert(file);
+        }
+    }
+    if unfit.is_empty() {
+        Ok(files)
+    } else {
+        Err(unfit.join("; "))
+    }
+}
+
+/// What the tree of `commit` holds at `file`, its mode, type and object, as
+/// git lists them; empty where it holds nothing there.
+fn copy_at(checkout: &Path, commit: &str, file: &str) -> Result<String, String> {
+    git(
+        checkout,
+        &["ls-tree", "--full-tree", "-z", commit, "--", file],
+    )
+}
+
+/// Begins the merge of `revision`, and settles it with the base's copy of
+/// each of `files`, which leaves it to be committed; or says why not, with
+/// the merge under way where git began one.
+fn merge(checkout: &Path, revision: &str, files: &BTreeSet<String>) -> Result<(), String> {
+    let began = git(
+        checkout,
+        &["merge", "--no-ff", "--no-squash", "--no-commit", revision],
+    );
+    if !merging(checkout) {
+        return Err(began
+            .err()
+            .unwrap_or_else(|| "git began no merge".to_string()));
+    }
+    let conflicts = git(
+        checkout,
+        &[
+            "diff",
+            "--name-only",
+            "--no-relative",
+            "--diff-filter=U",
+            "-z",
+        ],
+    )?;
+    let conflicts = paths(&conflicts);
+    let others: Vec<String> = conflicts
+        .iter()
+        .filter(|file| !files.contains(*file))
+        .map(|file| format!("{file} is in conflict, and no move changed it"))
+        .collect();
+    if !others.is_empty() {
+        return Err(others.join("; "));
+    }
+    // git names no conflict where it failed for another reason.
+    if let (Err(why), true) = (began, conflicts.is_empty()) {
+        return Err(why);
+    }
+    // With no path after it, `git checkout <revision> --` would move the
+    // checkout itself.
+    if files.is_empty() {
+        return Ok(());
+    }
+    let mut args = vec!["checkout", revision, "--"];
+    let specs: Vec<String> = files.iter().map(|f| format!(":(top,literal){f}")).collect();
+    args.extend(specs.iter().map(String::as_str));
+    git(checkout, &args).map(|_| ())
+}
+
+/// Whether a merge is under way in the checkout.
+fn merging(checkout: &Path) -> bool {
+    git(
+        checkout,
+        &["rev-parse", "--quiet", "--verify", "MERGE_HEAD"],
+    )
+    .is_ok()
+}
+
+/// The paths that git gave with `-z`.
+fn paths(given: &str) -> Vec<String> {
+    given
+        .split('\0')
+        .filter(|path| !path.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// Refuses a checkout whose tracked files hold changes, so that each commit
+/// of the bump holds its own change alone.
+fn unchanged(checkout: &Path) -> Result<(), String> {
+    match changed(checkout) {
+        Err(why) => Err(format!("the checkout: {why}")),
+        Ok(paths) if !paths.is_empty() => Err(format!(
+            "the checkout: its tracked files hold changes its commit does not: {}",
+            paths.join(", ")
+        )),
+        Ok(_) => Ok(()),
+    }
+}
+
 /// Runs `plan` in the checkout at `checkout`, each move's output passed to
 /// `out`. A checkout whose tracked files hold changes is refused, so each
 /// commit holds its own dependency's move alone. Each dependency that
@@ -879,15 +1138,8 @@ impl Ended {
 /// changed; one that does not has those files restored to the last
 /// commit.
 pub fn run(plan: &Plan, checkout: &Path, out: &mut dyn Write) -> Ended {
-    match changed(checkout) {
-        Err(why) => return Ended::Refused(format!("the checkout: {why}")),
-        Ok(paths) if !paths.is_empty() => {
-            return Ended::Refused(format!(
-                "the checkout: its tracked files hold changes its commit does not: {}",
-                paths.join(", ")
-            ))
-        }
-        Ok(_) => {}
+    if let Err(why) = unchanged(checkout) {
+        return Ended::Refused(why);
     }
     // Where a restore fails, the tracked files hold a change no later
     // commit may take in, so no later dependency is moved.
@@ -932,7 +1184,7 @@ pub fn run(plan: &Plan, checkout: &Path, out: &mut dyn Write) -> Ended {
 /// the checkout after the moves, to be its release, neither older nor
 /// newer, and commits the tracked files the moves changed; or says why not.
 /// It gives what a git hook of the repository changed as it committed,
-/// where one did ([`not_as_moved`]).
+/// where one did ([`commit`]).
 fn carry(
     planned: &Planned,
     moves: &[String],
@@ -982,28 +1234,58 @@ fn carry(
         },
     }
     git(checkout, &["add", "--update"])?;
-    let made = git(checkout, &["write-tree"]);
-    let subject = format!(
+    commit(
+        checkout,
+        "its moves",
+        &move_subject(planned),
+        &moves.join("\n"),
+    )
+    .map_err(|why| format!("its commit failed: {why}"))
+}
+
+/// The subject of the commit that moves `planned`.
+fn move_subject(planned: &Planned) -> String {
+    format!(
         "{}(deps): bump {} from {} to {}",
         planned.commit,
         planned.name,
         planned.pin.as_deref().unwrap_or("unknown"),
         planned.version
-    );
-    git(
-        checkout,
-        &["commit", "--quiet", "-m", &subject, "-m", &moves.join("\n")],
     )
-    .map_err(|why| format!("its commit failed: {why}"))?;
-    Ok(not_as_moved(checkout, made))
+}
+
+/// Whether `subject` has the form that [`move_subject`] writes. A name may
+/// hold a space; a pin and a version hold none.
+fn is_move_subject(subject: &str) -> bool {
+    let word = |text: &str| !text.is_empty() && !text.contains(char::is_whitespace);
+    [CommitType::Fix, CommitType::Feat, CommitType::Chore]
+        .iter()
+        .find_map(|of| subject.strip_prefix(&format!("{of}(deps): bump ")))
+        .and_then(|rest| rest.rsplit_once(" to "))
+        .and_then(|(rest, version)| Some((rest.rsplit_once(" from ")?, version)))
+        .is_some_and(|((name, pin), version)| !name.trim().is_empty() && word(pin) && word(version))
+}
+
+/// Commits what the index holds, which `made_by` made, as each commit of
+/// the bump is made. It gives what a git hook of the repository changed as
+/// it committed, where one did ([`not_as_made`]).
+fn commit(
+    checkout: &Path,
+    made_by: &str,
+    subject: &str,
+    body: &str,
+) -> Result<Option<String>, String> {
+    let made = git(checkout, &["write-tree"]);
+    git(checkout, &["commit", "--quiet", "-m", subject, "-m", body])?;
+    Ok(not_as_made(checkout, made_by, made))
 }
 
 /// What a git hook of the repository changed as the bump committed the tree
-/// `made`: the files that the commit holds otherwise, and the tracked files
-/// it left changed; or that they could not be read. None where the commit
-/// and the checkout are what the moves made. The bump mends nothing, since
-/// a hook's change is the repository's own.
-fn not_as_moved(checkout: &Path, made: Result<String, String>) -> Option<String> {
+/// `made`, which `made_by` made: the files that the commit holds otherwise,
+/// and the tracked files it left changed; or that they could not be read.
+/// None where the commit and the checkout are that tree. The bump mends
+/// nothing, since a hook's change is the repository's own.
+fn not_as_made(checkout: &Path, made_by: &str, made: Result<String, String>) -> Option<String> {
     let read = made.and_then(|made| {
         let committed = git(
             checkout,
@@ -1021,8 +1303,11 @@ fn not_as_moved(checkout: &Path, made: Result<String, String>) -> Option<String>
         }
     };
     let parts: Vec<String> = [
-        ("its commit differs from its moves in", committed),
-        ("the checkout holds a change not committed in", left),
+        (format!("its commit differs from {made_by} in"), committed),
+        (
+            "the checkout holds a change not committed in".to_string(),
+            left,
+        ),
     ]
     .into_iter()
     .filter(|(_, files)| !files.is_empty())
@@ -1063,5 +1348,41 @@ fn git(checkout: &Path, args: &[&str]) -> Result<String, String> {
             args[0],
             String::from_utf8_lossy(&ran.stderr).trim()
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What writes a move's subject and what reads it hold to each other:
+    /// each type, a name with a space, and a pin that is unknown.
+    #[test]
+    fn made_again_subject_reads_as_written() {
+        for commit in [CommitType::Fix, CommitType::Feat, CommitType::Chore] {
+            for name in ["forge", "acme build tools", "@acme/from to"] {
+                for pin in [Some("1.4.0".to_string()), None] {
+                    let planned = Planned {
+                        identity: Identity::parse("pkg:github/acme/forge").unwrap(),
+                        name: name.into(),
+                        pin,
+                        version: "1.5.0".into(),
+                        rules: Rules::Semver,
+                        steps: Steps::None,
+                        verdict: Verdict::Met,
+                        commit,
+                    };
+                    let subject = move_subject(&planned);
+                    assert!(is_move_subject(&subject), "{subject}");
+                }
+            }
+        }
+        for other in [
+            "chore(deps): take in 4f2a91c0b7de after a conflict",
+            "fix(app): bump forge from 1.4.0 to 1.5.0",
+            "chore(deps): bump forge from 1.4.0 to 1.5.0 and mend the app",
+        ] {
+            assert!(!is_move_subject(other), "{other}");
+        }
     }
 }

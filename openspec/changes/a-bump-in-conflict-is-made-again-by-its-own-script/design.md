@@ -66,7 +66,8 @@ pub fn take_in(checkout: &Path, revision: &str, out: &mut dyn Write) -> Result<(
 ```
 
 `Refused` becomes `Ended::Refused`, exit 2: a value that is not 40 or 64
-hexadecimal digits, or a checkout with changes, by the same `changed`.
+hexadecimal digits, or a checkout with changes, by the same `changed`,
+or one in which a merge is under way.
 `Contested` becomes the new `Ended::Contested`, exit 5. `take_in` writes
 one line of what it did to `out`, so `Ended::Ran` stays as it is:
 
@@ -141,8 +142,9 @@ it does today. Paths are read with `-z`.
 
 ### D6. Each commit is made at one place
 
-`commit(checkout, subject, body)` holds the one `git commit` of the crate,
-and the read-back of the tree that the first change adds. `carry` and
+`commit(checkout, made_by, subject, body)` holds the one `git commit` of the
+crate, and the read-back of the tree that the first change adds; `made_by` is
+the words that the read-back's line gives for what made the tree. `carry` and
 `take_in` both call it. A later change gives it the versions taken and the
 tree, and both commits then carry the trailers.
 

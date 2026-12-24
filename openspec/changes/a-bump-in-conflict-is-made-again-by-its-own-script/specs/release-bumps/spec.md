@@ -8,7 +8,8 @@ Where `FLUME_CONFLICT_REVISION` names a revision, the bump SHALL merge it
 into the checkout's branch, and commit the merge, before it reads the
 checkout or asks a channel. It SHALL merge nothing where the branch holds
 the revision already, or where the variable is absent. It SHALL refuse a
-value that is no full commit id, exiting 2
+value that is no full commit id, and a checkout in which a merge is under
+way, exiting 2
 (`a-bump-holds-one-version-and-its-script-makes-it-again-on-a-conflict`).
 
 #### Scenario: Two tools in one lock file
@@ -30,6 +31,11 @@ value that is no full commit id, exiting 2
 
 - **WHEN** `FLUME_CONFLICT_REVISION` is `--abort`, empty, or `main`
 - **THEN** the bump exits 2, naming the variable, and changes nothing
+
+#### Scenario: A merge under way
+
+- **WHEN** the bump runs with the base's revision in a checkout where someone's merge waits for its commit, with no tracked file changed
+- **THEN** the bump exits 2, and that merge is still under way
 
 ### Requirement: The merge holds the base's copy of each file that the bump moved
 
