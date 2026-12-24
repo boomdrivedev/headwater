@@ -46,7 +46,8 @@ Each decision below lists its options, the one taken first.
 do for a dependency, and none where something is. `Plan::nothing_left` is
 true where it answers for each dependency. The cases are three:
 
-1. `Verdict::Met`: the checkout pins the version named, or a newer one.
+1. `Verdict::Met`: the checkout pins the version named, or a newer one, and
+   D2 names no version.
 2. `Verdict::MovedBack`: the channel moved back from the version, wherever
    it is now.
 3. `Verdict::MovedOn`: the branch's head is a commit that the launch does
@@ -67,6 +68,13 @@ Where the channel holds none of the versions named, the verdict is
 `MovedBack` only where the channel once held each of them that is newer than
 the pin. Where it never held one, the bump names that one and exits 1. No
 capture offers such a version, so its launch or its channel's name is wrong.
+
+The same holds where the channel holds an older version named and the pin is
+at it or past it: a version named that the pin has not reached, and that the
+channel never held, is named, and the bump exits 1. A version that the rules
+cannot order against the pin is one that the pin has not reached. So a bump
+that moved to the held version, and is made again after a conflict in which
+the base took that same version, goes to an agent.
 
 ### D3. Such a dependency holds back no other
 

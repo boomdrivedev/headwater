@@ -104,7 +104,9 @@ parameters carry, its `move` among them (66;
 
 The bump SHALL move nothing for a dependency whose pin in the checkout is
 the release it would move to or newer than it, by the dependency's
-version rules, and SHALL say that the checkout pins it.
+version rules, and SHALL say that the checkout pins it. The one exception
+is a dependency on a timber channel that never held another version named,
+one that the pin has not reached: the bump SHALL name it not moved.
 
 #### Scenario: sluice moved already
 
@@ -322,6 +324,9 @@ Where a dependency on a timber channel is pinned at the version that the
 bump would move to, or newer, by its version rules, the bump SHALL meet
 it and move nothing, wherever the channel's head is
 (`no-pin-goes-back-with-a-channel-and-a-fix-goes-out-as-a-new-version`).
+The one exception is where the parameters also name a version that the pin
+has not reached and the channel never held: the bump SHALL still move
+nothing, and SHALL name the dependency not moved.
 
 #### Scenario: A channel moved back
 
@@ -416,8 +421,9 @@ of one release and for one that gathered several
 A channel SHALL count as holding a version where it moved to it, and has
 not moved since to an older one without taking it again. The bump SHALL
 leave out each version named that the channel does not hold. Where that
-leaves none and the pin is older, it SHALL name the dependency not moved,
-saying whether the channel moved back from the version or never held it
+leaves none newer than the pin, it SHALL name as not moved a dependency
+with a version named that the channel never held and that is not known to
+be the pin or older
 (`dependency-channels-are-named-in-headwater-and-checked-in-the-merge-gate`).
 
 #### Scenario: A version the channel moved back from
@@ -439,6 +445,21 @@ saying whether the channel moved back from the version or never held it
 
 - **WHEN** the checkout pins sluice at 0.97.2, the parameters name sluice 0.98.0, which only `beta` held, and `stable`'s head is 0.97.5
 - **THEN** the bump names sluice not moved, saying that `stable` never held 0.98.0 and that its head is 0.97.5
+
+#### Scenario: A version never held beside one in place
+
+- **WHEN** the checkout pins forge at 1.4.0, the parameters name forge 1.4.0, which is `stable`'s head, and 1.5.0, which `stable` never held
+- **THEN** the bump names forge not moved, saying that `stable` never held 1.5.0 and that its head is 1.4.0, and exits 1
+
+#### Scenario: A version left beside one in place
+
+- **WHEN** the checkout pins forge at 1.4.0, the parameters name forge 1.4.0 and 1.5.0, and `stable` moved to 1.4.0, to 1.5.0 and back to 1.4.0
+- **THEN** the bump says that the checkout pins forge at 1.4.0, and exits 4
+
+#### Scenario: A version never held that has no order with the pin
+
+- **WHEN** the checkout pins forge at 1.4.0, the parameters name forge 1.4.0, which is `stable`'s head, and then `nightly`, which `stable` never held
+- **THEN** the bump names forge not moved, saying that `stable` never held `nightly`, and exits 1
 
 ### Requirement: A pin at the version named is met with no question
 
