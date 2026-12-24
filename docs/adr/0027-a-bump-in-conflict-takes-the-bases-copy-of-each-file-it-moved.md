@@ -49,8 +49,11 @@ changes, and one in which a merge is under way, each at exit 2.
 
 ### D2. The files that the bump moved are read from its commits
 
-They are the files of each commit since the merge base whose subject has the
-form `<type>(deps): bump <name> from <pin> to <version>`. The merge holds
+They are the files of each commit whose subject has the form
+`<type>(deps): bump <name> from <pin> to <version>`, of those that descend
+from the merge base, which is the base's revision last taken in. A move made
+before that revision came in is not read, since it began from an older
+base's copy. The merge holds
 the base's copy of all of them, in conflict or not. git can merge
 `flake.nix` cleanly and find only `flake.lock` in conflict. With the lock
 alone taken back, the claim would be new and its pin old, and the move's
@@ -64,13 +67,18 @@ edit of the claim would match nothing.
 
 ### D3. A repair is found by content
 
-The base's copy replaces a file whole. So the head's copy of each such file
-must be the one that the last move's commit to change it left, or the one of
-the merge base. Any other copy holds a change that no move made, and the
-bump exits 5. A repair that was taken back counts for nothing.
+The base's copy replaces a file whole. So a move's commit is the bump's own
+only where the copy of each file that it began from is the one that an
+earlier move left, or the one of the merge base: a move made on top of a
+repair holds the repair in its own copy. And the head's copy must be the one
+that the last move left, or the one of the merge base. Any other copy holds
+a change that no move made, and the bump exits 5. A repair that was taken
+back before the next move counts for nothing.
 
 - Not taken: the base's copy whatever the file holds. A step by hand that an
   agent carried there can be lost with every check passing.
+- Not taken: the head's copy alone, held to the last move's. It misses a
+  repair that a later move was made on top of.
 
 ### D4. Whether the branch has a change of its own is Flume's to read
 
@@ -116,5 +124,7 @@ lock can name it yet.
 - Bad: a person's commit with the bump's own subject counts as a move, so
   what else it changed in a moved file is lost under the base's copy. The
   output names each file taken.
+- Bad: where an agent resolved a merge to other than the base's copy, and a
+  move followed, the next conflict goes to an agent too, a repair or not.
 - Bad: where a move's notes name a step by hand, the bump made again exits 3
   and `carry` runs again, though the first agent settled the step.
