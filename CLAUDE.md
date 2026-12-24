@@ -44,7 +44,11 @@ dependency has nothing left to do where the checkout pins its version or a
 newer one, where its channel moved back from the version, or where its
 branch is at another commit; a bump of such ones alone exits 4, which the
 kind `headwater/bump@2` ends with nothing submitted and no agent, on Flume
-v0.66.1 or later (record 0026). The
+v0.66.1 or later (record 0026). A bump in conflict is made again by its own
+script: it merges the revision that `FLUME_CONFLICT_REVISION` names, with the
+base's copy of each file that its moves changed, and moves each dependency
+again, and it leaves any other conflict to the agent of `fix`, at exit 5
+(record 0027). The
 timber lookup asks the host's timber its question `versions`, on its
 socket, about the checkout's drive (record 0025). A dependency on a branch is
 pinned at the commit its locks record; a scan asks the branch lookup,

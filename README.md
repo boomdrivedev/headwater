@@ -99,7 +99,9 @@ headwater check                                # each pin held to its dependency
   launch names, though the channel is at a newer one, and never back; it
   leaves out a version the channel moved back from or never held; and it
   names each step by hand that the notes of any version published since the
-  pin, up to that one, ask for. It moves a flake input pinned at a tag to
+  pin, up to that one, ask for. A bump in conflict with its base is made
+  again by its own script, which takes the base's copy of each file that it
+  moved and moves each dependency again. It moves a flake input pinned at a tag to
   the tag of the version, and a tool's archive inputs with it, in one
   commit. The commit is a `chore(deps)`, unless the
   entry that names the channel gives another type, `commit = "fix"` or

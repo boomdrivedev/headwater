@@ -136,11 +136,15 @@ the place lands with no agent. Where it exits 4, no agent starts either:
 the place holds no change against its base, so Flume submits nothing, ends
 the place and tells the launcher that nothing was left to do. Where an
 agent's repair is still in the place's files, they differ from the base's,
-and Flume submits the place. Any other end reaches the agent stage
-`carry`, which finds each step met by what the place already takes in,
+and Flume submits the place. Any other end but exit 5 reaches the agent
+stage `carry`, which finds each step met by what the place already takes in,
 carries it in the change, or asks the drive's ops. A submission that the
 merge queue fails reaches the agent stage `fix`, which mends the change.
-The kind's statechart says so:
+
+A submission in conflict with its base goes back to `move`, where the
+[bump runs again](/how-it-works/) on the revision that Flume gives it. A
+sixth submission in conflict goes to `fix` instead, and so does a conflict
+that the bump leaves to an agent, with exit 5. The kind's statechart says so:
 
 ```toml
 [kinds.bump.regions.main]
@@ -148,10 +152,11 @@ initial = "move"
 
 [kinds.bump.regions.main.states.move]
 machine = "command"
-params = { command = ["headwater", "bump", "{{params}}"], max_send_backs = 1 }
+params = { command = ["headwater", "bump", "{{params}}"], max_send_backs = 6 }
 transitions = [
   { when = { final = "passed" }, to = "landing" },
   { when = { ev = "stage.exit", is = 4 }, to = "landing" },
+  { when = { ev = "stage.exit", is = 5 }, to = "fix" },
   { when = { final = "failed" }, to = "carry" },
 ]
 
@@ -167,7 +172,14 @@ transitions = [{ when = { final = "passed" }, to = "landing" }]
 
 [kinds.bump.regions.main.states.landing]
 final = true
-transitions = [{ when = { ev = "place.submission", is = "failed" }, to = "fix" }]
+transitions = [
+  { when = { ev = "place.submission", is = "failed" }, to = "fix" },
+  { when = { all = [
+    { ev = "place.submission", is = "conflict" },
+    { ev = "place.submissions", lte = 5 },
+  ] }, to = "move" },
+  { when = { ev = "place.submission", is = "conflict" }, to = "fix" },
+]
 ```
 
 The kind needs Flume v0.66.1 or later on each host that runs a repository's
