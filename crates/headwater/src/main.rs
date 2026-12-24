@@ -148,8 +148,16 @@ enum Command {
     /// its move, and commit each; the exit says whether the place may land
     /// with no agent: 0 where it may, 1 where a dependency was not moved, 2
     /// where the parameters or the checkout were refused, 3 where a step by
-    /// hand is named or notes are unread, and 4 where nothing is left to do,
-    /// each version named being in the checkout already or left by its channel
+    /// hand is named or notes are unread, 4 where nothing is left to do,
+    /// each version named being in the checkout already or left by its
+    /// channel, and 5 where a conflict is left to an agent.
+    ///
+    /// Where FLUME_CONFLICT_REVISION names a revision, the base's that the
+    /// place's submission is in conflict with, the bump first merges it into
+    /// the checkout's branch, with the base's copy of each file that its
+    /// moves changed, and then moves each dependency again. It exits 5, the
+    /// branch as it was, where another file is in conflict or a file that it
+    /// moved holds another change
     Bump {
         /// The checkout to move; the current directory by default
         #[arg(long, default_value = ".")]
@@ -222,6 +230,15 @@ fn planned(
         })
         .collect();
     bump::plan(params, reading, &heads)
+}
+
+/// Takes the revision that Flume says the place is in conflict with into the
+/// checkout `repo`; nothing where it names none.
+fn take_in(repo: &std::path::Path, out: &mut dyn Write) -> Result<(), bump::Stopped> {
+    match std::env::var_os(bump::CONFLICT_REVISION) {
+        None => Ok(()),
+        Some(revision) => bump::take_in(repo, &revision.to_string_lossy(), out),
+    }
 }
 
 fn main() -> ExitCode {
@@ -379,10 +396,15 @@ fn main() -> ExitCode {
                 )),
                 Ok(text) => match Params::read(&text) {
                     Err(refusal) => Ended::Refused(refusal.to_string()),
-                    Ok(params) => {
-                        let plan = planned(&params, &read_repository(&repo), &repo, drive);
-                        bump::run(&plan, &repo, &mut out)
-                    }
+                    // The revision comes in before the checkout is read, so
+                    // the plan starts from the base's pins.
+                    Ok(params) => match take_in(&repo, &mut out) {
+                        Err(stopped) => stopped.into(),
+                        Ok(()) => {
+                            let plan = planned(&params, &read_repository(&repo), &repo, drive);
+                            bump::run(&plan, &repo, &mut out)
+                        }
+                    },
                 },
             };
             for line in ended.lines() {

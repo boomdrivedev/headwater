@@ -7,8 +7,11 @@
 use std::path::Path;
 use std::process::Command;
 
-use headwater_boomdrive::bump::{plan, run, End, Ended, Params, Plan, Planned, Steps, Verdict};
+use headwater_boomdrive::bump::{
+    plan, run, take_in, End, Ended, Head, Params, Plan, Planned, Steps, Stopped, Verdict,
+};
 use headwater_core::config::DependencyChannel;
+use headwater_core::seams::{ComponentNotes, NotesAnswer};
 use headwater_core::{read_repository, CommitType, Identity, Rules};
 
 const WATCH: &str = ".config/headwater-watch.toml";
@@ -733,4 +736,575 @@ fn nothing_left_run_keeps_a_repair() {
         "src/app.ts\n"
     );
     assert_eq!(git(path, &["status", "--porcelain"]), "");
+}
+
+/// The lock beside the watch list, a line for each tool, so that git finds
+/// it in conflict where two bumps each move one, and merges the watch list
+/// cleanly.
+const LOCK: &str = "tools.lock";
+
+const APP: &str = "src/app.rs";
+
+/// The text of the watch list and of the lock with forge and anvil pinned
+/// at these versions.
+fn tools(forge: &str, anvil: &str) -> (String, String) {
+    let entry = |name: &str, pin: &str| {
+        format!(
+            "[[entry]]\nname = \"{name}\"\npurl = \"pkg:github/acme/{name}\"\npin = \"{pin}\"\n"
+        )
+    };
+    (
+        format!("{}\n{}", entry("forge", forge), entry("anvil", anvil)),
+        format!("forge {forge}\nanvil {anvil}\n"),
+    )
+}
+
+/// A scratch repository that pins forge at 1.4.0 and anvil at 2.0.0 in both
+/// files, and holds `src/app.rs` and `hosts.toml`, on its branch `bump`,
+/// which was cut from its branch `base`.
+fn two_tools() -> tempfile::TempDir {
+    let dir = checkout();
+    let path = dir.path();
+    let (watch, lock) = tools("1.4.0", "2.0.0");
+    std::fs::create_dir(path.join("src")).unwrap();
+    for (file, text) in [
+        (WATCH, watch.as_str()),
+        (LOCK, lock.as_str()),
+        (APP, "fn main() {}\n"),
+        ("hosts.toml", "forge = 1\n"),
+    ] {
+        std::fs::write(path.join(file), text).unwrap();
+        git(path, &["add", file]);
+    }
+    git(path, &["commit", "-q", "-m", "chore: forge and anvil"]);
+    git(path, &["branch", "-M", "base"]);
+    git(path, &["switch", "-q", "-c", "bump"]);
+    dir
+}
+
+/// The files' text as the checkout holds them.
+fn held(path: &Path) -> (String, String) {
+    let read = |file: &str| std::fs::read_to_string(path.join(file)).unwrap();
+    (read(WATCH), read(LOCK))
+}
+
+/// The move of `name`, which fails where the lock does not hold it at
+/// `from`, and moves nothing where the watch list does not.
+fn tool_move(name: &str, from: &str, to: &str) -> String {
+    format!(
+        "grep -q '{name} {from}' {LOCK} && sed 's/{name} {from}/{name} {to}/' {LOCK} > lock.new && mv lock.new {LOCK} && {}",
+        pin_move(from, to)
+    )
+}
+
+/// The parameters of a launch that names each of `releases`, a tool and its
+/// version, with no step by hand.
+fn launch(releases: &[(&str, &str)]) -> Params {
+    let facts: Vec<String> = releases
+        .iter()
+        .map(|(name, version)| {
+            format!(
+                r#"{{"identity": "pkg:github/acme/{name}", "version": "{version}", "host-steps": "none"}}"#
+            )
+        })
+        .collect();
+    Params::read(&format!("[{}]", facts.join(","))).unwrap()
+}
+
+/// The plan of `releases` over the checkout, each tool that is not met given
+/// its move from the checkout's pin, which the watch list does not spell.
+fn plan_tools(path: &Path, releases: &[(&str, &str)], heads: &[Head]) -> Plan {
+    let mut plan = plan(&launch(releases), &read_repository(path), heads);
+    for planned in &mut plan.planned {
+        match &planned.verdict {
+            Verdict::Met => {}
+            Verdict::Cannot(why) if why.ends_with("spells no move") => {
+                let from = planned.pin.as_deref().unwrap();
+                planned.verdict =
+                    Verdict::Move(vec![tool_move(&planned.name, from, &planned.version)]);
+            }
+            other => panic!("{}: {other:?}", planned.name),
+        }
+    }
+    plan
+}
+
+/// The bump's run of `releases` over the checkout as it is.
+fn bump_tools(path: &Path, releases: &[(&str, &str)]) -> Ended {
+    run(&plan_tools(path, releases, &[]), path, &mut Vec::new())
+}
+
+/// The base's revision after `change`, made on the branch `base`, the
+/// checkout then on `bump` again.
+fn on_base(path: &Path, change: impl FnOnce()) -> String {
+    git(path, &["switch", "-q", "base"]);
+    change();
+    let revision = head(path).trim().to_string();
+    git(path, &["switch", "-q", "bump"]);
+    revision
+}
+
+/// The base's revision after another bump of `releases` landed there, with a
+/// landing's commit of its own: the same move from the same parent within
+/// one second is the same commit, which the branch would then hold already.
+fn base_takes(path: &Path, releases: &[(&str, &str)]) -> String {
+    on_base(path, || {
+        assert_eq!(bump_tools(path, releases).exit(), 0);
+        git(
+            path,
+            &["commit", "-q", "--allow-empty", "-m", "chore(land): a bump"],
+        );
+    })
+}
+
+/// One commit of `file` at `text`.
+fn write_commit(path: &Path, file: &str, text: &str, subject: &str) {
+    std::fs::write(path.join(file), text).unwrap();
+    git(path, &["add", file]);
+    git(path, &["commit", "-q", "-m", subject]);
+}
+
+/// What `take_in` says, the revision taken in.
+fn taken(path: &Path, revision: &str) -> String {
+    let mut out = Vec::new();
+    take_in(path, revision, &mut out).unwrap();
+    assert_eq!(git(path, &["status", "--porcelain"]), "");
+    String::from_utf8(out).unwrap()
+}
+
+fn subject(path: &Path) -> String {
+    git(path, &["log", "-1", "--format=%s"]).trim().to_string()
+}
+
+fn parents(path: &Path, commit: &str) -> Vec<String> {
+    git(path, &["show", "-s", "--format=%P", commit])
+        .split_whitespace()
+        .map(str::to_string)
+        .collect()
+}
+
+/// Another bump moved anvil in the same two files: the merge's parents are
+/// the branch's head and the base's revision, and forge's move then runs
+/// again, so both files hold both moves.
+#[test]
+fn made_again_take_in_two_tools_in_one_lock() {
+    let dir = two_tools();
+    let path = dir.path();
+    let base = base_takes(path, &[("anvil", "2.1.0")]);
+    assert_eq!(bump_tools(path, &[("forge", "1.5.0")]).exit(), 0);
+    let moved = head(path).trim().to_string();
+
+    let short = &base[..12];
+    assert_eq!(
+        taken(path, &base),
+        format!("took in {short}: the base's copy of {WATCH}, {LOCK}\n")
+    );
+    assert_eq!(parents(path, "HEAD"), vec![moved, base.clone()]);
+    assert_eq!(
+        git(path, &["log", "-1", "--format=%B"]).trim_end(),
+        format!(
+            "chore(deps): take in {short} after a conflict\n\nThe base's copy of each file that the bump moved:\n\n{WATCH}\n{LOCK}"
+        )
+    );
+
+    let ended = bump_tools(path, &[("forge", "1.5.0")]);
+    assert_eq!(ended.exit(), 0);
+    assert_eq!(subject(path), "chore(deps): bump forge from 1.4.0 to 1.5.0");
+    assert_eq!(held(path), tools("1.5.0", "2.1.0"));
+}
+
+/// git finds only the lock in conflict, and the merge holds the base's copy
+/// of the watch list too, so forge's pin and its lock are again one.
+#[test]
+fn made_again_take_in_a_clean_file_is_the_bases() {
+    let dir = two_tools();
+    let path = dir.path();
+    let base = base_takes(path, &[("anvil", "2.1.0")]);
+    bump_tools(path, &[("forge", "1.5.0")]);
+    let tried = Command::new("git")
+        .arg("-C")
+        .arg(path)
+        .args(["merge", "--no-commit", &base])
+        .output()
+        .unwrap();
+    assert!(!tried.status.success());
+    assert_eq!(
+        git(path, &["diff", "--name-only", "--diff-filter=U"]),
+        format!("{LOCK}\n")
+    );
+    git(path, &["merge", "--abort"]);
+
+    taken(path, &base);
+    assert_eq!(held(path), tools("1.4.0", "2.1.0"));
+}
+
+/// An agent's step in a file that no move changed stays in the merge.
+#[test]
+fn made_again_take_in_keeps_a_carried_step_in_its_own_file() {
+    let dir = two_tools();
+    let path = dir.path();
+    let base = base_takes(path, &[("anvil", "2.1.0")]);
+    bump_tools(path, &[("forge", "1.5.0")]);
+    write_commit(path, "hosts.toml", "forge = 2\n", "chore: forge's step");
+    taken(path, &base);
+    assert_eq!(
+        git(path, &["diff", "--name-only", &base, "HEAD"]),
+        "hosts.toml\n"
+    );
+}
+
+/// The same revision a second time makes no second merge.
+#[test]
+fn made_again_take_in_twice_merges_once() {
+    let dir = two_tools();
+    let path = dir.path();
+    let base = base_takes(path, &[("anvil", "2.1.0")]);
+    bump_tools(path, &[("forge", "1.5.0")]);
+    taken(path, &base);
+    let merged = head(path);
+    assert_eq!(
+        taken(path, &base),
+        format!(
+            "took in nothing: the branch holds {} already\n",
+            &base[..12]
+        )
+    );
+    assert_eq!(head(path), merged);
+}
+
+fn refused(path: &Path, revision: &str) -> String {
+    match take_in(path, revision, &mut Vec::new()) {
+        Err(Stopped::Refused(words)) => words,
+        other => panic!("{revision}: {other:?}"),
+    }
+}
+
+/// Only a full commit id reaches git.
+#[test]
+fn made_again_take_in_refuses_a_value_of_another_form() {
+    let dir = two_tools();
+    let path = dir.path();
+    let before = state(path);
+    for value in ["--abort", "", "main"] {
+        assert_eq!(
+            refused(path, value),
+            format!("FLUME_CONFLICT_REVISION: {value:?} is no full commit id")
+        );
+    }
+    assert_eq!(state(path), before);
+}
+
+/// A checkout with a change not committed is refused, and so is one with a
+/// merge under way, which the bump did not begin and does not end.
+#[test]
+fn made_again_take_in_refuses_a_checkout_under_work() {
+    let dir = two_tools();
+    let path = dir.path();
+    let base = base_takes(path, &[("anvil", "2.1.0")]);
+    std::fs::write(path.join(APP), "fn main() { work() }\n").unwrap();
+    assert!(refused(path, &base).ends_with(APP));
+    git(path, &["checkout", "-q", "--", APP]);
+
+    git(path, &["merge", "-q", "--no-commit", "-s", "ours", &base]);
+    assert_eq!(tracked_changes(path), "");
+    assert_eq!(
+        refused(path, &base),
+        "the checkout: a merge is under way in it"
+    );
+    assert!(path.join(".git/MERGE_HEAD").exists());
+}
+
+/// The branch's head, the files' state, and whether a merge is under way.
+fn state(path: &Path) -> (String, String, bool) {
+    (
+        head(path),
+        git(path, &["status", "--porcelain"]),
+        path.join(".git/MERGE_HEAD").exists(),
+    )
+}
+
+/// Why the bump leaves the conflict with `revision` to an agent, the branch
+/// and the checkout as they were.
+fn left_to_agent(path: &Path, revision: &str) -> String {
+    let before = state(path);
+    assert_eq!((before.1.as_str(), before.2), ("", false));
+    let mut out = Vec::new();
+    let stopped = take_in(path, revision, &mut out).unwrap_err();
+    assert_eq!(state(path), before);
+    assert_eq!(out, b"");
+    let Stopped::Contested(why) = stopped else {
+        panic!("refused: {stopped:?}");
+    };
+    let named = format!("the conflict with {}: ", &revision[..12]);
+    why.strip_prefix(&named).expect(&why).to_string()
+}
+
+/// An agent and the base changed one line of a file that no move changed.
+#[test]
+fn made_again_left_another_file_in_conflict() {
+    let dir = two_tools();
+    let path = dir.path();
+    let base = on_base(path, || {
+        bump_tools(path, &[("anvil", "2.1.0")]);
+        write_commit(path, APP, "fn main() { base() }\n", "fix: the base's app");
+    });
+    bump_tools(path, &[("forge", "1.5.0")]);
+    write_commit(path, APP, "fn main() { mended() }\n", "fix: the app");
+    assert_eq!(
+        left_to_agent(path, &base),
+        format!("{APP} is in conflict, and no move changed it")
+    );
+}
+
+/// An agent's repair of the watch list, which the move changed too and git
+/// merges cleanly, would be lost under the base's copy.
+#[test]
+fn made_again_left_a_repair_in_a_moved_file() {
+    let dir = two_tools();
+    let path = dir.path();
+    let base = base_takes(path, &[("anvil", "2.1.0")]);
+    bump_tools(path, &[("forge", "1.5.0")]);
+    let repaired = format!("# forge is ours\n{}", held(path).0);
+    write_commit(path, WATCH, &repaired, "fix: say whose forge is");
+    assert_eq!(
+        left_to_agent(path, &base),
+        format!("{WATCH} holds a change that no move made")
+    );
+}
+
+/// An agent merged the base and kept its repair, then moved forge again by
+/// hand, so the move's own copy holds the repair: the next conflict finds it
+/// in the copy that the move began from.
+#[test]
+fn made_again_left_a_repair_under_a_later_move() {
+    let dir = two_tools();
+    let path = dir.path();
+    let forge = [("forge", "1.5.0")];
+    let first = base_takes(path, &[("forge", "1.4.1")]);
+    bump_tools(path, &forge);
+    let repaired = |text: String| format!("# forge is ours\n{text}");
+    write_commit(
+        path,
+        WATCH,
+        &repaired(held(path).0),
+        "fix: say whose forge is",
+    );
+    let why = format!("{WATCH} holds a change that no move made");
+    assert_eq!(left_to_agent(path, &first), why);
+
+    let merged = Command::new("git")
+        .arg("-C")
+        .arg(path)
+        .args(["merge", "--no-commit", &first])
+        .output()
+        .unwrap();
+    assert!(!merged.status.success());
+    let (watch, lock) = tools("1.4.1", "2.0.0");
+    std::fs::write(path.join(WATCH), repaired(watch)).unwrap();
+    git(path, &["add", WATCH]);
+    write_commit(path, LOCK, &lock, "chore: take in the base");
+    assert_eq!(parents(path, "HEAD").len(), 2);
+    assert_eq!(bump_tools(path, &forge).exit(), 0);
+    assert_eq!(subject(path), "chore(deps): bump forge from 1.4.1 to 1.5.0");
+
+    let second = base_takes(path, &[("forge", "1.6.0")]);
+    assert_eq!(left_to_agent(path, &second), why);
+}
+
+/// Two moves in the same files, made again twice with no repair: the moves
+/// before the revision last taken in began from an older base, and refuse
+/// nothing.
+#[test]
+fn made_again_twice_with_no_repair_is_taken_in() {
+    let dir = two_tools();
+    let path = dir.path();
+    let both = [("forge", "1.5.0"), ("anvil", "2.2.0")];
+    assert_eq!(bump_tools(path, &both).exit(), 0);
+    let first = base_takes(path, &[("anvil", "2.1.0")]);
+    taken(path, &first);
+    assert_eq!(bump_tools(path, &both).exit(), 0);
+    assert_eq!(held(path), tools("1.5.0", "2.2.0"));
+
+    let second = base_takes(path, &both);
+    taken(path, &second);
+    assert_eq!(bump_tools(path, &both).exit(), 4);
+    assert_eq!(git(path, &["diff", &second, "HEAD"]), "");
+}
+
+/// A repair that was taken back leaves the file as the move left it.
+#[test]
+fn made_again_a_repair_taken_back_is_no_change() {
+    let dir = two_tools();
+    let path = dir.path();
+    let base = base_takes(path, &[("anvil", "2.1.0")]);
+    bump_tools(path, &[("forge", "1.5.0")]);
+    let moved = held(path).0;
+    write_commit(path, WATCH, &format!("# ours\n{moved}"), "fix: a word");
+    write_commit(path, WATCH, &moved, "revert: a word");
+    taken(path, &base);
+    assert_eq!(held(path), tools("1.4.0", "2.1.0"));
+}
+
+#[test]
+fn made_again_left_a_file_the_base_removed() {
+    let dir = two_tools();
+    let path = dir.path();
+    let base = on_base(path, || {
+        git(path, &["rm", "-q", LOCK]);
+        git(path, &["commit", "-q", "-m", "chore: no lock"]);
+    });
+    bump_tools(path, &[("forge", "1.5.0")]);
+    assert_eq!(
+        left_to_agent(path, &base),
+        format!("{LOCK} is no file in the base now")
+    );
+}
+
+#[test]
+fn made_again_left_a_revision_not_held() {
+    let dir = two_tools();
+    let path = dir.path();
+    bump_tools(path, &[("forge", "1.5.0")]);
+    let absent = "4f2a91c0b7de4f2a91c0b7de4f2a91c0b7de4f2a";
+    let why = left_to_agent(path, absent);
+    assert!(
+        why.starts_with("git rev-list failed: ") && why.contains(absent),
+        "{why}"
+    );
+}
+
+/// The repository's hook refuses the merge's commit: the merge is ended.
+#[test]
+fn made_again_left_a_hook_that_refuses_the_merge() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = two_tools();
+    let path = dir.path();
+    let base = base_takes(path, &[("anvil", "2.1.0")]);
+    bump_tools(path, &[("forge", "1.5.0")]);
+    git(path, &["config", "core.hooksPath", ".git/hooks"]);
+    let hook = path.join(".git/hooks/pre-commit");
+    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    std::fs::write(&hook, "#!/bin/sh\necho no merges >&2\nexit 1\n").unwrap();
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(
+        left_to_agent(path, &base),
+        "its merge's commit failed: git commit failed: no merges"
+    );
+}
+
+/// A conflict left to an agent has an exit of its own, and its report says
+/// why.
+#[test]
+fn made_again_left_exits_5() {
+    let why = "the conflict with 4f2a91c0b7de: src/app.rs is in conflict";
+    let ended = Ended::from(Stopped::Contested(why.into()));
+    assert_eq!(ended.exit(), 5);
+    assert_eq!(
+        ended.lines(),
+        vec![
+            format!("left to an agent: {why}"),
+            "headwater bump: 0 moved, 0 met, 0 not moved, 0 with a step by hand".to_string(),
+        ]
+    );
+    assert_eq!(Ended::from(Stopped::Refused("params".into())).exit(), 2);
+}
+
+/// forge's timber channel moved on to 1.6.0 meanwhile: the bump made again
+/// goes to 1.5.0, which its launch names.
+#[test]
+fn made_again_moves_to_the_version_named() {
+    let dir = two_tools();
+    let path = dir.path();
+    let base = base_takes(path, &[("anvil", "2.1.0")]);
+    bump_tools(path, &[("forge", "1.5.0")]);
+    taken(path, &base);
+    std::fs::write(
+        path.join(".config/headwater.toml"),
+        "[[timber]]\nidentities = [\"pkg:github/acme/forge\"]\nchannel = \"stable\"\n",
+    )
+    .unwrap();
+    let moves = vec!["1.5.0".to_string(), "1.6.0".to_string()];
+    let stable = Head {
+        identity: Identity::parse("pkg:github/acme/forge").unwrap(),
+        channel: DependencyChannel::Timber {
+            channel: "stable".into(),
+            component: None,
+        },
+        head: Ok(moves.last().cloned()),
+        notes: ComponentNotes {
+            versions: moves
+                .iter()
+                .map(|version| (version.clone(), NotesAnswer::WroteNothing))
+                .collect(),
+            refused: vec![],
+        },
+        moves,
+    };
+    let plan = plan_tools(path, &[("forge", "1.5.0")], &[stable]);
+    assert_eq!(plan.planned[0].version, "1.5.0");
+    assert_eq!(run(&plan, path, &mut Vec::new()).exit(), 0);
+    assert_eq!(held(path), tools("1.5.0", "2.1.0"));
+}
+
+/// The base took an older version of forge from another bump: the move runs
+/// again from there.
+#[test]
+fn made_again_older_version_merged_first() {
+    let dir = two_tools();
+    let path = dir.path();
+    let base = base_takes(path, &[("forge", "1.4.1")]);
+    bump_tools(path, &[("forge", "1.5.0")]);
+    taken(path, &base);
+    assert_eq!(bump_tools(path, &[("forge", "1.5.0")]).exit(), 0);
+    assert_eq!(subject(path), "chore(deps): bump forge from 1.4.1 to 1.5.0");
+    assert_eq!(held(path), tools("1.5.0", "2.0.0"));
+}
+
+/// Another bump moved forge to the version named and merged first: forge is
+/// met, anvil, of the same launch, moves again, and the exit submits it.
+#[test]
+fn made_again_one_of_two_tools_merged_first() {
+    let dir = two_tools();
+    let path = dir.path();
+    let both = [("forge", "1.5.0"), ("anvil", "2.1.0")];
+    let base = base_takes(path, &both[..1]);
+    assert_eq!(bump_tools(path, &both).exit(), 0);
+    taken(path, &base);
+    let merged = head(path);
+
+    let ended = bump_tools(path, &both);
+    assert!(
+        matches!(ends(&ended)[..], [End::Met, End::Moved { .. }]),
+        "{ended:?}"
+    );
+    assert_eq!(ended.exit(), 0);
+    assert_eq!(parents(path, "HEAD"), vec![merged.trim()]);
+    assert_eq!(subject(path), "chore(deps): bump anvil from 2.0.0 to 2.1.0");
+    assert_eq!(held(path), tools("1.5.0", "2.1.0"));
+}
+
+/// Two conflicts one after the other: the head descends from each move, each
+/// merge and each revision, so no commit was moved.
+#[test]
+fn made_again_twice_keeps_every_commit() {
+    let dir = two_tools();
+    let path = dir.path();
+    let forge = [("forge", "1.5.0")];
+    assert_eq!(bump_tools(path, &forge).exit(), 0);
+    let mut kept = vec![head(path)];
+    for anvil in ["2.1.0", "2.2.0"] {
+        let base = base_takes(path, &[("anvil", anvil)]);
+        taken(path, &base);
+        kept.extend([base, head(path)]);
+        assert_eq!(bump_tools(path, &forge).exit(), 0);
+        kept.push(head(path));
+        assert_eq!(held(path), tools("1.5.0", anvil));
+    }
+    assert_eq!(kept.len(), 7);
+    for commit in kept {
+        git(
+            path,
+            &["merge-base", "--is-ancestor", commit.trim(), "HEAD"],
+        );
+    }
 }

@@ -8,6 +8,8 @@ You are the {{stage}} stage of the bump {{name}}, working in the place {{place}}
 
 {{/words}}The words name the bump's exit and the path of its output, which Flume keeps whole. Read that output first. It gives one line for each dependency, moved, met or not moved and why, and a line `not as moved` after a moved one whose commit, or the checkout after it, a git hook of the repository changed; then each step by hand that a release since a moved dependency's pin names; then each moved dependency whose notes could not be read; then the count. Each dependency the bump moved is already one commit on {{branch}}.
 
+Where the output begins with a line `took in`, the bump ran again after a conflict with the base. It has taken that revision of the base in already, in a merge on {{branch}}, with the base's copy of each file that its line names: make no merge of it yourself. It then moved each dependency again, so a dependency can have an older commit of its move too. An agent of this stage may have worked here before: a step that a commit of {{branch}} already carries is settled by that commit, so report it as carried by it, and make no second change for it.
+
 What the bump's exit means:
 
 - 1: it left at least one dependency not moved that still has something to do, after it moved the rest it could.

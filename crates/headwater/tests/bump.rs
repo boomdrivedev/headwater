@@ -10,6 +10,8 @@ use std::process::{Command, Output};
 
 mod support;
 
+const CONFLICT_REVISION: &str = "FLUME_CONFLICT_REVISION";
+
 const WATCH_LIST: &str = r#"[[entry]]
 name = "acme-cli"
 purl = "pkg:npm/acme-cli"
@@ -50,16 +52,26 @@ fn checkout() -> tempfile::TempDir {
 /// The binary's bump of the checkout at `repo` with the parameters `text`,
 /// written to a file beside it.
 fn bump(repo: &Path, text: &str) -> Output {
+    bump_after(repo, text, None)
+}
+
+/// The same, where Flume names `conflict`, the base's revision that the
+/// place's submission is in conflict with, or names none.
+fn bump_after(repo: &Path, text: &str, conflict: Option<&str>) -> Output {
     let params = tempfile::tempdir().unwrap();
     let file = params.path().join("params");
     std::fs::write(&file, text).unwrap();
-    Command::new(env!("CARGO_BIN_EXE_headwater"))
+    let mut command = Command::new(env!("CARGO_BIN_EXE_headwater"));
+    command
         .arg("bump")
         .arg("--repo")
         .arg(repo)
         .arg(&file)
-        .output()
-        .unwrap()
+        .env_remove(CONFLICT_REVISION);
+    if let Some(revision) = conflict {
+        command.env(CONFLICT_REVISION, revision);
+    }
+    command.output().unwrap()
 }
 
 fn commits(dir: &Path) -> String {
@@ -147,6 +159,7 @@ fn bump_sluice(repo: &Path, moves: &[&str]) -> (Output, Vec<String>) {
         .env("XDG_STATE_HOME", home.path())
         .env("XDG_CONFIG_HOME", home.path())
         .env_remove("HEADWATER_DRIVE")
+        .env_remove(CONFLICT_REVISION)
         .output()
         .unwrap();
     let drives = questions
@@ -234,4 +247,143 @@ fn nothing_left_binary_moved_back_and_on() {
         &["0.98.0", "0.97.5", "0.98.1"],
         "moved back from 0.98.0 to 0.97.5, and its head is 0.98.1",
     );
+}
+
+/// One commit of `file` at `text`.
+fn write_commit(dir: &Path, file: &str, text: &str, subject: &str) -> String {
+    std::fs::write(dir.join(file), text).unwrap();
+    git(dir, &["add", file]);
+    git(dir, &["commit", "-q", "-m", subject]);
+    head(dir)
+}
+
+fn head(dir: &Path) -> String {
+    git(dir, &["rev-parse", "HEAD"]).trim().to_string()
+}
+
+const WATCH: &str = ".config/headwater-watch.toml";
+
+/// The launch of the bump to 1.3.0.
+const TO_1_3_0: &str =
+    r#"[{"identity": "pkg:npm/acme-cli", "version": "1.3.0", "host-steps": "none"}]"#;
+
+/// Two quick versions of acme-cli, each bumped from 1.2.0: the checkout is
+/// on the branch of the bump to 1.3.0, which holds that move's commit, and
+/// the base, whose revision is given, took 1.4.0. Both hold `app.rs`.
+fn second_version_first() -> (tempfile::TempDir, String) {
+    let dir = checkout();
+    let path = dir.path();
+    write_commit(path, "app.rs", "fn main() {}\n", "feat: the app");
+    git(path, &["branch", "-M", "base"]);
+    git(path, &["switch", "-q", "-c", "bump"]);
+    write_commit(
+        path,
+        WATCH,
+        &WATCH_LIST.replace("1.2.0", "1.3.0"),
+        "chore(deps): bump acme-cli from 1.2.0 to 1.3.0",
+    );
+    git(path, &["switch", "-q", "base"]);
+    let base = write_commit(
+        path,
+        WATCH,
+        &WATCH_LIST.replace("1.2.0", "1.4.0"),
+        "chore(deps): bump acme-cli from 1.2.0 to 1.4.0",
+    );
+    git(path, &["switch", "-q", "bump"]);
+    (dir, base)
+}
+
+/// The newer version merged first: the bump commits the merge, finds nothing
+/// left to do, and its files are the base's own.
+#[test]
+fn made_again_binary_second_version_merged_first() {
+    let (dir, base) = second_version_first();
+    let path = dir.path();
+    let moved = head(path);
+    let out = bump_after(path, TO_1_3_0, Some(&base));
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        format!(
+            "took in {}: the base's copy of {WATCH}\n\
+             met pkg:npm/acme-cli: the checkout pins 1.4.0\n\
+             nothing left to do: each version named is in the checkout already, or its channel has left it\n\
+             headwater bump: 0 moved, 1 met, 0 not moved, 0 with a step by hand\n",
+            &base[..12]
+        )
+    );
+    assert_eq!(out.status.code(), Some(4));
+    assert_eq!(
+        git(path, &["show", "-s", "--format=%P", "HEAD"]).trim(),
+        format!("{moved} {base}")
+    );
+    assert_eq!(git(path, &["diff", &base, "HEAD"]), "");
+    assert_eq!(git(path, &["status", "--porcelain"]), "");
+}
+
+/// The same, with an agent's change of another file on the branch: it is
+/// then the only difference from the base, for Flume to submit.
+#[test]
+fn made_again_binary_a_repair_stays() {
+    let (dir, base) = second_version_first();
+    let path = dir.path();
+    write_commit(path, "app.rs", "fn main() { mended() }\n", "fix: the app");
+    let out = bump_after(path, TO_1_3_0, Some(&base));
+    assert_eq!(out.status.code(), Some(4));
+    assert_eq!(
+        git(path, &["diff", "--name-only", &base, "HEAD"]),
+        "app.rs\n"
+    );
+}
+
+/// Flume names no revision: the bump merges nothing.
+#[test]
+fn made_again_binary_first_run_merges_nothing() {
+    let (dir, _) = second_version_first();
+    let path = dir.path();
+    let before = head(path);
+    let out = bump(path, TO_1_3_0);
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "met pkg:npm/acme-cli: the checkout pins 1.3.0\n\
+         nothing left to do: each version named is in the checkout already, or its channel has left it\n\
+         headwater bump: 0 moved, 1 met, 0 not moved, 0 with a step by hand\n"
+    );
+    assert_eq!(out.status.code(), Some(4));
+    assert_eq!(head(path), before);
+}
+
+/// Parameters out of their form are refused before the revision comes in.
+#[test]
+fn made_again_binary_bad_parameters_merge_nothing() {
+    let (dir, base) = second_version_first();
+    let path = dir.path();
+    let before = head(path);
+    let out = bump_after(path, "{}", Some(&base));
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(head(path), before);
+}
+
+/// The base and an agent changed one line of `app.rs`: the bump names it,
+/// exits 5 and leaves the branch and the checkout as they were.
+#[test]
+fn made_again_binary_leaves_another_conflict() {
+    let (dir, _) = second_version_first();
+    let path = dir.path();
+    git(path, &["switch", "-q", "base"]);
+    let base = write_commit(path, "app.rs", "fn main() { base() }\n", "fix: the base's");
+    git(path, &["switch", "-q", "bump"]);
+    let before = write_commit(path, "app.rs", "fn main() { mended() }\n", "fix: the app");
+    let out = bump_after(path, TO_1_3_0, Some(&base));
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        format!(
+            "left to an agent: the conflict with {}: app.rs is in conflict, and no move changed it\n\
+             headwater bump: 0 moved, 0 met, 0 not moved, 0 with a step by hand\n",
+            &base[..12]
+        )
+    );
+    assert_eq!(out.status.code(), Some(5));
+    assert_eq!(head(path), before);
+    assert_eq!(git(path, &["status", "--porcelain"]), "");
+    assert!(!path.join(".git/MERGE_HEAD").exists());
 }
