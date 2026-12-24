@@ -3999,3 +3999,103 @@ fn held_back_scan_json_gives_it() {
     let why = unread["reason"].as_str().unwrap();
     assert!(why.contains("the store did not answer"), "{why}");
 }
+
+/// timber's answer about sluice: `stable` at 0.98.0, which holds no
+/// breaking change.
+fn head_read() -> Value {
+    let answer = support::stable_of("sluice", &["0.98.0"], &[("0.98.0", "## Fixes\n")]);
+    support::saying(answer, "0.98.0", json!({"answer": "ok", "value": false}))
+}
+
+/// What a capture at `at_time` offers of `repository`, sluice pinned at
+/// 0.97.2, where timber gives `answer`: each key with its level; and each
+/// package that it fails.
+fn held_back_run(
+    repository: &str,
+    answer: Value,
+    store: &dyn Store,
+    at_time: &str,
+) -> (Vec<(String, String)>, Vec<String>) {
+    let notes = MemoryNotes::default();
+    let run = headwater_boomdrive::run(&[RepositoryReport {
+        repository: repository.into(),
+        report: sluice_scan_of(repository, "0.97.2", Ok(answer), store, &notes, at_time),
+    }]);
+    let offered = run
+        .captures
+        .iter()
+        .map(|c| {
+            let level = c.offer.facts.to_json()["level"]
+                .as_str()
+                .unwrap()
+                .to_string();
+            (c.offer.key.as_str().to_string(), level)
+        })
+        .collect();
+    (offered, run.failed.into_iter().map(|f| f.what).collect())
+}
+
+const SLUICE_0_98: &str = "release/github/boomdrivedev/sluice/0.98.0";
+
+/// The offer of 0.98.0 as an ordinary release, a minor, and as one held
+/// back.
+fn ordinary() -> Vec<(String, String)> {
+    vec![(SLUICE_0_98.into(), "minor".into())]
+}
+
+fn held_back_offer() -> Vec<(String, String)> {
+    vec![(format!("{SLUICE_0_98}/held-back"), "undecided".into())]
+}
+
+#[test]
+fn held_back_run_says_nothing_of_a_read_that_failed_once() {
+    let store = Memory::default();
+    let run = |answer, at_time| held_back_run("acme/web-app", answer, &store, at_time);
+    let failed = vec!["pkg:github/boomdrivedev/sluice".to_string()];
+    assert_eq!(run(head_unread(), "2026-12-08T09:00:00Z"), (vec![], failed));
+    assert_eq!(
+        run(head_read(), "2026-12-08T10:00:00Z"),
+        (ordinary(), vec![])
+    );
+}
+
+/// The first run that could not read it was another repository's: a minute
+/// short of a day after it says nothing, and a day after it offers it.
+#[test]
+fn held_back_run_offers_it_a_day_after_another_repositorys_run() {
+    let store = Memory::default();
+    let run = |repository, at_time| held_back_run(repository, head_unread(), &store, at_time).0;
+    assert_eq!(run("acme/infra", "2026-12-08T09:00:00Z"), vec![]);
+    assert_eq!(run("acme/web-app", "2026-12-09T08:59:00Z"), vec![]);
+    assert_eq!(
+        run("acme/web-app", "2026-12-09T09:00:00Z"),
+        held_back_offer()
+    );
+}
+
+#[test]
+fn held_back_run_offers_the_ordinary_capture_once_read() {
+    let store = Memory::default();
+    let run = |answer, at_time| held_back_run("acme/web-app", answer, &store, at_time).0;
+    assert_eq!(run(head_unread(), "2026-12-08T09:00:00Z"), vec![]);
+    assert_eq!(
+        run(head_unread(), "2026-12-09T09:00:00Z"),
+        held_back_offer()
+    );
+    assert_eq!(run(head_read(), "2026-12-09T10:00:00Z"), ordinary());
+}
+
+/// Offered or not, the package fails each run while the version cannot be
+/// read, so that its source runs again.
+#[test]
+fn held_back_run_still_fails_the_package() {
+    let store = Memory::default();
+    for at_time in [
+        "2026-12-08T09:00:00Z",
+        "2026-12-09T09:00:00Z",
+        "2026-12-10T09:00:00Z",
+    ] {
+        let (_, failed) = held_back_run("acme/web-app", head_unread(), &store, at_time);
+        assert_eq!(failed, ["pkg:github/boomdrivedev/sluice"], "{at_time}");
+    }
+}

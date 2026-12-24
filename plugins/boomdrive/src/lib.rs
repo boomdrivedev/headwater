@@ -31,16 +31,27 @@
 //!   repositories pins, then what broke, and arguing with the declarations a move changes,
 //!   each place written under its repository.
 //!
+//! A release that is held back, since a lookup could not read whether a
+//! version since a pin holds a breaking change, is a capture of its own,
+//! once it is due ([`headwater_core::drive::held_back`]):
+//! - its key is the key above and then `held-back`, so that it lands once,
+//!   and the release still lands under its own key once the version is read;
+//! - its level is `undecided`, and no fact marks it as held back;
+//! - its excerpt is headwater's own words, notes or none: why it is held
+//!   back, since when, and two ways out, each with a command to paste
+//!   ([`held_back`]).
+//!
 //! It builds every line from the core's releases of the drive, and
 //! computes nothing of a release itself.
 
 pub mod bump;
+mod held_back;
 
 use std::path::Path;
 
-use headwater_core::drive::{self, DriveRelease, RepositoryReport, Use};
+use headwater_core::drive::{self, DriveRelease, HeldBackRelease, RepositoryReport, Use};
 use headwater_core::report::{DependencyReport, ReleaseReport, Status};
-use headwater_core::{describe_move, Identity};
+use headwater_core::{describe_move, Declaration, Identity};
 use serde_json::{json, Map, Value};
 use weir_capture::{Completion, Excerpt, Facts, Failure, Key, Line, Nature, Offer, Soaks};
 
@@ -95,7 +106,8 @@ impl Run {
 
 /// The run the reports of a drive's repositories make: each repository's
 /// failures, its `why` naming the repository first, then one capture of
-/// each release newer than any repository's pin, whatever its tier.
+/// each release newer than any repository's pin, whatever its tier, and one
+/// of each release held back that is due.
 pub fn run(reports: &[RepositoryReport]) -> Run {
     let mut failed: Vec<Failure> = Vec::new();
     for read in reports {
@@ -120,14 +132,20 @@ pub fn run(reports: &[RepositoryReport]) -> Run {
         }
     }
     let mut captures = Vec::new();
+    let mut offer = |release: &DriveRelease<'_>, held: Option<&HeldBackRelease<'_>>| match capture(
+        release, held,
+    ) {
+        Ok(capture) => captures.push(capture),
+        Err(why) => failed.push(Failure {
+            what: release.stated.release.release.clone(),
+            why,
+        }),
+    };
     for release in drive::releases(reports) {
-        match capture(&release) {
-            Ok(capture) => captures.push(capture),
-            Err(why) => failed.push(Failure {
-                what: release.stated.release.release.clone(),
-                why,
-            }),
-        }
+        offer(&release, None);
+    }
+    for held in drive::held_back(reports) {
+        offer(&held.release, Some(&held));
     }
     Run { captures, failed }
 }
@@ -151,10 +169,26 @@ pub fn key(identity: &Identity, label: Option<&str>, version: &str) -> Result<Ke
     Key::parse(&text).map_err(|e| format!("the key {text} breaks the key rule: {e:?}"))
 }
 
-fn capture(drive: &DriveRelease<'_>) -> Result<Capture, String> {
+/// The key of a release held back: the release's own, and then
+/// `held-back`.
+fn held_back_key(released: &Key) -> Result<Key, String> {
+    let text = format!("{}/held-back", released.as_str());
+    Key::parse(&text).map_err(|e| format!("the key {text} breaks the key rule: {e:?}"))
+}
+
+/// The capture of `drive`, or, where `held` gives it, of `drive` as a
+/// release held back.
+fn capture(
+    drive: &DriveRelease<'_>,
+    held: Option<&HeldBackRelease<'_>>,
+) -> Result<Capture, String> {
     let stated = drive.stated;
     let release = stated.release;
-    let key = key(drive.identity, drive.label.as_deref(), drive.version)?;
+    let released = key(drive.identity, drive.label.as_deref(), drive.version)?;
+    let key = match held {
+        Some(_) => held_back_key(&released)?,
+        None => released,
+    };
     let event_at = std::iter::once(&stated)
         .chain(&drive.uses)
         .find_map(|u| u.release.date.clone())
@@ -203,25 +237,40 @@ fn capture(drive: &DriveRelease<'_>) -> Result<Capture, String> {
         lines if lines.is_empty() => String::new(),
         lines => format!(" It breaks something: {}", lines.join("; ")),
     };
-    let excerpt = notes.map(|text| Excerpt {
+    let pins = pins.join(", ");
+    // The words, who asserts them, where they stand, and what they say of
+    // the release beside its pins: headwater's own of one held back, and
+    // upstream's notes of any other.
+    let words = match held {
+        Some(held) => Some((
+            held_back::words(&label, held),
+            "headwater".to_string(),
+            "scan",
+            " and held back",
+        )),
+        None => notes.map(|text| (text, upstream, "release notes", "")),
+    };
+    let excerpt = words.map(|(text, asserted_by, position, state)| Excerpt {
         text,
         kind: Nature::Ask,
-        asserted_by: upstream,
+        asserted_by,
         assertion: format!(
-            "{label} {} is released; {}.{broke}",
-            drive.version,
-            pins.join(", ")
+            "{label} {} is released{state}; {pins}.{broke}",
+            drive.version
         ),
         subjects: vec!["release".to_string(), label.clone()],
         argues_with,
-        position: "release notes".to_string(),
+        position: position.to_string(),
     });
     Ok(Capture {
         offer: Offer {
             key,
             source: SOURCE.to_string(),
             event_at,
-            title: Some(format!("{label} {}", drive.version)),
+            title: Some(match held {
+                Some(_) => format!("{label} {}, held back", drive.version),
+                None => format!("{label} {}", drive.version),
+            }),
             url: Some(release.link.clone()),
             raw: raw.iter().map(|(path, _)| path.clone()).collect(),
             excerpt,
@@ -286,26 +335,36 @@ fn repository_use(used: &Use<'_>) -> Value {
 /// The moves to `release` that its dependency's declarations' ecosystems
 /// spell, each once, in the declarations' order.
 pub fn moves(dependency: &DependencyReport, release: &ReleaseReport) -> Vec<String> {
-    let tags: Vec<String> = release.attested.iter().map(|a| a.tag.clone()).collect();
     let mut moves: Vec<String> = Vec::new();
     for declaration in &dependency.declarations {
-        let inside = release
-            .ranges
-            .iter()
-            .find(|mark| mark.declaration == declaration.location)
-            .map(|mark| mark.inside);
-        let spelled = describe_move(
-            &dependency.identity,
-            declaration,
-            &release.version,
-            &tags,
-            inside,
-        );
+        let spelled = move_of(dependency, declaration, release);
         if let Some(spelled) = spelled.filter(|m| !moves.contains(m)) {
             moves.push(spelled);
         }
     }
     moves
+}
+
+/// The move to `release` that the ecosystem of `declaration`, one of
+/// `dependency`'s, spells, where it spells one.
+fn move_of(
+    dependency: &DependencyReport,
+    declaration: &Declaration,
+    release: &ReleaseReport,
+) -> Option<String> {
+    let tags: Vec<String> = release.attested.iter().map(|a| a.tag.clone()).collect();
+    let inside = release
+        .ranges
+        .iter()
+        .find(|mark| mark.declaration == declaration.location)
+        .map(|mark| mark.inside);
+    describe_move(
+        &dependency.identity,
+        declaration,
+        &release.version,
+        &tags,
+        inside,
+    )
 }
 
 /// The release's facts as the core states them for the repositories it
@@ -343,4 +402,154 @@ fn facts(drive: &DriveRelease<'_>) -> Result<Facts, String> {
         }
     }
     Facts::stated(&Value::Object(all)).map_err(|e| format!("its facts are refused: {e}"))
+}
+
+#[cfg(test)]
+#[path = "../tests/support/mod.rs"]
+mod support;
+
+#[cfg(test)]
+mod tests {
+    use headwater_core::seams::UnreadVersion;
+    use proptest::prelude::*;
+
+    use super::held_back::{clone_and_name, find_pin, quoted, words};
+    use super::*;
+    use crate::support::{flake, workflow, Repo, DAY_AGO, NO_CHECKOUT};
+
+    /// The words of app 0.98.0, held back from each of `repos`.
+    fn words_of(repos: Vec<Repo>) -> String {
+        let reports: Vec<RepositoryReport> = repos.into_iter().map(Repo::report).collect();
+        let held = drive::held_back(&reports);
+        assert_eq!(held.len(), 1);
+        words("app", &held[0])
+    }
+
+    /// timber's reason, since when, and the two commands: the checkout that
+    /// lets timber read the version, and the move that the ordinary capture
+    /// carries.
+    #[test]
+    fn held_back_words_give_both_commands() {
+        let repo = || Repo::new("acme/web-app", vec![flake("0.97.2")], DAY_AGO);
+        let said = words_of(vec![repo()]);
+        let report = repo().report();
+        let dependency = &report.report.tiers[0].dependencies[0];
+        let release = &dependency.held_back.as_ref().unwrap().release;
+        let moves = moves(dependency, release);
+        assert_eq!(moves.len(), 1);
+        for words in [
+            "app 0.98.0 is out",
+            DAY_AGO,
+            NO_CHECKOUT,
+            "git clone https://github.com/acme/app && cd app && timber status --page",
+            "In acme/web-app, which pins 0.97.2",
+            &release.link,
+            &moves[0],
+        ] {
+            assert!(said.contains(words), "{words}\n---\n{said}");
+        }
+    }
+
+    /// No ecosystem spells the move of a workflow's action, and a move that
+    /// would take text of a lookup that a shell reads is none either.
+    #[test]
+    fn held_back_words_with_no_move_find_the_pin() {
+        let said = words_of(vec![Repo::new(
+            "acme/web-app",
+            vec![workflow("0.97.2")],
+            DAY_AGO,
+        )]);
+        assert!(said.contains("write 0.98.0 in place of the pin"), "{said}");
+        let find = "git grep -n -F -e 'v0.97.2' -- '.github/workflows/ci.yml'";
+        assert!(said.contains(find), "{said}");
+
+        let mut named = flake("0.97.2");
+        named.label = Some("app$(id)".into());
+        let said = words_of(vec![Repo::new("acme/web-app", vec![named], DAY_AGO)]);
+        assert!(!said.contains("$(id)"), "{said}");
+        let find = "git grep -n -F -e 'v0.97.2' -- 'flake.lock' 'flake.nix'";
+        assert!(said.contains(find), "{said}");
+    }
+
+    #[test]
+    fn held_back_words_name_each_repository() {
+        let said = words_of(vec![
+            Repo::new("acme/web-app", vec![flake("0.97.2")], DAY_AGO),
+            Repo::new("acme/infra", vec![workflow("0.97.4")], DAY_AGO),
+        ]);
+        let web_app = said.find("In acme/web-app, which pins 0.97.2").unwrap();
+        let infra = said.find("In acme/infra, which pins 0.97.4").unwrap();
+        assert!(web_app < infra, "{said}");
+        assert!(said[web_app..infra].contains("sed -i.orig"), "{said}");
+        assert!(said[infra..].contains("-e 'v0.97.4'"), "{said}");
+    }
+
+    /// The words of a command as a shell reads them, where all of its text
+    /// is plain, in single quotes or behind a backslash; none where any of
+    /// it is text that a shell would act on.
+    fn read_by_a_shell(command: &str) -> Option<Vec<String>> {
+        let (mut words, mut word): (Vec<String>, Option<String>) = (vec![], None);
+        let mut chars = command.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                ' ' => words.extend(word.take()),
+                '\'' => {
+                    let word = word.get_or_insert_default();
+                    loop {
+                        match chars.next()? {
+                            '\'' => break,
+                            quoted => word.push(quoted),
+                        }
+                    }
+                }
+                '\\' => word.get_or_insert_default().push(chars.next()?),
+                c if c.is_ascii_alphanumeric() || "-._/:&".contains(c) => {
+                    word.get_or_insert_default().push(c);
+                }
+                _ => return None,
+            }
+        }
+        words.extend(word);
+        Some(words)
+    }
+
+    proptest! {
+        /// Whatever a pin, a place, an owner or a name holds, each command
+        /// gives it back as one word.
+        #[test]
+        fn held_back_words_quote_any_text(
+            text in prop_oneof![any::<String>(), "[a-z'\"$() \\\\;`&|*~#-]{0,12}"],
+            other in any::<String>(),
+        ) {
+            prop_assert_eq!(read_by_a_shell(&quoted(&text)), Some(vec![text.clone()]));
+            let given = read_by_a_shell(&find_pin(&text, &[&other, "flake.nix"]));
+            let expected = ["git", "grep", "-n", "-F", "-e", &text, "--", &other, "flake.nix"];
+            prop_assert_eq!(given, Some(expected.map(str::to_string).to_vec()));
+            let given = read_by_a_shell(&clone_and_name(&other, &text));
+            let url = format!("https://github.com/{other}/{text}");
+            let expected = [
+                "git", "clone", &url, "&&", "cd", &text, "&&", "timber", "status", "--page",
+            ];
+            prop_assert_eq!(given, Some(expected.map(str::to_string).to_vec()));
+        }
+    }
+
+    /// Two versions with one reason are named together.
+    #[test]
+    fn held_back_words_give_each_reason_once() {
+        let unread = |version: &str, reason: &str| UnreadVersion {
+            version: version.into(),
+            reason: reason.into(),
+        };
+        let mut repo = Repo::new("acme/web-app", vec![flake("0.97.2")], DAY_AGO);
+        repo.unread = vec![
+            unread("0.97.5", "lost"),
+            unread("0.97.6", "refused"),
+            unread("0.98.0", "lost"),
+        ];
+        let said = words_of(vec![repo]);
+        assert!(said.contains("0.97.5, 0.97.6 and 0.98.0 hold a"), "{said}");
+        assert!(said.contains("- 0.97.5 and 0.98.0: lost."), "{said}");
+        assert!(said.contains("- 0.97.6: refused."), "{said}");
+    }
 }
