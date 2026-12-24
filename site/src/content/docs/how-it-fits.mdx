@@ -83,6 +83,31 @@ and infra takes it from no channel, the capture says
 `"lookup": ["github-releases", "timber"]`, so a rule for timber's versions
 matches it though infra's pin is the oldest.
 
+Where a version since the pin of any of them [holds a breaking
+change](/how-it-works/#the-pin-decides-what-is-new), the capture's level is
+`major`, whatever the numbers say, and its fact `breaking-changes` gives
+each line that says what broke, once, oldest version first. With web-app on
+forge 0.4.1, and 0.4.2 the version that renamed its settings file, the
+capture of 0.5.0 says:
+
+```json
+{
+  "identity": "pkg:github/acme/forge",
+  "pin": "0.4.1",
+  "version": "0.5.0",
+  "level": "major",
+  "lookup": "timber",
+  "breaking-changes": ["Rename forge.yml to forge.toml"],
+  "offered_to": ["acme/web-app"]
+}
+```
+
+Its excerpt ends with the same words, `forge 0.5.0 is released;
+acme/web-app pins 0.4.1. It breaks something: Rename forge.yml to
+forge.toml`, and its raw `repositories.json` gives each repository's
+`breaking_changes` against its own pin. By the default rules below, such a
+release goes to a person and starts no bump.
+
 Each capture names, in its fact `host-steps`, every step that a host takes
 by hand which the notes of any release from the pin up to it name under a
 heading `Moving a host`, each once, as upstream wrote it. The fact is `none`
@@ -232,6 +257,18 @@ carries a tool to others holds each of them back for as long as its own
 bump waits. When `stable` of forge moves to 1.5.0 at 14:10, the next run
 captures it, and web-app and infra each start a bump. A minor of lodash
 that npm lists at the same time joins the bump of 06:00 the next day.
+
+That next run need not wait for the schedule. The plugin's adapter names
+timber as its trigger, `trigger = "timber"`, so a millpond that runs a
+source for timber's events runs headwater as soon as a channel moves, and
+hands it the number of the event that moved it, in the variable
+`CAPTURE_TRIGGER`. A millpond that does not do so yet, as v0.4.0 does not,
+runs headwater on its schedule, as before. headwater names the event in each
+question it asks timber, and timber answers once your computer holds it, so
+the run sees the move that triggered it and never the state before it.
+Where timber does not hold the event in time, or gives no answer in 120
+seconds, the run's completion fails each package that it would have asked
+about, and offers what it already held. millpond then runs headwater again.
 
 The first rule that matches a capture wins, so a drive that already holds
 these rules puts `release-channel-bump` before `release-bump`. It takes the

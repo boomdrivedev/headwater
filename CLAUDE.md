@@ -50,7 +50,13 @@ base's copy of each file that its moves changed, and moves each dependency
 again, and it leaves any other conflict to the agent of `fix`, at exit 5
 (record 0027). The
 timber lookup asks the host's timber its question `versions`, on its
-socket, about the checkout's drive (record 0025). A dependency on a branch is
+socket, about the checkout's drive (record 0025). timber says of each
+version whether it holds a breaking change, and one after the pin, up to
+the release, makes the release a major one, for the report, the store's
+event and the capture alike (`breaking_changes.rs` in the core); one of
+which timber could not read holds the release back, its package unread with
+the reason, and one that says nothing is judged by its number (record
+0028). A dependency on a branch is
 pinned at the commit its locks record; a scan asks the branch lookup,
 the release lookup `branch`, which offers it the branch's head, and the
 bump moves it there (records 0013 to 0017). `.config/headwater.toml`'s
@@ -61,7 +67,15 @@ reports each, marked `ignored` (record 0018). `headwater capture`
 configuration names, `--repo`, else `repositories`, else `repository`,
 and offers each release once, in `offered_to` to each repository that
 takes it, with the oldest pin's facts among them and each lookup that
-lists it for any of them (`drive.rs` in the core; records 0019 to 0021).
+lists it for any of them (`drive.rs` in the core; records 0019 to 0021). A
+breaking change since the pin of any of them makes the capture a major one,
+which the default rules send to a person, with each line that says what
+broke in `breaking-changes`. The adapter's `trigger = "timber"` has a
+millpond that knows the field run it at each move of a channel, others on
+their schedule: `CAPTURE_TRIGGER` hands the run the event's number, which
+each question to timber names, so that the answer holds that move, and a run
+that timber did not answer in 120 seconds, or whose event it does not hold,
+fails each such package, so that it is run again.
 The plugin's default rules (`plugins/boomdrive/rules.toml`) start a bump
 at once for a patch or a minor that an advisory names or that a timber
 channel lists, the second in each repository of `offered_to`, gather any
