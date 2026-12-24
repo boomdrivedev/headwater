@@ -195,12 +195,13 @@ fn plan(params: &Params, reading: &Reading) -> Plan {
     bump::plan(params, reading, &[])
 }
 
-/// The head `at` of `channel` for `id`, whose notes wrote nothing.
+/// `channel` of `id`, moved once, to `at`, whose notes wrote nothing.
 fn head_of(id: &str, channel: DependencyChannel, at: &str) -> Head {
     Head {
         identity: identity(id),
         channel,
         head: Ok(Some(at.into())),
+        moves: vec![at.into()],
         notes: ComponentNotes {
             versions: vec![(at.into(), NotesAnswer::WroteNothing)],
             refused: vec![],
@@ -376,14 +377,20 @@ fn outcome(id: &str, pin: Option<&str>, version: &str, steps: Steps, end: End) -
             rules: Rules::Semver,
             steps,
             verdict: match &end {
-                End::Moved(moves) => Verdict::Move(moves.clone()),
+                End::Moved { moves, .. } => Verdict::Move(moves.clone()),
                 End::Met => Verdict::Met,
                 End::NotMoved(why) => Verdict::Cannot(why.clone()),
+                End::Out(_) => panic!("planned by its own verdict"),
             },
             commit: CommitType::Chore,
         },
         end,
     }
+}
+
+/// The end of a dependency moved by `moves`, whose commit is what they made.
+fn moved(moves: Vec<String>) -> End {
+    End::Moved { moves, hook: None }
 }
 
 fn react_moved(steps: Steps) -> Outcome {
@@ -392,7 +399,7 @@ fn react_moved(steps: Steps) -> Outcome {
         Some("18.3.1"),
         "19.0.0",
         steps,
-        End::Moved(vec!["npm install react@19.0.0".into()]),
+        moved(vec!["npm install react@19.0.0".into()]),
     )
 }
 
@@ -402,7 +409,7 @@ fn sluice_moved() -> Outcome {
         Some("0.97.2"),
         "0.98.0",
         Steps::Named(vec!["Move queue.toml to sluice.toml on each host.".into()]),
-        End::Moved(vec!["mise use github:boomdrivedev/sluice@0.98.0".into()]),
+        moved(vec!["mise use github:boomdrivedev/sluice@0.98.0".into()]),
     )
 }
 
@@ -460,7 +467,7 @@ fn bump_end_exit_follows_each_end() {
         Some("3.22.0"),
         "3.23.8",
         Steps::None,
-        End::Moved(vec!["npm install zod@3.23.8".into()]),
+        moved(vec!["npm install zod@3.23.8".into()]),
     );
     let cases: Vec<(Ended, u8, &str)> = vec![
         (
@@ -499,6 +506,96 @@ fn bump_end_exit_follows_each_end() {
     );
 }
 
+/// How a run ends for forge, named at 1.5.0 and with nothing left to do by
+/// `verdict`.
+fn forge_out(verdict: Verdict) -> Outcome {
+    let met = outcome(
+        "pkg:github/acme/forge",
+        Some("1.3.0"),
+        "1.5.0",
+        Steps::None,
+        End::Met,
+    );
+    let planned = Planned {
+        verdict,
+        ..met.planned
+    };
+    let end = End::Out(planned.nothing_left().expect("nothing is left to do"));
+    Outcome { planned, end }
+}
+
+fn forge_moved_back(head: &str) -> Outcome {
+    forge_out(Verdict::MovedBack {
+        channel: stable(),
+        version: "1.5.0".into(),
+        to: "1.4.0".into(),
+        head: head.into(),
+    })
+}
+
+/// Each case's line, and the line of a bump with nothing left to do, each
+/// whole.
+#[test]
+fn nothing_left_end_lines_of_each_case() {
+    let ended = Ended::Ran(vec![
+        flume_met(),
+        forge_moved_back("1.4.0"),
+        forge_moved_back("1.5.1"),
+        forge_out(Verdict::MovedOn {
+            channel: on_branch_stable(),
+            head: MOVED_ON.into(),
+        }),
+    ]);
+    assert_eq!(
+        ended.lines(),
+        vec![
+            "met pkg:github/boomdrivedev/flume: the checkout pins 0.31.0",
+            "not moved pkg:github/acme/forge 1.5.0: its dependency channel, timber stable, moved back from 1.5.0 to 1.4.0, so nothing is left to do for it",
+            "not moved pkg:github/acme/forge 1.5.0: its dependency channel, timber stable, moved back from 1.5.0 to 1.4.0, and its head is 1.5.1, so nothing is left to do for it",
+            "not moved pkg:github/acme/forge 1.5.0: its dependency channel, branch stable, has its head at c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00 now, so nothing is left to do for it",
+            "nothing left to do: each version named is in the checkout already, or its channel has left it",
+            "headwater bump: 0 moved, 1 met, 3 not moved, 0 with a step by hand",
+        ]
+    );
+}
+
+/// A dependency with nothing left to do holds back no other: the exit is
+/// the one the others give, and 4 where there are none. Only at 4 does the
+/// bump say that nothing is left to do.
+#[test]
+fn nothing_left_end_exit_beside_each_other_end() {
+    for (beside, exit, count) in [
+        (None, 4, "0 moved, 0 met, 1 not moved, 0"),
+        (Some(flume_met()), 4, "0 moved, 1 met, 1 not moved, 0"),
+        (
+            Some(react_moved(Steps::None)),
+            0,
+            "1 moved, 0 met, 1 not moved, 0",
+        ),
+        (Some(sluice_moved()), 3, "1 moved, 0 met, 1 not moved, 1"),
+        (
+            Some(left_pad_not_moved()),
+            1,
+            "0 moved, 0 met, 2 not moved, 0",
+        ),
+    ] {
+        let ended = Ended::Ran(
+            beside
+                .into_iter()
+                .chain([forge_moved_back("1.4.0")])
+                .collect(),
+        );
+        assert_eq!(ended.exit(), exit, "{ended:?}");
+        let lines = ended.lines();
+        assert_eq!(
+            lines.last().unwrap(),
+            &format!("headwater bump: {count} with a step by hand")
+        );
+        let says = lines.iter().any(|l| l.starts_with("nothing left to do: "));
+        assert_eq!(says, exit == 4, "{lines:?}");
+    }
+}
+
 /// The binding that holds sluice to timber's `stable` and names react on
 /// no channel.
 const SLUICE_ON_STABLE: &str =
@@ -530,27 +627,59 @@ const SLUICE_AND_REACT: &str = r#"[{"identity": "pkg:github/boomdrivedev/sluice"
 
 const SLUICE: &str = "pkg:github/boomdrivedev/sluice";
 
-/// `stable`'s answer of sluice: its head, whose notes wrote nothing, or
-/// that it is empty, or why it was not reached.
-fn stable_at(head: Result<Option<&str>, &str>) -> Vec<Head> {
-    vec![match head {
-        Ok(Some(at)) => head_of(SLUICE, stable(), at),
-        other => Head {
-            identity: identity(SLUICE),
-            channel: stable(),
-            head: other.map(|_| None).map_err(str::to_string),
-            notes: ComponentNotes::default(),
+/// `stable`'s answer of sluice, moved to each of `moves` in turn, the
+/// notes of each having written nothing.
+fn stable_moved(moves: &[&str]) -> Vec<Head> {
+    let at = moves.last().expect("stable moved");
+    vec![Head {
+        moves: moves.iter().map(|v| v.to_string()).collect(),
+        notes: ComponentNotes {
+            versions: moves
+                .iter()
+                .map(|v| (v.to_string(), NotesAnswer::WroteNothing))
+                .collect(),
+            refused: vec![],
         },
+        ..head_of(SLUICE, stable(), at)
     }]
 }
 
-/// What the plan says of sluice, pinned at `pin` on `stable`, the
-/// parameters naming 0.98.0 and `stable` answering `head`.
-fn sluice_planned(pin: &str, head: Result<Option<&str>, &str>) -> Planned {
-    let reading = sluice_and_react(pin);
-    let mut plan = bump::plan(&params(SLUICE_AND_REACT), &reading, &stable_at(head));
+/// `stable`'s answer of sluice where it gives no head: it is empty, or why
+/// it was not reached.
+fn stable_without(head: Result<Option<String>, String>) -> Vec<Head> {
+    vec![Head {
+        identity: identity(SLUICE),
+        channel: stable(),
+        head,
+        moves: vec![],
+        notes: ComponentNotes::default(),
+    }]
+}
+
+/// What the plan says of sluice, pinned at `pin` on `stable`, which
+/// answered `heads`, the parameters naming each of `versions` of it in
+/// turn, and react.
+fn sluice_named(pin: &str, versions: &[&str], heads: &[Head]) -> Planned {
+    let named: Vec<serde_json::Value> = versions
+        .iter()
+        .map(|version| (SLUICE, *version))
+        .chain([("pkg:npm/react", "19.0.0")])
+        .map(|(id, version)| {
+            serde_json::json!({"identity": id, "version": version, "host-steps": "none"})
+        })
+        .collect();
+    let params = params(&serde_json::Value::from(named).to_string());
+    let mut plan = bump::plan(&params, &sluice_and_react(pin), heads);
     assert!(matches!(plan.planned[1].verdict, Verdict::Move(_)));
     plan.planned.remove(0)
+}
+
+/// Why the plan does not move sluice.
+fn why_not(sluice: &Planned) -> &str {
+    let Verdict::Cannot(why) = &sluice.verdict else {
+        panic!("sluice is not refused: {sluice:?}")
+    };
+    why
 }
 
 fn sluice_moves_to(version: &str) -> Verdict {
@@ -559,145 +688,268 @@ fn sluice_moves_to(version: &str) -> Verdict {
     )])
 }
 
-/// The bump asks `stable`'s head of sluice alone, never of react, and
-/// moves sluice to it.
+/// The bump asks `stable` about sluice alone, never about react, and moves
+/// sluice to the version named, which is its head.
 #[test]
 fn dependency_channel_a_move_to_the_head_stands() {
     let asked = asks(&params(SLUICE_AND_REACT), &sluice_and_react("0.97.2"));
     assert_eq!(asked.len(), 1);
     assert_eq!(asked[0].identity, identity(SLUICE));
     assert_eq!(asked[0].channel, stable());
-    let sluice = sluice_planned("0.97.2", Ok(Some("0.98.0")));
+    let sluice = sluice_named("0.97.2", &["0.98.0"], &stable_moved(&["0.97.2", "0.98.0"]));
     assert_eq!(sluice.version, "0.98.0");
     assert_eq!(sluice.verdict, sluice_moves_to("0.98.0"));
     assert_eq!(sluice.steps, Steps::None);
 }
 
 /// sluice's declaration states a calendar version, as a watch list's
-/// `calendar = true` does, and `stable`'s head spells 2026.12.5 otherwise
-/// than the pin does: by its calendar rules, which the check reads it by,
-/// the head is the pin, so the bump meets it.
+/// `calendar = true` does, and `stable` spells the version named otherwise
+/// than the parameters do: by its calendar rules, which the check reads it
+/// by, `stable` holds it, and the move is spelled as the parameters spell
+/// it.
 #[test]
-fn dependency_channel_a_calendar_head_spelled_otherwise_than_the_pin_is_met() {
-    let mut reading = sluice_and_react("2026.12.5");
+fn dependency_channel_a_calendar_version_spelled_otherwise_is_held() {
+    let mut reading = sluice_and_react("2026.12.1");
     reading.deps.dependencies[0].declarations[0].tag_scheme = Some(TagScheme {
         prefix: "v".into(),
         calendar: true,
     });
-    for head in ["2026.12.05", "2026.12.5.0"] {
+    for held in ["2026.12.05", "2026.12.5.0"] {
         let plan = bump::plan(
             &params(
-                r#"[{"identity": "pkg:github/boomdrivedev/sluice", "version": "2026.12.9", "host-steps": "none"}]"#,
+                r#"[{"identity": "pkg:github/boomdrivedev/sluice", "version": "2026.12.5", "host-steps": "none"}]"#,
             ),
             &reading,
-            &stable_at(Ok(Some(head))),
+            &stable_moved(&[held]),
         );
         assert_eq!(plan.planned[0].rules, Rules::Calendar);
-        assert_eq!(plan.planned[0].verdict, Verdict::Met, "the head {head}");
+        assert_eq!(
+            plan.planned[0].verdict,
+            sluice_moves_to("2026.12.5"),
+            "stable holds {held}"
+        );
     }
 }
 
-/// `stable` moved back to 0.97.5 after the capture of 0.98.0, and sluice is
-/// pinned at 0.97.2: sluice moves to the head, 0.97.5, and never past it.
-#[test]
-fn dependency_channel_a_channel_behind_the_release_named_moves_to_its_head() {
-    let sluice = sluice_planned("0.97.2", Ok(Some("0.97.5")));
-    assert_eq!(sluice.version, "0.97.5");
-    assert_eq!(sluice.verdict, sluice_moves_to("0.97.5"));
-}
-
-/// Nothing answers at timber's address, or `stable` is empty: sluice is not
-/// moved, naming the address or that the channel holds none, and the bump
+/// `stable` holds no version: sluice is not moved, saying so, and the bump
 /// goes on with react.
 #[test]
-fn dependency_channel_an_unreached_channel_is_not_moved() {
-    let down = "timber's serving process at 127.0.0.1:7420 did not answer: connection refused";
-    for (head, words) in [
-        (Err(down), "127.0.0.1:7420"),
-        (Ok(None), "holds no version"),
-    ] {
-        let sluice = sluice_planned("0.97.2", head);
-        assert_eq!(sluice.version, "0.98.0");
-        let Verdict::Cannot(why) = &sluice.verdict else {
-            panic!("sluice moves: {sluice:?}")
-        };
-        assert!(why.contains(words), "{why}");
-    }
+fn dependency_channel_an_empty_channel_is_not_moved() {
+    let sluice = sluice_named("0.97.2", &["0.98.0"], &stable_without(Ok(None)));
+    assert_eq!(sluice.version, "0.98.0");
+    assert!(why_not(&sluice).contains("holds no version"), "{sluice:?}");
 }
 
-/// A checkout that pins sluice at 0.98.0, the release named, still asks
-/// `stable` about it, and meets it where the head is the pin.
-#[test]
-fn dependency_channel_a_dependency_at_the_release_named_is_asked_about_and_met() {
-    let asked = asks(&params(SLUICE_AND_REACT), &sluice_and_react("0.98.0"));
-    assert_eq!(asked.len(), 1);
-    assert_eq!(asked[0].identity, identity(SLUICE));
-    let sluice = sluice_planned("0.98.0", Ok(Some("0.98.0")));
-    assert_eq!(sluice.verdict, Verdict::Met);
-}
-
-/// `stable` moved on to 0.98.1 after the capture of 0.98.0: sluice moves to
-/// 0.98.1, and that is the version its commit names.
-#[test]
-fn timber_at_once_plan_moves_to_a_newer_head() {
-    let sluice = sluice_planned("0.97.2", Ok(Some("0.98.1")));
-    assert_eq!(sluice.version, "0.98.1");
-    assert_eq!(sluice.verdict, sluice_moves_to("0.98.1"));
-}
-
-/// The head is the pin or older than it, whichever release the parameters
-/// name: nothing moves.
+/// Whichever version `stable` is at, a pin at the version that the bump
+/// would move to, or past it, is met: nothing moves back.
 #[test]
 fn timber_at_once_plan_never_moves_back() {
-    for (pin, head) in [
-        ("0.97.6", "0.97.5"),
-        ("0.98.0", "0.97.5"),
-        ("0.98.1", "0.98.1"),
+    for (pin, named, moves) in [
+        ("0.98.0", &["0.98.0"][..], &["0.98.0", "0.97.5"][..]),
+        ("0.98.1", &["0.98.0"], &["0.98.0", "0.98.1"]),
+        (
+            "0.97.6",
+            &["0.97.5", "0.98.0"],
+            &["0.97.5", "0.98.0", "0.97.5"],
+        ),
     ] {
-        let sluice = sluice_planned(pin, Ok(Some(head)));
-        assert_eq!(sluice.verdict, Verdict::Met, "{head} over the pin {pin}");
+        let sluice = sluice_named(pin, named, &stable_moved(moves));
+        assert_eq!(sluice.verdict, Verdict::Met, "{moves:?} over the pin {pin}");
         assert_eq!(sluice.pin.as_deref(), Some(pin));
     }
 }
 
-/// sluice is pinned at the release named, and `stable` is at 0.98.1 since:
-/// sluice moves on to it.
+/// A minor started a bump at once, and `stable` has moved on to a major:
+/// the bump moves sluice to the minor, which a rule judged, and never to
+/// the major.
 #[test]
-fn timber_at_once_plan_moves_a_pin_at_the_release_named() {
-    let sluice = sluice_planned("0.98.0", Ok(Some("0.98.1")));
-    assert_eq!(sluice.version, "0.98.1");
-    assert_eq!(sluice.verdict, sluice_moves_to("0.98.1"));
+fn judged_version_plan_a_major_above_an_instant_bumps_minor() {
+    let heads = stable_moved(&["0.97.2", "0.98.0", "1.0.0"]);
+    let sluice = sluice_named("0.97.2", &["0.98.0"], &heads);
+    assert_eq!(sluice.version, "0.98.0");
+    assert_eq!(sluice.verdict, sluice_moves_to("0.98.0"));
 }
 
-/// timber is down, or the channel empty: a pin at the release named, or
-/// past it, is met.
+/// The daily bump gathered a patch and a minor, and `stable` has moved on
+/// to a major: the bump moves sluice once, to the minor.
 #[test]
-fn timber_at_once_plan_meets_the_release_named_with_timber_down() {
-    for pin in ["0.98.0", "0.99.0"] {
-        for head in [Err("connection refused"), Ok(None)] {
-            let sluice = sluice_planned(pin, head);
-            assert_eq!(sluice.verdict, Verdict::Met, "{pin}, {head:?}");
-        }
+fn judged_version_plan_a_major_above_the_daily_bumps_minor() {
+    let heads = stable_moved(&["0.97.2", "0.97.5", "0.98.0", "1.0.0"]);
+    for named in [["0.97.5", "0.98.0"], ["0.98.0", "0.97.5"]] {
+        let sluice = sluice_named("0.97.2", &named, &heads);
+        assert_eq!(sluice.version, "0.98.0");
+        assert_eq!(sluice.verdict, sluice_moves_to("0.98.0"));
     }
 }
 
-/// A head that holds a shell's words is named and never spelled into a
-/// move, and so is one with no order against the pin.
+/// `stable` has moved on to another minor, which has a capture of its own.
 #[test]
-fn timber_at_once_plan_refuses_a_head_of_no_versions_form() {
-    let sluice = sluice_planned("0.97.2", Ok(Some("0.98.0;touch pwned")));
-    let Verdict::Cannot(why) = &sluice.verdict else {
-        panic!("sluice moves: {sluice:?}")
-    };
-    assert!(why.contains("0.98.0;touch pwned"), "{why}");
+fn judged_version_plan_a_newer_minor_on_the_channel() {
+    let sluice = sluice_named("0.97.2", &["0.98.0"], &stable_moved(&["0.98.0", "0.99.0"]));
     assert_eq!(sluice.version, "0.98.0");
+    assert_eq!(sluice.verdict, sluice_moves_to("0.98.0"));
+}
 
-    let sluice = sluice_planned("0.97.2", Ok(Some("nightly")));
-    assert_eq!(sluice.version, "nightly");
+/// What a move back of `stable` leaves of sluice, named at 0.98.0.
+fn moved_back(to: &str, head: &str) -> Verdict {
+    Verdict::MovedBack {
+        channel: stable(),
+        version: "0.98.0".into(),
+        to: to.into(),
+        head: head.into(),
+    }
+}
+
+/// `stable` moved to the version named and then back: sluice is not moved,
+/// and nothing older is moved to in its place.
+#[test]
+fn judged_version_plan_moved_back_from() {
+    let heads = stable_moved(&["0.98.0", "0.97.5"]);
+    let sluice = sluice_named("0.97.2", &["0.98.0"], &heads);
+    assert_eq!(sluice.version, "0.98.0");
+    assert_eq!(sluice.steps, Steps::None);
+    assert_eq!(sluice.verdict, moved_back("0.97.5", "0.97.5"));
+}
+
+/// Of the two versions named, `stable` holds the older alone.
+#[test]
+fn judged_version_plan_an_older_version_named_that_is_held() {
+    let heads = stable_moved(&["0.97.5", "0.98.0", "0.97.5"]);
+    let sluice = sluice_named("0.97.2", &["0.97.5", "0.98.0"], &heads);
+    assert_eq!(sluice.version, "0.97.5");
+    assert_eq!(sluice.verdict, sluice_moves_to("0.97.5"));
+}
+
+/// `stable` took the version again after it moved back from it.
+#[test]
+fn judged_version_plan_taken_again() {
+    let heads = stable_moved(&["0.98.0", "0.97.5", "0.98.0", "0.99.0"]);
+    let sluice = sluice_named("0.97.2", &["0.98.0"], &heads);
+    assert_eq!(sluice.verdict, sluice_moves_to("0.98.0"));
+}
+
+/// `stable` moved back from the version, and then on to a fix past it: it
+/// never took the version again, so the version stays left out.
+#[test]
+fn judged_version_plan_a_fix_after_a_move_back() {
+    let heads = stable_moved(&["0.98.0", "0.97.5", "0.98.1"]);
+    let sluice = sluice_named("0.97.2", &["0.98.0"], &heads);
+    assert_eq!(sluice.verdict, moved_back("0.97.5", "0.98.1"));
+}
+
+/// Only another channel held the version named.
+#[test]
+fn judged_version_plan_never_held() {
+    let sluice = sluice_named("0.97.2", &["0.98.0"], &stable_moved(&["0.97.5"]));
+    assert_eq!(sluice.version, "0.98.0");
     assert_eq!(
-        sluice.verdict,
-        Verdict::Cannot("not ordered against its pin 0.97.2".into())
+        why_not(&sluice),
+        "its dependency channel, timber stable, never held 0.98.0; its head is 0.97.5"
     );
+}
+
+/// A pin at the newest version named, or past it, is met, and no channel is
+/// asked about it; one older is asked about.
+#[test]
+fn judged_version_plan_met_asks_nothing() {
+    for pin in ["0.98.0", "0.98.1"] {
+        assert!(asks(&params(SLUICE_AND_REACT), &sluice_and_react(pin)).is_empty());
+        let sluice = sluice_named(pin, &["0.98.0"], &[]);
+        assert_eq!(sluice.verdict, Verdict::Met, "{pin}");
+        assert_eq!(sluice.pin.as_deref(), Some(pin));
+    }
+    let older = sluice_and_react("0.97.5");
+    assert_eq!(asks(&params(SLUICE_AND_REACT), &older).len(), 1);
+}
+
+/// The first case: the checkout pins the version named, or a newer one.
+#[test]
+fn nothing_left_plan_pin_at_the_version_or_newer() {
+    for pin in ["0.98.0", "0.98.1"] {
+        let sluice = sluice_named(pin, &["0.98.0"], &[]);
+        assert_eq!(
+            sluice.nothing_left(),
+            Some(format!("the checkout pins {pin}"))
+        );
+    }
+}
+
+/// The second case: `stable` moved back from the version, and is there; and
+/// from each of two versions named, the words naming the newest.
+#[test]
+fn nothing_left_plan_moved_back() {
+    for (named, moves) in [
+        (&["0.98.0"][..], &["0.98.0", "0.97.5"][..]),
+        (&["0.97.6", "0.98.0"], &["0.97.6", "0.98.0", "0.97.5"]),
+        // One the pin is past is no part of the question.
+        (&["0.97.1", "0.98.0"], &["0.98.0", "0.97.5"]),
+    ] {
+        let sluice = sluice_named("0.97.2", named, &stable_moved(moves));
+        assert_eq!(
+            sluice.nothing_left().as_deref(),
+            Some("its dependency channel, timber stable, moved back from 0.98.0 to 0.97.5"),
+            "{named:?}"
+        );
+    }
+}
+
+/// `stable` moved back from the version, and then on to a newer one, which
+/// has a capture of its own.
+#[test]
+fn nothing_left_plan_moved_back_and_on_to_a_newer_one() {
+    let heads = stable_moved(&["0.98.0", "0.97.5", "0.98.1"]);
+    let sluice = sluice_named("0.97.2", &["0.98.0"], &heads);
+    assert_eq!(
+        sluice.nothing_left().as_deref(),
+        Some("its dependency channel, timber stable, moved back from 0.98.0 to 0.97.5, and its head is 0.98.1")
+    );
+}
+
+/// `stable` took the version again: the bump has its work back.
+#[test]
+fn nothing_left_plan_taken_again_moves() {
+    let heads = stable_moved(&["0.98.0", "0.97.5", "0.98.0"]);
+    let sluice = sluice_named("0.97.2", &["0.98.0"], &heads);
+    assert_eq!(sluice.nothing_left(), None);
+    assert_eq!(sluice.verdict, sluice_moves_to("0.98.0"));
+}
+
+/// `stable` never held the version, so no capture offered it, and someone
+/// looks.
+#[test]
+fn nothing_left_plan_never_held_is_not_one() {
+    let sluice = sluice_named("0.97.2", &["0.98.0"], &stable_moved(&["0.97.5"]));
+    assert_eq!(sluice.nothing_left(), None);
+}
+
+/// `stable` moved back from one version named, and never held the other:
+/// the bump names the other, whichever of the two is newer.
+#[test]
+fn nothing_left_plan_one_left_and_one_never_held_is_not_one() {
+    for (left, never) in [("0.98.0", "0.97.6"), ("0.97.6", "0.98.0")] {
+        let heads = stable_moved(&[left, "0.97.5"]);
+        let sluice = sluice_named("0.97.2", &["0.97.6", "0.98.0"], &heads);
+        assert_eq!(sluice.nothing_left(), None);
+        assert_eq!(
+            why_not(&sluice),
+            format!(
+                "its dependency channel, timber stable, never held {never}; its head is 0.97.5"
+            )
+        );
+    }
+}
+
+/// Nothing answers on timber's socket: a pin older than the version named
+/// is not moved, naming the socket, and one at it is met.
+#[test]
+fn judged_version_plan_timber_down() {
+    let down = "timber's serving process at /state/timber/drive-store.sock did not answer";
+    let heads = stable_without(Err(down.to_string()));
+    let sluice = sluice_named("0.97.2", &["0.98.0"], &heads);
+    assert_eq!(sluice.version, "0.98.0");
+    assert!(why_not(&sluice).contains(down), "{sluice:?}");
+    let met = sluice_named("0.98.0", &["0.98.0"], &heads);
+    assert_eq!(met.verdict, Verdict::Met);
 }
 
 const STEP: &str = "Move queue.toml to sluice.toml on each host.";
@@ -708,12 +960,12 @@ fn asking(steps: &[&str]) -> NotesAnswer {
     NotesAnswer::Text(format!("## Moving a host\n\n{items}"))
 }
 
-/// The steps by hand of sluice's move from `pin` to `stable`'s head,
-/// 0.98.0, where sluice's channels held each version with the notes given,
+/// The steps by hand of sluice's move from `pin` to the version named,
+/// 0.98.0, where sluice published each version with the notes given,
 /// and `refused` says why each channel that was refused was. The parameters
 /// say `none`, which the bump reads as nothing.
 fn steps_from(pin: &str, versions: &[(&str, NotesAnswer)], refused: &[&str]) -> Steps {
-    let mut heads = stable_at(Ok(Some("0.98.0")));
+    let mut heads = stable_moved(&["0.98.0"]);
     heads[0].notes = ComponentNotes {
         versions: versions
             .iter()
@@ -726,8 +978,8 @@ fn steps_from(pin: &str, versions: &[(&str, NotesAnswer)], refused: &[&str]) -> 
     plan.planned[0].steps.clone()
 }
 
-/// 0.97.5, between the pin and the head, names a step that the head's own
-/// notes do not: the move names it.
+/// 0.97.5, between the pin and the version named, names a step that the
+/// version's own notes do not: the move names it.
 #[test]
 fn timber_at_once_steps_of_a_version_between() {
     let held = [
@@ -743,13 +995,13 @@ fn timber_at_once_steps_of_a_version_between() {
 /// `stable` went from 0.97.2 to 0.98.0, and `beta` held 0.97.4 and 0.97.5
 /// between, given after `stable`'s and newest first: the move names the
 /// steps of each, the oldest version's first and each step once, and none of
-/// 0.98.1, which `beta` holds past the head.
+/// 0.98.1, which `beta` holds past the version named.
 #[test]
 fn timber_at_once_steps_of_a_version_stable_passed_over() {
     let held = [
         ("0.97.2", asking(&["A step of the pin."])),
         ("0.98.0", asking(&["Restart sluice."])),
-        ("0.98.1", asking(&["A step past the head."])),
+        ("0.98.1", asking(&["A step past the version named."])),
         ("0.97.5", asking(&[STEP, "Stop sluice."])),
         ("0.97.4", asking(&["Stop sluice."])),
     ];
@@ -764,7 +1016,7 @@ fn timber_at_once_steps_of_a_version_stable_passed_over() {
 }
 
 /// The notes of a version between are unread, another channel was refused,
-/// or the head's own notes are not given: the steps are unread, though what
+/// or the version's own notes are not given: the steps are unread, though what
 /// was read names one.
 #[test]
 fn timber_at_once_steps_unread_where_any_notes_are() {
@@ -791,6 +1043,66 @@ fn timber_at_once_steps_the_pin_is_past_are_none() {
         ("0.98.0", NotesAnswer::WroteNothing),
     ];
     assert_eq!(steps_from("0.97.5", &held, &[]), Steps::None);
+}
+
+/// 0.97.5, to which no channel moved, names a step: what a host needs
+/// changed with it all the same.
+#[test]
+fn judged_version_steps_of_a_version_no_channel_held() {
+    let published = [
+        ("0.97.5", asking(&[STEP])),
+        ("0.98.0", NotesAnswer::WroteNothing),
+    ];
+    // `stable`, as `steps_from` gives it, moved to 0.98.0 alone.
+    assert_eq!(
+        steps_from("0.97.2", &published, &[]),
+        Steps::Named(vec![STEP.into()])
+    );
+}
+
+/// `stable` has moved on to 0.98.1, whose notes alone name a step, or are
+/// not read: the move to 0.98.0 names none.
+#[test]
+fn judged_version_steps_none_past_the_version_named() {
+    for past in [asking(&[STEP]), NotesAnswer::Unread("no tag".into())] {
+        let mut heads = stable_moved(&["0.98.0", "0.98.1"]);
+        heads[0].notes.versions[1].1 = past;
+        let sluice = sluice_named("0.97.2", &["0.98.0"], &heads);
+        assert_eq!(sluice.verdict, sluice_moves_to("0.98.0"));
+        assert_eq!(sluice.steps, Steps::None);
+    }
+}
+
+/// The steps of a move to 0.98.0, whose notes name no step, past 0.97.5
+/// with the notes given.
+fn steps_past(notes: NotesAnswer) -> Steps {
+    let text = NotesAnswer::Text("## Features\n".into());
+    steps_from("0.97.2", &[("0.97.5", notes), ("0.98.0", text)], &[])
+}
+
+#[test]
+fn judged_version_steps_none_from_an_empty_text() {
+    assert_eq!(steps_past(NotesAnswer::WroteNothing), Steps::None);
+}
+
+/// Notes that timber does not hold, as the lookup reads them, are no notes
+/// that name no step.
+#[test]
+fn judged_version_steps_unread_from_absent_notes() {
+    let absent = "timber holds no notes of it: absent: the notes of sluice 0.97.5";
+    assert_eq!(
+        steps_past(NotesAnswer::Unread(absent.into())),
+        Steps::Unread
+    );
+}
+
+#[test]
+fn judged_version_steps_unread_from_unreadable_notes() {
+    let unreadable = "timber could not give them: unreadable: the notes of sluice 0.97.5";
+    assert_eq!(
+        steps_past(NotesAnswer::Unread(unreadable.into())),
+        Steps::Unread
+    );
 }
 
 const SCHEMAS_AT: &str = "3713d3138a934704e357f70c646e2c693f96c8ba";
@@ -854,23 +1166,111 @@ fn branch_at(at: &str) -> Vec<Head> {
     }]
 }
 
-/// `stable` moved on after the capture: the release named is not its head,
-/// so schemas is not moved, naming the head, and a head it was never asked
-/// for moves nothing either.
+const MOVED_ON: &str = "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00";
+
+/// The one planned dependency of a plan, and the plan's own word on it: the
+/// two answer alike.
+fn only(plan: Plan) -> Planned {
+    let [planned] = &plan.planned[..] else {
+        panic!("one dependency: {plan:?}")
+    };
+    assert_eq!(plan.nothing_left(), planned.nothing_left().is_some());
+    planned.clone()
+}
+
+/// The words for a branch `stable` that is at another commit than the one
+/// named.
+fn branch_moved_on() -> Option<String> {
+    Some(format!(
+        "its dependency channel, branch stable, has its head at {MOVED_ON} now"
+    ))
+}
+
+/// A late bump of a branch: the lock records the head, and the launch names
+/// an older commit. Nothing is left to do, and nothing moves back.
 #[test]
-fn timber_at_once_plan_leaves_a_moved_branch_not_moved() {
-    const MOVED_ON: &str = "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00";
-    let reading = schemas_on_stable(&[Some(SCHEMAS_AT)]);
-    let planned = bump::plan(&schemas_at(STABLE_HEAD), &reading, &branch_at(MOVED_ON));
-    assert_eq!(planned.planned[0].version, STABLE_HEAD);
+fn nothing_left_plan_a_late_bump_of_a_branch() {
+    let reading = schemas_on_stable(&[Some(MOVED_ON)]);
+    let late = only(bump::plan(
+        &schemas_at(STABLE_HEAD),
+        &reading,
+        &branch_at(MOVED_ON),
+    ));
+    assert_eq!(late.version, STABLE_HEAD);
     assert_eq!(
-        planned.planned[0].verdict,
+        late.verdict,
+        Verdict::MovedOn {
+            channel: on_branch_stable(),
+            head: MOVED_ON.into(),
+        }
+    );
+    assert_eq!(late.nothing_left(), branch_moved_on());
+}
+
+/// The branch moved on after the capture, and the pin is behind both
+/// commits: the head has a capture of its own, so nothing is left to do. A
+/// commit at the head, or at the pin, is told apart.
+#[test]
+fn nothing_left_plan_a_branch_past_a_pin_behind_both() {
+    let reading = schemas_on_stable(&[Some(SCHEMAS_AT)]);
+    let at = |version: &str, head: &str| {
+        only(bump::plan(&schemas_at(version), &reading, &branch_at(head)))
+    };
+    assert_eq!(at(STABLE_HEAD, MOVED_ON).nothing_left(), branch_moved_on());
+    assert_eq!(at(STABLE_HEAD, STABLE_HEAD).nothing_left(), None);
+    assert_eq!(
+        at(SCHEMAS_AT, MOVED_ON).nothing_left(),
+        Some(format!("the checkout pins {SCHEMAS_AT}"))
+    );
+}
+
+/// The launch names the branch's head and then another commit: that head has
+/// no other bump, so someone looks.
+#[test]
+fn nothing_left_plan_a_head_named_and_not_last_is_not_one() {
+    let reading = schemas_on_stable(&[Some(SCHEMAS_AT)]);
+    let named = params(&format!(
+        r#"[{{"identity": "pkg:github/boomdrivedev/schemas", "version": "{MOVED_ON}"}},
+            {{"identity": "pkg:github/boomdrivedev/schemas", "version": "{STABLE_HEAD}"}}]"#
+    ));
+    let schemas = only(bump::plan(&named, &reading, &branch_at(MOVED_ON)));
+    assert_eq!(schemas.nothing_left(), None);
+    assert_eq!(
+        schemas.verdict,
         Verdict::Cannot(format!(
             "its dependency channel, branch stable, has its head at {MOVED_ON}, not {STABLE_HEAD}"
         ))
     );
-    let unasked = plan(&schemas_at(STABLE_HEAD), &reading);
-    assert!(matches!(unasked.planned[0].verdict, Verdict::Cannot(_)));
+}
+
+/// A channel that was not asked, or not reached, or that holds nothing says
+/// nothing of the version, so someone looks: on a branch and on timber.
+#[test]
+fn nothing_left_plan_an_unreached_channel_is_not_one() {
+    let reading = schemas_on_stable(&[Some(SCHEMAS_AT)]);
+    let without = |head: Result<Option<String>, String>| {
+        vec![Head {
+            head,
+            ..branch_at(MOVED_ON).remove(0)
+        }]
+    };
+    for heads in [
+        vec![],
+        without(Ok(None)),
+        without(Err("gh exited 1".into())),
+    ] {
+        let schemas = only(bump::plan(&schemas_at(STABLE_HEAD), &reading, &heads));
+        assert_eq!(schemas.nothing_left(), None, "{heads:?}");
+        assert!(matches!(schemas.verdict, Verdict::Cannot(_)), "{heads:?}");
+    }
+    for heads in [
+        vec![],
+        stable_without(Ok(None)),
+        stable_without(Err("no socket".into())),
+    ] {
+        let sluice = sluice_named("0.97.2", &["0.98.0"], &heads);
+        assert_eq!(sluice.nothing_left(), None, "{heads:?}");
+    }
 }
 
 /// The lock records schemas at the release: the bump meets it, and asks
@@ -1003,8 +1403,8 @@ fn flake_reading(lock: &str, nix: &str, binding: &str) -> Reading {
 }
 
 /// sluice at `v0.97.2`, its URL on line 42 of `flake.nix`, held to
-/// `stable`: the bump attests the tag `stable`'s head spells, `v0.97.5`,
-/// and asks `stable` about sluice.
+/// `stable`: the bump attests the tag that the version named spells,
+/// `v0.97.5`, once `stable` holds it, and asks `stable` about sluice.
 #[test]
 fn archive_input_plan_moves_a_flake_input_at_a_tag_on_stable() {
     let reading = flake_reading(
@@ -1119,7 +1519,7 @@ fn closed_binary(tag: &str) -> String {
 
 /// The closed binary at `boomdrive-v1.4.0`, claimed at `flake.nix:60`,
 /// held to `stable` of boomdrive-cloud's component `boomdrive`: the bump
-/// attests the tag `stable`'s head spells, `boomdrive-v1.5.0`, and asks
+/// attests the tag that the version named spells, `boomdrive-v1.5.0`, and asks
 /// `stable` of `boomdrive` about boomdrive-cloud.
 #[test]
 fn component_archive_plan_moves_the_closed_binary_on_stable() {

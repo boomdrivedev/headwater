@@ -5,14 +5,23 @@
 //! whether the place may land with no agent
 //! (`an-update-lands-with-no-agent-only-where-no-release-asks-a-step-by-hand`).
 //!
-//! A dependency that has a dependency channel moves only to that
-//! channel's head, which the bump asks before it plans a move
+//! A dependency moves to the newest version that its launch names, and never
+//! past it: a newer one was judged by no rule, and has a launch of its own
+//! (`a-bump-holds-one-version-and-its-script-makes-it-again-on-a-conflict`).
+//! Its dependency channel, which the bump asks before it plans a move, can
+//! only take a version away
 //! (`dependency-channels-are-named-in-headwater-and-checked-in-the-merge-gate`).
-//! On a timber channel the parameters name only the dependency: the bump
-//! moves it to the head as it is now, with the steps by hand that timber's
-//! notes name since the pin, and never back
+//! On a timber channel, the bump leaves out each version named that the
+//! channel does not hold, moved back from or never held, and takes the
+//! steps by hand from timber's notes of each version since the pin. No pin
+//! goes back
 //! (`no-pin-goes-back-with-a-channel-and-a-fix-goes-out-as-a-new-version`).
 //! On a branch, a release that is not the head is named not moved.
+//!
+//! A dependency has nothing left to do where the checkout pins its version
+//! or a newer one, where its channel moved back from the version, or where
+//! its branch is at another commit ([`Planned::nothing_left`]). Such a one
+//! holds back no other, and a bump of such ones alone exits 4.
 //!
 //! It runs no text the parameters carry: their `move` is read as nothing,
 //! and a version holds only characters a shell reads as text, so each
@@ -195,15 +204,29 @@ pub enum Verdict {
     Move(Vec<String>),
     /// Nothing: the checkout pins the release or newer.
     Met,
+    /// Nothing: its timber channel `channel` moved to `version`, the newest
+    /// that the launch names, and then back to the older `to`, and has not
+    /// taken `version` again; its head is `head`.
+    MovedBack {
+        channel: DependencyChannel,
+        version: String,
+        to: String,
+        head: String,
+    },
+    /// Nothing: the head of its branch `channel` is the commit `head`, which
+    /// the launch does not name.
+    MovedOn {
+        channel: DependencyChannel,
+        head: String,
+    },
     /// Nothing, and why the bump cannot move it.
     Cannot(String),
 }
 
 /// One dependency the bump takes: its identity and name, its pin in the
-/// checkout where known, the release it moves to, which on a timber channel
-/// that answered is its head, the version rules it is ordered by, the
-/// steps by hand to that release, what it does, and the type
-/// of the commit its move makes.
+/// checkout where known, the release it moves to, one that the parameters
+/// name, the version rules it is ordered by, the steps by hand to that
+/// release, what it does, and the type of the commit its move makes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Planned {
     pub identity: Identity,
@@ -216,6 +239,43 @@ pub struct Planned {
     pub commit: CommitType,
 }
 
+impl Planned {
+    /// Why nothing is left to do for this dependency, in words for a
+    /// person; none where something is.
+    pub fn nothing_left(&self) -> Option<String> {
+        match &self.verdict {
+            Verdict::Met => Some(pinned(self)),
+            Verdict::MovedBack {
+                channel,
+                version,
+                to,
+                head,
+            } => {
+                let since = if head == to {
+                    String::new()
+                } else {
+                    format!(", and its head is {head}")
+                };
+                Some(format!(
+                    "its dependency channel, {channel}, moved back from {version} to {to}{since}"
+                ))
+            }
+            Verdict::MovedOn { channel, head } => Some(format!(
+                "its dependency channel, {channel}, has its head at {head} now"
+            )),
+            Verdict::Move(_) | Verdict::Cannot(_) => None,
+        }
+    }
+}
+
+/// The version that the checkout pins `planned` at, in words.
+fn pinned(planned: &Planned) -> String {
+    format!(
+        "the checkout pins {}",
+        planned.pin.as_deref().unwrap_or("unknown")
+    )
+}
+
 /// Each dependency the parameters name, once, in the order of its first
 /// release.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -223,14 +283,39 @@ pub struct Plan {
     pub planned: Vec<Planned>,
 }
 
-/// Each dependency `params` name, in the order of its first release: its
-/// identity, its declarations in the checkout `reading` gives where it has
-/// any, its version rules, and the newest of its releases by them, the
-/// later in the list of two they cannot order.
-fn named<'a>(
-    params: &'a Params,
-    reading: &'a Reading,
-) -> Vec<(&'a Identity, Option<&'a Dependency>, Rules, &'a Release)> {
+impl Plan {
+    /// Whether nothing is left to do for any dependency.
+    pub fn nothing_left(&self) -> bool {
+        self.planned.iter().all(|p| p.nothing_left().is_some())
+    }
+}
+
+/// One dependency that the parameters name: its declarations in the checkout
+/// where it has any, its version rules, its releases in the parameters'
+/// order, and the newest of them by those rules, the later in the list of
+/// two they cannot order.
+struct Named<'a> {
+    identity: &'a Identity,
+    dependency: Option<&'a Dependency>,
+    rules: Rules,
+    releases: Vec<&'a Release>,
+    newest: &'a Release,
+}
+
+/// The newest of `releases` by `rules`, the later of two they cannot order;
+/// none of none.
+fn newest<'a>(rules: Rules, releases: impl Iterator<Item = &'a Release>) -> Option<&'a Release> {
+    releases.reduce(
+        |held, next| match rules.order(&next.version, &held.version) {
+            Order::Older => held,
+            Order::Newer | Order::Same | Order::Undecided => next,
+        },
+    )
+}
+
+/// Each dependency `params` name, in the order of its first release, over
+/// the checkout `reading` gives.
+fn named<'a>(params: &'a Params, reading: &'a Reading) -> Vec<Named<'a>> {
     let mut identities: Vec<&Identity> = Vec::new();
     for release in &params.releases {
         if !identities.contains(&&release.identity) {
@@ -249,40 +334,43 @@ fn named<'a>(
                 || Rules::of(identity, &TagScheme::default()),
                 |dependency| reading.rules(dependency),
             );
-            let release = params
+            let releases: Vec<&Release> = params
                 .releases
                 .iter()
                 .filter(|r| &r.identity == identity)
-                .reduce(
-                    |held, next| match rules.order(&next.version, &held.version) {
-                        Order::Older => held,
-                        Order::Newer | Order::Same | Order::Undecided => next,
-                    },
-                )
+                .collect();
+            let newest = newest(rules, releases.iter().copied())
                 .expect("each identity is listed from a release of it");
-            (identity, dependency, rules, release)
+            Named {
+                identity,
+                dependency,
+                rules,
+                releases,
+                newest,
+            }
         })
         .collect()
 }
 
-/// What to ask before the bump plans its moves: the head of the dependency
-/// channel of each dependency `params` name whose pin the checkout gives. A
-/// timber channel is asked whichever release they name, since its head may
-/// be newer still; a branch only where the pin is not the commit named.
+/// What to ask before the bump plans its moves: the dependency channel of
+/// each dependency `params` name whose pin the checkout gives. A timber
+/// channel is asked only where the pin is older than the newest version
+/// named, or has no order against it, since nothing else can move; a branch
+/// only where the pin is not the commit named.
 pub fn asks(params: &Params, reading: &Reading) -> Vec<Asked> {
     named(params, reading)
         .into_iter()
-        .filter_map(|(identity, dependency, _, release)| {
-            let Pin::Known(pin) = reading.pin(dependency?) else {
+        .filter_map(|named| {
+            let Pin::Known(pin) = reading.pin(named.dependency?) else {
                 return None;
             };
-            let channel = reading.config.dependency_channel(identity)?;
+            let channel = reading.config.dependency_channel(named.identity)?;
             let asked = match channel {
-                DependencyChannel::Timber { .. } => true,
-                DependencyChannel::Git { .. } => release.version != pin,
+                DependencyChannel::Timber { .. } => !reached(named.rules, &pin, named.newest),
+                DependencyChannel::Git { .. } => named.newest.version != pin,
             };
             asked.then(|| Asked {
-                identity: identity.clone(),
+                identity: named.identity.clone(),
                 channel,
                 commit: None,
             })
@@ -290,34 +378,43 @@ pub fn asks(params: &Params, reading: &Reading) -> Vec<Asked> {
         .collect()
 }
 
+/// Whether `pin` is `release` or newer.
+fn reached(rules: Rules, pin: &str, release: &Release) -> bool {
+    matches!(
+        rules.order(&release.version, pin),
+        Order::Older | Order::Same
+    )
+}
+
 /// The head of a dependency's channel, as its channel answered: a timber
-/// channel's version, none where it is empty, or a branch's commit; or why
-/// the channel was not reached. Beside a timber channel's, the notes of
-/// each version that any channel of its component held.
+/// channel's version or a branch's commit; or why the channel was not
+/// reached. Beside a timber channel's, the version that each of its moves
+/// brought it to, oldest move first, and the notes of each version of its
+/// component.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Head {
     pub identity: Identity,
     pub channel: DependencyChannel,
     pub head: Result<Option<String>, String>,
+    pub moves: Vec<String>,
     pub notes: ComponentNotes,
 }
 
-/// The plan of `params` over the checkout `reading` gives, with the heads
-/// that the channels of [`asks`] answered, with no process and no file
-/// read. A dependency on a timber channel moves to the channel's head where
-/// that is newer than its pin, whichever release the parameters name, at
-/// the tag its tag scheme spells for the head; one on a branch moves to the
-/// commit named, where that is the branch's head; and any other moves to
-/// the newest of its releases. Its moves are spelled from the checkout's
-/// declarations, as its capture spelled them. A dependency's pin and rules
-/// are the reading's: one on a branch is at the commit its locks record,
-/// under no rules.
+/// The plan of `params` over the checkout `reading` gives, with what the
+/// channels of [`asks`] answered, with no process and no file read. A
+/// dependency on a timber channel moves to the newest of its releases that
+/// the channel holds, at the tag its tag scheme spells for it; one on a
+/// branch moves to the commit named, where that is the branch's head; and
+/// any other moves to the newest of its releases. Its moves are spelled
+/// from the checkout's declarations, as its capture spelled them. A
+/// dependency's pin and rules are the reading's: one on a branch is at the
+/// commit its locks record, under no rules.
 pub fn plan(params: &Params, reading: &Reading, heads: &[Head]) -> Plan {
     let planned = named(params, reading)
         .into_iter()
-        .map(|(identity, dependency, rules, release)| {
-            let head = heads.iter().find(|h| &h.identity == identity);
-            planned(identity, dependency, release, rules, reading, head)
+        .map(|named| {
+            let head = heads.iter().find(|h| &h.identity == named.identity);
+            planned(&named, reading, head)
         })
         .collect();
     Plan { planned }
@@ -331,21 +428,21 @@ struct Settled {
     verdict: Verdict,
 }
 
-fn planned(
-    identity: &Identity,
-    dependency: Option<&Dependency>,
-    release: &Release,
-    rules: Rules,
-    reading: &Reading,
-    head: Option<&Head>,
-) -> Planned {
+fn planned(named: &Named, reading: &Reading, head: Option<&Head>) -> Planned {
+    let Named {
+        identity,
+        dependency,
+        rules,
+        newest,
+        ..
+    } = *named;
     let name = dependency
         .and_then(|d| d.labels().into_iter().next())
         .unwrap_or_else(|| identity.name().to_string());
     let pin = dependency.map(|dependency| reading.pin(dependency));
     let as_named = |verdict: Verdict| Settled {
-        version: release.version.clone(),
-        steps: release.steps.clone(),
+        version: newest.version.clone(),
+        steps: newest.steps.clone(),
         verdict,
     };
     let settled = match (dependency, &pin) {
@@ -357,12 +454,12 @@ fn planned(
         }
         (Some(dependency), Some(Pin::Known(pin))) => {
             match reading.config.dependency_channel(identity) {
-                None => as_named(to_release(dependency, pin, &release.version, rules)),
+                None => as_named(to_release(dependency, pin, &newest.version, rules)),
                 Some(channel @ DependencyChannel::Git { .. }) => {
-                    as_named(to_commit(dependency, pin, &release.version, &channel, head))
+                    as_named(to_commit(named, dependency, pin, &channel, head))
                 }
                 Some(channel @ DependencyChannel::Timber { .. }) => {
-                    to_head(dependency, pin, &release.version, rules, &channel, head)
+                    to_held(named, dependency, pin, &channel, head)
                 }
             }
         }
@@ -392,90 +489,161 @@ fn to_release(dependency: &Dependency, pin: &str, version: &str, rules: Rules) -
 }
 
 /// What the bump does for `dependency`, on the branch `channel` and pinned
-/// at `pin`, to reach the commit `version`: it meets one whose commit is
-/// the release, and otherwise moves it to that commit, with no order asked,
-/// where that is the branch's head.
+/// at `pin`, to reach the commit named: it meets one whose commit is the
+/// release, and otherwise moves it to that commit, with no order asked,
+/// where that is the branch's head. A head that the launch does not name has
+/// a capture of its own, so nothing is left to do here; one that it names
+/// before another commit has none, so someone looks.
 fn to_commit(
+    named: &Named,
     dependency: &Dependency,
     pin: &str,
-    version: &str,
     channel: &DependencyChannel,
     head: Option<&Head>,
 ) -> Verdict {
+    let version = &named.newest.version;
     if version == pin {
         return Verdict::Met;
     }
-    match answered(channel, head) {
-        Err(why) => Verdict::Cannot(why),
-        Ok(at) if version == at || (version.len() >= 7 && at.starts_with(version)) => {
-            spelled(dependency, version, Rules::None, &[])
-        }
-        Ok(at) => Verdict::Cannot(format!(
+    let at = match answered(channel, head) {
+        Err(why) => return Verdict::Cannot(why),
+        Ok((_, at)) => at,
+    };
+    let is_head = |commit: &str| commit == at || (commit.len() >= 7 && at.starts_with(commit));
+    if is_head(version) {
+        spelled(dependency, version, Rules::None, &[])
+    } else if named.releases.iter().any(|r| is_head(&r.version)) {
+        Verdict::Cannot(format!(
             "its dependency channel, {channel}, has its head at {at}, not {version}"
-        )),
+        ))
+    } else {
+        Verdict::MovedOn {
+            channel: channel.clone(),
+            head: at.to_string(),
+        }
     }
 }
 
 /// Where the bump takes `dependency`, on the timber channel `channel` and
-/// pinned at `pin`: to the channel's head where that is newer than the pin,
-/// and nowhere where it is the pin or older, so no pin goes back. Where the
-/// channel gives no head, a pin at `named`, the release the parameters
-/// name, or newer is met.
-fn to_head(
+/// pinned at `pin`. The channel can only take a version away: the bump goes
+/// to the newest version named that the channel holds, and nowhere where
+/// the pin is there or past it, so no pin goes back. A pin at the newest
+/// version named is met whatever the channel says, or where it was not
+/// asked. Where the channel holds none of the versions named, it moved back
+/// from them only where it once held each that is newer than the pin; one it
+/// never held is named, since no capture offers it.
+fn to_held(
+    named: &Named,
     dependency: &Dependency,
     pin: &str,
-    named: &str,
-    rules: Rules,
     channel: &DependencyChannel,
     head: Option<&Head>,
 ) -> Settled {
-    let stays = |version: &str, verdict: Verdict| Settled {
-        version: version.to_string(),
+    let rules = named.rules;
+    let stays = |release: &Release, verdict: Verdict| Settled {
+        version: release.version.clone(),
         steps: Steps::None,
         verdict,
     };
-    let at = match answered(channel, head) {
-        Ok(at) => at,
-        Err(why) => {
-            let verdict = match rules.order(named, pin) {
-                Order::Older | Order::Same => Verdict::Met,
-                Order::Newer | Order::Undecided => Verdict::Cannot(why),
-            };
-            return stays(named, verdict);
-        }
-    };
-    // The head comes from outside, and a move is text that a shell reads.
-    if let Some(why) = unfit(at) {
-        let why = format!("its dependency channel, {channel}, has its head at {at:?}, which {why}");
-        return stays(named, Verdict::Cannot(why));
+    if reached(rules, pin, named.newest) {
+        return stays(named.newest, Verdict::Met);
     }
-    match rules.order(at, pin) {
-        Order::Older | Order::Same => stays(at, Verdict::Met),
-        Order::Undecided => stays(at, Verdict::Cannot(unordered(pin))),
-        // The channel attests its head at the tag the dependency's tag
-        // scheme spells for it.
+    let (asked, at) = match answered(channel, head) {
+        Ok(answered) => answered,
+        Err(why) => return stays(named.newest, Verdict::Cannot(why)),
+    };
+    let held = |version: &str| holding(rules, version, &asked.moves);
+    let releases = named.releases.iter().copied();
+    let Some(target) = newest(
+        rules,
+        releases.filter(|r| held(&r.version) == Holding::Holds),
+    ) else {
+        let version = &named.newest.version;
+        let never = newest(
+            rules,
+            named
+                .releases
+                .iter()
+                .copied()
+                .filter(|r| !reached(rules, pin, r) && held(&r.version) == Holding::Never),
+        );
+        let verdict = match (never, held(version)) {
+            (None, Holding::LeftFor(to)) => Verdict::MovedBack {
+                channel: channel.clone(),
+                version: version.clone(),
+                to: to.to_string(),
+                head: at.to_string(),
+            },
+            (never, _) => Verdict::Cannot(format!(
+                "its dependency channel, {channel}, never held {}; its head is {at}",
+                never.unwrap_or(named.newest).version
+            )),
+        };
+        return stays(named.newest, verdict);
+    };
+    // The version is spelled as the parameters spell it, whose form was
+    // checked before anything runs, so no text of timber's reaches a shell.
+    let version = &target.version;
+    match rules.order(version, pin) {
+        Order::Older | Order::Same => stays(target, Verdict::Met),
+        Order::Undecided => stays(target, Verdict::Cannot(unordered(pin))),
+        // The channel attests a version it holds at the tag that the
+        // dependency's tag scheme spells for it.
         Order::Newer => Settled {
-            version: at.to_string(),
-            steps: head.map_or(Steps::Unread, |head| {
-                steps_between(rules, pin, at, &head.notes)
-            }),
-            verdict: spelled(dependency, at, rules, &[dependency.tag_scheme().tag_of(at)]),
+            version: version.clone(),
+            steps: steps_between(rules, pin, version, &asked.notes),
+            verdict: spelled(
+                dependency,
+                version,
+                rules,
+                &[dependency.tag_scheme().tag_of(version)],
+            ),
         },
     }
 }
 
-/// The head that `channel` answered, or why there is none, in words that
-/// name the channel.
-fn answered<'a>(channel: &DependencyChannel, head: Option<&'a Head>) -> Result<&'a str, String> {
-    match head.map(|head| &head.head) {
-        None => Err(format!("its dependency channel, {channel}, was not asked")),
-        Some(Err(why)) => Err(format!(
+/// Whether a timber channel holds a version.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Holding<'a> {
+    /// It moved to it, and to no older one since.
+    Holds,
+    /// It moved to it, and then to this older one, the first since, and has
+    /// not taken it again.
+    LeftFor(&'a str),
+    /// No move brought it there.
+    Never,
+}
+
+/// Whether the channel whose moves are `moves`, oldest first, holds
+/// `version` by `rules`. A move since to a version that the rules cannot
+/// order against it counts as one to an older version, since nothing says
+/// that it is not.
+fn holding<'a>(rules: Rules, version: &str, moves: &'a [String]) -> Holding<'a> {
+    let is = |moved: &String, orders: &[Order]| orders.contains(&rules.order(moved, version));
+    let Some(last) = moves.iter().rposition(|m| is(m, &[Order::Same])) else {
+        return Holding::Never;
+    };
+    moves[last + 1..]
+        .iter()
+        .find(|m| is(m, &[Order::Older, Order::Undecided]))
+        .map_or(Holding::Holds, |older| Holding::LeftFor(older))
+}
+
+/// What `channel` answered and the head it named, or why there is none, in
+/// words that name the channel.
+fn answered<'a>(
+    channel: &DependencyChannel,
+    head: Option<&'a Head>,
+) -> Result<(&'a Head, &'a str), String> {
+    let asked = head.ok_or_else(|| format!("its dependency channel, {channel}, was not asked"))?;
+    match &asked.head {
+        Err(why) => Err(format!(
             "its dependency channel, {channel}, was not reached: {why}"
         )),
-        Some(Ok(None)) => Err(format!(
+        Ok(None) => Err(format!(
             "its dependency channel, {channel}, holds no version"
         )),
-        Some(Ok(Some(at))) => Ok(at),
+        Ok(Some(at)) => Ok((asked, at)),
     }
 }
 
@@ -483,25 +651,25 @@ fn unordered(pin: &str) -> String {
     format!("not ordered against its pin {pin}")
 }
 
-/// The steps by hand from `pin` to `head`: those that the notes of each
-/// version newer than the pin and no newer than the head name, oldest
-/// version first and each step once. They are unread where any of those
-/// notes are, where a channel of the component was refused, since the
-/// versions it held are then unknown, or where the head has no notes given.
-/// A version with no order against the pin or the head may lie between, so
-/// its notes are read too, last.
-fn steps_between(rules: Rules, pin: &str, head: &str, notes: &ComponentNotes) -> Steps {
-    let has_head = notes
+/// The steps by hand from `pin` to `target`: those that the notes of each
+/// version newer than the pin and no newer than the target name, whether or
+/// not a channel held it, oldest version first and each step once. They are
+/// unread where any of those notes are, where a channel of the component
+/// was refused, since a version that it alone names is then unknown, or
+/// where the target has no notes given. A version with no order against the
+/// pin or the target may lie between, so its notes are read too, last.
+fn steps_between(rules: Rules, pin: &str, target: &str, notes: &ComponentNotes) -> Steps {
+    let has_target = notes
         .versions
         .iter()
-        .any(|(version, _)| rules.order(version, head) == Order::Same);
-    if !notes.refused.is_empty() || !has_head {
+        .any(|(version, _)| rules.order(version, target) == Order::Same);
+    if !notes.refused.is_empty() || !has_target {
         return Steps::Unread;
     }
     let mut ordered = Vec::new();
     let mut unordered = Vec::new();
     for (version, notes) in &notes.versions {
-        match (rules.order(version, pin), rules.order(version, head)) {
+        match (rules.order(version, pin), rules.order(version, target)) {
             (Order::Older | Order::Same, _) | (_, Order::Newer) => {}
             (Order::Newer, Order::Older | Order::Same) => ordered.push((version, notes)),
             (Order::Undecided, _) | (_, Order::Undecided) => unordered.push((version, notes)),
@@ -560,10 +728,18 @@ fn spelled(dependency: &Dependency, version: &str, rules: Rules, tags: &[String]
 /// How the bump ended for one dependency.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum End {
-    /// Moved from its pin to its release by these moves, and committed.
-    Moved(Vec<String>),
+    /// Moved from its pin to its release by these moves, and committed;
+    /// and where the commit, or the checkout after it, is not what the
+    /// moves made, what a git hook of the repository changed.
+    Moved {
+        moves: Vec<String>,
+        hook: Option<String>,
+    },
     /// The checkout pins its release or newer.
     Met,
+    /// Left where it is, since its channel has left its release, in the
+    /// words of [`Planned::nothing_left`]: nothing is left to do for it.
+    Out(String),
     /// Not moved, and why.
     NotMoved(String),
 }
@@ -583,6 +759,10 @@ pub enum Ended {
     Ran(Vec<Outcome>),
 }
 
+/// The exit of a bump that has nothing left to do for any dependency, which
+/// the kind `headwater/bump` reads.
+const NOTHING_LEFT: u8 = 4;
+
 impl Ended {
     fn outcomes(&self) -> &[Outcome] {
         match self {
@@ -594,12 +774,13 @@ impl Ended {
     fn moved(&self) -> impl Iterator<Item = &Outcome> {
         self.outcomes()
             .iter()
-            .filter(|o| matches!(o.end, End::Moved(_)))
+            .filter(|o| matches!(o.end, End::Moved { .. }))
     }
 
-    /// The bump's report: a line for each dependency, then each step by
-    /// hand of each moved one and each whose notes are unread, then the
-    /// count.
+    /// The bump's report: a line for each dependency, and one more for each
+    /// moved one whose commit is not what its moves made, then each step by
+    /// hand of each moved one and each whose notes are unread, then, at exit
+    /// 4, that nothing is left to do, then the count.
     pub fn lines(&self) -> Vec<String> {
         let mut lines = Vec::new();
         if let Ended::Refused(words) = self {
@@ -614,15 +795,24 @@ impl Ended {
             } = planned;
             let pin = pin.as_deref().unwrap_or("unknown");
             lines.push(match end {
-                End::Moved(moves) => {
+                End::Moved { moves, .. } => {
                     format!(
                         "moved {identity} from {pin} to {version}: {}",
                         moves.join("; ")
                     )
                 }
-                End::Met => format!("met {identity}: the checkout pins {pin}"),
+                End::Met => format!("met {identity}: {}", pinned(planned)),
+                End::Out(why) => format!(
+                    "not moved {identity} {version}: {why}, so nothing is left to do for it"
+                ),
                 End::NotMoved(why) => format!("not moved {identity} {version}: {why}"),
             });
+            if let End::Moved {
+                hook: Some(hook), ..
+            } = end
+            {
+                lines.push(format!("not as moved {identity} {version}: {hook}"));
+            }
         }
         for Outcome { planned, .. } in self.moved() {
             if let Steps::Named(steps) = &planned.steps {
@@ -642,12 +832,18 @@ impl Ended {
                 ));
             }
         }
+        if self.exit() == NOTHING_LEFT {
+            lines.push(
+                "nothing left to do: each version named is in the checkout already, or its channel has left it"
+                    .to_string(),
+            );
+        }
         let count = |f: fn(&End) -> bool| self.outcomes().iter().filter(|o| f(&o.end)).count();
         lines.push(format!(
             "headwater bump: {} moved, {} met, {} not moved, {} with a step by hand",
-            count(|e| matches!(e, End::Moved(_))),
+            count(|e| matches!(e, End::Moved { .. })),
             count(|e| matches!(e, End::Met)),
-            count(|e| matches!(e, End::NotMoved(_))),
+            count(|e| matches!(e, End::NotMoved(_) | End::Out(_))),
             self.moved()
                 .filter(|o| o.planned.steps != Steps::None)
                 .count(),
@@ -655,9 +851,10 @@ impl Ended {
         lines
     }
 
-    /// The bump's exit: 2 refused; else 1 where a dependency was not
-    /// moved; else 3 where a moved one's steps are not none; else 4 where
-    /// none moved, every one met; else 0.
+    /// The bump's exit: 2 refused; else 1 where a dependency that still has
+    /// something to do was not moved; else 3 where a moved one's steps are
+    /// not none; else 4 where none moved, nothing being left to do for any;
+    /// else 0.
     pub fn exit(&self) -> u8 {
         if matches!(self, Ended::Refused(_)) {
             return 2;
@@ -668,7 +865,7 @@ impl Ended {
         } else if self.moved().any(|o| o.planned.steps != Steps::None) {
             3
         } else if self.moved().next().is_none() {
-            4
+            NOTHING_LEFT
         } else {
             0
         }
@@ -701,12 +898,18 @@ pub fn run(plan: &Plan, checkout: &Path, out: &mut dyn Write) -> Ended {
         .map(|planned| {
             let end = match (&planned.verdict, &unrestored) {
                 (Verdict::Met, _) => End::Met,
+                (Verdict::MovedBack { .. } | Verdict::MovedOn { .. }, _) => {
+                    End::Out(planned.nothing_left().unwrap_or_default())
+                }
                 (Verdict::Cannot(why), _) => End::NotMoved(why.clone()),
                 (Verdict::Move(_), Some(why)) => End::NotMoved(format!(
                     "the tracked files were not restored after an earlier move: {why}"
                 )),
                 (Verdict::Move(moves), None) => match carry(planned, moves, checkout, out) {
-                    Ok(()) => End::Moved(moves.clone()),
+                    Ok(hook) => End::Moved {
+                        moves: moves.clone(),
+                        hook,
+                    },
                     Err(why) => match git(checkout, &["checkout", "HEAD", "--", "."]) {
                         Ok(_) => End::NotMoved(why),
                         Err(failed) => {
@@ -726,15 +929,16 @@ pub fn run(plan: &Plan, checkout: &Path, out: &mut dyn Write) -> Ended {
 }
 
 /// Runs each move, holds the dependency's pin, read through the reading of
-/// the checkout after the moves, to be its release or newer, and commits
-/// the tracked files the moves changed; or says why not. A dependency on a
-/// branch stands only where its locks record the release itself.
+/// the checkout after the moves, to be its release, neither older nor
+/// newer, and commits the tracked files the moves changed; or says why not.
+/// It gives what a git hook of the repository changed as it committed,
+/// where one did ([`not_as_moved`]).
 fn carry(
     planned: &Planned,
     moves: &[String],
     checkout: &Path,
     out: &mut dyn Write,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     for spelled in moves {
         let _ = writeln!(out, "$ {spelled}");
         let ran = Command::new("/bin/sh")
@@ -766,16 +970,19 @@ fn carry(
     match reading.pin(dependency) {
         Pin::Unknown(why) => return Err(format!("its pin is unknown after its moves: {why}")),
         Pin::Known(now) => match reading.rules(dependency).order(&now, &planned.version) {
-            Order::Newer | Order::Same => {}
-            Order::Older | Order::Undecided if reading.on_branch(dependency) => {
+            Order::Same => {}
+            _ if reading.on_branch(dependency) => {
                 return Err(format!("its locks record {now}, not {}", planned.version))
             }
+            // No rule judged a version past the one named.
+            Order::Newer => return Err(format!("its pin {now} past {}", planned.version)),
             Order::Older | Order::Undecided => {
                 return Err(format!("its pin {now} is short of {}", planned.version))
             }
         },
     }
     git(checkout, &["add", "--update"])?;
+    let made = git(checkout, &["write-tree"]);
     let subject = format!(
         "{}(deps): bump {} from {} to {}",
         planned.commit,
@@ -788,7 +995,45 @@ fn carry(
         &["commit", "--quiet", "-m", &subject, "-m", &moves.join("\n")],
     )
     .map_err(|why| format!("its commit failed: {why}"))?;
-    Ok(())
+    Ok(not_as_moved(checkout, made))
+}
+
+/// What a git hook of the repository changed as the bump committed the tree
+/// `made`: the files that the commit holds otherwise, and the tracked files
+/// it left changed; or that they could not be read. None where the commit
+/// and the checkout are what the moves made. The bump mends nothing, since
+/// a hook's change is the repository's own.
+fn not_as_moved(checkout: &Path, made: Result<String, String>) -> Option<String> {
+    let read = made.and_then(|made| {
+        let committed = git(
+            checkout,
+            &["diff", "--name-only", made.trim(), "HEAD^{tree}"],
+        )?;
+        let committed: Vec<String> = committed.lines().map(str::to_string).collect();
+        Ok((committed, changed(checkout)?))
+    });
+    let (committed, left) = match read {
+        Ok(read) => read,
+        Err(why) => {
+            return Some(format!(
+                "whether a git hook of the repository changed its commit could not be read: {why}"
+            ))
+        }
+    };
+    let parts: Vec<String> = [
+        ("its commit differs from its moves in", committed),
+        ("the checkout holds a change not committed in", left),
+    ]
+    .into_iter()
+    .filter(|(_, files)| !files.is_empty())
+    .map(|(says, files)| format!("{says} {}", files.join(", ")))
+    .collect();
+    (!parts.is_empty()).then(|| {
+        format!(
+            "{}, changed by a git hook of the repository",
+            parts.join("; ")
+        )
+    })
 }
 
 /// The tracked files of the checkout that hold changes its commit does

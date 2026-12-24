@@ -1,5 +1,5 @@
 //! The opening of headwater's store for a drive: the drive a command
-//! names, the store's folder in headwater's state, the account whose
+//! names, and beside it the drive that timber is asked about; the store's folder in headwater's state, the account whose
 //! `host.toml` names the drive, and the store's tables, opened through
 //! weir-resident as every tool of the family opens its store
 //! (a-tool-opens-its-store-for-a-drive-through-weir-resident,
@@ -21,7 +21,9 @@ use livestore_schema::{
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
-use weir_attach::{CallLabels, HostKey, KeyError, KeyName, KeyStore};
+use weir_attach::{
+    read_host_drives, CallLabels, DriveAsk, DriveError, HostKey, KeyError, KeyName, KeyStore,
+};
 use weir_resident::check::Spoken;
 use weir_resident::store::{Folders, OpenError, OpenStore, Opening, STORES};
 
@@ -74,6 +76,49 @@ pub fn command_drive(named: Option<&str>) -> Result<DriveId, String> {
     drive(named, std::env::var(HEADWATER_DRIVE).ok().as_deref())
 }
 
+/// The drive that timber is asked about, for a checkout of `repository`:
+/// `named`, a command's `--drive` or its configuration's, else `variable`,
+/// `HEADWATER_DRIVE`, else the drive that keeps the repository, else the
+/// host's default drive, each as weir reads the `host.toml` files of
+/// `folder`, flume's configuration folder; and `local` where the host's own
+/// `host.toml` is not there, the drive that timber's commands take on such
+/// a host. Every other reason why weir takes none is given in its words
+/// (every-tool-takes-its-drive-through-weirs-one-reading-of-host-toml).
+///
+/// It is not the drive of the store, which [`drive`] gives.
+pub fn timber_drive(
+    folder: &Path,
+    named: Option<&str>,
+    variable: Option<&str>,
+    repository: Option<&str>,
+) -> Result<String, String> {
+    let drives = read_host_drives(folder).map_err(|error| error.to_string())?;
+    let ask = DriveAsk {
+        named,
+        variable,
+        repository,
+    };
+    match drives.take_drive(&ask) {
+        Ok(taken) => Ok(taken.id),
+        Err(DriveError::NoDefault { there: false, .. }) => Ok(LOCAL.to_string()),
+        Err(why) => Err(why.to_string()),
+    }
+}
+
+/// The drive that timber is asked about by a command that names `named`
+/// ([`timber_drive`]), with `HEADWATER_DRIVE` and flume's configuration
+/// folder as this process's environment sets them.
+pub fn command_timber_drive(
+    named: Option<&str>,
+    repository: Option<&str>,
+) -> Result<String, String> {
+    let var = |name: &str| std::env::var_os(name).map(PathBuf::from);
+    let folder = flume_folder(var("XDG_CONFIG_HOME").as_deref(), var("HOME").as_deref())
+        .ok_or("neither XDG_CONFIG_HOME nor HOME is set, so the host's drives cannot be read")?;
+    let variable = std::env::var(HEADWATER_DRIVE).ok();
+    timber_drive(&folder, named, variable.as_deref(), repository)
+}
+
 /// The drive `local`.
 pub fn local() -> DriveId {
     DriveId::new(LOCAL).expect("local is a drive")
@@ -100,14 +145,21 @@ pub fn state_folder(xdg_state_home: Option<&Path>, home: Option<&Path>) -> Optio
         .map(|state| state.join(STORE))
 }
 
-/// The accounts folder of flume's configuration: `flume/accounts/` under
-/// `xdg_config_home`, else under `home`'s `.config`.
-pub fn accounts_folder(xdg_config_home: Option<&Path>, home: Option<&Path>) -> Option<PathBuf> {
+/// flume's configuration folder, which holds the host's own `host.toml`
+/// and each account's: `flume/` under `xdg_config_home`, else under
+/// `home`'s `.config`.
+pub fn flume_folder(xdg_config_home: Option<&Path>, home: Option<&Path>) -> Option<PathBuf> {
     let config = xdg_config_home
         .filter(|path| !path.as_os_str().is_empty())
         .map(Path::to_path_buf)
         .or_else(|| home.map(|home| home.join(".config")))?;
-    Some(config.join("flume").join("accounts"))
+    Some(config.join("flume"))
+}
+
+/// The accounts folder of flume's configuration, `accounts/` of
+/// [`flume_folder`].
+pub fn accounts_folder(xdg_config_home: Option<&Path>, home: Option<&Path>) -> Option<PathBuf> {
+    Some(flume_folder(xdg_config_home, home)?.join("accounts"))
 }
 
 /// headwater's store as the cloud speaks it, given beside its schema at
@@ -651,6 +703,72 @@ mod tests {
             let said = drive(None, Some(named)).expect_err(named);
             assert!(said.contains(named), "{said}");
         }
+    }
+
+    /// flume's configuration folder of a host whose drives `d1` and `d2`
+    /// each keep the repositories given, its default drive `d3`.
+    fn drives_of(d1: &str, d2: &str) -> tempfile::TempDir {
+        let folder = tempfile::tempdir().unwrap();
+        let text = format!(
+            "format = \"weir-host-drives/1\"\ndefault_drive = \"d3\"\n\n\
+             [[drives]]\nid = \"d1\"\nrepositories = [{d1}]\n\n\
+             [[drives]]\nid = \"d2\"\nname = \"second\"\nrepositories = [{d2}]\n\n\
+             [[drives]]\nid = \"d3\"\n"
+        );
+        std::fs::write(folder.path().join(HOST_TOML), text).unwrap();
+        folder
+    }
+
+    #[test]
+    fn judged_version_drive_named_first() {
+        let host = drives_of("\"acme/web\"", "");
+        let take = |named, variable| timber_drive(host.path(), named, variable, Some("acme/web"));
+        assert_eq!(take(Some("d2"), Some("d3")).as_deref(), Ok("d2"));
+        assert_eq!(take(None, Some("d3")).as_deref(), Ok("d3"));
+        assert_eq!(take(Some(""), Some("second")).as_deref(), Ok("d2"));
+        // One that no `host.toml` lists is taken as it is named.
+        assert_eq!(take(Some("d9"), None).as_deref(), Ok("d9"));
+        let why = take(Some("a b"), None).unwrap_err();
+        assert!(why.contains("`a b`"), "{why}");
+    }
+
+    #[test]
+    fn judged_version_drive_of_the_repository() {
+        let host = drives_of("\"acme/web\"", "\"acme/infra\"");
+        let take = |repository| timber_drive(host.path(), None, None, repository);
+        assert_eq!(take(Some("acme/web")).as_deref(), Ok("d1"));
+        assert_eq!(take(Some("acme/infra")).as_deref(), Ok("d2"));
+        assert_eq!(take(Some("acme/other")).as_deref(), Ok("d3"));
+        assert_eq!(take(None).as_deref(), Ok("d3"));
+    }
+
+    /// A host with no `host.toml` of its own takes `local`; one whose own
+    /// file names no default drive takes none, and says what to write.
+    #[test]
+    fn judged_version_drive_local_with_no_host_toml() {
+        let host = tempfile::tempdir().unwrap();
+        let take = || timber_drive(host.path(), None, None, Some("acme/web"));
+        assert_eq!(take().as_deref(), Ok(LOCAL));
+        std::fs::write(
+            host.path().join(HOST_TOML),
+            "format = \"weir-host-drives/1\"\n",
+        )
+        .unwrap();
+        let why = take().unwrap_err();
+        assert!(why.contains("default_drive"), "{why}");
+    }
+
+    #[test]
+    fn judged_version_drive_two_keep_the_repository() {
+        let host = drives_of("\"acme/web\"", "\"acme/web\"");
+        let why = timber_drive(host.path(), None, None, Some("acme/web")).unwrap_err();
+        for word in ["`acme/web`", "`d1` and `d2`"] {
+            assert!(why.contains(word), "{why}");
+        }
+        assert_eq!(
+            timber_drive(host.path(), Some("d1"), None, Some("acme/web")).as_deref(),
+            Ok("d1")
+        );
     }
 
     #[test]
