@@ -229,7 +229,8 @@ const TIMBER_AS_HELD: &str =
 /// asked found by it, the release lookups of their dependencies, of those
 /// two tiers name alike and of those on a timber channel asked, a release
 /// held back where a lookup could not read whether a version since the pin
-/// holds a breaking change, every known pin asked of the advisory
+/// holds a breaking change, with when a run of the drive first could not,
+/// every known pin asked of the advisory
 /// lookups, the notes the lookups read kept, the run's findings recorded
 /// as one event where a tier was scanned by its cadence or timber answered
 /// otherwise than is held, and the report derived from the answers held
@@ -291,7 +292,22 @@ pub fn report<G: github::GraphQl, S: timber::VersionsSource, R: Run, H: Http, O:
         python_index,
         &options.asked_at,
     );
-    hold_back(&due, &mut answers);
+    let mut held_back = hold_back(&due, &mut answers);
+    for dependency in &due.deps.dependencies {
+        let Some(withheld) = held_back.get_mut(&dependency.identity) else {
+            continue;
+        };
+        let identity = dependency.identity.to_string();
+        // A store that cannot be read leaves the time at this run's own.
+        if let Ok(reads) = store.unread_versions(&identity, &withheld.answered.lookup) {
+            withheld.first_unread_at = held::since(
+                due.rules(dependency),
+                &withheld.unread,
+                &reads,
+                &options.asked_at,
+            );
+        }
+    }
     // A tier asked at every run is not scanned by a cadence, so the event
     // names it no more than it names one that was not asked.
     let scanned: BTreeSet<String> = held::by_cadence(reading)
@@ -370,6 +386,7 @@ pub fn report<G: github::GraphQl, S: timber::VersionsSource, R: Run, H: Http, O:
         asked,
         held: account,
         acknowledgements: held.acknowledgements.clone(),
+        held_back,
     };
     derive(reading, &given, &advisories, &run, options)
 }
