@@ -70,7 +70,7 @@ the version rules
 
 ### Requirement: Each newer release names each break since the pin
 
-Each release newer than its dependency's pin SHALL carry `breaks`: each
+Each release newer than its dependency's pin SHALL carry `breaking_changes`: each
 version that makes it a major one so, oldest first, with each line of
 that version's notes that says what broke and the notes lookup that gave
 them, and none where no version does. They SHALL stand apart from its
@@ -79,12 +79,12 @@ facts and upstream's (71, 72).
 #### Scenario: Two breaks since the pin
 
 - **WHEN** sluice is pinned at 0.97.2, timber lists 0.98.0, and says that 0.97.5 and 0.98.0 each hold a breaking change, each with one line in its notes that says what broke
-- **THEN** 0.98.0's `breaks` gives 0.97.5 with its line, then 0.98.0 with its line, each through the notes lookup `timber`, and neither is in its facts
+- **THEN** 0.98.0's `breaking_changes` gives 0.97.5 with its line, then 0.98.0 with its line, each through the notes lookup `timber`, and neither is in its facts
 
 #### Scenario: No break
 
 - **WHEN** no version since the pin is said to break something
-- **THEN** the release's `breaks` is an empty list
+- **THEN** the release's `breaking_changes` is an empty list
 
 ### Requirement: The notes' lines that say what broke
 
@@ -112,7 +112,7 @@ of a version that a lookup says breaks something.
 
 ### Requirement: A break with no line is still said
 
-A version said to break something SHALL be in `breaks` where its notes
+A version said to break something SHALL be in `breaking_changes` where its notes
 hold no line that says what broke, with no line, and where its notes
 could not be read, with the reason, and the release SHALL be a major one
 all the same (55).
@@ -120,9 +120,9 @@ all the same (55).
 #### Scenario: Notes unread
 
 - **WHEN** sluice is pinned at 0.97.2, timber lists 0.98.0, says that 0.97.5 holds a breaking change, and gives 0.97.5's notes as unreadable with `no checkout on this host has named boomdrivedev/sluice`
-- **THEN** 0.98.0 is at level major, and its `breaks` gives 0.97.5 as unread with that reason
+- **THEN** 0.98.0 is at level major, and its `breaking_changes` gives 0.97.5 as unread with that reason
 
 #### Scenario: Notes that name no break
 
 - **WHEN** timber says that 0.98.0 holds a breaking change, and its notes hold no such section and no such mark
-- **THEN** 0.98.0's `breaks` gives 0.98.0 with no line
+- **THEN** 0.98.0's `breaking_changes` gives 0.98.0 with no line

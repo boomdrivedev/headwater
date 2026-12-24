@@ -24,7 +24,7 @@ It SHALL hold no line of their notes
 ### Requirement: A kept break stands while timber does not answer
 
 A release that a report gives from a kept answer SHALL have the level and
-the `breaks` that the answer's versions give against the pin now, and
+the `breaking_changes` that the answer's versions give against the pin now, and
 its upstream facts SHALL NOT hold `breaking` (64).
 
 #### Scenario: timber unreached after a break was read

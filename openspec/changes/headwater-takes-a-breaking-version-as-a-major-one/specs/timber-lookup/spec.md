@@ -38,7 +38,7 @@ and SHALL never read it as no break (43).
 - **WHEN** timber's answer gives, for sluice 0.98.0, the text `perhaps` where it says whether the version breaks something
 - **THEN** the identity is unreached, naming 0.98.0 and `perhaps`
 
-### Requirement: Each question of a run names the event its news told of
+### Requirement: Each question of a run names the event that triggered it
 
 The lookup SHALL name, in each question it asks timber, the number of
 the event of the drive's timber store that its run was handed, and SHALL
@@ -46,7 +46,7 @@ name none where the run was handed none. It SHALL wait for an answer
 longer than timber waits for the event
 (`timber-answers-for-a-followed-repository-as-for-the-drives-own`).
 
-#### Scenario: A run that news started
+#### Scenario: A run that an event triggered
 
 - **WHEN** a run for the drive `d1` was handed the number 4190, and two of its packages are on timber channels
 - **THEN** both questions name the drive `d1` and the event 4190

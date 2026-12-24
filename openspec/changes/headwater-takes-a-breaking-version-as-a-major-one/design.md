@@ -32,8 +32,8 @@ today, so they hold back no task.
 |---|---|---|---|---|
 | 1 | headwater asks the `versions` question on `drive-store.sock` for a timber package, with the drive, and reads each version's notes as text, absent or unreadable | this bolt, `a-bump-takes-only-the-version-that-was-judged` | No commit. `timber.rs` reads `status.json`. | ships with this change |
 | 2 | Each version in that answer says yes, no or nothing of a breaking change | timber, `bolt/timber-says-which-versions-break-something`, `each-version-says-whether-it-breaks-something` | No commit: its branch is at timber's main, `da98e2c33`. `VersionHeld` at `43a02c014` has no such field. | none; the newest timber is `v0.27.1-pre.4` |
-| 3 | The name by which a run is handed the number of its event | weir, `a-run-names-its-event-and-what-it-did-not-take` | A plan alone, `053b770e`: `invocation` takes `news: Option<u64>`, and the run finds it in the variable `CAPTURE_NEWS`, in decimal digits. | none |
-| 4 | A run started at once by timber's news, and handed that number | millpond, `millpond-host-runs-each-source-when-news-of-it-comes`, on a weir that holds `f8a80e11` (weir `v0.7.0` or newer) and need 3 | A plan alone, `71c2dc0`. millpond's main and its newest version, `v0.4.0`, pin weir `d9d6029e`, which reads no `news`. | none |
+| 3 | The name by which a run is handed the number of its event | weir, `a-run-names-its-event-and-what-it-did-not-take` | A plan alone, `053b770e`: `invocation` takes `trigger: Option<u64>`, and the run finds it in the variable `CAPTURE_TRIGGER`, in decimal digits. | none |
+| 4 | A run that timber's event triggers at once, handed that event's number | millpond, `millpond-host-runs-each-source-when-news-of-it-comes`, on a weir that holds `f8a80e11` (weir `v0.7.0` or newer) and need 3 | A plan alone, `71c2dc0`. millpond's main and its newest version, `v0.4.0`, pin weir `d9d6029e`, which reads no `trigger`. | none |
 
 Two least versions stand beside the headwater that ships this: the first
 timber that holds need 2, and the first millpond that holds need 4.
@@ -72,9 +72,9 @@ version holds it yet. The timber that holds need 2 must hold it too.
 ```rust
 /// Each version of the component that its publisher says holds a breaking
 /// change, with its notes, whether or not the lookup lists it.
-pub breaking: Vec<Breaking>,
+pub breaking: Vec<BreakingVersion>,
 
-pub struct Breaking { pub version: String, pub notes: Option<NotesAnswer> }
+pub struct BreakingVersion { pub version: String, pub notes: Option<NotesAnswer> }
 ```
 
 Every other lookup gives an empty list. `timber.rs` fills it from each
@@ -97,7 +97,7 @@ unreached: a word misread as "no" would send a break out at once.
 
 ### D2. One function gives the level
 
-A new module `breaks.rs` holds `since(rules, pin, version, breaking)`,
+A new module `breaking_changes.rs` holds `since(rules, pin, version, breaking)`,
 the versions in the span, oldest first, and `level(rules, pin, version,
 prerelease, breaking)`: `Major` where the span is not empty, else
 `Rules::level`. `Context::release` and `found_release` call it.
@@ -116,13 +116,13 @@ from notes, which is what the clause guards.
 
 `host_steps.rs` already walks list items under a heading. That walk
 becomes one function that gives each item with its heading, which
-`steps_named` and `breaks::lines_named` share. A line is an item under
+`steps_named` and `breaking_changes::lines_named` share. A line is an item under
 `Breaking changes`, the group that each family `cliff.toml` writes, or an
 item that holds `[**breaking**]`. timber renders the notes of a
 repository with no `cliff.toml` by git-cliff's default template, which
 writes that mark and has no such group.
 
-`ReleaseReport` gains `breaks: Vec<Break>`, each with `version`,
+`ReleaseReport` gains `breaking_changes: Vec<BreakingChange>`, each with `version`,
 `lookup`, `lines`, and `unread` where the notes could not be read. Notes
 that timber answers as absent are unread, as this bolt's first change
 takes them.
@@ -153,14 +153,14 @@ is in the store.
 
 ### D5. A capture joins the breaks of every stated use
 
-`drive_release` joins `breaks` over the stated uses, each version once,
+`drive_release` joins `breaking_changes` over the stated uses, each version once,
 oldest first, a use that has its lines before one that has not. Where the
 join is not empty, the fact `level` is `major`. This matters where the
 oldest pin is on no timber channel and another repository's is: `lookup`
 then names `timber`, and a level of `minor` would match
 `release-channel-bump`.
 
-The plugin states `breaks` as a fact, as it states `host-steps`. A
+The plugin states the fact `breaking-changes`, as it states `host-steps`. A
 version with no line gives one sentence of headwater's in its place, so
 the list always says which break has no words. There is no word such as
 `none` for no break, since a drive's rule reads the level. A person reads
@@ -173,16 +173,16 @@ assertion ends with them.
 
 ### D6. The number of the event goes from the capture to the lookup
 
-`capture::configured` reads `CAPTURE_NEWS` as it reads `CAPTURE_CONFIG`,
+`capture::configured` reads `CAPTURE_TRIGGER` as it reads `CAPTURE_CONFIG`,
 by its name, and refuses a value that is no number: a run that dropped it
-would answer from before the news and count it as read. The number goes
+would answer from before the event and count the trigger as read. The number goes
 into the source of timber's answers that the capture's `Lookups` hold.
 The source is made once for a run and shared by every checkout. `scan`,
 `check` and `bump` make theirs with none.
 
 weir's plan puts the number in the environment and not on the command
 line, so that an adapter that does not know it runs as before. weir drops
-it for a declaration that names no `news`, so D8 comes with it. Task 4.2
+it for a declaration that names no `trigger`, so D8 comes with it. Task 4.2
 reads the name from weir's landed code.
 
 - Not taken: moving headwater's weir for the constant. The pin
@@ -200,7 +200,7 @@ repository's alone. The read of the socket waits 60 seconds.
 
 An unreached package is a failure in the run's completion today.
 millpond's plan moves its position only at a run that named no failure, so
-the news stays unread and the source runs again, after one minute and then
+the trigger stays unread and the source runs again, after one minute and then
 ever more seldom. So the run never says "nothing new" of a repository that
 timber did not answer for.
 
@@ -208,9 +208,9 @@ timber did not answer for.
   answer. millpond would try it again just the same. The packages that
   timber does not publish would lose what the run already read of them.
 
-### D8. The adapter says which news runs it
+### D8. The adapter says which store triggers it
 
-`adapter.toml` gains `news = "timber"`. No published millpond refuses the
+`adapter.toml` gains `trigger = "timber"`. No published millpond refuses the
 line: `read_declarations` ignores a field it does not know at each weir
 that a millpond version pins, `63c99591`, `76604699`, `7f6a3467` and
 `d9d6029e`. Such a millpond runs the source on its schedule, as today. So

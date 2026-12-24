@@ -1,5 +1,17 @@
 # Proposal
 
+## New names
+
+- **trigger**: an event of another tool's store that makes a source run at
+  once, as `trigger = "timber"` in the adapter's declaration names.
+- **`CAPTURE_TRIGGER`**: weir's variable that holds the number of the event
+  that triggered the run.
+- **`breaking`**: the versions of a component that hold a breaking change, as
+  timber's answer has it for each version.
+- **`breaking_changes`**: for one release, each version since the pin that
+  holds a breaking change, with the lines of its notes that say what changed;
+  the capture's fact is `breaking-changes`.
+
 ## Why
 
 While a component's major version is 0, a breaking change bumps its
@@ -10,10 +22,10 @@ at once and nobody is asked. The accepted decision
 has timber say which version breaks something, and headwater offer it as
 a major one.
 
-A run that news started can also ask timber before the host's copy of
-the drive's store holds the move that the news told of, and then finds
+A run that a trigger started can also ask timber before the host's copy
+of the drive's store holds the move that triggered it, and then finds
 nothing. `timber-answers-for-a-followed-repository-as-for-the-drives-own@9e6353495091`
-and `a-channels-move-runs-each-source-that-reads-it-within-a-minute@10aa99154bad`
+and `a-channels-move-runs-each-source-that-reads-it-within-a-minute@0d5dd99c7773`
 have headwater name the event, so that timber answers once it holds it.
 
 ## What Changes
@@ -33,7 +45,7 @@ have headwater name the event, so that timber answers once it holds it.
   said.
 - **It is kept.** A run that timber does not answer, and that gives its
   last answer, still calls the release a major one.
-- **The event is named.** The adapter declares that timber's news runs
+- **The event is named.** The adapter declares that timber triggers
   it. A capture that was handed the number of an event names it in each
   question to timber. Where timber does not hold the event in time, each
   package that the run would ask timber about is unread, so millpond runs
@@ -72,13 +84,13 @@ None.
   each release names each break since the pin with its lines.
 - `held-state`: a kept answer keeps which versions break something.
 - `release-captures`: a capture's level and lines of a break, the
-  adapter's news, and the number a run hands timber.
+  adapter's trigger, and the number a run hands timber.
 - `command-line`: the text gives each break of a release.
 
 ## Impact
 
 - `crates/headwater-core`: `seams.rs`, `report.rs`, `held.rs`,
-  `drive.rs`, `host_steps.rs` and a new module `breaks.rs`.
+  `drive.rs`, `host_steps.rs` and a new module `breaking_changes.rs`.
 - `crates/headwater-lookups`: `timber.rs`.
 - `crates/headwater`: `scan.rs`, `capture.rs`, `render.rs`.
 - `plugins/boomdrive`: `src/lib.rs` and `adapter.toml`. `rules.toml`
@@ -87,7 +99,7 @@ None.
   the README and CLAUDE.md.
 - Beside it, the first published timber that says which version breaks
   something, and, for a run at once, the first published millpond that acts
-  on `news`. The design names both. Neither is published on 2026-12-23. With
+  on a trigger. The design names both. Neither is published on 2026-12-23. With
   an older millpond the source runs on its schedule.
 - No change of the store's schema, no new event and no new dependency.
-- The report's JSON gains one field, `breaks`, in each release.
+- The report's JSON gains one field, `breaking_changes`, in each release.
