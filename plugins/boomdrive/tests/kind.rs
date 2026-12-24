@@ -9,7 +9,7 @@ use toml::Value;
 use weir_kinds::{read_package_dir, Identity};
 
 fn package() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("kinds/bump@1")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("kinds/bump@2")
 }
 
 /// `text` read as one TOML value, for a table or a list compared whole.
@@ -30,14 +30,27 @@ fn prompt_inside(params: &Value) -> String {
     prompt.to_string()
 }
 
+/// The plugin holds one version of the kind, and no other package.
+#[test]
+fn nothing_left_kind_is_the_plugins_one_package() {
+    let kinds = Path::new(env!("CARGO_MANIFEST_DIR")).join("kinds");
+    let held: Vec<_> = std::fs::read_dir(kinds)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(held, ["bump@2"]);
+}
+
+/// The package at version 2, and each transition of its statechart: a pass
+/// and exit 4 go to `landing`, exit 4 read before any other failure.
 #[test]
 fn bump_kind_reads_as_flume_reads_it() {
-    let held: Identity = "headwater/bump@1".parse().unwrap();
+    let held: Identity = "headwater/bump@2".parse().unwrap();
     let read = read_package_dir(&package(), &held).unwrap();
     assert_eq!(read.identity, held);
     let kind = read.kind.statechart().expect("one statechart kind");
     assert_eq!(kind.name(), "bump");
-    assert_eq!(kind.version(), 1);
+    assert_eq!(kind.version(), 2);
     assert!(kind.lands);
 
     let text = std::fs::read_to_string(package().join("kind.toml")).unwrap();
@@ -60,6 +73,7 @@ fn bump_kind_reads_as_flume_reads_it() {
         moves["transitions"],
         value(
             r#"[{ when = { final = "passed" }, to = "landing" },
+                { when = { ev = "stage.exit", is = 4 }, to = "landing" },
                 { when = { final = "failed" }, to = "carry" }]"#
         )
     );
