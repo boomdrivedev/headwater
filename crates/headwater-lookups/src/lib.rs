@@ -2,8 +2,9 @@
 //! `ReleaseLookup` seam: GitHub releases, through GraphQL with the asker's
 //! own `gh` sign-in, fifty repositories a query, the release bodies its
 //! notes; timber, the head of the channel `.config/headwater.toml` names
-//! for an identity, as the host's timber serving process answers it, with
-//! every version the channel held for `headwater check`; each
+//! for an identity, as the host's timber serving process answers its
+//! question `versions` about the checkout's drive, with every version the
+//! channel held for `headwater check`; each
 //! ecosystem's package manager, `npm`, `go` and `mise` run read-only from
 //! the checkout and the configured Python and Cargo indexes; and deps.dev
 //! where no package manager answers. The package managers and deps.dev
@@ -35,4 +36,4 @@ pub mod timber;
 pub use github::{GhCli, GitHubReleases, GraphQl};
 pub use osv::{Osv, OsvApi, OsvHttps};
 pub use seams::{Answer, HostHttp, HostRun, Http, Ran, Recorded, Run};
-pub use timber::{HostServer, StatusSource, Timber};
+pub use timber::{HostTimber, Timber, VersionsSource};

@@ -225,6 +225,35 @@ pub struct AdvisoriesReport {
     pub named: Vec<NamedAdvisory>,
 }
 
+impl AdvisoriesReport {
+    /// The `advisories` fact of a capture: the identities of the
+    /// advisories, not withdrawn, naming the dependency's pins; else a word
+    /// a recorder's rule can match, never a list of no values, which weir
+    /// refuses. The default rules leave each of these words out where a rule
+    /// is for a release that an advisory names.
+    pub fn fact(&self) -> Value {
+        match &self.status {
+            AdvisoriesStatus::Read { .. } => {
+                let mut ids: Vec<&str> = self
+                    .named
+                    .iter()
+                    .filter(|a| a.withdrawn.is_none())
+                    .map(|a| a.advisory.as_str())
+                    .collect();
+                ids.dedup();
+                if ids.is_empty() {
+                    json!("none")
+                } else {
+                    json!(ids)
+                }
+            }
+            AdvisoriesStatus::Unread { .. } => json!("unread"),
+            AdvisoriesStatus::KnownToNoLookup => json!("known to no lookup"),
+            AdvisoriesStatus::PinUnknown => json!("pin unknown"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct DependencyReport {
     pub identity: Identity,
@@ -531,7 +560,7 @@ fn dependency_report(
     }
 
     let rules = reading.rules(dependency);
-    let advisories_fact = advisories_fact(&advisories);
+    let advisories_fact = advisories.fact();
     let context = Context {
         rules,
         dependency,
@@ -862,31 +891,6 @@ pub(crate) fn advisories_report(
         status,
         lookups,
         named,
-    }
-}
-
-/// The `advisories` fact: the identities of the advisories, not
-/// withdrawn, naming the dependency's pins; else a word a recorder's rule
-/// can match, never a list of no values, which weir refuses.
-fn advisories_fact(advisories: &AdvisoriesReport) -> Value {
-    match &advisories.status {
-        AdvisoriesStatus::Read { .. } => {
-            let mut ids: Vec<&str> = advisories
-                .named
-                .iter()
-                .filter(|a| a.withdrawn.is_none())
-                .map(|a| a.advisory.as_str())
-                .collect();
-            ids.dedup();
-            if ids.is_empty() {
-                json!("none")
-            } else {
-                json!(ids)
-            }
-        }
-        AdvisoriesStatus::Unread { .. } => json!("unread"),
-        AdvisoriesStatus::KnownToNoLookup => json!("known to no lookup"),
-        AdvisoriesStatus::PinUnknown => json!("pin unknown"),
     }
 }
 

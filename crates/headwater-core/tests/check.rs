@@ -87,7 +87,7 @@ fn branch() -> DependencyChannel {
     }
 }
 
-/// flume's `stable`, promoted to 0.31.0 and then 0.31.2, and schemas'
+/// flume's `stable`, moved to 0.31.0 and then 0.31.2, and schemas'
 /// `stable` at its head, which descends from `BEHIND` and not from
 /// `DIVERGED`.
 fn answers() -> ChannelAnswers {
@@ -278,7 +278,7 @@ fn dependency_channel_an_unreached_channel_fails_the_pin() {
         )],
         vec![],
     );
-    let down = "timber's serving process at 127.0.0.1:7420 did not answer: connection refused; `timber status --page` in a checkout of boomdrivedev/flume starts it";
+    let down = "timber's serving process at /state/timber/drive-store.sock did not answer: connection refused; `timber status --page` in a checkout of boomdrivedev/flume starts it";
     let answers = ChannelAnswers {
         channels: BTreeMap::from([(
             (Identity::github("boomdrivedev", "flume"), stable()),
@@ -688,7 +688,7 @@ fn flume_and_its_archives(archives: [&str; 3]) -> Reading {
     reading(BINDING, deps.dependencies, deps.unread)
 }
 
-/// flume's `stable`, promoted to 0.56.0, its head.
+/// flume's `stable`, moved to 0.56.0, its head.
 fn stable_at_0_56_0() -> ChannelAnswers {
     ChannelAnswers {
         channels: BTreeMap::from([(

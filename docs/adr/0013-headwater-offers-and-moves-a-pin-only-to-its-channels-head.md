@@ -21,6 +21,11 @@ a-branch-pin-moves-only-to-its-branchs-head (D2), each made on the rules
 written, so cheap to change. It is proposed to Boom as the decision
 `headwater-offers-and-moves-a-pin-only-to-its-channels-head`.
 
+Record 0024 replaces what D1 says of a timber channel: there a dependency
+moves to the version its launch names, where the channel holds it, and one
+at that version is not asked about. What D1 says of a branch stands, and
+so does D2.
+
 ## Context and problem statement
 
 `headwater_boomdrive::bump::plan` is pure and reaches no lookup;

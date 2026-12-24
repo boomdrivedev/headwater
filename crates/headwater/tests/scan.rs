@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use headwater::render;
-use headwater::scan::{report, scan, Lookups};
+use headwater::scan::{report, scan, Lookups, TimberDrive};
 use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
 use headwater_core::drive::RepositoryReport;
@@ -26,9 +26,11 @@ use headwater_core::{
 use headwater_lookups::github::GraphQl;
 use headwater_lookups::osv::OsvApi;
 use headwater_lookups::seams::{key, Answer, Http, Ran, Recorded, Run};
-use headwater_lookups::timber::StatusSource;
+use headwater_lookups::timber::VersionsSource;
 use headwater_store::{open, DriveStore, NotesFolder};
 use serde_json::{json, Value};
+
+mod support;
 
 /// The repository of the drive each run of a checkout names.
 const REPOSITORY: &str = "boomdrivedev/headwater";
@@ -86,22 +88,29 @@ impl GraphQl for GitHub {
     }
 }
 
-/// timber's status of sluice: the stable channel at 0.22.0, though 0.22.1
-/// is published.
+/// timber's answer about sluice: the stable channel at 0.22.0, though
+/// 0.22.1 is published.
 struct TimberHost;
 
-impl StatusSource for TimberHost {
-    fn status(&self, owner: &str, name: &str) -> Result<Value, String> {
-        assert_eq!((owner, name), ("boomdrivedev", "sluice"));
-        Ok(
-            json!({"answer": "ok", "value": {"channels": {"answer": "ok", "value": {"channels": [
-                {"channel": {"component": null, "name": "stable"},
-                 "at": {"answer": "ok", "value": {"state": "at", "read": "source",
-                        "head": {"to": {"version": "0.22.0", "index": "sha256:1"}, "at": 1795000000}, "chain": []}},
-                 "notes": [{"version": "0.22.0", "index": "sha256:1", "notes": {"answer": "ok", "value": "## v0.22.0\n"}}]}
-            ]}}}}),
-        )
+impl VersionsSource for TimberHost {
+    fn versions(&self, drive: &str, owner: &str, name: &str) -> Result<Value, String> {
+        assert_eq!((drive, owner, name), ("d1", "boomdrivedev", "sluice"));
+        Ok(support::stable_of(
+            "sluice",
+            &["0.22.0"],
+            &[("0.22.0", "## v0.22.0\n"), ("0.22.1", "## v0.22.1\n")],
+        ))
     }
+}
+
+/// The drive that timber is asked about.
+fn on_d1() -> TimberDrive {
+    Box::new(|_| Ok("d1".to_string()))
+}
+
+/// The drive of a run that asks timber nothing, which is never taken.
+fn no_drive() -> TimberDrive {
+    Box::new(|repository| panic!("timber's drive was taken for {repository:?}"))
 }
 
 /// OSV, asked of nothing: a scan of identities it does not know, a
@@ -197,8 +206,8 @@ impl GraphQl for NoReleases {
 /// timber, never asked.
 struct NoTimber;
 
-impl StatusSource for NoTimber {
-    fn status(&self, owner: &str, name: &str) -> Result<Value, String> {
+impl VersionsSource for NoTimber {
+    fn versions(&self, _: &str, owner: &str, name: &str) -> Result<Value, String> {
         panic!("timber was asked of {owner}/{name}")
     }
 }
@@ -303,6 +312,7 @@ fn s17_the_binding_gives_each_identity_its_lookup() {
         Lookups {
             github: GitHub,
             timber: TimberHost,
+            drive: on_d1(),
             run: &answers(),
             http: &answers(),
             python_index: None,
@@ -340,8 +350,8 @@ fn s17_the_binding_gives_each_identity_its_lookup() {
 #[test]
 fn fifty_one_the_binding_names_its_lookups() {
     struct Nobody;
-    impl StatusSource for Nobody {
-        fn status(&self, _: &str, _: &str) -> Result<Value, String> {
+    impl VersionsSource for Nobody {
+        fn versions(&self, _: &str, _: &str, _: &str) -> Result<Value, String> {
             panic!("timber was asked though the binding names only GitHub's lookup")
         }
     }
@@ -361,6 +371,7 @@ fn fifty_one_the_binding_names_its_lookups() {
         Lookups {
             github: Both,
             timber: Nobody,
+            drive: no_drive(),
             run: &answers(),
             http: &answers(),
             python_index: None,
@@ -392,6 +403,7 @@ fn fifty_nine_every_known_pin_is_asked_of_osv() {
         Lookups {
             github: NoReleases,
             timber: NoTimber,
+            drive: no_drive(),
             run: Offline,
             http: Offline,
             python_index: None,
@@ -431,6 +443,7 @@ fn fifty_one_the_binding_names_its_advisory_lookups() {
         Lookups {
             github: NoReleases,
             timber: NoTimber,
+            drive: no_drive(),
             run: Offline,
             http: Offline,
             python_index: None,
@@ -473,6 +486,7 @@ fn thirty_five_the_text_gives_each_advisory() {
         Lookups {
             github: NoReleases,
             timber: NoTimber,
+            drive: no_drive(),
             run: Offline,
             http: Offline,
             python_index: None,
@@ -504,6 +518,7 @@ fn thirty_five_the_text_gives_each_advisory() {
         Lookups {
             github: NoReleases,
             timber: NoTimber,
+            drive: no_drive(),
             run: Offline,
             http: Offline,
             python_index: None,
@@ -778,6 +793,44 @@ fn c6_a_drive_of_no_drives_form_refuses_the_scan() {
     assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 0);
 }
 
+/// A scan that names no drive asks timber about the drive that keeps the
+/// checkout's repository, and keeps its held state in the store of the
+/// drive `local`; one that names a drive asks about it.
+#[test]
+fn judged_version_scan_asks_the_repositorys_drive_and_keeps_its_store() {
+    let (dir, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let sluice_alone = r#"{"nodes": {
+      "sluice": {"original": {"type": "github", "owner": "boomdrivedev", "repo": "sluice", "ref": "v0.21.2"}},
+      "root": {"inputs": {"sluice": "sluice"}}}, "root": "root", "version": 7}"#;
+    checkout(dir.path(), sluice_alone, Some(CONFIG));
+    let origin = "https://github.com/acme/web";
+    git_in(dir.path(), &["remote", "add", "origin", origin]);
+    support::d1_keeps(&home.path().join("config"), "acme/web");
+    let answer = support::stable_of("sluice", &["0.22.0"], &[("0.22.0", "## v0.22.0\n")]);
+    let questions = support::serve(&home.path().join("state"), answer);
+    for (named, drive, store) in [
+        (&[][..], "d1", "headwater_local"),
+        (&["--drive", "d2"], "d2", "headwater_d2"),
+    ] {
+        let out = headwater_in(home.path())
+            .args(["scan", "--json", "--repo"])
+            .arg(dir.path())
+            .args(named)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{said}");
+        let form: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(form["held"]["store"], store, "{form}");
+        assert_eq!(form["held"]["written"], true, "{form}");
+        let sluice = &form["tiers"][0]["dependencies"][0];
+        assert_eq!(sluice["newer"][0]["version"], "0.22.0", "{form}");
+        let question = questions.try_recv().unwrap();
+        assert_eq!(question["drive"], drive);
+        assert!(questions.try_recv().is_err(), "timber was asked again");
+    }
+}
+
 /// `headwater scan --drive d1` on a host with no `host.toml` reads and
 /// writes the held state in `headwater_d1`, in a folder of headwater's
 /// state, and opens no connection.
@@ -1007,6 +1060,7 @@ fn c3_a_package_manager_first() {
         Lookups {
             github: NoGitHub,
             timber: NoTimber,
+            drive: no_drive(),
             run: &recorded,
             http: &recorded,
             python_index: None,
@@ -1080,6 +1134,7 @@ fn c3_deps_dev_where_no_package_manager_runs() {
         Lookups {
             github: NoGitHub,
             timber: NoTimber,
+            drive: no_drive(),
             run: &recorded,
             http: &recorded,
             python_index: None,
@@ -1123,6 +1178,7 @@ fn fifty_one_a_binding_of_deps_dev_alone() {
         Lookups {
             github: NoGitHub,
             timber: NoTimber,
+            drive: no_drive(),
             run: &recorded,
             http: &recorded,
             python_index: None,
@@ -1166,6 +1222,7 @@ fn thirty_nine_a_mise_tool_carries_both_accounts() {
         Lookups {
             github: Node,
             timber: NoTimber,
+            drive: no_drive(),
             run: &recorded,
             http: &recorded,
             python_index: None,
@@ -1238,6 +1295,7 @@ fn fifty_one_timbers_identity_unbound_asks_its_package_manager() {
         Lookups {
             github: Sluice,
             timber: NoTimber,
+            drive: no_drive(),
             run: &recorded,
             http: &recorded,
             python_index: None,
@@ -1294,6 +1352,7 @@ fn sixty_eight_a_stated_upstream_is_asked_of_github() {
         Lookups {
             github: Upstreams,
             timber: NoTimber,
+            drive: no_drive(),
             run: &recorded,
             http: &recorded,
             python_index: None,
@@ -1327,6 +1386,7 @@ fn fifty_eight_a_container_image_is_known_to_no_lookup() {
         Lookups {
             github: NoGitHub,
             timber: NoTimber,
+            drive: no_drive(),
             run: &recorded,
             http: &recorded,
             python_index: None,
@@ -1369,21 +1429,14 @@ impl GraphQl for NoSchemasOnGitHub {
     }
 }
 
-/// timber's status of flume, its stable channel at 0.31.2; a status asked
-/// of schemas fails the test.
+/// timber's answer about flume, its stable channel at 0.31.2; a question
+/// about schemas fails the test.
 struct NoSchemasOnTimber;
 
-impl StatusSource for NoSchemasOnTimber {
-    fn status(&self, owner: &str, name: &str) -> Result<Value, String> {
+impl VersionsSource for NoSchemasOnTimber {
+    fn versions(&self, _: &str, owner: &str, name: &str) -> Result<Value, String> {
         assert_ne!(name, "schemas", "timber was asked of {owner}/{name}");
-        Ok(
-            json!({"answer": "ok", "value": {"channels": {"answer": "ok", "value": {"channels": [
-                {"channel": {"component": null, "name": "stable"},
-                 "at": {"answer": "ok", "value": {"state": "at", "read": "source",
-                        "head": {"to": {"version": "0.31.2", "index": "sha256:1"}, "at": 1795000000}, "chain": []}},
-                 "notes": []}
-            ]}}}}),
-        )
+        Ok(support::stable_of("flume", &["0.31.2"], &[("0.31.2", "")]))
     }
 }
 
@@ -1401,6 +1454,7 @@ fn dependency_channel_a_branch_outright_is_never_asked_of_timber() {
         Lookups {
             github: NoSchemasOnGitHub,
             timber: NoSchemasOnTimber,
+            drive: on_d1(),
             run: Offline,
             http: Offline,
             python_index: None,
@@ -1434,6 +1488,7 @@ fn dependency_channel_a_dependency_on_a_branch_is_asked_of_no_release_lookup() {
         Lookups {
             github: NoSchemasOnGitHub,
             timber: NoSchemasOnTimber,
+            drive: on_d1(),
             run: Offline,
             http: Offline,
             python_index: None,
@@ -1474,6 +1529,7 @@ fn branch_pin_scan_asks_a_branch_dependency_of_the_branch_lookup_alone() {
         Lookups {
             github: NoSchemasOnGitHub,
             timber: NoSchemasOnTimber,
+            drive: on_d1(),
             run: &recorded,
             http: Offline,
             python_index: None,
@@ -1564,6 +1620,7 @@ fn github_alone<G: GraphQl>(github: G) -> Lookups<G, NoTimber, Offline, Offline,
     Lookups {
         github,
         timber: NoTimber,
+        drive: no_drive(),
         run: Offline,
         http: Offline,
         python_index: None,
@@ -1682,7 +1739,7 @@ fn fifteen_a_run_within_every_cadence_asks_no_release_lookup() {
 /// sluice on timber's `stable`.
 const FAMILY_ON_STABLE: &str = "[tiers.family]\ncadence = \"1d\"\nprefixes = [\"pkg:github/\"]\n\n[[timber]]\nidentities = [\"pkg:github/boomdrivedev/sluice\"]\nchannel = \"stable\"\n";
 
-/// timber's status of sluice: `stable`'s head at the version given, or
+/// timber's answer about sluice: `stable`'s head at the version given, or
 /// nothing answering, with the reason given. It is asked of no other
 /// repository, and counts each time it is asked.
 struct Stable {
@@ -1706,19 +1763,20 @@ impl Stable {
     }
 }
 
-impl StatusSource for &Stable {
-    fn status(&self, owner: &str, name: &str) -> Result<Value, String> {
+impl VersionsSource for &Stable {
+    fn versions(&self, _: &str, owner: &str, name: &str) -> Result<Value, String> {
         assert_eq!((owner, name), ("boomdrivedev", "sluice"));
         self.asked.set(self.asked.get() + 1);
         let version = self.at.map_err(str::to_string)?;
-        Ok(
-            json!({"answer": "ok", "value": {"channels": {"answer": "ok", "value": {"channels": [
-                {"channel": {"component": null, "name": "stable"},
-                 "at": {"answer": "ok", "value": {"state": "at", "read": "source",
-                        "head": {"to": {"version": version, "index": "sha256:1"}, "at": 1795000000}, "chain": []}},
-                 "notes": [{"version": version, "index": "sha256:1", "notes": {"answer": "ok", "value": "## Fixes\n"}}]}
-            ]}}}}),
-        )
+        Ok(support::stable_of(
+            "sluice",
+            &[version],
+            &[(
+                version,
+                "## Fixes
+",
+            )],
+        ))
     }
 }
 
@@ -1737,6 +1795,7 @@ fn timber_scan<G: GraphQl>(
         Lookups {
             github,
             timber,
+            drive: on_d1(),
             run: Offline,
             http: Offline,
             python_index: None,
@@ -1795,8 +1854,8 @@ fn timber_at_once_scan_asks_timber_within_the_cadence() {
     assert_eq!(worktrunk.lookups[0].asked_at, "2026-12-08T09:00:00Z");
 }
 
-/// Nothing answers at timber's address an hour after `family` was scanned:
-/// sluice is unread naming the address, `family` is not due, and the next
+/// Nothing answers on timber's socket an hour after `family` was scanned:
+/// sluice is unread naming the socket, `family` is not due, and the next
 /// run asks timber again.
 #[test]
 fn timber_at_once_scan_unread_timber_leaves_its_tier_not_due() {
@@ -1812,7 +1871,8 @@ fn timber_at_once_scan_unread_timber_leaves_its_tier_not_due() {
         &store,
         "2026-12-08T09:00:00Z",
     );
-    let down = Stable::down("timber's serving process at 127.0.0.1:7420 did not answer");
+    let down =
+        Stable::down("timber's serving process at /state/timber/drive-store.sock did not answer");
     for (n, at_time) in ["2026-12-08T10:00:00Z", "2026-12-08T10:01:00Z"]
         .into_iter()
         .enumerate()
@@ -1823,7 +1883,7 @@ fn timber_at_once_scan_unread_timber_leaves_its_tier_not_due() {
         let Status::Unread { reason } = &sluice.status else {
             panic!("sluice is read: {sluice:?}")
         };
-        assert!(reason.contains("127.0.0.1:7420"), "{reason}");
+        assert!(reason.contains("drive-store.sock"), "{reason}");
         let family = tier(&run, "family");
         assert!(!family.asked && !family.due, "{family:?}");
         assert_eq!(family.due_at.as_deref(), Some("2026-12-09T09:00:00Z"));
@@ -1901,7 +1961,7 @@ fn timber_at_once_event_one_where_the_channel_moved() {
     assert!(moved.dependencies[1].lookups.is_empty());
 }
 
-/// Nothing answers at timber's address in two runs in turn: the first
+/// Nothing answers on timber's socket in two runs in turn: the first
 /// writes one event that holds the failure, and the second writes none. Its
 /// answer once timber is back is written again.
 #[test]
@@ -2172,6 +2232,7 @@ fn npm_alone<O: OsvApi>(
     Lookups {
         github: NoGitHub,
         timber: NoTimber,
+        drive: no_drive(),
         run: npm,
         http: Offline,
         python_index: None,
@@ -2510,6 +2571,7 @@ fn npm_scan<R: Run>(checkout: &Path, run: R, store: &dyn Store, at_time: &str) -
         Lookups {
             github: NoGitHub,
             timber: NoTimber,
+            drive: no_drive(),
             run,
             http: Offline,
             python_index: None,

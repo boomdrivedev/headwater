@@ -24,7 +24,7 @@ use headwater_lookups::npm::Npm;
 use headwater_lookups::osv::{Osv, OsvApi};
 use headwater_lookups::python_index::PythonIndex;
 use headwater_lookups::seams::{key, Recorded as Answers};
-use headwater_lookups::timber::{ask_chain, Bound, StatusSource, Timber};
+use headwater_lookups::timber::{ask_held, Bound, Timber, VersionsSource};
 use serde_json::{json, Value};
 
 fn answer(name: &str) -> Value {
@@ -141,12 +141,18 @@ fn c3_fifty_repositories_a_query() {
     assert!(listed.iter().all(|(_, l)| *l == Listing::Listed(vec![])));
 }
 
-struct Status(Result<Value, String>);
+/// timber, whatever it is asked, answering so.
+struct Versions(Result<Value, String>);
 
-impl StatusSource for Status {
-    fn status(&self, _owner: &str, _name: &str) -> Result<Value, String> {
+impl VersionsSource for Versions {
+    fn versions(&self, _drive: &str, _owner: &str, _name: &str) -> Result<Value, String> {
         self.0.clone()
     }
+}
+
+/// The drive timber is asked about.
+fn on_d1() -> Result<String, String> {
+    Ok("d1".to_string())
 }
 
 fn bound(channel: &str) -> Bound {
@@ -157,12 +163,14 @@ fn bound(channel: &str) -> Bound {
     }
 }
 
-/// timber's lookup lists the channel's head alone, dated by its promotion,
-/// linked to its tag, with the notes its index carries.
+/// timber's lookup lists the channel's head alone, though a newer version
+/// is published, dated by its move, linked to its tag, with the notes that
+/// timber gives for it.
 #[test]
 fn s17_timber_lists_the_channels_head_alone() {
     let lookup = Timber {
-        source: Status(Ok(answer("timber-status.json"))),
+        drive: on_d1(),
+        source: Versions(Ok(answer("timber-versions.json"))),
         bound: vec![bound("stable")],
     };
     let listed = lookup.list_releases(&[query("boomdrivedev", "sluice")]);
@@ -181,22 +189,14 @@ fn s17_timber_lists_the_channels_head_alone() {
         NotesAnswer::Text("## v0.22.0\n\n### Features\n\n- the channel moves\n".into())
     );
 
-    let empty = Timber {
-        source: Status(Ok(answer("timber-status.json"))),
-        bound: vec![bound("beta")],
-    };
-    assert_eq!(
-        empty.list_releases(&[query("boomdrivedev", "sluice")])[0].1,
-        Listing::Listed(vec![])
-    );
-
     let missing = Timber {
-        source: Status(Ok(answer("timber-status.json"))),
+        drive: on_d1(),
+        source: Versions(Ok(answer("timber-versions.json"))),
         bound: vec![bound("nightly")],
     };
     assert!(
         matches!(&missing.list_releases(&[query("boomdrivedev", "sluice")])[0].1,
-        Listing::Unreached(why) if why.contains("no channel nightly"))
+        Listing::Unreached(why) if why.contains("nothing has moved nightly yet"))
     );
 }
 
@@ -204,22 +204,45 @@ fn s17_timber_lists_the_channels_head_alone() {
 #[test]
 fn forty_three_timber_unreached() {
     let down = Timber {
-        source: Status(Err("connection refused".into())),
+        drive: on_d1(),
+        source: Versions(Err("connection refused".into())),
         bound: vec![bound("stable")],
     };
     assert!(
         matches!(&down.list_releases(&[query("boomdrivedev", "sluice")])[0].1,
         Listing::Unreached(why) if why.contains("connection refused"))
     );
-    let refused = serde_json::json!({"answer": "ok", "value": {"channels": {"answer": "refused",
-        "refused": {"why": {"not_landed": {"branch": "main"}}}}}});
+    let absent = json!({"answer": "absent", "absent": {"what":
+        "repository boomdrivedev/sluice in the drive d1"}});
     let lookup = Timber {
-        source: Status(Ok(refused)),
+        drive: on_d1(),
+        source: Versions(Ok(absent)),
         bound: vec![bound("stable")],
     };
     assert!(
         matches!(&lookup.list_releases(&[query("boomdrivedev", "sluice")])[0].1,
-        Listing::Unreached(why) if why.contains("not_landed"))
+        Listing::Unreached(why) if why.contains("repository boomdrivedev/sluice in the drive d1"))
+    );
+}
+
+/// Where no drive was taken, timber is asked nothing, and the reason stands
+/// for the identity.
+#[test]
+fn judged_version_answer_no_drive_asks_nothing() {
+    struct Unasked;
+    impl VersionsSource for Unasked {
+        fn versions(&self, drive: &str, owner: &str, name: &str) -> Result<Value, String> {
+            panic!("timber was asked about {owner}/{name} in {drive}")
+        }
+    }
+    let lookup = Timber {
+        source: Unasked,
+        drive: Err("the host lists 2 drives that keep `acme/web`".into()),
+        bound: vec![bound("stable")],
+    };
+    assert!(
+        matches!(&lookup.list_releases(&[query("boomdrivedev", "sluice")])[0].1,
+        Listing::Unreached(why) if why.contains("2 drives that keep `acme/web`"))
     );
 }
 
@@ -231,57 +254,59 @@ fn flume(channel: &str) -> Bound {
     }
 }
 
-/// flume's `stable`, promoted to 0.31.0 and then 0.31.2, held both, with
-/// its head at 0.31.2.
+/// flume's `stable`, moved to 0.31.0 and then 0.31.2, held both, with its
+/// head at 0.31.2, and not 0.32.0, which `beta` alone holds.
 #[test]
-fn dependency_channel_timber_answers_every_version_its_chain_held() {
-    let held = ask_chain(
-        &Status(Ok(answer("timber-status-chain.json"))),
-        &flume("stable"),
-    )
-    .unwrap();
+fn dependency_channel_timber_answers_every_version_it_held() {
+    let ask =
+        |file: &str, bound: &Bound| ask_held(&Versions(Ok(answer(file))), &on_d1(), bound).unwrap();
+    let held = ask("timber-versions-chain.json", &flume("stable"));
     assert_eq!(held.head.as_deref(), Some("0.31.2"));
     assert_eq!(held.versions, vec!["0.31.0", "0.31.2"]);
-
-    // A channel whose chain holds none held its head alone.
-    let sluice = ask_chain(&Status(Ok(answer("timber-status.json"))), &bound("stable")).unwrap();
+    assert_eq!(held.moves, vec!["0.31.0", "0.31.2"]);
+    let sluice = ask("timber-versions.json", &bound("stable"));
     assert_eq!(sluice.versions, vec!["0.22.0"]);
 }
 
-/// flume's `beta`, never moved, held none.
+/// A refusal, an answer of no form that is read, a head that names no
+/// version and a move with no moment are each unreached, never a channel
+/// that held nothing.
 #[test]
-fn dependency_channel_timber_an_empty_channel_held_none() {
-    let held = ask_chain(
-        &Status(Ok(answer("timber-status-chain.json"))),
-        &flume("beta"),
-    )
-    .unwrap();
-    assert_eq!(held.head, None);
-    assert!(held.versions.is_empty(), "{:?}", held.versions);
-}
+fn dependency_channel_timber_a_refused_answer_is_unreached() {
+    let ask = |answered: Result<Value, String>| {
+        ask_held(&Versions(answered), &on_d1(), &flume("stable")).unwrap_err()
+    };
+    let refused = json!({"answer": "refused", "refused": {"why": "said", "said": "not a drive"}});
+    let why = ask(Ok(refused));
+    assert!(
+        why.contains("refused") && why.contains("not a drive"),
+        "{why}"
+    );
+    assert_eq!(ask(Err("connection refused".into())), "connection refused");
+    for of_no_form in [
+        json!("hello"),
+        json!({"answer": "ok"}),
+        json!({"answer": "ok", "value": {"repositories": []}}),
+        json!({"answer": "ok", "value": {"repositories": [{}]}}),
+    ] {
+        let why = ask(Ok(of_no_form));
+        assert!(why.contains("no form headwater reads"), "{why}");
+    }
 
-/// A refusal, a chain that is not a list and a promotion that names no
-/// version are each unreached, never an empty channel.
-#[test]
-fn dependency_channel_timber_a_refused_chain_is_unreached() {
-    let refused = json!({"answer": "ok", "value": {"channels": {"answer": "refused",
-        "refused": {"why": {"not_landed": {"branch": "main"}}}}}});
-    let why = ask_chain(&Status(Ok(refused)), &flume("stable")).unwrap_err();
-    assert!(why.contains("not_landed"), "{why}");
-
-    let down = ask_chain(&Status(Err("connection refused".into())), &flume("stable"));
-    assert_eq!(down, Err("connection refused".to_string()));
-
-    let mut status = answer("timber-status-chain.json");
-    let chain = &mut status["value"]["channels"]["value"]["channels"][1]["at"]["value"]["chain"];
-    *chain = json!({"not": "a list"});
-    let why = ask_chain(&Status(Ok(status.clone())), &flume("stable")).unwrap_err();
-    assert!(why.contains("not a list"), "{why}");
-
-    status["value"]["channels"]["value"]["channels"][1]["at"]["value"]["chain"] =
-        json!([["sha256:3333", {"to": {}}]]);
-    let why = ask_chain(&Status(Ok(status)), &flume("stable")).unwrap_err();
-    assert!(why.contains("names no version"), "{why}");
+    let recorded = answer("timber-versions-chain.json");
+    let without = |at: &str, key: &str| {
+        let mut answer = recorded.clone();
+        let part = answer.pointer_mut(at).unwrap().as_object_mut().unwrap();
+        part.remove(key).expect("the recorded answer gives it");
+        ask(Ok(answer))
+    };
+    let entry = "/value/repositories/0";
+    let why = without(&format!("{entry}/channels/1/head/value"), "version");
+    assert!(why.contains("a head of stable"), "{why}");
+    let why = without(&format!("{entry}/versions/0/moves/0"), "moved_at");
+    assert!(why.contains("a move to 0.31.0"), "{why}");
+    let why = without(entry, "versions");
+    assert!(why.contains("no list of versions"), "{why}");
 }
 
 /// The answers recorded under `tests/answers`.
@@ -415,16 +440,16 @@ fn dependency_channel_branch_asks_only_owner_name_branch_and_commit() {
         .all(|(_, added)| added.is_empty()));
 }
 
-/// timber's status of flume, counting each time it is asked.
+/// timber's answer about flume, counting each time it is asked.
 struct Counting {
     calls: Cell<usize>,
 }
 
-impl StatusSource for Counting {
-    fn status(&self, owner: &str, name: &str) -> Result<Value, String> {
-        assert_eq!((owner, name), ("boomdrivedev", "flume"));
+impl VersionsSource for Counting {
+    fn versions(&self, drive: &str, owner: &str, name: &str) -> Result<Value, String> {
+        assert_eq!((drive, owner, name), ("d1", "boomdrivedev", "flume"));
         self.calls.set(self.calls.get() + 1);
-        Ok(answer("timber-status-chain.json"))
+        Ok(answer("timber-versions-chain.json"))
     }
 }
 
@@ -438,6 +463,7 @@ fn dependency_channel_one_channel_is_asked_once_for_two_pins() {
         timber: Counting {
             calls: Cell::new(0),
         },
+        drive: on_d1(),
         branches: branches(&recorded),
     };
     let stable = DependencyChannel::Timber {

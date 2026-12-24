@@ -108,13 +108,16 @@ lookup that named it, and each release in the span whose notes are unread.
 The plugin also moves what millpond sends back. `headwater bump <params>`
 moves each release that a launch names, in any ecosystem headwater reads.
 It spells each dependency's move from the place's checkout, as its capture
-spelled it, and runs no move that the parameters carry. A dependency that
-has a dependency channel moves only to the channel's head, which the bump
-asks before it moves it. It commits each
+spelled it, and runs no move that the parameters carry. It moves each
+dependency to the version that its launch names, the one a rule or a
+person judged, and no further: where a launch names acme's forge 1.5.0 and
+timber's `stable` has moved on to 2.0.0, forge goes to 1.5.0. A version
+that the channel has moved back from is left out. It commits each
 dependency's move as one commit, and exits 0 only where every dependency
-moved and no release since its pin names a step that a host takes by hand.
-Any other exit says why, and its output names each dependency and each
-step:
+that still has something to do moved, and no release since its pin names a
+step that a host takes by hand. It exits 4 where [nothing is left to
+do](/how-it-works/) for any of them. Any other exit says why, and its
+output names each dependency and each step:
 
 ```text
 moved pkg:npm/react from 18.3.1 to 19.0.0: npm install react@19.0.0
@@ -129,11 +132,19 @@ headwater bump: 2 moved, 1 met, 1 not moved, 2 with a step by hand
 The bump is the first stage of the plugin's kind `headwater/bump`, which
 Flume reads from the source `headwater` once a repository's lock records
 it. The kind's move runs the bump in the place, and where the bump passes,
-the place lands with no agent. Any other end reaches the agent stage
-`carry`, which finds each step met by what the place already takes in,
+the place lands with no agent. Where it exits 4, no agent starts either:
+the place holds no change against its base, so Flume submits nothing, ends
+the place and tells the launcher that nothing was left to do. Where an
+agent's repair is still in the place's files, they differ from the base's,
+and Flume submits the place. Any other end but exit 5 reaches the agent
+stage `carry`, which finds each step met by what the place already takes in,
 carries it in the change, or asks the drive's ops. A submission that the
 merge queue fails reaches the agent stage `fix`, which mends the change.
-The kind's statechart says so:
+
+A submission in conflict with its base goes back to `move`, where the
+[bump runs again](/how-it-works/) on the revision that Flume gives it. A
+sixth submission in conflict goes to `fix` instead, and so does a conflict
+that the bump leaves to an agent, with exit 5. The kind's statechart says so:
 
 ```toml
 [kinds.bump.regions.main]
@@ -141,9 +152,11 @@ initial = "move"
 
 [kinds.bump.regions.main.states.move]
 machine = "command"
-params = { command = ["headwater", "bump", "{{params}}"], max_send_backs = 1 }
+params = { command = ["headwater", "bump", "{{params}}"], max_send_backs = 6 }
 transitions = [
   { when = { final = "passed" }, to = "landing" },
+  { when = { ev = "stage.exit", is = 4 }, to = "landing" },
+  { when = { ev = "stage.exit", is = 5 }, to = "fix" },
   { when = { final = "failed" }, to = "carry" },
 ]
 
@@ -159,7 +172,26 @@ transitions = [{ when = { final = "passed" }, to = "landing" }]
 
 [kinds.bump.regions.main.states.landing]
 final = true
-transitions = [{ when = { ev = "place.submission", is = "failed" }, to = "fix" }]
+transitions = [
+  { when = { ev = "place.submission", is = "failed" }, to = "fix" },
+  { when = { all = [
+    { ev = "place.submission", is = "conflict" },
+    { ev = "place.submissions", lte = 5 },
+  ] }, to = "move" },
+  { when = { ev = "place.submission", is = "conflict" }, to = "fix" },
+]
+```
+
+The kind needs Flume v0.66.1 or later on each host that runs a repository's
+bumps. A Flume older than v0.65.0 refuses the launch and names the evidence
+that it does not know, `stage.exit`, and one between the two can leave a
+bump with nothing left to do waiting. A repository takes the kind by one
+commit of its lock:
+
+```sh
+flume kinds lock headwater/bump@2
+git add .config/flume.lock
+git commit -m "chore: take headwater's bump" -- .config/flume.lock
 ```
 
 The plugin also holds the default rules that a drive's policy takes, in

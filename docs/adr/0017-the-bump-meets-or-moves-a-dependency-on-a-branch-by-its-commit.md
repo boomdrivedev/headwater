@@ -19,6 +19,10 @@ change's design's own (D5), made on the rules written, so cheap to
 change. It is proposed to Boom as the decision
 `the-bump-meets-or-moves-a-dependency-on-a-branch-by-its-commit`.
 
+Record 0026 replaces one part of D1: where the branch's head is a commit
+that the launch does not name, nothing is left to do for the dependency, and
+it gives no failure.
+
 ## Context and problem statement
 
 `bump::plan` spells each move from the checkout, and `bump::run` holds
