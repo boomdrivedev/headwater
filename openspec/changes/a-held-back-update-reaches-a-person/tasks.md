@@ -23,7 +23,7 @@ words (record 0001): a record, the README and CLAUDE.md are read by hand.
 
 ## 3. The way out that works
 
-- [ ] 3.1 In `crates/headwater-lookups/src/timber.rs`, make the reason name `timber status --page`, on the computer where headwater runs, in place of `timber status` (design D5; timber-lookup spec). Change the test there that holds the words, and add `held_back_reason_names_the_page_command`. Verify with `sluice exec main -- moon run lookups:test-files -- --lib held_back_reason_` and `sluice exec main -- moon run lookups:test-files -- --lib breaking_timber_`.
+- [x] 3.1 In `crates/headwater-lookups/src/timber.rs`, make the reason name `timber status --page`, on the computer where headwater runs, in place of `timber status` (design D5; timber-lookup spec). Change the test there that holds the words, and add `held_back_reason_names_the_page_command`. Verify with `sluice exec main -- moon run lookups:test-files -- --lib held_back_reason_` and `sluice exec main -- moon run lookups:test-files -- --lib breaking_timber_`.
 - [ ] 3.2 In `site/src/content/docs/how-it-works.mdx`, correct the first way out to `timber status --page` in a checkout that stays there. Verify with `sluice exec main -- moon run site:build`.
 
 ## 4. A capture offers it to a person

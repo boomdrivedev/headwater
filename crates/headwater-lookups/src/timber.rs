@@ -503,7 +503,7 @@ impl<'a> Asked<'a> {
                 Err(why) => unread.push(UnreadVersion {
                     version: version.to_string(),
                     reason: format!(
-                        "{}. timber reads it through a checkout of {}/{} on this computer: run `timber status` in one",
+                        "{}. timber reads it through a checkout of {}/{} on the computer where headwater runs: run `timber status --page` in one",
                         why.trim_end_matches('.'),
                         self.owner,
                         self.name
@@ -1134,11 +1134,25 @@ mod tests {
         assert!(
             unread.reason.ends_with(
                 "the store did not answer. timber reads it through a checkout of \
-                 boomdrivedev/sluice on this computer: run `timber status` in one"
+                 boomdrivedev/sluice on the computer where headwater runs: run \
+                 `timber status --page` in one"
             ),
             "{}",
             unread.reason
         );
+    }
+
+    /// A repository with no checkout on the computer: the reason gives
+    /// timber's words, and the command that names a checkout to it.
+    #[test]
+    fn held_back_reason_names_the_page_command() {
+        let said = "no command run in a checkout of it on this host has named it";
+        let listed = listed_of(vec![saying("0.98.0", unreadable(said))]);
+        let reason = &listed.breaking_unread[0].reason;
+        assert!(reason.contains(said), "{reason}");
+        let run = "a checkout of boomdrivedev/sluice on the computer where headwater runs: run \
+                   `timber status --page` in one";
+        assert!(reason.contains(run), "{reason}");
     }
 
     #[test]
