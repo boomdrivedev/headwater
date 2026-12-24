@@ -12,7 +12,7 @@ use headwater_core::held::{
     FoundScan, Held, HeldAnswer, Recorded, TierScans, Word,
 };
 use headwater_core::report::Answered;
-use headwater_core::seams::{Listed, Listing};
+use headwater_core::seams::{BreakingVersion, Listed, Listing, NotesAnswer};
 use headwater_core::{Identity, Level, Reading, RepositoryState};
 use proptest::prelude::*;
 use time::format_description::well_known::Rfc3339;
@@ -886,4 +886,91 @@ fn branch_pin_held_a_kept_answer_at_another_commit_does_not_stand() {
     let due = &tiers(&r, &held, "2026-12-08T10:00:00Z")["schemas"];
     assert!(due.due, "{due:?}");
     assert!(held.answers(&r).is_empty());
+}
+
+/// The findings of a run of sluice pinned at 0.97.2, where timber lists
+/// 0.98.0 and says that `breaking` hold a breaking change.
+fn sluice_found(breaking: &[&str]) -> Findings {
+    let listed = Listed {
+        breaking: breaking
+            .iter()
+            .map(|version| BreakingVersion {
+                version: version.to_string(),
+                notes: Some(NotesAnswer::Text(format!(
+                    "### Breaking changes\n- What {version} broke\n"
+                ))),
+            })
+            .collect(),
+        ..release("0.98.0")
+    };
+    let answered = Answered {
+        lookup: "timber".into(),
+        notes_lookup: Some("timber".into()),
+        listing: Listing::Listed(vec![listed]),
+        asked_at: "2026-12-10T09:00:00Z".into(),
+        held: None,
+    };
+    findings_of(
+        &pinned(SLUICE, Pin::Known("0.97.2".into())),
+        &[(Identity::parse(SLUICE).unwrap(), vec![answered])].into(),
+    )
+}
+
+/// The one release that the run's event keeps.
+fn kept_release(findings: &Findings) -> &FoundRelease {
+    &findings.dependencies[0].lookups[0]
+        .releases
+        .as_ref()
+        .unwrap()[0]
+}
+
+/// The release that the held state gives of sluice at `pin`.
+fn held_release(findings: &Findings, pin: &str) -> Listed {
+    let mut held = Held::default();
+    held.apply(&Recorded::Scanned(findings.clone()));
+    let answers = held.answers(&pinned(SLUICE, Pin::Known(pin.into())));
+    let Listing::Listed(listed) = &answers[&Identity::parse(SLUICE).unwrap()][0].listing else {
+        panic!("sluice is unreached")
+    };
+    listed[0].clone()
+}
+
+fn versions(listed: &Listed) -> Vec<&str> {
+    listed.breaking.iter().map(|b| b.version.as_str()).collect()
+}
+
+#[test]
+fn breaking_held_the_event_keeps_the_versions_since_the_pin() {
+    let found = sluice_found(&["0.97.5", "0.90.0"]);
+    let release = kept_release(&found);
+    assert_eq!(release.level, Some(Level::Major));
+    assert_eq!(release.upstream_facts["breaking"], r#"["0.97.5"]"#);
+    let event = serde_json::to_string(&found).unwrap();
+    assert!(!event.contains("What 0.97.5 broke"), "{event}");
+}
+
+#[test]
+fn breaking_held_no_fact_where_none_breaks() {
+    for breaking in [&[][..], &["0.90.0"]] {
+        let found = sluice_found(breaking);
+        let release = kept_release(&found);
+        assert_eq!(release.level, Some(Level::Minor));
+        assert_eq!(release.upstream_facts, BTreeMap::new());
+    }
+}
+
+#[test]
+fn breaking_held_a_later_pin_drops_the_break() {
+    let found = sluice_found(&["0.97.5"]);
+    assert_eq!(versions(&held_release(&found, "0.97.2")), ["0.97.5"]);
+    assert_eq!(
+        versions(&held_release(&found, "0.97.5")),
+        Vec::<&str>::new()
+    );
+}
+
+#[test]
+fn breaking_held_never_an_upstream_fact_of_the_report() {
+    let release = held_release(&sluice_found(&["0.97.5"]), "0.97.2");
+    assert_eq!(release.upstream_facts, BTreeMap::new());
 }
