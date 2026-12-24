@@ -1,5 +1,5 @@
 //! `headwater check` over a checkout on disk: through the library, with
-//! timber's status of flume and GitHub's recorded answers for schemas,
+//! timber's answer about flume and GitHub's recorded answers for schemas,
 //! the text and the JSON it gives, the declarations it could not read, the
 //! binding it refuses, and that it writes nothing; and through the binary,
 //! its exit.
@@ -8,9 +8,12 @@ use std::path::Path;
 use std::process::Command;
 
 use headwater::check::{check, json, text, Lookups};
+use headwater::scan::TimberDrive;
 use headwater_lookups::seams::Recorded;
-use headwater_lookups::timber::StatusSource;
+use headwater_lookups::timber::VersionsSource;
 use serde_json::Value;
+
+mod support;
 
 const BEHIND: &str = "3713d3138a934704e357f70c646e2c693f96c8ba";
 
@@ -65,16 +68,16 @@ fn checkout_of(files: &[(&str, &str)], binding: &str) -> tempfile::TempDir {
     dir
 }
 
-/// timber's status of flume: its `stable` promoted to 0.31.0 and then
-/// 0.31.2, its `beta` empty.
+/// timber's answer about flume: its `stable` moved to 0.31.0 and then
+/// 0.31.2, its `beta` to 0.32.0.
 struct FlumeOnTimber;
 
-impl StatusSource for FlumeOnTimber {
-    fn status(&self, owner: &str, name: &str) -> Result<Value, String> {
-        assert_eq!((owner, name), ("boomdrivedev", "flume"));
+impl VersionsSource for FlumeOnTimber {
+    fn versions(&self, drive: &str, owner: &str, name: &str) -> Result<Value, String> {
+        assert_eq!((drive, owner, name), ("d1", "boomdrivedev", "flume"));
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../headwater-lookups/tests/answers/timber-status-chain.json"
+            "/../headwater-lookups/tests/answers/timber-versions-chain.json"
         );
         Ok(serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap())
     }
@@ -83,10 +86,20 @@ impl StatusSource for FlumeOnTimber {
 /// timber, never asked.
 struct NoTimber;
 
-impl StatusSource for NoTimber {
-    fn status(&self, owner: &str, name: &str) -> Result<Value, String> {
+impl VersionsSource for NoTimber {
+    fn versions(&self, _: &str, owner: &str, name: &str) -> Result<Value, String> {
         panic!("timber was asked of {owner}/{name}")
     }
+}
+
+/// The drive that timber is asked about.
+fn on_d1() -> TimberDrive {
+    Box::new(|_| Ok("d1".to_string()))
+}
+
+/// The drive of a check that asks timber nothing, which is never taken.
+fn no_drive() -> TimberDrive {
+    Box::new(|repository| panic!("timber's drive was taken for {repository:?}"))
 }
 
 /// The lookups' answers recorded under headwater-lookups' `tests/answers`.
@@ -105,6 +118,7 @@ fn dependency_channel_check_text_gives_each_pin_and_the_counts() {
         dir.path(),
         Lookups {
             timber: FlumeOnTimber,
+            drive: on_d1(),
             run: &recorded,
         },
     )
@@ -128,6 +142,7 @@ fn dependency_channel_check_json_holds_what_the_text_gives() {
         dir.path(),
         Lookups {
             timber: FlumeOnTimber,
+            drive: on_d1(),
             run: &recorded,
         },
     )
@@ -165,6 +180,7 @@ fn dependency_channel_check_refuses_a_binding_it_cannot_read() {
         dir.path(),
         Lookups {
             timber: NoTimber,
+            drive: no_drive(),
             run: &recorded,
         },
     )
@@ -216,6 +232,7 @@ fn branch_pin_check_refuses_a_devenv_revision_only_beta_held() {
         path,
         Lookups {
             timber: NoTimber,
+            drive: no_drive(),
             run: &recorded,
         },
     )
@@ -262,6 +279,7 @@ fn dependency_channel_check_writes_nothing() {
         dir.path(),
         Lookups {
             timber: FlumeOnTimber,
+            drive: on_d1(),
             run: &recorded,
         },
     )
@@ -272,10 +290,10 @@ fn dependency_channel_check_writes_nothing() {
     }
 }
 
-/// The binary's check of the checkout at `repo`, with timber's address at
-/// one nothing answers and a path that holds git alone, so neither timber
-/// nor `gh` can be asked.
-fn binary(repo: &Path) -> std::process::Output {
+/// The binary's check of the checkout at `repo` with `args`, every folder
+/// of the asker's home under `home`, no drive named by the environment, and
+/// a path that holds git alone, so `gh` cannot be asked.
+fn binary_in(home: &Path, repo: &Path, args: &[&str]) -> std::process::Output {
     let bin = tempfile::tempdir().unwrap();
     let git = String::from_utf8(
         Command::new("sh")
@@ -289,10 +307,64 @@ fn binary(repo: &Path) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_headwater"))
         .args(["check", "--repo"])
         .arg(repo)
+        .args(args)
         .env("PATH", bin.path())
-        .env("HEADWATER_TIMBER_ADDRESS", "127.0.0.1:9")
+        .env("HOME", home)
+        .env("XDG_STATE_HOME", home.join("state"))
+        .env("XDG_CONFIG_HOME", home.join("config"))
+        .env_remove("HEADWATER_DRIVE")
         .output()
         .unwrap()
+}
+
+/// The binary's check of the checkout at `repo` on a host with no
+/// `host.toml`, where nothing answers on timber's socket.
+fn binary(repo: &Path) -> std::process::Output {
+    binary_in(tempfile::tempdir().unwrap().path(), repo, &[])
+}
+
+/// A checkout of acme/web that pins flume at v0.31.2, on timber's `stable`.
+fn web_on_flume() -> tempfile::TempDir {
+    let lock = r#"{"nodes": {
+      "flume": {"original": {"type": "github", "owner": "boomdrivedev", "repo": "flume", "ref": "v0.31.2"}},
+      "root": {"inputs": {"flume": "flume"}}}, "root": "root", "version": 7}"#;
+    let dir = checkout_of(&[("flake.lock", lock)], BOOMDRIVEDEV_ON_TIMBER);
+    let status = Command::new("git")
+        .arg("-C")
+        .arg(dir.path())
+        .args(["remote", "add", "origin", "git@github.com:acme/web.git"])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    dir
+}
+
+/// The check of acme/web, which the host's drive `d1` keeps, with `args`:
+/// it holds flume, having asked timber once, about `drive`.
+fn asks_about(drive: &str, args: &[&str]) {
+    let (dir, home) = (web_on_flume(), tempfile::tempdir().unwrap());
+    support::d1_keeps(&home.path().join("config"), "acme/web");
+    let answer = support::stable_of("flume", &["0.31.2"], &[("0.31.2", "")]);
+    let questions = support::serve(&home.path().join("state"), answer);
+    let out = binary_in(home.path(), dir.path(), args);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{stdout}");
+    assert!(stdout.starts_with("flume 0.31.2 at "), "{stdout}");
+    assert_eq!(
+        questions.try_iter().collect::<Vec<_>>(),
+        vec![serde_json::json!({"question": "versions", "drive": drive,
+            "repository": {"owner": "boomdrivedev", "name": "flume"}})]
+    );
+}
+
+#[test]
+fn judged_version_check_asks_the_repositorys_drive() {
+    asks_about("d1", &[]);
+}
+
+#[test]
+fn judged_version_check_drive_flag() {
+    asks_about("d2", &["--drive", "d2"]);
 }
 
 #[test]
@@ -371,6 +443,7 @@ fn unread_scope_check_text_names_an_unread_cargo_declaration() {
         dir.path(),
         Lookups {
             timber: NoTimber,
+            drive: no_drive(),
             run: &recorded,
         },
     )
@@ -438,6 +511,7 @@ fn repository_scope_check_text_lists_a_tarball_outside() {
         dir.path(),
         Lookups {
             timber: NoTimber,
+            drive: no_drive(),
             run: &answers(),
         },
     )
@@ -467,6 +541,7 @@ fn repository_scope_check_json_gives_each_unreads_input_and_scope() {
         dir.path(),
         Lookups {
             timber: NoTimber,
+            drive: no_drive(),
             run: &answers(),
         },
     )

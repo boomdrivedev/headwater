@@ -20,6 +20,11 @@ Which tag the bump takes as attested is the change's design's own (D5),
 made on the rules written, so cheap to change. It is proposed to Boom
 as the decision `the-bump-attests-the-tag-a-timber-channels-head-spells`.
 
+Record 0024 replaces which version's tag that is: the version that the
+bump moves to, one that its launch names and the timber channel holds, in
+place of the channel's head. That the dependency's tag scheme spells the
+tag, and that no other dependency is passed one, stands.
+
 ## Context and problem statement
 
 describe-move (66) spells a flake or devenv input's move to a release at

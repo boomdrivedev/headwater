@@ -108,9 +108,11 @@ lookup that named it, and each release in the span whose notes are unread.
 The plugin also moves what millpond sends back. `headwater bump <params>`
 moves each release that a launch names, in any ecosystem headwater reads.
 It spells each dependency's move from the place's checkout, as its capture
-spelled it, and runs no move that the parameters carry. A dependency that
-has a dependency channel moves only to the channel's head, which the bump
-asks before it moves it. It commits each
+spelled it, and runs no move that the parameters carry. It moves each
+dependency to the version that its launch names, the one a rule or a
+person judged, and no further: where a launch names acme's forge 1.5.0 and
+timber's `stable` has moved on to 2.0.0, forge goes to 1.5.0. A version
+that the channel has moved back from is left out. It commits each
 dependency's move as one commit, and exits 0 only where every dependency
 moved and no release since its pin names a step that a host takes by hand.
 Any other exit says why, and its output names each dependency and each

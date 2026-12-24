@@ -18,6 +18,13 @@ change's design's own (D2), made on the rules written, so cheap to
 change. It is proposed to Boom as the decision
 `headwater-check-holds-a-timber-pin-to-its-channels-chain-by-version`.
 
+Record 0025 replaces where the versions are read from: the moves in
+timber's answer to its question `versions`, in place of the chain in
+timber's `status.json`, `read_chain` and D2's forms of a chain. That a pin
+is held where its channel moved to its version, compared by the
+dependency's version rules, and that what cannot be read is unreached,
+stands.
+
 ## Context and problem statement
 
 A pin of a dependency whose dependency channel is a `[[timber]]` entry
