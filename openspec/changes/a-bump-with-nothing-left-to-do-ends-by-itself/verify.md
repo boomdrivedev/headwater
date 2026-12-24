@@ -48,7 +48,7 @@ by its whole name.
 
 ### release-bumps
 
-- The exit: `end_exit_beside_each_other_end` for a dependency out of its channel alone and beside each other end, with the count; `run_moves_the_others` for exit 0 with one commit; `bump_end_exit_follows_each_end` for the rest, a met dependency beside one not moved among them.
+- The exit: `end_exit_beside_each_other_end` for a dependency out of its channel alone and beside each other end, with the count; `run_moves_the_others` for exit 0 with one commit; `bump_end_exit_follows_each_end` for the rest. No test pairs a met dependency with one not moved; `Ended::exit` was read for it, and gives 1 for any dependency not moved before it looks at another.
 - A version its channel moved back from: `plan_moved_back`, `plan_moved_back_and_on_to_a_newer_one`, `plan_taken_again_moves`, `plan_never_held_is_not_one`, `plan_one_left_and_one_never_held_is_not_one`, `plan_an_unreached_channel_is_not_one`; `binary_moved_back` and `binary_moved_back_and_on` for the output and exit 4 of the program.
 - A branch that moved on: `plan_a_late_bump_of_a_branch`, `plan_a_branch_past_a_pin_behind_both`, `plan_a_head_named_and_not_last_is_not_one`, `plan_an_unreached_channel_is_not_one`.
 - It says why: `end_lines_of_each_case`, each line whole; `plan_pin_at_the_version_or_newer`; `run_changes_no_file_and_no_commit`; `run_keeps_a_repair`.
