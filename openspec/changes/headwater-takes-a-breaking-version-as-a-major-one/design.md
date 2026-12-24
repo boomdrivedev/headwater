@@ -2,15 +2,16 @@
 
 ## Context
 
-See proposal.md for why. What stands on 2026-12-23, at `53b67217`:
+See proposal.md for why. What stands on 2026-12-24, at the bolt's `d2ddbf04`:
 
 - `Context::release` (`report.rs`) gives a release its level through
   `Rules::level`, from the pin and the version. `held::found_release`
   gives the event's level the same way. `drive::drive_release` states the
   facts of the use whose pin is oldest, its level among them, and joins
   `advisories` and `lookup` over every stated use.
-- `timber::read_head` lists one release, the channel's head. The
-  versions between the pin and the head reach the bump alone, through
+- The timber lookup asks the question `versions` on `drive-store.sock`
+  (record 0025), and lists one release, the channel's head. The versions
+  between the pin and the head reach the bump alone, through
   `ChannelHeld::notes`.
 - `Listed` is what a lookup says of a release. `FoundRelease` is its form
   in a `Scanned` event, with `upstream_facts`, a map from a name to a JSON
@@ -24,26 +25,26 @@ See proposal.md for why. What stands on 2026-12-23, at `53b67217`:
 
 ### What the build needs first
 
-Checked in each repository's code on 2026-12-23. The build starts once 1
-and 2 stand. Until 3 and 4 do, a run is handed no number and works as
-today, so they hold back no task.
+Checked in each repository's code on 2026-12-24. Needs 1 to 3 stand. Until
+need 4 does, a run is handed no number and works on its schedule, so it
+holds back no task.
 
-| | Need | From | Today | First published version |
+| | Need | From | Where it stands | First published version |
 |---|---|---|---|---|
-| 1 | headwater asks the `versions` question on `drive-store.sock` for a timber package, with the drive, and reads each version's notes as text, absent or unreadable | this bolt, `a-bump-takes-only-the-version-that-was-judged` | No commit. `timber.rs` reads `status.json`. | ships with this change |
-| 2 | Each version in that answer says yes, no or nothing of a breaking change | timber, `bolt/timber-says-which-versions-break-something`, `each-version-says-whether-it-breaks-something` | No commit: its branch is at timber's main, `da98e2c33`. `VersionHeld` at `43a02c014` has no such field. | none; the newest timber is `v0.27.1-pre.4` |
-| 3 | The name by which a run is handed the number of its event | weir, `a-run-names-its-event-and-what-it-did-not-take` | A plan alone, `053b770e`: `invocation` takes `trigger: Option<u64>`, and the run finds it in the variable `CAPTURE_TRIGGER`, in decimal digits. | none |
-| 4 | A run that timber's event triggers at once, handed that event's number | millpond, `millpond-host-runs-each-source-when-news-of-it-comes`, on a weir that holds `f8a80e11` (weir `v0.7.0` or newer) and need 3 | A plan alone, `71c2dc0`. millpond's main and its newest version, `v0.4.0`, pin weir `d9d6029e`, which reads no `trigger`. | none |
+| 1 | headwater asks the `versions` question on `drive-store.sock` for a timber package, with the drive, and reads each version's notes as text, absent or unreadable | this bolt, `a-bump-takes-only-the-version-that-was-judged` | built, in this branch | ships with this change |
+| 2 | Each version in that answer says yes, no or nothing of a breaking change, and the question takes `event` | timber, `each-version-says-whether-it-breaks-something` | `0d316c290` gives `breaking`; `dff47bda5` takes `event` | `v0.30.0` |
+| 3 | The name by which a run is handed the number of its event | weir, `a-run-names-its-event-and-what-it-did-not-take` | `cd29595e`: the declaration's `trigger`, `Invocation::trigger`, and the variable `CAPTURE_TRIGGER`, in decimal digits | `v0.10.0` |
+| 4 | A run that timber's event triggers at once, handed that event's number | millpond, `a-line-of-news-runs-each-source-that-waits-for-it`, by its check of each minute, on a weir that holds need 3 | a plan alone, `0cf29ec9`. millpond's newest version, `v0.4.0`, pins weir `d9d6029e`, which reads no `trigger` | none |
 
-Two least versions stand beside the headwater that ships this: the first
-timber that holds need 2, and the first millpond that holds need 4.
-Neither is published. Tasks 2.1 and 4.3 write each into this table once it
-is, and Boomdrive's set takes the three together.
+Two least versions stand beside the headwater that ships this: timber
+`v0.30.0`, and the first millpond that holds need 4. A timber from `v0.28.0`
+on answers headwater too, with no word of a breaking change, so the number
+alone decides there. A timber that does not know `event` cannot be asked by
+a run that was handed one; each timber that answers `versions` knows it.
 
-timber's half of the event is written: `Question` at `43a02c014` takes
-`event`, from protocol 8 on, and refuses a field that it does not know.
-It is on `bolt/timber-says-what-caused-each-version`, and no published
-version holds it yet. The timber that holds need 2 must hold it too.
+weir's `cd29595e` also gives the end of a run the list `not_taken`, for an
+item that was found and rightly left. A package that timber could not answer
+about does not go there. It is a failure, so that the source runs again.
 
 ## Goals / Non-Goals
 
@@ -77,17 +78,23 @@ pub breaking: Vec<BreakingVersion>,
 pub struct BreakingVersion { pub version: String, pub notes: Option<NotesAnswer> }
 ```
 
-Every other lookup gives an empty list. `timber.rs` fills it from each
-version of the bound component in the `versions` answer. A lookup's
-question names no pin, so the lookup hands over every such version, and
-the core takes those after the pin and up to the release by the version
-order, as `host_steps` takes its span.
+Beside it, `breaking_unread: Vec<UnreadVersion>`, each `version` with its
+`reason`: the versions of which timber could not read it. Every other lookup
+gives two empty lists. `timber.rs` fills them from each version of the bound
+component in the `versions` answer. A lookup's question names no pin, so the
+lookup hands over every such version, and the core takes those after the pin
+and up to the release by the version order, as `host_steps` takes its span.
 
-timber's word is read as three values: yes, no, and not said. The plan
-takes `breaking`, `true` or `false`, left out where not said. Task 2.1
-reads the form that timber landed, and changes that one function where it
-is another. Any form that the function does not know leaves the identity
-unreached: a word misread as "no" would send a break out at once.
+timber answers `breaking` in its one answer form, as it answers `notes`.
+headwater reads `ok` with `true` or `false`; `absent`, or no such member, as
+not said; and anything else, `unreadable`, `refused` or a form that it does
+not know, as unread with the reason. A failed read taken as "not said" would
+send a break out at once.
+
+One function, `ok`, reads each answer of timber and each part of one. It
+gives the value, or an error with its kind and its words, and nothing else in
+the crate looks at the member `answer`. So timber's next form of an error
+changes that function alone.
 
 - Not taken: the lookup lists each version between as a release. A run
   would then offer versions that the channel does not hold (record 0013).
@@ -111,6 +118,43 @@ person would else send a break with them. The mark `prerelease` stays.
 Statement clause 70 reads a level from the two versions alone. The
 accepted decision is newer and governs. The report still reads no level
 from notes, which is what the clause guards.
+
+### D2a. A failed read inside the span leaves the package unread
+
+`breaking_changes::not_offered` gives, for a pin and a release, the sentence
+that says why the release is not offered, where `breaking_unread` holds a
+version in the span. `scan::report` applies it to this run's answers before
+they are kept: the lookup's listing becomes unreached with that sentence. So
+the last answer that was read stands, the run fails the package, and millpond
+runs the source again. A version outside the span changes nothing, since one
+lost old version would else hold back every update for good.
+
+The rule holds also where another version of the span is known to break
+something. One rule is simpler, and the next run offers the release whole.
+
+**Where a failed read lasts.** timber reads an index from a checkout of its
+repository that a timber command ran in on this computer. A drive that
+follows another drive's repository has none, and there timber answers each
+version `unreadable`. headwater treats that as any failed read: the package
+is unread. It says so once for the package and not once for each version: one
+sentence names each version, gives each reason of timber's once, reasons that
+differ in the version alone being one, and says the two ways out:
+
+> 0.98.0 is not offered: timber could not say whether 0.97.5 and 0.98.0 hold
+> a breaking change: `<timber's words>`. timber reads it through a checkout of
+> acme/app on this computer: run `timber status` in one. Or read what changed
+> and move the pin by hand.
+
+Each run's completion fails the package with that sentence, so it stands in
+millpond's status for as long as it holds. The store takes one event for it,
+since a failure with the same words as the one held adds nothing. `headwater
+check` prints it under the pin and does not fail on it: the pin is held by its
+channel.
+
+- Not taken: the release offered as a major one. A person would be told of a
+  break that nobody saw.
+- Not taken: an end to the asking after some tries. The answer comes by
+  itself once timber can read the index.
 
 ### D3. The notes' lines come from the family's section or git-cliff's mark
 
@@ -180,10 +224,9 @@ into the source of timber's answers that the capture's `Lookups` hold.
 The source is made once for a run and shared by every checkout. `scan`,
 `check` and `bump` make theirs with none.
 
-weir's plan puts the number in the environment and not on the command
+weir puts the number in the environment and not on the command
 line, so that an adapter that does not know it runs as before. weir drops
-it for a declaration that names no `trigger`, so D8 comes with it. Task 4.2
-reads the name from weir's landed code.
+it for a declaration that names no `trigger`, so D8 comes with it.
 
 - Not taken: moving headwater's weir for the constant. The pin
   `d9d6029e` is 216 commits behind, with breaking changes of the store's
@@ -192,11 +235,19 @@ reads the name from weir's landed code.
 ### D7. A run waits for one event once
 
 timber waits up to 30 seconds for the event and then says that it does
-not hold it. The answer's `what` names the event and the store. The
+not hold it. The answer's words name the event and the store. The
 source remembers such an answer, and gives it for every later question of
 the run with no ask. A drive with ten checkouts would else wait 30
 seconds for each package of each. Any other unreadable answer is that
-repository's alone. The read of the socket waits 60 seconds.
+repository's alone.
+
+**The limit is 120 seconds for one answer.** timber waits up to 30 seconds
+for the event. It then starts reads of indexes for 20 seconds, and the last
+of them can take some 30 more: 80 together. The other 40 are for the notes,
+which timber renders as it answers. A question that ran out of time is unread
+and never read as "no". The source remembers it too and asks nothing more in
+that run, and the next run asks again. So a run waits out the limit once at
+most, inside the 240 seconds after which millpond's plan ends a source.
 
 An unreached package is a failure in the run's completion today.
 millpond's plan moves its position only at a run that named no failure, so
@@ -221,17 +272,18 @@ acts on it, not the first that reads past it.
 
 The two accepted decisions of the proposal bind. D2's prerelease, D3's
 two forms, D4 and D5's sentences are this change's own and cheap to
-change, and go into one record of `docs/adr/`. Nothing is proposed to
+change, and and D2a go into one record of `docs/adr/`. Nothing is proposed to
 Boom.
 
 ## Risks / Trade-offs
 
 - [A break that no commit names goes out as a feature] → The decision
   accepts it. The checks of the using repository find it.
-- [timber's answer could also say that it could not read a version's
-  index] → That is a fourth word. As planned here it leaves the package
-  unread, for ever where the index stays unreadable. Where timber lands
-  such a word, the planner is asked before task 2.1 is built.
+- [A package of a followed repository is unread on a computer with no
+  checkout of it] → D2a: its words say what to do, at each run.
+- [Many packages whose answers each take long pass millpond's 240 seconds
+  together] → timber keeps each index that it read, so the next run is
+  faster.
 - [A repository on no timber channel is not told of a break between its
   pin and the oldest pin that is on one] → No lookup of its own says it.
   The number decides, as for each package that timber did not publish.

@@ -126,3 +126,28 @@ all the same (55).
 
 - **WHEN** timber says that 0.98.0 holds a breaking change, and its notes hold no such section and no such mark
 - **THEN** 0.98.0's `breaking_changes` gives 0.98.0 with no line
+
+### Requirement: A version since the pin that could not be read holds the release back
+
+Where a lookup could not read whether a version newer than the pin and not
+newer than a release it lists holds a breaking change, the dependency SHALL
+be unread, the lookup's last answer standing as for one that was not
+reached. The reason SHALL name the release, each such version and each
+distinct reason once, and SHALL say that the pin can be moved by hand (43,
+64). Such a version at or before the pin, or newer than the release, SHALL
+change nothing.
+
+#### Scenario: A version between that could not be read
+
+- **WHEN** sluice is pinned at 0.97.2, timber lists 0.98.0, and could not read of 0.97.5, with `the store did not answer`
+- **THEN** sluice is unread, naming 0.98.0, 0.97.5 and `the store did not answer`, and the report offers no 0.98.0
+
+#### Scenario: An old version that could not be read
+
+- **WHEN** sluice is pinned at 0.97.2, timber lists 0.98.0, says that it holds no breaking change, and could not read of 0.90.0
+- **THEN** sluice is read, and 0.98.0 is at level minor
+
+#### Scenario: No version could be read
+
+- **WHEN** timber lists 0.98.0 and answers of 0.97.5 and 0.98.0 that no checkout on this host has named acme/app
+- **THEN** the one reason names both versions, and gives those words once

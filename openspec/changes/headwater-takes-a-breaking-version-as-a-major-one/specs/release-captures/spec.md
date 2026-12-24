@@ -125,3 +125,14 @@ the trigger still counts as unread.
 
 - **WHEN** timber answers so, and the store keeps no answer for sluice
 - **THEN** the run offers nothing for sluice, and its completion still fails sluice with timber's words
+
+### Requirement: A run fails a package whose newer version it could not judge
+
+A run's completion SHALL name as failed each package that is unread since
+a lookup could not read whether a version since its pin holds a breaking
+change, with the reason the report gives, at each run while that lasts.
+
+#### Scenario: A followed repository with no checkout
+
+- **WHEN** `acme/web-app` pins app at 0.97.2 on timber's `stable`, whose head is 0.98.0, and timber answers of 0.98.0 that no checkout on this host has named acme/app
+- **THEN** the run offers no 0.98.0, and its completion fails app with a why that names 0.98.0 and those words

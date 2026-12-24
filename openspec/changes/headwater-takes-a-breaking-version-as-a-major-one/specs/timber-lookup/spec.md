@@ -26,24 +26,31 @@ none of which timber does not say.
 - **WHEN** the binding names the component `sluice`, and timber says that 2.0.0 of the component `site` holds a breaking change
 - **THEN** the lookup gives no version that breaks something
 
-### Requirement: A word of a break that headwater does not know is unreached
+### Requirement: A version whose answer could not be read is given with the reason
 
-Where timber's answer says of a version of the component whether it
-breaks something in a form that headwater does not know, the lookup
-SHALL answer unreached, naming the version and what the answer holds,
-and SHALL never read it as no break (43).
+Where timber answers of a version of the component that it could not read
+whether the version breaks something, or answers in a form that headwater
+does not know, the lookup SHALL give that version beside those that break
+something, with the reason, and SHALL never read it as no break (43;
+`absent-refused-and-unreadable-are-three-answers`). The reason SHALL name
+the repository whose checkout timber reads it through.
+
+#### Scenario: An index that timber could not read
+
+- **WHEN** timber answers for sluice 0.97.5 that its word is unreadable, with `the store did not answer`, and that 0.98.0, `stable`'s head, holds no breaking change
+- **THEN** the lookup lists 0.98.0, and gives 0.97.5 beside it as unread, with `the store did not answer`
 
 #### Scenario: An unknown form
 
 - **WHEN** timber's answer gives, for sluice 0.98.0, the text `perhaps` where it says whether the version breaks something
-- **THEN** the identity is unreached, naming 0.98.0 and `perhaps`
+- **THEN** the lookup gives 0.98.0 as unread, naming `perhaps`
 
 ### Requirement: Each question of a run names the event that triggered it
 
 The lookup SHALL name, in each question it asks timber, the number of
 the event of the drive's timber store that its run was handed, and SHALL
-name none where the run was handed none. It SHALL wait for an answer
-longer than timber waits for the event
+name none where the run was handed none. It SHALL wait 120 seconds for an
+answer, longer than timber waits for the event and reads indexes
 (`timber-answers-for-a-followed-repository-as-for-the-drives-own`).
 
 #### Scenario: A run that an event triggered
@@ -72,3 +79,15 @@ timber nothing more in that run.
 
 - **WHEN** a run hands the event 4190, sluice and flume are on timber channels, and timber answers the question about sluice that this computer does not hold event 4190 of `timber_d1` yet
 - **THEN** sluice and flume are both unreached with those words, and timber was asked one question
+
+### Requirement: A question that ran out of time is asked again by the next run
+
+Where timber gives no answer in the time the lookup waits, the lookup
+SHALL answer unreached, saying how long it waited, for that repository
+and for each other that the run then comes to, and SHALL ask timber
+nothing more in that run. The next run SHALL ask again.
+
+#### Scenario: timber stays silent
+
+- **WHEN** sluice and flume are on timber channels, and timber takes the question about sluice and writes nothing for the time the lookup waits
+- **THEN** sluice and flume are both unreached, naming that time, and timber was asked one question

@@ -11,6 +11,8 @@
 - **`breaking_changes`**: for one release, each version since the pin that
   holds a breaking change, with the lines of its notes that say what changed;
   the capture's fact is `breaking-changes`.
+- **`breaking_unread`**: the versions of which timber could not read whether
+  they hold a breaking change, each with the reason.
 
 ## Why
 
@@ -39,6 +41,12 @@ have headwater name the event, so that timber answers once it holds it.
   never read as one that breaks nothing. The number alone decides then,
   as it does today and as it does for each package that timber did not
   publish.
+- **A failed read holds the version back.** Where timber could not read
+  whether a version after the pin, up to the one offered, holds a breaking
+  change, the package is unread with the reason, and the source runs again.
+  The scan, the check and the run's completion name the version and the
+  reason, so a person can move the pin by hand. Such a version outside that
+  span changes nothing.
 - **The line that says what broke.** The report, its text and the
   capture give the notes' line of each breaking change since the pin. A
   break whose notes hold no such line, or could not be read, is still
@@ -47,9 +55,9 @@ have headwater name the event, so that timber answers once it holds it.
   last answer, still calls the release a major one.
 - **The event is named.** The adapter declares that timber triggers
   it. A capture that was handed the number of an event names it in each
-  question to timber. Where timber does not hold the event in time, each
-  package that the run would ask timber about is unread, so millpond runs
-  the source again.
+  question to timber. Where timber does not hold the event in time, or
+  gives no answer in 120 seconds, each package that the run would ask timber
+  about is unread, so millpond runs the source again.
 
 Out of scope:
 
@@ -64,7 +72,7 @@ Out of scope:
   `each-version-says-whether-it-breaks-something`.
 - **The number's way to headwater.** weir gives it a name, by
   `a-run-names-its-event-and-what-it-did-not-take`, and millpond hands it
-  on, by `millpond-host-runs-each-source-when-news-of-it-comes`.
+  on, by `a-line-of-news-runs-each-source-that-waits-for-it`.
 - **What caused a version.** No cause is read and no bump is held back
   for one. It waits on timber's answer giving the causes.
 - **A break of a package that timber did not publish.** No other lookup
@@ -81,25 +89,29 @@ None.
 - `timber-lookup`: the lookup gives each version that timber says breaks
   something, with its notes, and names the event its run was handed.
 - `scan-report`: a break since the pin makes a release a major one, and
-  each release names each break since the pin with its lines.
+  each release names each break since the pin with its lines; a version of
+  which timber could not read it leaves the package unread.
 - `held-state`: a kept answer keeps which versions break something.
 - `release-captures`: a capture's level and lines of a break, the
   adapter's trigger, and the number a run hands timber.
 - `command-line`: the text gives each break of a release.
+- `pin-check`: the check names a newer version that is not offered, and why.
 
 ## Impact
 
 - `crates/headwater-core`: `seams.rs`, `report.rs`, `held.rs`,
-  `drive.rs`, `host_steps.rs` and a new module `breaking_changes.rs`.
+  `drive.rs`, `host_steps.rs`, `check.rs` and a new module `breaking_changes.rs`.
 - `crates/headwater-lookups`: `timber.rs`.
-- `crates/headwater`: `scan.rs`, `capture.rs`, `render.rs`.
+- `crates/headwater`: `scan.rs`, `capture.rs`, `render.rs`, `check.rs`,
+  `main.rs`.
 - `plugins/boomdrive`: `src/lib.rs` and `adapter.toml`. `rules.toml`
   stands as it is.
 - A record in `docs/adr/`, the site's how-it-works and how-it-fits pages,
   the README and CLAUDE.md.
-- Beside it, the first published timber that says which version breaks
-  something, and, for a run at once, the first published millpond that acts
-  on a trigger. The design names both. Neither is published on 2026-12-23. With
-  an older millpond the source runs on its schedule.
+- Beside it, timber `v0.30.0` or later, which says which version holds a
+  breaking change; with an older one the number alone decides. For a run at
+  once, the first published millpond that acts on a trigger. None is
+  published on 2026-12-24, and with an older millpond the source runs on its
+  schedule.
 - No change of the store's schema, no new event and no new dependency.
 - The report's JSON gains one field, `breaking_changes`, in each release.
