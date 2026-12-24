@@ -80,7 +80,7 @@ states them `unread` (43;
 ### Requirement: Any other release held back is offered a day later
 
 A run SHALL offer any other held-back release once 24 hours have passed
-since its `since`, for the earliest of the repositories that take it, and
+since its `first_unread_at`, for the earliest of the repositories that take it, and
 not before.
 
 #### Scenario: A read that failed once

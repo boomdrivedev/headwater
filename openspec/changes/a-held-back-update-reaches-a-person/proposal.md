@@ -28,7 +28,8 @@ headwater never reads silence as a no).
 - The way out that headwater names today, `timber status`, does not let
   timber read a version. It becomes `timber status --page`, which does.
 - A scan's JSON gives the release held back, since when, and why, as
-  `held_back`.
+  `held_back`. The time stands there as `first_unread_at`
+  (`a-recorded-time-is-rfc-3339-in-a-field-named-at@3033ec0a79ec`).
 
 Unchanged: the package is unread and fails the run while the version cannot
 be read, no bump starts for it, and advisories that could not be read stay
@@ -39,6 +40,7 @@ be read, no bump starts for it, and advisories that could not be read stay
 | name | where | what it is |
 |---|---|---|
 | `held_back` | a dependency in the scan's JSON | the release held back, the lookup, the versions it could not read with each reason, and since when |
+| `first_unread_at` | `held_back` in the scan's JSON | when a run of the drive first could not read one of the versions that it names |
 | `held-back` | the last part of a capture's key | sets the offer of a held-back release apart from the ordinary one |
 | `unread_versions` | a table of headwater's store | each ask that could not read a version, built from the events already there |
 

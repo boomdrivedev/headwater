@@ -39,9 +39,11 @@ See proposal.md for why. What stands today, from record 0028 (D5):
 `hold_back` keeps returning the listing as unreached, and also returns, for
 each identity, the release it held back: this run's `Listed`, the lookup,
 and the `UnreadVersion`s of the span. `derive` takes them and builds
-`DependencyReport::held_back`, a `HeldBack { release, lookup, unread, since
-}`, with the function that builds every other release, then sets the level
-to `undecided`. The breaking changes known since the pin stay in the
+`DependencyReport::held_back`, a `HeldBack { release, lookup, unread,
+first_unread_at }`, with the function that builds every other release, then
+sets the level to `undecided`. The time's name ends in `_at`, as that of
+each time that a tool prints as JSON does
+(`a-recorded-time-is-rfc-3339-in-a-field-named-at@3033ec0a79ec`). The breaking changes known since the pin stay in the
 release, so a person reads them too, but they do not set the level: nobody
 knows yet whether they are all.
 
@@ -101,7 +103,8 @@ take the package, and states the facts through the same function
 
 1. the joined `advisories` fact is a list, so an advisory that is not
    withdrawn names the pin of one of them; or
-2. the run's time is 24 hours or more past the earliest `since` of them.
+2. the run's time is 24 hours or more past the earliest
+   `first_unread_at` of them.
 
 `unread` is a word, not a list, so it passes by the first and waits for the
 second, stated as `unread`. A day is 24 hours, which no time zone changes.

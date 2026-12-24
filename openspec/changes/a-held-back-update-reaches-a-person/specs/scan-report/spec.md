@@ -110,34 +110,35 @@ and for a prerelease that neither the pin nor the tier asks for (21, 33).
 
 ### Requirement: A release held back says since when
 
-`held_back` SHALL give, as `since`, the earliest time at which a run of the
-drive, on any host and for any repository, could not read one of the
-versions it names, passing over each such run that a later answer followed.
+`held_back` SHALL give, as `first_unread_at`, the earliest time at which a
+run of the drive, on any host and for any repository, could not read one of
+the versions it names, passing over each such run that a later answer followed.
 An answer follows it where it was asked at a pin older than the version and
 lists a release at or past it. Where the store cannot be read, or holds no
-such run, `since` SHALL be this run's time.
+such run, `first_unread_at` SHALL be this run's time
+(`a-recorded-time-is-rfc-3339-in-a-field-named-at`).
 
 #### Scenario: The first run was another repository's
 
 - **WHEN** a run for `acme/infra` on another host could not read sluice 0.97.5 at 09:00, and a run for `acme/web-app` cannot at 15:00
-- **THEN** `acme/web-app`'s report gives `since` 09:00
+- **THEN** `acme/web-app`'s report gives `first_unread_at` 09:00
 
 #### Scenario: The version was read between
 
 - **WHEN** a run could not read 0.97.5 on 1 December, the next one read it, and a run on 20 December cannot
-- **THEN** `since` is the time of the run on 20 December
+- **THEN** `first_unread_at` is the time of the run on 20 December
 
 #### Scenario: The channel moved on
 
 - **WHEN** 0.97.5 could not be read at 09:00 with `stable` at 0.98.0, and cannot at 15:00 with `stable` at 0.99.0
-- **THEN** `held_back` gives 0.99.0, `since` 09:00
+- **THEN** `held_back` gives 0.99.0, `first_unread_at` 09:00
 
 #### Scenario: Another failure between
 
 - **WHEN** a run could not read 0.97.5 at 09:00, a run at 10:00 found nothing answering at timber's address, and a run at 15:00 cannot read 0.97.5
-- **THEN** `since` is 09:00
+- **THEN** `first_unread_at` is 09:00
 
 #### Scenario: A store that cannot be read
 
 - **WHEN** a run at 15:00 cannot read 0.97.5, and cannot read the store
-- **THEN** `since` is 15:00
+- **THEN** `first_unread_at` is 15:00
