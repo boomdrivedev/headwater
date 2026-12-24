@@ -12,7 +12,7 @@ use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
 use headwater_core::drive::{releases, DriveRelease, RepositoryReport};
 use headwater_core::held::{Acknowledgement, Word};
 use headwater_core::report::{AdvisoryAnswered, Answered};
-use headwater_core::seams::{Advisories, Advisory, Listed, Listing, NotesAnswer};
+use headwater_core::seams::{Advisories, Advisory, BreakingVersion, Listed, Listing, NotesAnswer};
 use headwater_core::{derive, Identity, Options, Reading, RepositoryState, RunAccount, TagScheme};
 use proptest::prelude::*;
 use serde_json::json;
@@ -542,4 +542,124 @@ proptest! {
             prop_assert_eq!(pin_of(release), format!("1.0.{oldest}"));
         }
     }
+}
+
+/// The report of `repository`, pinning sluice at `pin` on timber's
+/// `stable`, whose head is `head`, where timber says that each of
+/// `breaking` holds a breaking change, with its notes.
+fn on_stable(
+    repository: &str,
+    pin: &str,
+    config: &str,
+    head: &str,
+    breaking: &[(&str, NotesAnswer)],
+) -> RepositoryReport {
+    let id = Identity::github("boomdrivedev", "sluice");
+    let dependency = Dependency {
+        identity: id.clone(),
+        declarations: vec![declared("cargo", "Cargo.lock#/package/a", pin, None)],
+    };
+    let mut answers = answered("timber", &[head]);
+    let Listing::Listed(releases) = &mut answers[0].listing else {
+        panic!("not listed")
+    };
+    releases[0].breaking = breaking
+        .iter()
+        .map(|(version, notes)| BreakingVersion {
+            version: version.to_string(),
+            notes: Some(notes.clone()),
+        })
+        .collect();
+    RepositoryReport {
+        repository: repository.into(),
+        report: derive(
+            &reading(vec![dependency], config),
+            &BTreeMap::from([(id, answers)]),
+            &BTreeMap::new(),
+            &RunAccount::default(),
+            &options(),
+        ),
+    }
+}
+
+fn notes_breaking(line: &str) -> NotesAnswer {
+    NotesAnswer::Text(format!("### Breaking changes\n- {line}\n"))
+}
+
+/// `acme/infra` pins sluice at 0.97.0, the oldest pin, on no channel, where
+/// nothing says that 0.98.0 holds a breaking change; `acme/web-app` is on
+/// `stable`, where timber says so.
+#[test]
+fn breaking_drive_is_major_where_the_oldest_pin_is_on_no_channel() {
+    let sluice = "pkg:github/boomdrivedev/sluice";
+    let read = [
+        report_by(
+            "acme/infra",
+            sluice,
+            "0.97.0",
+            "",
+            "github-releases",
+            &["0.98.0"],
+        ),
+        on_stable(
+            "acme/web-app",
+            "0.97.2",
+            "",
+            "0.98.0",
+            &[("0.98.0", notes_breaking("Drop --all"))],
+        ),
+    ];
+    let given = releases(&read);
+    let release = release(&given, "0.98.0");
+    assert_eq!(release.facts["pin"], json!("0.97.0"));
+    assert_eq!(release.stated.release.facts["level"], json!("minor"));
+    assert_eq!(release.facts["level"], json!("major"));
+}
+
+/// Each version once, oldest first, with its lines from the use that has
+/// them, whichever was read first.
+#[test]
+fn breaking_drive_joins_each_version_once_oldest_first() {
+    let unread = NotesAnswer::Unread("lost".into());
+    let (old, new) = (notes_breaking("Drop --all"), notes_breaking("Drop --none"));
+    let read = [
+        on_stable("acme/a", "0.97.5", "", "0.98.0", &[("0.98.0", unread)]),
+        on_stable(
+            "acme/b",
+            "0.97.2",
+            "",
+            "0.98.0",
+            &[("0.98.0", new), ("0.97.5", old)],
+        ),
+    ];
+    let given = releases(&read);
+    let joined: Vec<(&str, &[String])> = release(&given, "0.98.0")
+        .breaking_changes
+        .iter()
+        .map(|c| (c.version.as_str(), c.lines.as_slice()))
+        .collect();
+    assert_eq!(
+        joined,
+        [
+            ("0.97.5", &["Drop --all".to_string()][..]),
+            ("0.98.0", &["Drop --none".to_string()][..]),
+        ]
+    );
+}
+
+#[test]
+fn breaking_drive_leaves_out_a_repository_that_ignores_it() {
+    let ignoring = "[updates]\nignore = [\"pkg:github/boomdrivedev/sluice\"]\n";
+    let at = |repository, pin, config| {
+        let breaking = [("0.97.5", notes_breaking("Drop --all"))];
+        on_stable(repository, pin, config, "0.97.6", &breaking)
+    };
+    let read = [
+        at("acme/web-app", "0.97.2", ignoring),
+        at("acme/infra", "0.97.5", ""),
+    ];
+    let given = releases(&read);
+    let release = release(&given, "0.97.6");
+    assert_eq!(release.facts["level"], json!("patch"));
+    assert_eq!(release.breaking_changes, vec![]);
 }
