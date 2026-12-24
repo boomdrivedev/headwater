@@ -2,7 +2,7 @@
 
 ## Context
 
-See proposal.md for why. What stands on 2026-12-23, at `53b67217`:
+See proposal.md for why. What stands on 2026-12-23, at the bolt's `d6745c7f`:
 
 - `bump::run` refuses a checkout with changes, then `carry` runs each
   dependency's moves and makes one commit of the tracked files they changed.
@@ -25,11 +25,10 @@ Checked in flume's code on 2026-12-23, at its main `2c37d9c72`.
 
 **v0.65.0 is the first published flume that holds both halves of the second
 run**, `2c7c2df25` and `12b4b255b`. It is the release at `12b4b255b` itself,
-of 2026-12-23, and v0.64.4 holds neither. Version 2 of the kind asks for
-v0.66.1, by the change before this one, and that is the least version here
-too. The build waits for nothing, since each test sets the variable itself.
+of 2026-12-23, and v0.64.4 holds neither. The kind asks for v0.66.1, by the
+change before this one, and that is the least version here too. The build waits for nothing, since each test sets the variable itself.
 Boomdrive's flake names v0.62.1 at its main today, so a repository locks
-version 2 only once its hosts have moved on. weir's crates read the kind at the revision headwater pins, `d9d6029e`, which
+the kind only once its hosts have moved on. weir's crates read the kind at the revision headwater pins, `d9d6029e`, which
 has `all` and `lte`.
 
 ### What it takes from the other changes of this bolt
@@ -37,12 +36,11 @@ has `all` and `lte`.
 - From `a-bump-takes-only-the-version-that-was-judged` (`9bb9ed93`): a plan
   that gives the same version for the same parameters while the channel
   holds it, `carry`, and the read of a commit's tree after a git hook.
-- From `a-bump-with-nothing-left-to-do-ends-by-itself`, read as its place
-  held it on 2026-12-23, before its commit: `Plan::nothing_left`, exit 4,
-  the package `kinds/bump@2`, and its transition from exit 4 to `landing`.
-  This change adds no rule of its own for them.
+- From `a-bump-with-nothing-left-to-do-ends-by-itself`: `Plan::nothing_left`,
+  exit 4, the kind's one package `kinds/bump@2`, and its transition from exit
+  4 to `landing`. This change adds no rule of its own for them.
 
-The build takes both changes in first, from the bolt (task 1.1).
+The branch holds both changes, from the bolt (task 1.1).
 
 ## Goals / Non-Goals
 
@@ -155,10 +153,7 @@ No `--no-verify`: a hook that refuses the merge makes it a stop of D5.
 
 ### D7. The kind
 
-All of it goes into `kinds/bump@2`. Version 1 reads no exit and no
-conflict, and stays for a host whose flume is older. There a conflict waits
-on a person, whose retry of `move` gives the script the revision too where
-the flume knows it.
+All of it goes into `kinds/bump@2`, the kind's one version.
 
 ```toml
 [kinds.bump.regions.main.states.move]
@@ -191,10 +186,11 @@ something else merged. A repository that uses many tools can meet several in
 a row. `place.submissions` counts the failed ones too, so the agent can come
 sooner.
 
-Version 2 is not published before the whole bolt is, so it changes under no
+The kind is not published before the whole bolt is, so it changes under no
 lock.
 
-- Not taken: a version 3. No repository can have locked version 2 yet.
+- Not taken: a version 3. No repository can have locked version 2 yet, and the
+  kind has one version.
 - Not taken: exit 5 to `carry`. Its prompt settles steps and moves, and
   `fix` holds the words for a conflict.
 
@@ -207,22 +203,14 @@ where no version names a step
 and the script cannot know that the first agent's work still holds. The
 prompt tells the agent to count what the branch already carries.
 
-### D9. The specs that the second change writes
+### D9. The specs that the second change wrote
 
-Its words for version 2 leave no room for exit 5, or for a merge that a bump
-with nothing left to do keeps. Its requirements are not in the specs that
-this plan was cut from, so this change cannot modify them yet: the archive
-would find no such name. Task 1.2 adds them to this change's own deltas once
-they are there, each one whole, with only these words changed:
-
-| Spec | Requirement | What changes |
-|---|---|---|
-| `bump-kind` | The place reaches no agent where the bump passes or has nothing left to do | "Every other end of the bump" becomes "Every other end, but exit 5 in version 2,". In the scenario of version 2, "and no other transition reads an exit" becomes "and the one other transition that reads an exit is the one on exit 5". |
-| `release-bumps` | The exit says how the bump ended | "exit 2 where it refused, else 1" becomes "exit 2 where it refused, else 5 where it left a conflict to an agent, else 1". |
-| `release-bumps` | A bump with nothing left to do says why | "It SHALL change no file and no commit" becomes "Beside the merge of a revision that it took in, it SHALL change no file and make no commit". |
-
-Where the second change lands with other words, the same meaning is written
-into those.
+Its three requirements on the exits leave room for exit 5 and for the merge,
+so none of them is modified here. The kind sends to `carry` each failure
+"whose exit the statechart does not name". The bump's exits 1, 3, 4 and 0 are
+said of a bump that "has taken each dependency in turn", which one that
+exits 5 has not. And what a bump with nothing left to do makes no commit for
+is each such dependency, so the merge stands beside it.
 
 ### D10. Where the decisions stand
 
@@ -247,8 +235,6 @@ by its trailers.
   aborts a merge that it did not begin.
 - [timber does not answer at the second run] → The merge stands, the
   dependency is named not moved, and `carry` takes over, as on a first run.
-- [A repository never locks version 2] → Its bumps in conflict wait on a
-  person, as today.
 - [The kind's limit is spent by failed submissions] → The conflict goes to
   `fix`, as the kind does past the limit.
 
@@ -256,5 +242,4 @@ by its trailers.
 
 Nothing in a store or a repository moves. A repository gets this with
 `headwater/bump@2`, which it locks by one commit of its own once its hosts
-run flume v0.66.1 or later. A repository whose lock names version 1 runs as
-before.
+run flume v0.66.1 or later.

@@ -90,6 +90,11 @@ whatever its channel's head is
 - **WHEN** the launch names forge 1.5.0, the base pins forge at 1.4.0 after the merge, and `stable` holds 1.5.0 and has moved on to 1.6.0
 - **THEN** the bump moves forge to 1.5.0
 
+#### Scenario: One of two tools merged first
+
+- **WHEN** the launch names forge 1.5.0 and anvil 2.1.0, another bump moved forge to 1.5.0 and merged first, and the bump, whose branch holds both its moves, runs with the base's revision
+- **THEN** forge is met, the bump's one new move is anvil's to 2.1.0, and it exits 0, so the place is submitted
+
 #### Scenario: The older version merged first
 
 - **WHEN** the launch names forge 1.5.0, and the base took forge 1.4.1 from another bump

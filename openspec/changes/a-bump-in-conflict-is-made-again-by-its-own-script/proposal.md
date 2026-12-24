@@ -25,10 +25,8 @@ file exactly and an agent costs more.
   conflicts, or a file that the bump moved also holds someone's repair, the
   bump leaves the branch and the checkout as they were and exits 5. The
   kind then starts `fix`, with the merge queue's words.
-- **Version 2 of the kind sends a conflict to its script.** From
-  `landing`, a conflict goes to `move` for the first five submissions, and
-  to `fix` after them. Version 1 stays as it is, for a host whose Flume is
-  older.
+- **The kind sends a conflict to its script.** From `landing`, a conflict
+  goes to `move` for the first five submissions, and to `fix` after them.
 - **Nothing committed is moved onto another base.** The bump merges, and
   never rebases or rewrites a commit.
 
@@ -66,10 +64,9 @@ None.
 - `crates/headwater`: `main.rs` and `tests/bump.rs`.
 - One record in `docs/adr/`, the site's how-it-works and how-it-fits pages,
   the README and CLAUDE.md.
-- Beside version 2 of the kind, flume v0.66.1 or later, as
-  `a-bump-with-nothing-left-to-do-ends-by-itself` names it. The first
+- The kind needs flume v0.66.1 or later, as the kind says already. The first
   published flume that gives the revision and runs the script again is
   v0.65.0.
-- `kinds/bump@1` is not changed, so no repository locks it again. Version 2
-  is published first with the whole bolt, so no lock names it before.
+- The kind stays at its one version, `headwater/bump@2`. It is published
+  first with the whole bolt, so no repository's lock names it before.
 - No new event, no change of a store's schema and no new dependency.
