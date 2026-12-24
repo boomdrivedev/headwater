@@ -4,12 +4,12 @@
 
 ### Requirement: The exit says how the bump ended
 
-The bump SHALL exit 2 where it refused, else 1 where a dependency that
-still has something to do was not moved, else 3 where a moved
-dependency's steps by hand are not `none`, else 4 where it moved nothing,
-since no dependency has anything left to do, else 0. Its last line SHALL
-count the dependencies moved, met and not moved, and those with a step by
-hand.
+The bump SHALL exit 2 where it refused. Once it has taken each dependency
+in turn, it SHALL exit 1 where one that still has something to do was not
+moved, else 3 where a moved dependency's steps by hand are not `none`,
+else 4 where it moved nothing, since no dependency has anything left to do,
+else 0. Its last line SHALL count the dependencies moved, met and not
+moved, and those with a step by hand.
 
 #### Scenario: Moved with no step by hand
 
@@ -84,8 +84,8 @@ channel's moves, wherever its head is now
 ### Requirement: A branch that moved on leaves nothing to do
 
 A dependency on a branch SHALL have nothing left to do where the branch's
-head is another commit than the one named, since that head has a capture
-of its own. The bump SHALL leave its pin where it is
+head is a commit that the parameters do not name, since that head has a
+capture of its own. The bump SHALL leave its pin where it is
 (`a-bump-holds-one-version-and-its-script-makes-it-again-on-a-conflict`).
 
 #### Scenario: A late bump
@@ -98,6 +98,11 @@ of its own. The bump SHALL leave its pin where it is
 - **WHEN** `devenv.lock` locks schemas at `3713d3138a934704e357f70c646e2c693f96c8ba` in the same case
 - **THEN** the bump moves nothing, says the same, and exits 4
 
+#### Scenario: The head named, and not last
+
+- **WHEN** the parameters name schemas at `c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00`, the head of `stable`, and then at `1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9`
+- **THEN** the bump names schemas not moved, with that head, and exits 1
+
 #### Scenario: A branch that cannot be asked
 
 - **WHEN** the branch of schemas cannot be reached, and its pin is not the commit named
@@ -109,7 +114,8 @@ For each dependency that it moves nothing for, the bump SHALL print one
 line that says which case holds: the version that the checkout pins, the
 version that the channel moved back from, or the commit that the branch
 is at. Where it exits 4, it SHALL also print, before the count, that
-nothing is left to do. It SHALL change no file and no commit.
+nothing is left to do. For such a dependency it SHALL run no move and make
+no commit.
 
 #### Scenario: The version is in place
 
@@ -119,4 +125,4 @@ nothing is left to do. It SHALL change no file and no commit.
 #### Scenario: A repair is kept
 
 - **WHEN** the checkout's branch holds a commit that repairs `src/app.ts`, its lock pins forge at 1.5.0, and the parameters name forge 1.5.0
-- **THEN** the bump exits 4, the branch's head is the commit it was, and `src/app.ts` still differs from the base's
+- **THEN** the bump exits 4, the commit with the repair stays on the branch, and `src/app.ts` still differs from the base's

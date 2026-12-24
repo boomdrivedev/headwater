@@ -27,14 +27,18 @@ ends such a bump with nothing submitted and no agent.
   would for React alone.
 - **The bump says which case it was**, in one line for each dependency,
   and ends a bump with nothing to do by a line that says so.
-- **The kind gets a version 2, `headwater/bump@2`.** Its first stage reads
-  exit 4, and takes the place to its end with no agent. Flume then finds
-  no change against the base, submits nothing and tells the launcher.
-  Where an agent's repair is still in the files, they differ from the
-  base's, and Flume submits the place as today.
-- **Version 1 stays beside it.** Flume before v0.65.0 refuses a kind that
-  reads a script's exit. A repository whose lock names version 1 runs its
-  bumps as today, on any Flume.
+- **The kind reads that exit, as `headwater/bump@2`.** Its first stage
+  takes exit 4 to the place's end with no agent. Flume then finds no change
+  against the base, submits nothing and tells the launcher. Where an
+  agent's repair is still in the files, they differ from the base's, and
+  Flume submits the place as today.
+- **The plugin holds one version of the kind.** `kinds/bump@2` takes the
+  place of `kinds/bump@1`, by the rule
+  `until-an-outside-account-holds-data-each-tool-reads-only-the-newest-format@4c1fc17f2245`:
+  no repository's lock names the kind yet, and no outside account uses it.
+- **The kind needs Flume v0.66.1 or later.** An older Flume refuses the
+  launch and names the evidence that it does not know. The package's comment
+  and the site say so, beside how a repository takes the kind.
 
 What works already and stays: a pin at the version named, or newer, moves
 nothing and exits 4. Flume ends a place with no change by itself, whatever
@@ -49,9 +53,7 @@ Out of scope:
   `a-bump-in-conflict-is-made-again-by-its-own-script`. It asks the
   function that this change adds. Until then, an agent takes the base in
   after a conflict, and Flume ends the place where no change is left.
-- **The end of version 1.** It waits until no host runs a Flume older than
-  v0.66.1.
-- **The lock of each repository.** A repository takes version 2 by a
+- **The lock of each repository.** A repository takes the kind by a
   commit of its own.
 
 ## Capabilities
@@ -64,16 +66,16 @@ None.
 
 - `release-bumps`: when a dependency has nothing left to do, what the bump
   says of it, and the exit.
-- `bump-kind`: a second version of the kind, which reaches no agent where
+- `bump-kind`: the one package is version 2, which reaches no agent where
   nothing is left to do.
 
 ## Impact
 
-- `plugins/boomdrive`: `src/bump.rs`, its tests, and the new package
-  `kinds/bump@2`. `kinds/bump@1` and `rules.toml` are not changed.
-- `crates/headwater`: the help of `bump`, and a test of the binary.
+- `plugins/boomdrive`: `src/bump.rs`, its tests, and the kind's package,
+  moved from `kinds/bump@1` to `kinds/bump@2`. `rules.toml` is not changed.
+- `crates/headwater`: the help of `bump`, and tests of the binary.
 - One record in `docs/adr/`, the site's how-it-works and how-it-fits
   pages, the README and CLAUDE.md.
-- Beside version 2 of the kind, Flume v0.66.1 or later. headwater's own
-  build needs nothing from Flume.
+- The kind asks for Flume v0.66.1 or later. headwater's own build needs
+  nothing from Flume.
 - No new event, no change of the store's schema and no new dependency.

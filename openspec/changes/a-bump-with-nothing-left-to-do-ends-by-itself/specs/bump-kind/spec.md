@@ -2,44 +2,37 @@
 
 ## RENAMED Requirements
 
-- FROM: `### Requirement: The plugin holds one package of the kind`
-- TO: `### Requirement: The plugin holds a package for each version of the kind`
 - FROM: `### Requirement: The place lands with no agent only where the bump passes`
 - TO: `### Requirement: The place reaches no agent where the bump passes or has nothing left to do`
 
 ## MODIFIED Requirements
 
-### Requirement: The plugin holds a package for each version of the kind
+### Requirement: The plugin holds one package of the kind
 
-The plugin SHALL hold the packages `kinds/bump@1/` and `kinds/bump@2/`,
-whose `kind.toml` each declares one statechart kind, `bump`, at the
-version of its folder, that lands, and whose every part lies inside the
-package, so Flume reads them from the plugin's kinds folder as
-`headwater/bump@1` and `headwater/bump@2`. Version 1 SHALL read no exit,
-so a Flume that cannot read one still runs it.
+The plugin SHALL hold one package of the kind, `kinds/bump@2/`, whose
+`kind.toml` declares one statechart kind, `bump`, at version 2, that lands,
+and whose every part lies inside the package, so Flume reads it from the
+plugin's kinds folder as `headwater/bump@2`
+(`the-set-gives-headwaters-plugin-to-millpond-and-flume-and-locks-no-kind`;
+`until-an-outside-account-holds-data-each-tool-reads-only-the-newest-format`).
 
 #### Scenario: The package read as Flume reads it
-
-- **WHEN** the package `plugins/boomdrive/kinds/bump@1/` is read through weir's kinds crate as the identity `headwater/bump@1`
-- **THEN** it reads as one statechart kind `bump` at version 1 that lands, and names no part outside the package
-
-#### Scenario: Version 2 read as Flume reads it
 
 - **WHEN** the package `plugins/boomdrive/kinds/bump@2/` is read through weir's kinds crate as the identity `headwater/bump@2`
 - **THEN** it reads as one statechart kind `bump` at version 2 that lands, and names no part outside the package
 
-#### Scenario: A host whose Flume is older
+#### Scenario: The kinds folder
 
-- **WHEN** a repository's lock names `headwater/bump@1` alone, and a launch names `headwater/bump`
-- **THEN** version 1 runs, whose statechart names no evidence but `place.submission`
+- **WHEN** the plugin's folder `kinds/` is listed
+- **THEN** it holds `bump@2` and no other package
 
 ### Requirement: The place reaches no agent where the bump passes or has nothing left to do
 
 A pass of `move` SHALL take the place to its final state `landing`, so
-Flume submits it with no agent. In version 2, exit 4 of `move` SHALL take
-it there too, so Flume submits nothing where the place holds no change
-against its base. Every other end of the bump SHALL take the place to the
-agent stage `carry`
+Flume submits it with no agent. Exit 4 of `move` SHALL take it there too, so
+Flume submits nothing where the place holds no change against its base. Each
+failure of `move` whose exit the statechart does not name SHALL take the
+place to the agent stage `carry`
 (`an-update-lands-with-no-agent-only-where-no-release-asks-a-step-by-hand`).
 
 #### Scenario: A bump that exits 0 and commits
@@ -52,23 +45,61 @@ agent stage `carry`
 - **WHEN** `main.move` ends `failed`, the bump having moved sluice and named a step by hand
 - **THEN** the region moves to `carry`, whose session starts with the failure's words
 
-#### Scenario: A bump of version 2 that exits 4
+#### Scenario: A bump that exits 4
 
-- **WHEN** the statechart of version 2 is read
-- **THEN** `main.move` has the transition `{ when = { ev = "stage.exit", is = 4 }, to = "landing" }` before the one on `failed`, and no other transition reads an exit
+- **WHEN** the package's statechart is read
+- **THEN** `main.move` has the transition `{ when = { ev = "stage.exit", is = 4 }, to = "landing" }` before the one on `failed`
 
-#### Scenario: A bump of version 1 that exits 4
+### Requirement: The carry stage settles each step and each dependency not moved
 
-- **WHEN** `main.move` of version 1 ends `failed`, the bump having exited 4
-- **THEN** the region moves to `carry`, as for any other failure
+`carry` SHALL be a stage of one agent whose prompt, in the package, asks
+it to read the bump's output; for each step by hand, to find it met by
+what the place takes, carry it in the change, or stop short with `flume
+needs --to ops`; and for each dependency not moved that still has
+something to do, to move it or stop short. Its deliverable SHALL be a
+report of how each stands, and its pass SHALL take the place to `landing`.
+
+#### Scenario: The carry stage's form
+
+- **WHEN** the package's statechart is read
+- **THEN** `main.carry` is a state of the machine `stage` with one agent, its prompt `prompts/carry.md` inside the package, its deliverable `report:{{state}}/carry.md`, and its `passed` end going to `landing`
+
+### Requirement: No agent moves a pin past the version that was judged
+
+The prompts of `carry` and `fix` SHALL each tell its agent to move no
+dependency of the bump past the version that the bump's output or its
+commit names, and to no version that its channel does not hold. Where
+only another version would do, the agent SHALL stop short with `flume
+needs --to ops`, since the other version gets a judgement of its own
+(`a-bump-holds-one-version-and-its-script-makes-it-again-on-a-conflict`).
+
+#### Scenario: A dependency that the bump did not move
+
+- **WHEN** `carry` starts for a bump whose output says `not moved pkg:github/acme/forge 1.5.0`, its declaration spelling no move, and `stable` is at 2.0.0
+- **THEN** its prompt asks it to move forge by hand to 1.5.0, and no further
+
+#### Scenario: A version that the channel moved back from
+
+- **WHEN** `carry` starts for a bump that exited 1, whose output says that `stable` moved back from forge 1.5.0, so nothing is left to do for it, and names left-pad not moved
+- **THEN** its prompt asks it to leave forge where it is, and to ask no one about forge
+
+#### Scenario: A version that the channel never held
+
+- **WHEN** `carry` starts for a bump whose output says that `stable` never held forge 1.5.0
+- **THEN** its prompt asks it to leave forge where it is and stop short to the drive's ops
+
+#### Scenario: A check that a newer version would mend
+
+- **WHEN** `fix` starts for a bump that moved forge to 1.5.0, whose fault forge 1.5.1 mends
+- **THEN** its prompt asks it to keep 1.5.0, and to mend the change another way or stop short to the drive's ops
 
 ## ADDED Requirements
 
 ### Requirement: No agent moves a dependency with nothing left to do
 
-The prompt of version 2's `carry` SHALL tell its agent to leave where it
-is each dependency whose line in the bump's output says that nothing is
-left to do for it, to carry no step for it, and to ask no one about it.
+The prompt of `carry` SHALL tell its agent to leave where it is each
+dependency whose line in the bump's output says that nothing is left to do
+for it, to carry no step for it, and to ask no one about it.
 
 #### Scenario: A branch that moved on, beside a dependency not moved
 
