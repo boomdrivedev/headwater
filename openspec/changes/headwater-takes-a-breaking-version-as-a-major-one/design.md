@@ -272,7 +272,7 @@ acts on it, not the first that reads past it.
 
 The two accepted decisions of the proposal bind. D2's prerelease, D3's
 two forms, D4 and D5's sentences are this change's own and cheap to
-change, and and D2a go into one record of `docs/adr/`. Nothing is proposed to
+change, and they and D2a go into one record of `docs/adr/`. Nothing is proposed to
 Boom.
 
 ## Risks / Trade-offs
