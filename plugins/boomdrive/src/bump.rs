@@ -21,7 +21,9 @@
 //! A dependency has nothing left to do where the checkout pins its version
 //! or a newer one, where its channel moved back from the version, or where
 //! its branch is at another commit ([`Planned::nothing_left`]). Such a one
-//! holds back no other, and a bump of such ones alone exits 4.
+//! holds back no other, and a bump of such ones alone exits 4. A version
+//! named that the pin has not reached and its timber channel never held is
+//! work for someone: where nothing moves, its dependency is named not moved.
 //!
 //! Where the merge queue found the place in conflict with a revision of its
 //! base, the bump first merges that revision, with the base's copy of each
@@ -536,9 +538,14 @@ fn to_commit(
 /// to the newest version named that the channel holds, and nowhere where
 /// the pin is there or past it, so no pin goes back. A pin at the newest
 /// version named is met whatever the channel says, or where it was not
-/// asked. Where the channel holds none of the versions named, it moved back
-/// from them only where it once held each that is newer than the pin; one it
-/// never held is named, since no capture offers it.
+/// asked.
+///
+/// Where nothing moves, a version named that the pin has not reached and the
+/// channel never held is named, and someone looks: no capture offers it, so
+/// its launch or its channel's name is wrong. One that the rules cannot
+/// order against the pin is one the pin has not reached. Only where there is
+/// none is a pin at or past the held version met, or did a channel that
+/// holds none of the versions named move back from them.
 fn to_held(
     named: &Named,
     dependency: &Dependency,
@@ -560,43 +567,46 @@ fn to_held(
         Err(why) => return stays(named.newest, Verdict::Cannot(why)),
     };
     let held = |version: &str| holding(rules, version, &asked.moves);
-    let releases = named.releases.iter().copied();
+    let releases = || named.releases.iter().copied();
+    let never = newest(
+        rules,
+        releases().filter(|r| !reached(rules, pin, r) && held(&r.version) == Holding::Never),
+    );
+    let never_held = |release: &Release| {
+        let why = format!(
+            "its dependency channel, {channel}, never held {}; its head is {at}",
+            release.version
+        );
+        stays(named.newest, Verdict::Cannot(why))
+    };
     let Some(target) = newest(
         rules,
-        releases.filter(|r| held(&r.version) == Holding::Holds),
+        releases().filter(|r| held(&r.version) == Holding::Holds),
     ) else {
         let version = &named.newest.version;
-        let never = newest(
-            rules,
-            named
-                .releases
-                .iter()
-                .copied()
-                .filter(|r| !reached(rules, pin, r) && held(&r.version) == Holding::Never),
-        );
-        let verdict = match (never, held(version)) {
-            (None, Holding::LeftFor(to)) => Verdict::MovedBack {
-                channel: channel.clone(),
-                version: version.clone(),
-                to: to.to_string(),
-                head: at.to_string(),
-            },
-            (never, _) => Verdict::Cannot(format!(
-                "its dependency channel, {channel}, never held {}; its head is {at}",
-                never.unwrap_or(named.newest).version
-            )),
+        return match (never, held(version)) {
+            (None, Holding::LeftFor(to)) => stays(
+                named.newest,
+                Verdict::MovedBack {
+                    channel: channel.clone(),
+                    version: version.clone(),
+                    to: to.to_string(),
+                    head: at.to_string(),
+                },
+            ),
+            (never, _) => never_held(never.unwrap_or(named.newest)),
         };
-        return stays(named.newest, verdict);
     };
     // The version is spelled as the parameters spell it, whose form was
     // checked before anything runs, so no text of timber's reaches a shell.
     let version = &target.version;
-    match rules.order(version, pin) {
-        Order::Older | Order::Same => stays(target, Verdict::Met),
-        Order::Undecided => stays(target, Verdict::Cannot(unordered(pin))),
+    match (rules.order(version, pin), never) {
+        (Order::Older | Order::Same | Order::Undecided, Some(never)) => never_held(never),
+        (Order::Older | Order::Same, None) => stays(target, Verdict::Met),
+        (Order::Undecided, None) => stays(target, Verdict::Cannot(unordered(pin))),
         // The channel attests a version it holds at the tag that the
         // dependency's tag scheme spells for it.
-        Order::Newer => Settled {
+        (Order::Newer, _) => Settled {
             version: version.clone(),
             steps: steps_between(rules, pin, version, &asked.notes),
             verdict: spelled(

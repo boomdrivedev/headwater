@@ -939,6 +939,50 @@ fn nothing_left_plan_one_left_and_one_never_held_is_not_one() {
     }
 }
 
+/// The older version named is in place and `stable` holds it, and `stable`
+/// never held the newer: the bump names the newer, in either order of the
+/// two.
+#[test]
+fn nothing_left_plan_never_held_above_one_in_place_is_not_one() {
+    let heads = stable_moved(&["0.97.5"]);
+    for named in [["0.97.5", "0.98.0"], ["0.98.0", "0.97.5"]] {
+        let sluice = sluice_named("0.97.5", &named, &heads);
+        assert_eq!(sluice.nothing_left(), None, "{named:?}");
+        assert_eq!(sluice.version, "0.98.0");
+        assert_eq!(
+            why_not(&sluice),
+            "its dependency channel, timber stable, never held 0.98.0; its head is 0.97.5"
+        );
+    }
+}
+
+/// The older version named is in place, and `stable` held the newer once and
+/// then left it: nothing is left to do.
+#[test]
+fn nothing_left_plan_left_above_one_in_place_is_met() {
+    let heads = stable_moved(&["0.97.5", "0.98.0", "0.97.5"]);
+    let sluice = sluice_named("0.97.5", &["0.97.5", "0.98.0"], &heads);
+    assert_eq!(sluice.verdict, Verdict::Met);
+    assert_eq!(
+        sluice.nothing_left().as_deref(),
+        Some("the checkout pins 0.97.5")
+    );
+}
+
+/// `stable` never held a version named that the rules cannot order against
+/// the pin, beside one in place: nothing says that the pin reached it, so the
+/// bump names it.
+#[test]
+fn nothing_left_plan_never_held_and_unordered_is_not_one() {
+    let heads = stable_moved(&["0.97.5"]);
+    let sluice = sluice_named("0.97.5", &["0.97.5", "nightly"], &heads);
+    assert_eq!(sluice.nothing_left(), None);
+    assert_eq!(
+        why_not(&sluice),
+        "its dependency channel, timber stable, never held nightly; its head is 0.97.5"
+    );
+}
+
 /// Nothing answers on timber's socket: a pin older than the version named
 /// is not moved, naming the socket, and one at it is met.
 #[test]
