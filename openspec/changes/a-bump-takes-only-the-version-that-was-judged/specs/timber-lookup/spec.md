@@ -138,7 +138,7 @@ notes that name no step (55;
 Each question SHALL name the drive that the command names, by `--drive`,
 a capture's configuration or `HEADWATER_DRIVE`, else the drive that keeps
 the checkout's repository, else the host's default drive, as weir reads
-the host's files, else `local` where the host names no default at all.
+the host's files, else `local` on a host that has no `host.toml`.
 Where weir takes no drive for another reason, each package on a timber
 channel SHALL be unreached with weir's words
 (`every-tool-takes-its-drive-through-weirs-one-reading-of-host-toml`).

@@ -23,17 +23,15 @@ See proposal.md for why. What stands on 2026-12-23, at `53b67217`:
 
 ### What the build needs from another repository
 
-Checked in timber's code on 2026-12-23.
+Checked in timber's repository on 2026-12-23.
 
 | Need | Where it is | Today | First published version |
 |---|---|---|---|
-| The question `versions` on `drive-store.sock`, protocol 8 | timber `43a02c014`, on `bolt/timber-says-what-caused-each-version`; `drive/protocol.rs` (`Question`, `PROTOCOL`), `timber-core/src/versions.rs`, spec `versions-question` | Not on timber's main: `da98e2c33` has protocol 7. | None. The newest is `v0.27.1-pre.4`, protocol 7. It is the first version that timber publishes from a main that holds `43a02c014`. |
+| The question `versions` on `drive-store.sock`, protocol 8 | timber `43a02c014`; `drive/protocol.rs` (`Question`, `PROTOCOL`), `timber-core/src/versions.rs`, spec `versions-question` | On timber's main, whose head is `b40e25dcd`, each of the three as `43a02c014` wrote it | `v0.28.0`, which is `b40e25dcd` |
 
-The build does not wait for it: each test answers from a recorded form of
-`43a02c014`. The release does. A headwater with this change beside an
-older timber reads no package on a timber channel, so Boomdrive's set
-takes the two together. Task 1.6 writes the version here once there is
-one.
+Each test answers from a recorded form of `43a02c014`. A headwater with
+this change beside a timber older than `v0.28.0` reads no package on a
+timber channel, so Boomdrive's set takes the two together.
 
 ## Goals / Non-Goals
 
