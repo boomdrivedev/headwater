@@ -81,10 +81,12 @@ took in 4f2a91c0b7de: the base's copy of flake.lock, flake.nix
 ### D2. The files that the bump moved are read from its commits
 
 A move is any ecosystem's command, so no list of ours says which files it
-writes. git does. `take_in` lists the commits from the merge base of the
-branch's head and the revision up to the head, merges left out, whose
-subject has the bump's form, `<type>(deps): bump <name> from <pin> to
-<version>`. The files of these commits are the files that the bump moved.
+writes. git does. `take_in` lists the commits that descend from the merge
+base of the branch's head and the revision, up to the head, merges left out,
+whose subject has the bump's form, `<type>(deps): bump <name> from <pin> to
+<version>`. That merge base is the base's revision last taken in, so a move
+made before it came in is not read: it began from an older base's copy, and
+the merge has replaced what it left. The files of these commits are the files that the bump moved.
 One function writes that subject and one beside it reads it, with a test
 that holds the two to each other.
 
@@ -102,10 +104,18 @@ its claim is already new, and the move's edit of the claim matches nothing.
 ### D3. A repair is found by content
 
 The base's copy replaces a file whole, so a repair in the same file would
-be lost in silence. For each file that the bump moved, the head's copy must
-be the one that the last of the bump's commits to change it left, or the
-one of the merge base. Any other copy holds a change that no move made, and
-the bump exits 5. A repair that was taken back again counts for nothing.
+be lost in silence. For each file that the bump moved, two things must hold:
+
+- The copy that each move's commit began from is the one that an earlier
+  move left, or the one of the merge base. A move made on top of a repair
+  holds the repair in its own copy, so its own copy alone proves nothing.
+- The head's copy is the one that the last move left, or the one of the
+  merge base.
+
+Any other copy holds a change that no move made, and the bump exits 5. A
+repair that was taken back before the next move counts for nothing. A merge
+that an agent resolved to other than the base's copy counts as a change too,
+since the move after it began from there.
 
 An agent's hand move with the bump's own subject counts as a move. The bump
 cannot spell that move, so it then names the dependency not moved, and

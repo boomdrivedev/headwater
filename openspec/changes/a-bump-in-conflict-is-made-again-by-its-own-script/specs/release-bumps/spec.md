@@ -83,6 +83,24 @@ as they were. No other end SHALL exit 5.
 - **WHEN** the revision is a full commit id that the checkout's repository does not hold
 - **THEN** the bump says so with git's words, and exits 5
 
+### Requirement: A change that no move made is found by each copy that a move began from
+
+The bump SHALL count a file that a move changed as holding another change
+where the copy that a move's commit began from is neither one that an
+earlier move's commit left nor that of the base's revision last taken in.
+It SHALL count it so too where the branch's head holds neither the copy that
+the last move's commit left nor that revision's.
+
+#### Scenario: A repair under a later move
+
+- **WHEN** an agent merged the base's revision, kept its own repair of `flake.nix` in that merge, and moved forge again on top of it, and the bump then runs with a later revision of the base
+- **THEN** the bump names `flake.nix` as holding a change that no move made, exits 5, and the branch's head and the tracked files are as before it ran
+
+#### Scenario: Made again twice with no repair
+
+- **WHEN** a bump was made again on one revision of the base, no commit but its moves and its merge is on the branch, and it runs with a later revision
+- **THEN** it takes that revision in, and does not exit 5
+
 ### Requirement: A bump made again moves to the version its launch names
 
 After it took in a revision, the bump SHALL plan and move each dependency
