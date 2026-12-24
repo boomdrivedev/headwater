@@ -35,7 +35,7 @@
 //! (`headwaters-plugin-carries-the-whole-update-path-as-one-package`).
 
 use std::cmp::Ordering;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::io::Write;
 use std::path::Path;
@@ -986,18 +986,24 @@ pub fn take_in(checkout: &Path, revision: &str, out: &mut dyn Write) -> Result<(
     Ok(())
 }
 
-/// Each file that a move's commit changed, of the commits from `base` up to
-/// the branch's head; or why the base's copy at `revision` cannot take the
-/// place of one. A file's copy at the head is a move's own where it is the
-/// one that the last such commit left, or the one of `base`.
+/// Each file that a move's commit changed, of the moves since `base`, the
+/// base's revision that the branch last took in; or why the base's copy at
+/// `revision` cannot take the place of one. A move's commit holds whatever
+/// the copy that it began from held, so that copy must be an earlier move's,
+/// or the one of `base`. The head's copy must be the one that the last move
+/// left, or the one of `base`.
 fn moved_files(checkout: &Path, base: &str, revision: &str) -> Result<BTreeSet<String>, String> {
     let since = format!("{base}..HEAD");
+    // A move made before `base` came in is no descendant of it, and began
+    // from an older base's copy.
     let log = git(
         checkout,
         &[
             "log",
             "--no-merges",
+            "--ancestry-path",
             "--topo-order",
+            "--reverse",
             "--no-show-signature",
             "--format=%H %s",
             &since,
@@ -1007,9 +1013,10 @@ fn moved_files(checkout: &Path, base: &str, revision: &str) -> Result<BTreeSet<S
         .lines()
         .filter_map(|line| line.split_once(' '))
         .filter(|(_, subject)| is_move_subject(subject));
-    let mut files = BTreeSet::new();
-    let mut unfit = Vec::new();
-    // The newest commit comes first, so a file is met at its last move.
+    // Of each file, the copy of `base`, then the one that each move left,
+    // the oldest first.
+    let mut copies: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut changed_between = BTreeSet::new();
     for (commit, _) in moves {
         let changed = git(
             checkout,
@@ -1024,21 +1031,30 @@ fn moved_files(checkout: &Path, base: &str, revision: &str) -> Result<BTreeSet<S
             ],
         )?;
         for file in paths(&changed) {
-            if files.contains(&file) {
-                continue;
+            let began = copy_at(checkout, &format!("{commit}^"), &file)?;
+            let left = copy_at(checkout, commit, &file)?;
+            if !copies.contains_key(&file) {
+                copies.insert(file.clone(), vec![copy_at(checkout, base, &file)?]);
             }
-            let head = copy_at(checkout, "HEAD", &file)?;
-            if head != copy_at(checkout, commit, &file)? && head != copy_at(checkout, base, &file)?
-            {
-                unfit.push(format!("{file} holds a change that no move made"));
-            } else if !copy_at(checkout, revision, &file)?.contains(" blob ") {
-                unfit.push(format!("{file} is no file in the base now"));
+            let own = copies.entry(file.clone()).or_default();
+            if !own.contains(&began) {
+                changed_between.insert(file);
             }
-            files.insert(file);
+            own.push(left);
+        }
+    }
+    let mut unfit = Vec::new();
+    for (file, own) in &copies {
+        let head = copy_at(checkout, "HEAD", file)?;
+        let at_head = own.first() == Some(&head) || own.last() == Some(&head);
+        if changed_between.contains(file) || !at_head {
+            unfit.push(format!("{file} holds a change that no move made"));
+        } else if !copy_at(checkout, revision, file)?.contains(" blob ") {
+            unfit.push(format!("{file} is no file in the base now"));
         }
     }
     if unfit.is_empty() {
-        Ok(files)
+        Ok(copies.into_keys().collect())
     } else {
         Err(unfit.join("; "))
     }

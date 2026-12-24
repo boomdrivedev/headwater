@@ -1072,6 +1072,65 @@ fn made_again_left_a_repair_in_a_moved_file() {
     );
 }
 
+/// An agent merged the base and kept its repair, then moved forge again by
+/// hand, so the move's own copy holds the repair: the next conflict finds it
+/// in the copy that the move began from.
+#[test]
+fn made_again_left_a_repair_under_a_later_move() {
+    let dir = two_tools();
+    let path = dir.path();
+    let forge = [("forge", "1.5.0")];
+    let first = base_takes(path, &[("forge", "1.4.1")]);
+    bump_tools(path, &forge);
+    let repaired = |text: String| format!("# forge is ours\n{text}");
+    write_commit(
+        path,
+        WATCH,
+        &repaired(held(path).0),
+        "fix: say whose forge is",
+    );
+    let why = format!("{WATCH} holds a change that no move made");
+    assert_eq!(left_to_agent(path, &first), why);
+
+    let merged = Command::new("git")
+        .arg("-C")
+        .arg(path)
+        .args(["merge", "--no-commit", &first])
+        .output()
+        .unwrap();
+    assert!(!merged.status.success());
+    let (watch, lock) = tools("1.4.1", "2.0.0");
+    std::fs::write(path.join(WATCH), repaired(watch)).unwrap();
+    git(path, &["add", WATCH]);
+    write_commit(path, LOCK, &lock, "chore: take in the base");
+    assert_eq!(parents(path, "HEAD").len(), 2);
+    assert_eq!(bump_tools(path, &forge).exit(), 0);
+    assert_eq!(subject(path), "chore(deps): bump forge from 1.4.1 to 1.5.0");
+
+    let second = base_takes(path, &[("forge", "1.6.0")]);
+    assert_eq!(left_to_agent(path, &second), why);
+}
+
+/// Two moves in the same files, made again twice with no repair: the moves
+/// before the revision last taken in began from an older base, and refuse
+/// nothing.
+#[test]
+fn made_again_twice_with_no_repair_is_taken_in() {
+    let dir = two_tools();
+    let path = dir.path();
+    let both = [("forge", "1.5.0"), ("anvil", "2.2.0")];
+    assert_eq!(bump_tools(path, &both).exit(), 0);
+    let first = base_takes(path, &[("anvil", "2.1.0")]);
+    taken(path, &first);
+    assert_eq!(bump_tools(path, &both).exit(), 0);
+    assert_eq!(held(path), tools("1.5.0", "2.2.0"));
+
+    let second = base_takes(path, &both);
+    taken(path, &second);
+    assert_eq!(bump_tools(path, &both).exit(), 4);
+    assert_eq!(git(path, &["diff", &second, "HEAD"]), "");
+}
+
 /// A repair that was taken back leaves the file as the move left it.
 #[test]
 fn made_again_a_repair_taken_back_is_no_change() {
