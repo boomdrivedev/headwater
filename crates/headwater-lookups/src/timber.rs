@@ -29,7 +29,12 @@
 //! `kind`, `message` and `next`, or in its own form of before, where
 //! `answer` names the error. Both are read, by one function, wherever an
 //! answer or a part of one can be an error
-//! (every-tool-prints-an-error-in-one-json-form).
+//! (every-tool-prints-an-error-in-one-json-form). An `error` that is there
+//! is never passed over: one that is no object is of no form.
+//!
+//! timber gives the moment of a move, `moved_at`, as text in UTC from its
+//! protocol 10 on, and as a number of seconds before it. One function reads
+//! both, and the two compare as one moment.
 //!
 //! A run that an event of the drive's store triggered names the event in
 //! each question, which timber answers once its copy holds it
@@ -335,12 +340,26 @@ struct Asked<'a> {
 }
 
 /// A channel's head: its version, that version's index where the answer
-/// gives it, and the moment the channel moved there, in seconds since the
-/// Unix epoch.
+/// gives it, and the moment the channel moved there.
 struct Head<'a> {
     version: &'a str,
     index: Option<&'a str>,
-    moved_at: i64,
+    moved_at: OffsetDateTime,
+}
+
+/// The moment that `given` spells, in either form of a timber's `moved_at`:
+/// text in UTC, in RFC 3339, or a whole number of seconds since the Unix
+/// epoch; none where it is neither
+/// (a-recorded-time-is-rfc-3339-in-a-field-named-at).
+fn moment(given: &Value) -> Option<OffsetDateTime> {
+    match given {
+        Value::String(text) => OffsetDateTime::parse(text, &Rfc3339)
+            .ok()
+            .filter(|at| at.offset().is_utc()),
+        // The form of a timber of a protocol before 10. This arm goes once
+        // no computer runs one, and PROTOCOL is then 10.
+        _ => OffsetDateTime::from_unix_timestamp(given.as_i64()?).ok(),
+    }
 }
 
 impl<'a> Asked<'a> {
@@ -443,7 +462,7 @@ impl<'a> Asked<'a> {
                 self.owner, self.name
             )
         })?;
-        match (head["version"].as_str(), head["moved_at"].as_i64()) {
+        match (head["version"].as_str(), moment(&head["moved_at"])) {
             (Some(version), Some(moved_at)) => Ok(Head {
                 version,
                 index: head["index"].as_str(),
@@ -466,9 +485,7 @@ impl<'a> Asked<'a> {
                     && (head.index.is_none() || v["index"].as_str() == head.index)
             })
             .map_or_else(none_carried, |v| notes_of(v));
-        let date = OffsetDateTime::from_unix_timestamp(head.moved_at)
-            .ok()
-            .and_then(|t| t.format(&Rfc3339).ok());
+        let date = head.moved_at.format(&Rfc3339).ok();
         let tag = query.tag_scheme.tag_of(head.version);
         let (breaking, breaking_unread) = self.breaking(&versions)?;
         Ok(Listed {
@@ -528,7 +545,7 @@ impl<'a> Asked<'a> {
         // Each move of the channel: its moment, whether it is the head's,
         // and its version. The answer gives the versions by the version
         // rules, which the sort keeps for moves of one moment.
-        let mut moves: Vec<(i64, bool, &str)> = Vec::new();
+        let mut moves: Vec<(OffsetDateTime, bool, &str)> = Vec::new();
         for one in self.of_component("versions")? {
             let Some(version) = one["version"].as_str() else {
                 return Err(self.unformed("gives a version with no name"));
@@ -538,7 +555,7 @@ impl<'a> Asked<'a> {
                 return Err(self.unformed(&format!("gives {version} no list of moves")));
             };
             for to in moved {
-                let (Some(channel), Some(at)) = (to["channel"].as_str(), to["moved_at"].as_i64())
+                let (Some(channel), Some(at)) = (to["channel"].as_str(), moment(&to["moved_at"]))
                 else {
                     return Err(self.unformed(&format!(
                         "gives a move to {version} with no channel or moment: {to}"
@@ -624,12 +641,15 @@ fn ok(answer: &Value) -> Result<&Value, NotOk> {
         kind: NotOkKind::Unknown,
         words: format!("of no form headwater reads: {answer}"),
     };
-    if let Some(error) = answer.get("error").filter(|error| error.is_object()) {
+    // An `error` that is no object has no kind and no message, so it is of
+    // no form, whatever stands beside it.
+    if let Some(error) = answer.get("error") {
         return Err(one_form(error).unwrap_or_else(unknown));
     }
     let named = answer["answer"].as_str().unwrap_or_default();
-    // An error in timber's form of before, which a timber of protocol 8
-    // gives. This arm goes once no computer runs one, and PROTOCOL is then 9.
+    // An error in timber's form of before, which a timber of a protocol
+    // before 10 gives. This arm goes once no computer runs one, and PROTOCOL
+    // is then 10.
     let kind = match named {
         "ok" => return answer.get("value").ok_or_else(unknown),
         "absent" | "refused" | "unreadable" => NotOkKind::named(named),
@@ -1310,6 +1330,101 @@ mod tests {
             assert_eq!(why.kind, NotOkKind::Unknown, "{answer}");
             assert!(why.words.contains("no form headwater reads"), "{why}");
             assert!(breaks(&saying("0.98.0", answer)).is_err());
+        }
+    }
+
+    /// An `error` that is no object is an error of no known form, whatever
+    /// stands beside it, and never the value beside it.
+    #[test]
+    fn one_form_error_that_is_no_object() {
+        for error in [json!("lost"), json!(["lost"]), json!(false), Value::Null] {
+            let mut answer = wrote_bool(false);
+            answer["error"] = error;
+            let why = ok(&answer).unwrap_err();
+            assert_eq!(why.kind, NotOkKind::Unknown, "{answer}");
+            assert!(why.words.contains("no form headwater reads"), "{why}");
+            assert!(breaks(&saying("0.98.0", answer)).is_err());
+        }
+    }
+
+    /// The moment 1767225600 plus `seconds`, as a number and as text in UTC.
+    fn both_forms(seconds: i64) -> [Value; 2] {
+        [
+            json!(1_767_225_600 + seconds),
+            json!(format!("2026-01-01T00:00:0{seconds}Z")),
+        ]
+    }
+
+    /// `stable` moved to 0.97.5 and then to 0.98.0, its head: what a bump
+    /// reads and what a scan lists, where timber gives the head's moment as
+    /// `head` and the moves' as `moves`.
+    fn moved_at(head: &Value, moves: [&Value; 2]) -> (Result<ChannelHeld, String>, Listing) {
+        let mut stable = channel("stable", "0.98.0", 0);
+        stable["head"]["value"]["moved_at"] = head.clone();
+        let versions: Vec<Value> = ["0.98.0", "0.97.5"]
+            .iter()
+            .zip([moves[1], moves[0]])
+            .map(|(at, moment)| {
+                let mut one = version(at, wrote(""), &[("stable", 0)]);
+                one["moves"][0]["moved_at"] = moment.clone();
+                one
+            })
+            .collect();
+        let held = held_by(&bound("stable"), vec![stable.clone()], versions.clone());
+        let lookup = Timber {
+            source: Sluice {
+                channels: vec![stable],
+                versions,
+                asked: RefCell::new(vec![]),
+            },
+            drive: Ok("d1".into()),
+            bound: vec![bound("stable")],
+        };
+        let query = Query::of_identity(Identity::github("boomdrivedev", "sluice"));
+        (held, lookup.list_releases(&[query]).remove(0).1)
+    }
+
+    /// Each moment as a number or as text, the head's in one and a move's in
+    /// the other: they compare as one moment, so the head's move is found
+    /// and not added, and the release has one date.
+    #[test]
+    fn moment_in_both_forms_is_one_moment() {
+        for head in &both_forms(2) {
+            for first in &both_forms(1) {
+                for last in &both_forms(2) {
+                    let (held, listing) = moved_at(head, [first, last]);
+                    let named = format!("{head} {first} {last}");
+                    assert_eq!(held.unwrap().moves, ["0.97.5", "0.98.0"], "{named}");
+                    let Listing::Listed(listed) = listing else {
+                        panic!("{named}: {listing:?}")
+                    };
+                    assert_eq!(listed[0].date.as_deref(), Some("2026-01-01T00:00:02Z"));
+                }
+            }
+        }
+    }
+
+    /// A text that is no moment in UTC is what a missing one is, in a head
+    /// and in a move.
+    #[test]
+    fn moment_that_is_none_is_as_a_missing_one() {
+        let [_, good] = both_forms(2);
+        for bad in [
+            Value::Null,
+            json!("soon"),
+            json!(""),
+            json!("1767225602"),
+            json!("2026-01-01"),
+            json!("2026-01-01T02:00:02+02:00"),
+        ] {
+            let (held, listing) = moved_at(&bad, [&good, &good]);
+            let words = "gives a head of stable with no version or moment";
+            let why = held.unwrap_err();
+            assert!(why.contains(words), "{bad}: {why}");
+            assert!(matches!(listing, Listing::Unreached(why) if why.contains(words)));
+            let why = moved_at(&good, [&bad, &good]).0.unwrap_err();
+            let words = "gives a move to 0.97.5 with no channel or moment";
+            assert!(why.contains(words), "{bad}: {why}");
         }
     }
 
