@@ -122,10 +122,12 @@ reports both, so a major release is never hidden.
 
 A repository names tiers of its dependencies in `.config/headwater.toml`,
 each with a cadence: the longest the tier may go without a complete scan.
-A cadence is a whole number of hours, days or weeks, `12h`, `1d` or `2w`;
-a file that spells one otherwise is refused, naming the tier, and read as
-no file. A repository with no such file has one tier, scanned every seven
-days.
+A cadence is a whole number and one unit, `s`, `m`, `h`, `d` or `w`, such as
+`90m`, `12h` or `2w`. A day is 24 hours, and the least cadence is `1h`. A
+file that spells one otherwise is refused and read as no file, and the
+refusal names the table and says what to write: for `cadence = "1d12h"`
+under `[tiers.favorites]`, it says to write `36h`. A repository with no such
+file has one tier, scanned every seven days.
 
 ```toml
 [default]
@@ -157,6 +159,9 @@ tier favorites (cadence 1d): not asked, newest scan 2026-12-08T09:00:00Z, due at
   lodash  pkg:npm/lodash  pins 4.17.20  1 newer
     4.17.21        patch      2021-02-20  https://www.npmjs.com/package/lodash/v/4.17.21
 ```
+
+With `--json`, the tier gives its cadence as a number of seconds,
+`"cadence_seconds": 86400`.
 
 A package on a timber channel has no cadence. timber runs on your own
 host and answers for a package's channel in one request, so each run asks
