@@ -12,7 +12,7 @@ decision-makers:
 # headwater names no version and releases nothing itself
 
 Status: proposed, until the user has seen it as a record. That no file
-of the tree carries a version, that a binary names its revision and its
+of the tree carries a version, that a binary names its tree and its
 build, and that timber names and tags each version are the family's
 rules, cited below. How headwater's tree, its binary, its report, its
 store, its CI and its flake follow them is the change's design's own,
@@ -28,8 +28,10 @@ component from its Conventional Commits
 (`a-version-is-timbers-name-for-a-landing-and-beta-and-stable-share-it@d130dd4a3ec3`),
 and timber tags the commit that main landed
 (`a-versions-tag-names-the-commit-that-main-landed@ade12a012b73`). A
-binary names its revision and its build, never a version
-(`a-build-names-its-revision-and-takes-nothing-from-outside-its-tree@07614aabced1`).
+binary names its tree and its build, never a version or a commit
+(`a-build-names-its-revision-and-takes-nothing-from-outside-its-tree@5c6e63569279`),
+and prints the version that its installer wrote beside it
+(`a-tool-reads-its-version-from-the-package-that-installed-it@b5f5efd2b1db`).
 A release commit, where a repository takes one, holds only git-cliff's
 outputs
 (`a-release-commit-is-an-option-that-writes-only-git-cliffs-outputs@f9ee780abce3`).
@@ -51,7 +53,7 @@ Each decision below lists its options, the one taken first.
 ### D1. No manifest names a version, and Cargo's lock keeps its own `0.0.0`
 
 `[workspace.package]` keeps `edition` and `license`, and none of the
-five crates takes `version.workspace = true`. Cargo reads a manifest
+six crates takes `version.workspace = true`. Cargo reads a manifest
 with no version as `0.0.0`, so `Cargo.lock` keeps `0.0.0` for each of
 headwater's crates and does not change. Cargo writes that value, and
 nothing reads it as headwater's version.
@@ -62,33 +64,39 @@ nothing reads it as headwater's version.
 
 ### D2. The version line is the family's
 
-`headwater --version` and `headwater -V` print `headwater revision
-<commit>, built by <rustc -V> for <target>`, the line of timber's and
-millpond's binaries
-(`timbers-binary-names-its-revision-and-its-build@0961172594e9`). The
-build script gave both values already, so it changed only in its doc.
+`headwater --version` and `headwater -V` print `headwater <version>, tree
+<id>, built by <rustc -V> for <target>`, and with no version written beside
+the program, `headwater tree <id>, built by <rustc -V> for <target>`, the
+line of weir's program. The crate `weir-git-tree` gives the tree and the
+build, by one call in the build script. The program is a package of its
+own, `crates/headwater`, and hands both to the library
+`crates/headwater-command`, so a commit compiles no library again.
 
-- Not taken: `headwater 0.0.0, revision …`. It names a version that no
-  build has.
+- Not taken: `headwater 0.0.0, tree …`. It names a version that no build
+  has.
+- Not taken: the id of the files that headwater is built from alone, by
+  which a landing of a document would leave the program as it was. The
+  family's rule names the root tree, and weir's crate gives no other id.
 
-### D3. The report and the `Scanned` event name the revision
+### D3. The report and the `Scanned` event name the tree
 
 The report's `headwater` and the `Scanned` event's `headwater` give the
-commit that `headwater --version` names. Each field keeps its name,
+tree id that `headwater --version` names. Each field keeps its name,
 since the report's form only gains fields (35).
 `schema/v1/Scanned.schema.json` says so of `headwater`, and version 1
 changes in place: no schema set holds headwater's schema and no release
 wrote a `Scanned` event, so no reader holds the old words
 (`a-released-schema-version-never-changes@8d7857bc2a2e`). Clause 32
-says that an answer depends on headwater's version; the revision names
-the build's bytes, which is what timber's index names with a version,
+says that an answer depends on headwater's version; the tree names
+the build's files, which is what timber's index names with a version,
 so the clause holds unchanged.
 
 - Not taken: the version from the package that installed the binary
-  (`a-tool-reads-its-version-from-the-package-that-installed-it@41afd6e985c5`).
+  (`a-tool-reads-its-version-from-the-package-that-installed-it@b5f5efd2b1db`).
   headwater greets no resident, and the field must name the build that
-  made the findings, which the revision names exactly.
-- Not taken: a new field `revision` beside `headwater`. `headwater`
+  made the findings, which the tree names also where no installer wrote a
+  version.
+- Not taken: a new field `tree` beside `headwater`. `headwater`
   would still give `0.0.0`, a version that no build has.
 - Not taken: a version 2 of the schema. No reader holds version 1's
   words.
@@ -98,14 +106,14 @@ so the clause holds unchanged.
 The index, deps.dev and OSV lookups send `headwater
 (+https://github.com/boomdrivedev/headwater)`.
 
-- Not taken: `headwater/<revision>`. The lookups crate has no build
-  script, and the revision would come into it by a parameter of each
+- Not taken: `headwater/<tree>`. The lookups crate has no build
+  script, and the tree would come into it by a parameter of each
   lookup that only the header reads.
 
 ### D5. headwater releases nothing itself
 
 CI keeps `build`, `fast` and `conventional`. `build` holds the binary's
-line to the commit that it built. `conventional` keeps its range from
+line to what it built. `conventional` keeps its range from
 the newest `v*` tag by version: the older tags name release commits off
 main whose parents are main's, so the range still holds what main took
 since. `set-version.sh`, `release-commit.sh`, `check-versions.sh` and
@@ -123,19 +131,22 @@ since. `set-version.sh`, `release-commit.sh`, `check-versions.sh` and
 ### D6. The flake's package names no version
 
 The package is `name = "headwater"`, with no `pname` and no `version`,
-and the flake no longer reads `[workspace.package]`. It keeps
-`env.HEADWATER_REVISION = self.rev or self.dirtyRev or "unknown"`.
+and the flake no longer reads `[workspace.package]`. It gives the build
+`HEADWATER_TREE`, the tree id of its whole source, by weir's
+`source-tree.sh`, since a Nix build has no checkout to ask. headwater reads
+its version as it runs, from `headwater.version` beside the executable,
+which its installer writes.
 
 The package also takes nixpkgs' SQLite, `pkgs.sqlite` with
 `pkgs.pkg-config`, on every platform. LiveStore's crates make bindgen
 build SQLite's bindings at each build, and without SQLite's header the
 package had built on no platform since the store landed, so no build
-named its revision.
+named itself.
 
 - Not taken: `version = "0.0.0"` or `"unstable"`. Either is a version
   in a file.
 - Not taken: sluice's `withVersion`, which writes a version beside the
-  binary. headwater reads no version at run time.
+  binary. Boomdrive's flake installs headwater and writes the file there.
 - Not taken: libsqlite3-sys's `bundled` feature in place of nixpkgs'
   SQLite. Every cargo build, the devenv shell's too, would compile
   SQLite for the flake's sake alone.
@@ -176,8 +187,8 @@ that a commit reaches.
 
 ### Consequences
 
-- Good: a binary, a report and an event each name the build that made
-  them exactly, and nothing in the tree says a version that no build
+- Good: a binary, a report and an event each name the tree of the build
+  that made them, and nothing in the tree says a version that no build
   has.
 - Good: the flake's package builds again on Linux and macOS, as CI's
   `build` job holds it.
@@ -189,5 +200,6 @@ that a commit reaches.
   breaking changes have landed since `v0.4.0`, so the declaration's
   `[version]` must give `breaking_always_bump_major = false`, as
   `[bump]` does, for headwater's line to go on from `v0.4.0`.
-- A report's consumer that read `headwater` as a version reads a
-  commit.
+- A report's consumer that read `headwater` as a version, or as a commit,
+  reads a tree id. `git log --all --format='%H %T'` lists the commits that
+  hold it.
