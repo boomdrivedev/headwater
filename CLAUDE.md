@@ -49,9 +49,10 @@ v0.66.1 or later (record 0026). A bump in conflict is made again by its own
 script: it merges the revision that `FLUME_CONFLICT_REVISION` names, with the
 base's copy of each file that its moves changed, and moves each dependency
 again, and it leaves any other conflict to the agent of `fix`, at exit 5
-(record 0027). A bump is refused whole, at exit 2, where the binding or a
-declaration that may be one of a dependency it moves cannot be read
-(record 0031). The
+(record 0027). A bump is refused whole, at exit 2, where the binding cannot be
+read; a dependency that another unread declaration may declare is alone not
+moved, at exit 1, and the bump names each other unread declaration of a type
+it was asked to move (record 0031). The
 timber lookup asks the host's timber its question `versions`, on its
 socket, about the checkout's drive, and reads an error of timber's in the
 tools' one form and in timber's form of before, and the moment of a move as
