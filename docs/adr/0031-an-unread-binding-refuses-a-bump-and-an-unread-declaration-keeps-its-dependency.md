@@ -71,7 +71,9 @@ exit.
 ### D4. A move that leaves something newly unread is no move
 
 The reading after a dependency's moves is compared with the one before them.
-Where it gives as unread what was read before, the files are restored.
+Where it gives as unread what was read before, the files are restored. A file
+or an entry with a name is compared by that name, and a line or a lock's node
+by the count of its reason in its file.
 
 - Not taken: the reading after the moves alone. An entry that was unread all
   along would undo every move.
