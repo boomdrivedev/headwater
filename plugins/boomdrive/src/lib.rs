@@ -51,7 +51,7 @@ use std::path::Path;
 
 use headwater_core::drive::{self, DriveRelease, HeldBackRelease, RepositoryReport, Use};
 use headwater_core::report::{DependencyReport, ReleaseReport, Status};
-use headwater_core::{describe_move, Declaration, Identity};
+use headwater_core::{describe_move, describe_moves, Declaration, Identity};
 use serde_json::{json, Map, Value};
 use weir_capture::{Completion, Excerpt, Facts, Failure, Key, Line, Nature, Offer, Soaks};
 
@@ -333,16 +333,31 @@ fn repository_use(used: &Use<'_>) -> Value {
 }
 
 /// The moves to `release` that its dependency's declarations' ecosystems
-/// spell, each once, in the declarations' order.
+/// spell, each once, in the declarations' order, a flake's inputs pinned at
+/// a tag having one move together, as the bump runs them.
 pub fn moves(dependency: &DependencyReport, release: &ReleaseReport) -> Vec<String> {
-    let mut moves: Vec<String> = Vec::new();
-    for declaration in &dependency.declarations {
-        let spelled = move_of(dependency, declaration, release);
-        if let Some(spelled) = spelled.filter(|m| !moves.contains(m)) {
-            moves.push(spelled);
-        }
-    }
-    moves
+    describe_moves(
+        &dependency.identity,
+        &dependency.declarations,
+        &release.version,
+        &tags(release),
+        |declaration| inside(declaration, release),
+    )
+    .spelled
+}
+
+/// The tags at which `release`'s lookups attest it.
+fn tags(release: &ReleaseReport) -> Vec<String> {
+    release.attested.iter().map(|a| a.tag.clone()).collect()
+}
+
+/// Whether `release` is inside `declaration`'s range, where it has one.
+fn inside(declaration: &Declaration, release: &ReleaseReport) -> Option<bool> {
+    release
+        .ranges
+        .iter()
+        .find(|mark| mark.declaration == declaration.location)
+        .map(|mark| mark.inside)
 }
 
 /// The move to `release` that the ecosystem of `declaration`, one of
@@ -352,18 +367,12 @@ fn move_of(
     declaration: &Declaration,
     release: &ReleaseReport,
 ) -> Option<String> {
-    let tags: Vec<String> = release.attested.iter().map(|a| a.tag.clone()).collect();
-    let inside = release
-        .ranges
-        .iter()
-        .find(|mark| mark.declaration == declaration.location)
-        .map(|mark| mark.inside);
     describe_move(
         &dependency.identity,
         declaration,
         &release.version,
-        &tags,
-        inside,
+        &tags(release),
+        inside(declaration, release),
     )
 }
 

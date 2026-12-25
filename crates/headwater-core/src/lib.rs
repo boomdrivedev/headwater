@@ -45,7 +45,7 @@ pub use declaration::{Declaration, Dependency, Pin, Unread};
 pub use drive::{releases, DriveRelease, RepositoryReport, Use};
 pub use files::Files;
 pub use identity::Identity;
-pub use moves::describe_move;
+pub use moves::{describe_move, describe_moves};
 pub use reading::{read_repository, Reading, RepositoryState};
 pub use report::{derive, Options, Report, RunAccount};
 pub use seams::{

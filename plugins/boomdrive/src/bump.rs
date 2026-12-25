@@ -48,7 +48,7 @@ use headwater_core::config::{CommitType, DependencyChannel};
 use headwater_core::host_steps::steps_named;
 use headwater_core::seams::{ComponentNotes, NotesAnswer};
 use headwater_core::{
-    describe_move, read_repository, Dependency, Identity, Order, Pin, Reading, Rules, TagScheme,
+    describe_moves, read_repository, Dependency, Identity, Order, Pin, Reading, Rules, TagScheme,
 };
 use serde_json::Value;
 
@@ -722,24 +722,20 @@ fn steps_between(rules: Rules, pin: &str, target: &str, notes: &ComponentNotes) 
 /// attested `tags` where a declaration is pinned at a tag, or that one of
 /// them spells none.
 fn spelled(dependency: &Dependency, version: &str, rules: Rules, tags: &[String]) -> Verdict {
-    let mut moves: Vec<String> = Vec::new();
-    for declaration in &dependency.declarations {
-        let inside = declaration
-            .range
-            .as_ref()
-            .and_then(|range| rules.inside(&declaration.description, range, version));
-        match describe_move(&dependency.identity, declaration, version, tags, inside) {
-            None => {
-                return Verdict::Cannot(format!(
-                    "its declaration {} spells no move",
-                    declaration.location
-                ))
-            }
-            Some(spelled) if !moves.contains(&spelled) => moves.push(spelled),
-            Some(_) => {}
-        }
+    let moves = describe_moves(
+        &dependency.identity,
+        &dependency.declarations,
+        version,
+        tags,
+        |declaration| {
+            let range = declaration.range.as_ref()?;
+            rules.inside(&declaration.description, range, version)
+        },
+    );
+    match moves.unspelled {
+        Some(location) => Verdict::Cannot(format!("its declaration {location} spells no move")),
+        None => Verdict::Move(moves.spelled),
     }
-    Verdict::Move(moves)
 }
 
 /// How the bump ended for one dependency.

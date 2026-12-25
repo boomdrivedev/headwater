@@ -877,21 +877,21 @@ fn sluice_at(pin: &str, line: u32, config: &str) -> Reading {
     }
 }
 
-/// The reports of each repository of `drive`, each reading's sluice listed
+/// The reports of each repository of `drive`, each reading's tool listed
 /// by GitHub as `releases`.
 fn drive_of(drive: Vec<(&str, Reading)>, releases: &[Listed]) -> Vec<RepositoryReport> {
     let by_github = |(repository, reading)| (repository, reading, "github-releases");
     drive_by(drive.into_iter().map(by_github).collect(), releases)
 }
 
-/// The reports of each repository of `drive`, each reading's sluice listed
+/// The reports of each repository of `drive`, each reading's tool listed
 /// by the lookup named beside it as `releases`.
 fn drive_by(drive: Vec<(&str, Reading, &str)>, releases: &[Listed]) -> Vec<RepositoryReport> {
     drive
         .into_iter()
         .map(|(repository, reading, lookup)| {
             let answers = BTreeMap::from([(
-                Identity::github("boomdrivedev", "sluice"),
+                reading.deps.dependencies[0].identity.clone(),
                 vec![Answered {
                     lookup: lookup.into(),
                     notes_lookup: Some("github-release".into()),
@@ -1460,4 +1460,56 @@ fn held_back_capture_has_words_where_there_are_no_notes() {
         let text = &given[0].excerpt.as_ref().unwrap().text;
         assert!(text.contains("There are two ways out."), "{text}");
     }
+}
+
+/// `acme/<repository>`'s flake, which takes cli's source at `v1.2.3`,
+/// claimed at `flake.nix:4`, and, for each of `files`, the file of its
+/// release for that system, claimed at the line beside it.
+fn cli_reading(files: &[(&str, u32)], config: &str) -> Reading {
+    let input = |label: String, says: String, line: u32| Declaration {
+        description: "nix-flake".into(),
+        location: format!("flake.lock#/nodes/{label}"),
+        says,
+        pin: Pin::Known("1.2.3".into()),
+        label: Some(label),
+        tag_scheme: Some(TagScheme::default()),
+        range: None,
+        claims: vec![format!("flake.nix:{line}")],
+        upstream: None,
+        registry: None,
+        tool: None,
+        revision: None,
+    };
+    let mut declarations = vec![input("cli".into(), "github:acme/cli/v1.2.3".into(), 4)];
+    declarations.extend(files.iter().map(|(system, line)| {
+        let url =
+            format!("https://github.com/acme/cli/releases/download/v1.2.3/cli-{system}.tar.gz");
+        input(format!("cli-{system}"), url, *line)
+    }));
+    Reading {
+        config: Config::parse(config).unwrap(),
+        ..reading_of(Identity::github("acme", "cli"), declarations)
+    }
+}
+
+/// The source and the file move by one command, in the fact and in the
+/// repository's own use alike.
+#[test]
+fn one_lock_capture_carries_one_move() {
+    let drive = drive_of(
+        vec![("acme/web-app", cli_reading(&[("x86_64-linux", 7)], ""))],
+        &[release("1.3.0", NotesAnswer::Text("- a fix\n".into()))],
+    );
+    let raw = tempfile::tempdir().unwrap();
+    let lines = drive_lines(&drive, raw.path());
+    let offers = drive_offers(&lines);
+    assert_eq!(offers.len(), 1);
+    let moved = r"sed -i.orig -E -e '4s#([/=])v1\.2\.3([^A-Za-z0-9._@+-]|$)#\1v1.3.0\2#' -e '7s#([/=])v1\.2\.3([^A-Za-z0-9._@+-]|$)#\1v1.3.0\2#' flake.nix && rm flake.nix.orig && nix flake lock";
+    assert_eq!(offers[0].facts.to_json()["move"], moved);
+    let uses = raw
+        .path()
+        .join(offers[0].key.as_str())
+        .join("repositories.json");
+    let uses: serde_json::Value = serde_json::from_slice(&std::fs::read(uses).unwrap()).unwrap();
+    assert_eq!(uses[0]["moves"], serde_json::json!([moved]));
 }

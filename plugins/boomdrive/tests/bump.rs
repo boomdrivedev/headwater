@@ -1506,8 +1506,8 @@ fn archive_input_plan_a_flake_input_on_no_channel_spells_no_move() {
 
 /// flume's source at `v0.56.0` on line 40 and its archives for three
 /// systems on lines 44, 48 and 52, held to `stable` by the family's
-/// prefix: the bump moves each input from `v0.56.0` to `v0.57.0`, in the
-/// lock's order.
+/// prefix: the bump moves them from `v0.56.0` to `v0.57.0` by one command,
+/// its edits in the lock's order.
 #[test]
 fn archive_input_plan_moves_flumes_source_and_archives_in_the_locks_order() {
     let systems = [
@@ -1539,14 +1539,14 @@ fn archive_input_plan_moves_flumes_source_and_archives_in_the_locks_order() {
         &reading,
         &[head_of("pkg:github/boomdrivedev/flume", stable(), "0.57.0")],
     );
-    let moves: Vec<String> = [40, 44, 48, 52]
+    let edits: Vec<String> = [40, 44, 48, 52]
         .iter()
-        .map(|line| {
-            format!(
-                r"sed -i.orig -E -e '{line}s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock"
-            )
-        })
+        .map(|line| format!(r"-e '{line}s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#'"))
         .collect();
+    let moves = vec![format!(
+        "sed -i.orig -E {} flake.nix && rm flake.nix.orig && nix flake lock",
+        edits.join(" ")
+    )];
     assert_eq!(planned.planned[0].pin.as_deref(), Some("0.56.0"));
     assert_eq!(planned.planned[0].verdict, Verdict::Move(moves));
     let asked = asks(&params, &reading);
