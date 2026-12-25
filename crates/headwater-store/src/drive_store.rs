@@ -20,10 +20,9 @@ use headwater_core::store::{Place, Store, Version, WriteError};
 use livestore_schema::EventInput;
 use serde_json::{Map, Value};
 use tokio::runtime::Runtime;
-use tokio_util::sync::CancellationToken;
-use tokio_util::task::TaskTracker;
 use weir_resident::health::SyncHealth;
 use weir_resident::store::{DriveId, OpenError, OpenStore};
+use weir_resident::tasks::Tasks;
 
 use crate::events::Event;
 use crate::open::{self, json_of, Accounts, Build};
@@ -117,12 +116,11 @@ impl DriveStore {
             .enable_all()
             .build()
             .map_err(|error| format!("no runtime could be made for {}: {error}", self.id()))?;
-        let tasks = TaskTracker::new();
-        let stop = CancellationToken::new();
+        let tasks = Tasks::new();
         let attached = self
             .accounts
             .as_ref()
-            .and_then(|accounts| accounts.attached(&self.drive));
+            .and_then(|accounts| accounts.attached(&self.drive, &state, &tasks));
         let started = Instant::now();
         let opened = loop {
             let tried = runtime.block_on(open::open(
@@ -130,8 +128,8 @@ impl DriveStore {
                 &self.drive,
                 self.build.clone(),
                 attached.clone(),
-                &tasks,
-                stop.child_token(),
+                tasks.tracker(),
+                tasks.token().child_token(),
             ));
             match tried {
                 Err(OpenError::Held(_) | OpenError::LiveStoreHeld { .. })
@@ -157,9 +155,11 @@ impl DriveStore {
             let _ = runtime.block_on(store.shut());
             answer
         });
-        stop.cancel();
-        tasks.close();
-        runtime.block_on(tasks.wait());
+        // Each read of the host's key ends here too, its process gone and its
+        // record out of `children/`, before the runtime it runs on drops.
+        tasks.token().cancel();
+        tasks.tracker().close();
+        runtime.block_on(tasks.tracker().wait());
         answer
     }
 
@@ -402,12 +402,20 @@ impl Store for DriveStore {
 
 #[cfg(test)]
 mod tests {
+    use std::future::Future;
+    use std::io;
+    use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
+    use std::pin::Pin;
+    use std::process::{Command, Stdio};
     use std::sync::Arc;
 
     use headwater_core::store::suite;
     use tempfile::TempDir;
-    use weir_attach::{HostKey, KeyError, KeyName, KeyStore};
+    use tokio_util::sync::CancellationToken;
+    use tokio_util::task::TaskTracker;
+    use weir_attach::{HostKey, KeyError, KeyName, KeyStore, Runs, StoreEnd, StoreRun};
+    use weir_resident::children::{Children, Halt};
 
     use super::*;
     use crate::open::{local, HOST_TOML};
@@ -587,19 +595,18 @@ mod tests {
         fn keep(&self, _: &KeyName, _: &HostKey) -> Result<(), KeyError> {
             Ok(())
         }
-        fn read(&self, _: &KeyName) -> Result<Option<HostKey>, KeyError> {
-            Ok(None)
+        fn read<'a>(
+            &'a self,
+            _: &'a KeyName,
+            _: &'a Halt,
+        ) -> Pin<Box<dyn Future<Output = Result<Option<HostKey>, KeyError>> + Send + 'a>> {
+            Box::pin(async { Ok(None) })
         }
     }
 
-    /// An account's `host.toml` names `d1` at a cloud that answers no
-    /// connection: the write gives its answer once its wait for the push
-    /// has run out, and the store on the host holds its event.
-    #[test]
-    fn c6_a_write_waits_at_most_thirty_seconds_for_its_push() {
-        assert_eq!(PUSH_FOR, Duration::from_secs(30));
-        let dir = tempfile::tempdir().unwrap();
-        let accounts = dir.path().join("accounts");
+    /// Attaches the drive `d1`, in the accounts folder `accounts`, to a
+    /// cloud that answers no connection.
+    fn attach_d1(accounts: &Path) {
         let account = accounts.join("acc-a");
         std::fs::create_dir_all(&account).unwrap();
         let attachment = weir_attach::Attachment {
@@ -614,6 +621,88 @@ mod tests {
             tools: Default::default(),
         };
         weir_attach::write_attachment(&account.join(HOST_TOML), &attachment).unwrap();
+    }
+
+    /// A child call that runs the program `credentials` beside the state
+    /// folder in place of the credential store's own, so no test reads a key
+    /// of its host.
+    struct StandIn(Children);
+
+    impl Runs for StandIn {
+        fn run<'a>(
+            &'a self,
+            run: StoreRun,
+            halt: &'a Halt,
+        ) -> Pin<Box<dyn Future<Output = io::Result<StoreEnd>> + Send + 'a>> {
+            let state = self.0.folder().parent().unwrap();
+            let run = StoreRun {
+                program: state.with_file_name("credentials"),
+                args: vec![],
+                ..run
+            };
+            self.0.run(run, halt)
+        }
+    }
+
+    /// Two writes, each on a runtime of its own, whose reads of the host's
+    /// key hang: each read is over once its write gives its answer, with no
+    /// process and no record of it left, and the second write starts one of
+    /// its own.
+    #[test]
+    fn c6_a_hung_read_of_the_hosts_key_ends_with_its_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let (accounts, state) = (dir.path().join("accounts"), dir.path().join("state"));
+        attach_d1(&accounts);
+        let (program, pids) = (dir.path().join("credentials"), dir.path().join("pids"));
+        let script = format!(
+            "#!/bin/sh\necho $$ >> '{}'\nexec sleep 300\n",
+            pids.display()
+        );
+        std::fs::write(&program, script).unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let store = DriveStore::new(
+            Some(state.clone()),
+            DriveId::new("d1").unwrap(),
+            built(),
+            Some(Accounts::reading(&accounts, |children| {
+                Arc::new(StandIn(children))
+            })),
+        )
+        .waiting(weir_bounded::TRY_FOR, Duration::from_secs(2));
+        let mut before = 0;
+        for written in 0..2 {
+            let scan = suite::run(
+                &format!("2026-12-08T1{written}:00:00Z"),
+                &[("pkg:npm/lodash", "npm", Ok("4.17.21"))],
+            );
+            store
+                .record(suite::REPOSITORY, Version(written), &scan)
+                .unwrap();
+            let read = std::fs::read_to_string(&pids).expect("a read of the key began");
+            let read: Vec<&str> = read.lines().collect();
+            assert!(read.len() > before, "write {written} read no key: {read:?}");
+            before = read.len();
+            for pid in read {
+                let runs = Command::new("/bin/kill")
+                    .args(["-0", pid])
+                    .stderr(Stdio::null())
+                    .status();
+                assert!(!runs.unwrap().success(), "{pid} still runs");
+            }
+            let records = std::fs::read_dir(state.join("children")).unwrap();
+            assert_eq!(records.count(), 0);
+        }
+    }
+
+    /// An account's `host.toml` names `d1` at a cloud that answers no
+    /// connection: the write gives its answer once its wait for the push
+    /// has run out, and the store on the host holds its event.
+    #[test]
+    fn c6_a_write_waits_at_most_thirty_seconds_for_its_push() {
+        assert_eq!(PUSH_FOR, Duration::from_secs(30));
+        let dir = tempfile::tempdir().unwrap();
+        let accounts = dir.path().join("accounts");
+        attach_d1(&accounts);
         let state = dir.path().join("state");
         let d1 = DriveId::new("d1").unwrap();
         let wait = Duration::from_secs(2);

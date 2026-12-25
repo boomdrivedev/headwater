@@ -17,6 +17,11 @@ pub fn check(
 ) -> ::std::result::Result<(), ::weir_instance::Refused> {
     ::weir_instance::check(SCHEMA, name, args)
 }
+/// The name `v<N>.<Name>` of each event marked skippable, by
+/// version and then by name: a reader that does not know one of
+/// these events may pass over it. Every other event is critical,
+/// and a reader that does not know it stops at it.
+pub const SKIPPABLE: &[&str] = &[];
 /// Each event of each version: `<Name>` in the lowest version that
 /// holds `<Name>`, and `V<N><Name>` in each later version `<N>`.
 #[derive(Clone, Debug)]
@@ -65,14 +70,18 @@ impl Event {
     pub fn check(&self) -> ::std::result::Result<(), ::weir_instance::Refused> {
         self::check(self.name(), &self.args())
     }
-    /// Reads the event of `name` from its arguments, only once they
-    /// pass its check: a name of no event is refused, and so are
-    /// arguments the check refuses, as it refuses them.
+    /// Reads the event of `name`, which a store gave, from its
+    /// arguments: leaves out each property that the event's version
+    /// lacks, at any depth, and holds the rest to the version. A
+    /// name of no event is refused, and so are arguments whose rest
+    /// the check refuses, as it refuses it. A writer holds its JSON
+    /// to `check` first, which refuses a property that this read
+    /// would leave out.
     pub fn read(
         name: &str,
         args: ::serde_json::Value,
     ) -> ::std::result::Result<Event, ::weir_instance::Refused> {
-        self::check(name, &args)?;
+        let args = ::weir_instance::read(SCHEMA, name, args)?;
         let unread = || ::weir_instance::Refused::Unread {
             name: name.to_string(),
         };

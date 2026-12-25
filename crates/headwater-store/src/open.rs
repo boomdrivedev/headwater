@@ -11,7 +11,9 @@
 //! of two at one time, the greater by content, so two events materialized
 //! in either order leave one set of rows.
 
+use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::{Arc, LazyLock};
 
 use headwater_core::held::{Acknowledgement, Findings, Found};
@@ -19,12 +21,14 @@ use livestore_schema::{
     Column, MaterializeError, Schema, SchemaBuilder, SqlStatement, SqlValue, Table,
 };
 use serde_json::Value;
+use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use weir_attach::{
-    read_host_drives, CallLabels, DriveAsk, DriveError, HostKey, KeyError, KeyName, KeyStore,
+    read_host_drives, CallLabels, DriveAsk, DriveError, HostKey, KeyError, KeyName, KeyStore, Runs,
 };
 use weir_resident::check::Spoken;
+use weir_resident::children::{Children, Halt};
 use weir_resident::store::{Folders, OpenError, OpenStore, Opening, STORES};
 
 /// The build a store's tables are named by.
@@ -32,9 +36,10 @@ pub use weir_resident::store::Build;
 /// A drive's id, as weir checks it: letters, digits, `-` and `_`.
 pub use weir_resident::store::DriveId;
 use weir_resident::sync::{Attached, AttachedTokens};
+use weir_resident::tasks::Tasks;
 
 use crate::events::{self, v1};
-use crate::{MAKERS, SPOKEN};
+use crate::{MAKERS, SPEAKS};
 
 /// The store's name: a drive's store is `headwater_<drive>`.
 pub const STORE: &str = "headwater";
@@ -56,6 +61,16 @@ const HOST_CALLS_WORD: &str = "boomdrive";
 
 /// The scheme of the header of each call the host signs to the cloud.
 const HOST_CALLS_SCHEME: &str = "BoomdriveHost";
+
+/// The most children that run at one time. The read of the host's key is
+/// the one child started here, and weir runs it beside this limit.
+const ONE_READ: usize = 1;
+
+/// The child call that a read of the host's key goes through, made from an
+/// opening's children: the children themselves in every build of headwater,
+/// and a stand-in for the credential store's program only where one of this
+/// crate's unit tests gives one.
+pub(crate) type ThroughChildren = fn(Children) -> Arc<dyn Runs>;
 
 /// The drive a command names: `named`, its `--drive`, else `variable`,
 /// `HEADWATER_DRIVE`, else `local`, each empty one passed over. A drive
@@ -164,11 +179,11 @@ pub fn accounts_folder(xdg_config_home: Option<&Path>, home: Option<&Path>) -> O
 
 /// headwater's store as the cloud speaks it, given beside its schema at
 /// each opening, so weir checks each event of a commit as the cloud would
-/// check its push: the versions [`SPOKEN`] lists, the generated check, and
+/// check its push: the events [`SPEAKS`] names, the generated check, and
 /// [`MAKERS`] (weir-residents-commit-checks-each-event-as-the-cloud-speaks-its-store).
 pub fn spoken() -> Spoken {
     Spoken {
-        versions: SPOKEN,
+        names: SPEAKS,
         check: events::check,
         makers: MAKERS,
     }
@@ -176,17 +191,66 @@ pub fn spoken() -> Spoken {
 
 /// The host's credential store, reached at each ask for a sync token and
 /// at no other time, so no opening, and no store with no backend, reads
-/// it.
-struct HostCredentials;
+/// it. A read runs the credential store's program through weir's child
+/// call, as a child of this process recorded in headwater's state folder,
+/// and ends at weir's limit or once the store shuts
+/// (each-process-a-tool-starts-goes-through-weir-residents-child-call,
+/// no-wait-on-another-tool-holds-a-resident-past-its-bounds). It is of one
+/// opening of the store, since its children live on the opening's runtime.
+struct HostCredentials {
+    state: PathBuf,
+    /// The opening's tasks, whose stop ends each read.
+    tasks: Tasks,
+    through: ThroughChildren,
+    children: OnceCell<Children>,
+}
+
+impl HostCredentials {
+    /// The opening's children, owned at its first read of a key, once the
+    /// opened store has made the state folder, and held for each later one.
+    async fn children(&self) -> Result<Children, KeyError> {
+        self.children
+            .get_or_try_init(|| async { Children::own(&self.state, &self.tasks, ONE_READ).await })
+            .await
+            .cloned()
+            .map_err(|error| KeyError::Store {
+                run: "the read of the host's key".into(),
+                why: format!("could not start a child: {error}"),
+            })
+    }
+}
 
 impl KeyStore for HostCredentials {
-    fn keep(&self, name: &KeyName, key: &HostKey) -> Result<(), KeyError> {
-        weir_attach::credential_store()?.keep(name, key)
+    /// Refused: headwater attaches no host, so it keeps no key.
+    fn keep(&self, _: &KeyName, _: &HostKey) -> Result<(), KeyError> {
+        Err(KeyError::Store {
+            run: "headwater".into(),
+            why: "reads the host's key and keeps none".into(),
+        })
     }
 
-    fn read(&self, name: &KeyName) -> Result<Option<HostKey>, KeyError> {
-        weir_attach::credential_store()?.read(name)
+    fn read<'a>(
+        &'a self,
+        name: &'a KeyName,
+        halt: &'a Halt,
+    ) -> Pin<Box<dyn Future<Output = Result<Option<HostKey>, KeyError>> + Send + 'a>> {
+        Box::pin(async move {
+            let runs = (self.through)(self.children().await?);
+            weir_attach::credential_store(runs, halt)
+                .await?
+                .read(name, halt)
+                .await
+        })
     }
+}
+
+/// What keeps the key of the accounts' host.
+#[derive(Clone)]
+enum Keys {
+    /// The host's credential store, read through this child call.
+    Host(ThroughChildren),
+    /// A test's own.
+    Given(Arc<dyn KeyStore + Send + Sync>),
 }
 
 /// Where the host's attachments lie, as sluice, flume, boom and timber find
@@ -196,16 +260,22 @@ impl KeyStore for HostCredentials {
 #[derive(Clone)]
 pub struct Accounts {
     folder: PathBuf,
-    keys: Arc<dyn KeyStore + Send + Sync>,
+    keys: Keys,
 }
 
 impl Accounts {
     /// The accounts of the folder `folder`, with the host's credential
     /// store.
     pub fn at(folder: &Path) -> Accounts {
+        Accounts::reading(folder, |children| Arc::new(children))
+    }
+
+    /// The accounts as [`Accounts::at`] gives them, each read of the host's
+    /// key going through `through`.
+    pub(crate) fn reading(folder: &Path, through: ThroughChildren) -> Accounts {
         Accounts {
             folder: folder.to_path_buf(),
-            keys: Arc::new(HostCredentials),
+            keys: Keys::Host(through),
         }
     }
 
@@ -214,7 +284,7 @@ impl Accounts {
     pub fn with_keys(folder: &Path, keys: Arc<dyn KeyStore + Send + Sync>) -> Accounts {
         Accounts {
             folder: folder.to_path_buf(),
-            keys,
+            keys: Keys::Given(keys),
         }
     }
 
@@ -249,12 +319,23 @@ impl Accounts {
     /// store with its object while the file lists [`STORE`] among the
     /// drive's stores, and opens it with no backend while it does not;
     /// none where no `host.toml` names the drive, and the store has no
-    /// backend.
-    pub fn attached(&self, drive: &DriveId) -> Option<Attached> {
+    /// backend. It is for one opening of the store: each read of the host's
+    /// key is a child recorded in headwater's state folder `state`, which
+    /// ends with `tasks`, the opening's.
+    pub fn attached(&self, drive: &DriveId, state: &Path, tasks: &Tasks) -> Option<Attached> {
         let host_toml = self.naming(drive)?;
         let labels = CallLabels::new(HOST_CALLS_WORD, HOST_CALLS_SCHEME)
             .expect("the host's calls' labels are labels");
-        let tokens = AttachedTokens::new(&host_toml, self.keys.clone(), labels);
+        let keys: Arc<dyn KeyStore + Send + Sync> = match &self.keys {
+            Keys::Host(through) => Arc::new(HostCredentials {
+                state: state.to_path_buf(),
+                tasks: tasks.clone(),
+                through: *through,
+                children: OnceCell::new(),
+            }),
+            Keys::Given(keys) => keys.clone(),
+        };
+        let tokens = AttachedTokens::new(&host_toml, keys, labels);
         Some(Attached {
             host_toml,
             tokens: Arc::new(tokens),
@@ -841,7 +922,12 @@ mod tests {
             let accounts = Accounts::at(&kit.state().join("accounts"));
             attach(accounts.folder(), "acc-a", &[LOCAL, "d1"]);
             assert_eq!(accounts.naming(&local()), None);
-            let store = opened(&kit, &local(), accounts.attached(&local())).await;
+            let store = opened(
+                &kit,
+                &local(),
+                accounts.attached(&local(), kit.state(), kit.tasks()),
+            )
+            .await;
             assert!(matches!(store.backend(), Backend::None));
             assert_eq!(store.health(), SyncHealth::NoBackend);
         });
@@ -872,14 +958,16 @@ mod tests {
             );
             let d4 = DriveId::new("d4").unwrap();
             assert_eq!(accounts.naming(&d4), None);
-            let attached = accounts.attached(&d2).expect("acc-b attaches d2");
+            let attached = accounts
+                .attached(&d2, kit.state(), kit.tasks())
+                .expect("acc-b attaches d2");
             assert_eq!(
                 attached.host_toml,
                 accounts.folder().join("acc-b").join(HOST_TOML)
             );
-            let none = opened(&kit, &d4, accounts.attached(&d4)).await;
+            let none = opened(&kit, &d4, accounts.attached(&d4, kit.state(), kit.tasks())).await;
             assert_eq!(none.health(), SyncHealth::NoBackend);
-            let synced = opened(&kit, &d2, accounts.attached(&d2)).await;
+            let synced = opened(&kit, &d2, accounts.attached(&d2, kit.state(), kit.tasks())).await;
             match synced.backend() {
                 Backend::Cloud { origin, .. } => {
                     assert_eq!(origin.to_string(), "http://127.0.0.1:9");
@@ -933,7 +1021,12 @@ id = "keyless"
             ] {
                 let drive = DriveId::new(id).unwrap();
                 assert_eq!(accounts.naming(&drive), Some(host_toml.clone()), "{id}");
-                let store = opened(&kit, &drive, accounts.attached(&drive)).await;
+                let store = opened(
+                    &kit,
+                    &drive,
+                    accounts.attached(&drive, kit.state(), kit.tasks()),
+                )
+                .await;
                 assert_eq!(store.folder(), folder(kit.state(), &drive), "{id}");
                 if syncs {
                     assert!(matches!(store.backend(), Backend::Cloud { .. }), "{id}");

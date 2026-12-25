@@ -61,14 +61,14 @@ The file's first comment says that a policy reads `match`, and what a drive that
 
 ### 2. weir's pin moves once, and is a step of its own
 
-Every weir crate in `Cargo.toml` moves to one revision of weir's main that holds both readers, and `weir-duration` joins them. `weir-capture` hands on `weir-policy`'s types, so `weir-policy` cannot move alone without two copies of it in one build. LiveStore's crates move from `fc59ceea` to the revision that weir names there, `edeedc8a` at weir's `3577fc4c`.
+Every weir crate in `Cargo.toml` moves to one revision of weir's main that holds both readers, and `weir-duration` joins them. That revision is `36a474cb`, weir v0.11.0, the first that holds both, and the one that millpond takes. `weir-git-tree` alone stays at `b3a12ed0`, weir v0.13.0, since `36a474cb` holds no such crate. `weir-capture` hands on `weir-policy`'s types, so `weir-policy` cannot move alone without two copies of it in one build. LiveStore's crates move from `fc59ceea` to the revision that weir names there, `edeedc8a` at weir's `3577fc4c`.
 
 What weir changed between `d9d6029e` and `3577fc4c` that reaches headwater:
 
 | weir | What it asks of headwater |
 |---|---|
 | `b946f57c`, `4f7c2766` | `crates/headwater-store/src/events/` is written again by weir's generator. `Spoken` holds `names` in place of `versions` (`open.rs:171`), so `SPOKEN` (`lib.rs:25`) becomes `SPEAKS`, `v1.Scanned` and `v1.Acknowledged`, each by its type's own name |
-| `01d7ebdf` and the breaking commits of `weir-resident` | `KeyStore::read` takes a halt and gives a future, and `credential_store` takes its caller's child call, which `weir_resident`'s `Children` is. `HostCredentials` (`open.rs:182`) and the tests' `NoKey` (`drive_store.rs:468`) follow |
+| `01d7ebdf` and the breaking commits of `weir-resident` | `KeyStore::read` takes a halt and gives a future, and `credential_store` takes its caller's child call, which `weir_resident`'s `Children` is. `HostCredentials` (`open.rs:182`) and the tests' `NoKey` (`drive_store.rs:468`) follow. Each command makes a runtime for each read or write of the store, and a child lives on its runtime, so the children belong to one opening of the store. A read that hangs ends, its record gone from `children/`, before the command goes on |
 | `249ba91b` | `Completion` holds `not_taken`; the adapter gives none (`plugins/boomdrive/src/lib.rs:69`) |
 | `d957b699`, `3c909a05`, `ba80f39e` | A kind that holds `conversation`, `proposes`, `wait` or `ending`, or the deliverable `plan`, is refused. `headwater/bump@2` holds none, and the plugin's tests of the kind show that it still reads |
 | `730a8f64` | The host's calls go to `/host/v4/`, which the cloud in production must serve |
@@ -79,7 +79,7 @@ What weir changed between `d9d6029e` and `3577fc4c` that reaches headwater:
 - The pin moved to an earlier revision: it moves on from there, and only what is new is followed.
 - `drive-store` holds "names of the events" already: that delta is taken out of this change.
 
-*Not taken:* a pin of weir's bolt. A revision that main does not hold can go away.
+*Not taken:* `b3a12ed0` for every crate, which would leave one revision. It moves the host's calls to the cloud to version 7 and adds a drive's registry to an open store, and nothing here needs either. *Not taken:* a pin of weir's bolt. A revision that main does not hold can go away.
 
 ### 3. A cadence is read by weir's reader, at least an hour
 
