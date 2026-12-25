@@ -182,7 +182,7 @@ That dependency alone is not moved, with each such place and its reason in its l
 
 This speaks of what the reading gives as unread. What the reading itself passes over with nothing said, such as a `mise.toml` with no rights, is the same for a scan and a check, and is no part of this change.
 
-On a clone of boomdrive-cloud's main at `14df96a7da`, a bump of all 56 of its dependencies ends at exit 1 with none moved and 62 lines `unread`. The program at main, `33a74a4e`, ends the same way with no such line. 33 of the 56 are named for an entry at `catalog:`. Of those, 31 ran a move at the root before and failed, and two had an unknown pin. The other 23 end as they did. Both runs had an `npm` that writes the version into the root's `package.json` and nothing else, so no run asked a registry.
+On a clone of boomdrive-cloud's main at `14df96a7da`, a bump of all 56 of its dependencies ends at exit 1 with none moved and 62 lines `unread`. The program that this computer has installed, built from `33a74a4e`, an older commit of main, ends the same way with no such line. 33 of the 56 are named for an entry at `catalog:`. Of those, 31 ran a move at the root before and failed, and two had an unknown pin. The other 23 end as they did. Both runs had an `npm` that writes the version into the root's `package.json` and nothing else, so no run asked a registry.
 
 The reading comes after the base's revision is merged, where Flume names one, since that revision can hold the mended file. The merge then stays on the branch.
 
