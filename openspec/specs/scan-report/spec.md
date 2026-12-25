@@ -309,7 +309,7 @@ level and case, up to the next heading. Each step SHALL be given as the
 item writes it, read from the notes whole and never from a portion.
 Notes with no such heading, notes upstream wrote nothing in, and a
 release no notes lookup reads SHALL name no step (11, 12;
-`each-release-names-each-tools-least-version`).
+`each-release-names-each-tools-version-range`).
 
 #### Scenario: The family's section with one step
 
@@ -427,7 +427,7 @@ A dependency on a branch SHALL be ordered by its branch: its head, where
 it is not the pin, SHALL be its one newer release, at level undecided,
 since a commit has no parts, carrying the steps its own notes name; and
 where the head is the pin, nothing SHALL be newer (6, 70;
-`headwater-offers-and-moves-a-pin-only-to-its-channels-head`).
+`dependency-channels-are-named-in-headwater-and-checked-in-the-merge-gate`).
 
 #### Scenario: A pin behind the head
 
