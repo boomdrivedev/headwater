@@ -2,48 +2,17 @@
 
 The report on this change as the branch
 `change/headwaters-rules-take-match-and-a-unit-for-each-time` holds it at
-71f53373, cut from `bolt/headwaters-rules-have-their-lasting-form`. The
-checks pass, every task is done and the change validates strictly, and every
-scenario of its five specs has a test that passes. A second reading, against
-main at bb8544dc, found three points open, so the change does not hold yet
-and is not archived.
-
-## What is open
-
-1. **A write drops what the schema lacks, and says nothing.** `input`
-   (`crates/headwater-store/src/drive_store.rs`) gives an event's JSON to
-   `Event::read`. At the older pin of weir that refused a property that the
-   version lacks. At 36a474cb it leaves the property out, and the generated
-   doc says that a writer holds its JSON to `check` first. `input` does not,
-   and the store's own check then sees only what is left. The same
-   `v1.Scanned` with one property more is refused at bb8544dc
-   (`additionalProperties`) and taken at 71f53373 with the property gone. No
-   event that headwater writes today holds such a property, so nothing is
-   lost yet: the guard is.
-2. **A bump on a refused file says nothing of it, and passes its channel
-   by.** With `cadence = "30m"` and a `[[timber]]` entry for the tool,
-   `headwater bump` ran `mise use ubi:acme/cli@1.3.0` and never asked the
-   channel. With `1d` it asked, and did not move a tool whose channel was not
-   reached. No line of the output names `.config/headwater.toml`. main does
-   the same. `bump` reads the checkout by `read_repository`, whose
-   `unread_declarations` it does not look at; `check` refuses the file at
-   exit 2.
-3. **An `error` that is no object is passed over beside `answer`.** `ok`
-   (`crates/headwater-lookups/src/timber.rs`) reads
-   `{"error": "lost", "answer": "ok", "value": false}`, and the same with a
-   list, as the value `false`. For a version's `breaking` that is "no
-   breaking change". The requirement "An error of timber that is not known is
-   still an error" and design 5 make it an answer of no form. No timber is
-   known to write it.
+2364fa8f, cut from `bolt/headwaters-rules-have-their-lasting-form`. The
+checks pass, every task is done, the change validates strictly, and each
+requirement and scenario of its six specs is met. The change holds.
 
 ## The checks
 
-`sluice exec bolt/headwaters-rules-have-their-lasting-form`, at 71f53373 on
-2026-12-25 with no command after it: exit 0, `passed: 32 tasks (31
-replayed)`, `recorded already under their keys for 71f5337`. So all but one
-of the results are those of earlier runs over the same content, which
-sluice gave again; `root:commits` ran anew. It took the checks that the
-branch affects since 53b6721:
+`sluice exec bolt/headwaters-rules-have-their-lasting-form`, run once at
+2364fa8f on 2026-12-25 with no command after it: exit 0, `passed: 32 tasks
+(31 replayed)`, `recorded already under their keys for 2364fa8`. All but
+`root:commits` are the results of earlier runs over the same content, which
+sluice gave again. It took the checks that the branch affects since 53b6721:
 
 | project | tasks |
 |---|---|
@@ -57,14 +26,10 @@ branch affects since 53b6721:
 It left out `site:release`, which runs only in the pool `forge`, so the
 site's archive is not checked here.
 
-A first call was made from the change's own folder. sluice refused it at
-exit 3, since the folder is not the root of a repository, before any check
-began. The run above is the only one that ran checks.
-
 ## OpenSpec
 
 - `devenv shell -- openspec instructions apply --change headwaters-rules-take-match-and-a-unit-for-each-time --json`:
-  11 of 11 tasks complete, none remaining.
+  18 of 18 tasks complete, none remaining, `all_done`.
 - `devenv shell -- openspec validate headwaters-rules-take-match-and-a-unit-for-each-time --strict`:
   `Change 'headwaters-rules-take-match-and-a-unit-for-each-time' is valid`.
 
@@ -111,6 +76,9 @@ and not through the command line.
 | A kind of a later timber | `one_form_error_of_no_known_kind` |
 | An error with no message | `one_form_error_with_no_message` |
 | A kind that is not known, for notes | `one_form_error_for_notes_of_no_known_kind` |
+| An error that is no object, beside an answer | `one_form_error_that_is_no_object`: a text, a list, `false` and `null` |
+| A head as text and a move as a number | `moment`, for `head_of` and `held`; `moment_in_both_forms_is_one_moment` |
+| A text that is no moment | `moment_that_is_none_is_as_a_missing_one` |
 
 `ok` alone tells the forms apart. The new form is held by answers written
 from the accepted rule, and not by one recorded from a timber that prints it.
@@ -121,36 +89,43 @@ from the accepted rule, and not by one recorded from a timber that prints it.
 |---|---|
 | An event its check refuses | `c6_an_event_its_check_refuses_is_refused_whole` |
 | The spoken versions | `SPEAKS`; `c6_each_spoken_event_is_generated` |
+| A property that the version lacks; The same property in a read | `input_of` gives the JSON to the generated `check` before `Event::read`; `c6_a_write_with_a_property_its_version_lacks_is_refused`, at the top of the event and deeper |
 
-## The second reading
+### `release-bumps`
 
-Each was run at bb8544dc and at 71f53373, from copies outside the place, and
-no test of it is kept.
-
-| what was asked | what was found |
+| scenario | where it is met |
 |---|---|
-| Each default rule matches the same captures | 36,288 captures, over four sources and a level, advisories and a lookup that are missing, empty, of another type, a list or a word in another case: the same first rule, priority, window and repositories, or the same refusal of the facts, for each. 15,120 of them stop at one refusal, of an empty list that the test itself added |
-| Each cadence that main read is the same length | main took a number with no leading zero and `h`, `d` or `w`, up to `i64::MAX` seconds, and weir's reader takes each as the same length. What is newly taken is in `s` or `m` and an hour or more |
-| A refused file is said each time | `scan`, its JSON and `capture` name it at each run, twice in a row, and `check` refuses it. `bump` does not: point 2 |
-| An error in either form ends alike | `absent`, `refused` and `unreadable` end alike in both forms for a whole answer, a head, notes, `breaking` and the end of a run's questions. `Other` and `Unknown` end as a failure everywhere, and never as an answer. An `error` object beside `answer` is an error, and a value with a member `error` of its own is a value. An `error` of another type is point 3 |
-| The events are those of before | eight events give the same input, and four, written to a store, the same bytes in its event log. The state read back is the same, also where this change reads main's store. An unknown property is point 1 |
-| No child and no record is left | after a write stopped by `KILL`, `TERM` or `INT` its child and record stand until the next write, which ends both. Two processes that write at once, to one drive and to two, leave none |
-| Who reads `cadence` in a scan's JSON | none, on main in the 22 clones |
+| A cadence under the least | `bump::read`; `unread_binary_a_refused_binding_moves_nothing`, which runs the program, finds the line and exit 2, that timber was asked nothing and that each file is as it was |
+| No binding | `bump::read` goes on where the file is not found; the `bump_binary_` tests run in a checkout with none |
+| A file that does not parse | `unread_binary_a_declaration_of_the_dependency_moves_nothing` |
+| An entry of the same name; A file of another ecosystem; A line that says nothing of what it declares | the cases of `unread_run_refuses_what_the_bump_rests_on` |
+| A move that leaves a file unread | `unread_run_a_move_that_breaks_a_file_is_not_moved` |
+
+That the binding is read after the base's revision is taken in was read in
+`crates/headwater-command/src/command.rs`, where `take_in` comes before
+`bump::read`. No test holds that order with a refused file.
+
+## The points that a second reading found
+
+That reading, of 71f53373, found three points and timber's moments as text.
+Each is met at 2364fa8f:
+
+| point | what meets it |
+|---|---|
+| A write dropped a property that the schema lacks | task 4.1, `input_of` |
+| A bump passed over a refused binding | tasks 4.4 and 4.7, `bump::read` |
+| An `error` that is no object was passed over beside `answer` | task 4.2, `ok` |
+| `moved_at` as text would have failed each timber lookup | task 4.3, `moment` |
+
+Its other comparisons, of the rules' matches, of cadences that main read and
+of the store's events, found no difference and were not run again.
 
 ## Beside the change
 
-- weir's generator at the new pin writes a reader that leaves out a
-  property that an event's version lacks, where the older one refused the
-  event. For a read that is what the family asks. For a write it is point 1
-  above.
-- timber's own change of its errors, being built, also gives `moved_at` as
-  text in place of a number, under protocol 10, and its plan has headwater
-  read both before it lands. `head_of` and `held` read a number alone, and
-  `spoken` takes any protocol from 8 on, so each lookup of a timber channel
-  would then fail with "no version or moment". This change's design takes the
-  value of an answer as unchanged. Which change reads the text is for the
-  design to say.
-- Record 0030 is `proposed`, until the person has seen it as a record.
+- timber's new forms, of an error and of a moment, are held by answers
+  written from the accepted rules, and not by one recorded from a timber
+  that prints them.
+- Records 0030 and 0031 are `proposed`, until the person has seen them.
 - Two matters under "Left for the planner" in the design stay open:
   headwater's own errors with `--json`, which are still text, and that
   `cadence_seconds` goes past the unit's words.
