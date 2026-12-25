@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 72,
+  "branch": "bolt/each-version-of-headwater-carries-its-program",
+  "head": "8816c2253a38b990cb123dd03abbb229e12f7bd1",
+  "from": {
+    "agent": "chore/headwaters-checks-build-its-program-for-each-system",
+    "worktree": "chore/headwaters-checks-build-its-program-for-each-system",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/chore--headwaters-checks-build-its-program-for-each-system",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-25T09:51:02Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "e3d479fbe1fba4e69136f8fe31034373042fd25a",
+    "on": "09d07ba3a96555aeac833a586b49b22f16e839b6",
+    "submissions": [
+      72
+    ]
+  },
+  "result": "passed",
+  "landed_as": "b3f8a4861d5f9487401e57e7e53145b8f72828c0",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 115000,
+  "span": "00-720595cb06410b9a1eb24816dacb4d55-1966c1fde8b34ff5-01"
+}

@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 73,
+  "branch": "bolt/each-version-of-headwater-carries-its-program",
+  "head": "ccadcfecbf2f19b8b0ccaab53910590d66d523c0",
+  "from": {
+    "agent": "fix/each-version-of-headwater-carries-its-program--the-texts-cite-the-rules-that-stand",
+    "worktree": "fix/each-version-of-headwater-carries-its-program--the-texts-cite-the-rules-that-stand",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/fix--each-version-of-headwater-carries-its-program--the-texts-cite-the-rules-that-stand",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-25T09:59:55Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "15e553c7796b9a1d5a4963e1d9c98b41d940770a",
+    "on": "b3f8a4861d5f9487401e57e7e53145b8f72828c0",
+    "submissions": [
+      73
+    ]
+  },
+  "result": "passed",
+  "landed_as": "e8d086ef935b94a4252dec9ffd311200d3fc8485",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 473000,
+  "span": "00-b6034f78eaaea8b3e204225f8da2478d-9fb2b81bd4623811-01"
+}

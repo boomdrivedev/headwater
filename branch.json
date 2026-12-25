@@ -1,0 +1,32 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/each-version-of-headwater-carries-its-program",
+  "log": "sluice/log@1",
+  "base": "e8d086ef935b94a4252dec9ffd311200d3fc8485",
+  "verified": true,
+  "covered_by": {
+    "at": "e8d086ef935b94a4252dec9ffd311200d3fc8485",
+    "result": "passed",
+    "ran": 2,
+    "replayed": 30
+  },
+  "window": 4,
+  "next_place": 7,
+  "next_candidate": 3,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "e8d086ef935b94a4252dec9ffd311200d3fc8485",
+  "made_from": "main",
+  "kept": "2026-12-25T10:07:58Z",
+  "pool_starts": {
+    "forge": [
+      4,
+      8,
+      7,
+      6
+    ]
+  }
+}
