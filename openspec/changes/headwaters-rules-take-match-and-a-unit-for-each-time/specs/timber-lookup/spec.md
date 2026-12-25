@@ -6,11 +6,10 @@
 
 The lookup SHALL read an error of timber in the tools' one form, an
 object `error` with `kind`, `message` and `next`, and in timber's form
-of before, where `answer` names the error. It SHALL read both wherever
-timber can give an error: for its whole answer, for a channel and for a
-version's notes. Its reason SHALL hold the error's kind and its message,
-unchanged, then each command of `next`
-(`every-tool-prints-an-error-in-one-json-form`).
+of before, where `answer` names it: for the whole answer, a channel, a
+version's notes and whether a version holds a breaking change. Its reason
+SHALL hold the kind and the message, unchanged, then each command of
+`next` (`every-tool-prints-an-error-in-one-json-form`).
 
 #### Scenario: A whole answer that is absent
 
@@ -27,6 +26,16 @@ unchanged, then each command of `next`
 - **WHEN** timber gives the head of `stable`, and an `error` of the kind `absent` for its notes
 - **THEN** the version is listed, and its notes are unread, saying that timber holds none for it
 
+#### Scenario: A version that says nothing of a break
+
+- **WHEN** timber gives an `error` of the kind `absent` for whether the version 1.5.0 holds a breaking change
+- **THEN** 1.5.0 is given neither as a version that breaks something nor as one that could not be read
+
+#### Scenario: A break that could not be read
+
+- **WHEN** timber gives an `error` of the kind `unreadable` with the message `the store did not answer` for whether 1.5.0 holds a breaking change
+- **THEN** 1.5.0 is given as unread, and its reason holds `unreadable` and those words
+
 #### Scenario: The form of before
 
 - **WHEN** timber answers `{"answer":"refused","refused":{"why":"said","said":"not a drive"}}`
@@ -38,8 +47,8 @@ The lookup SHALL take an `error` whose `kind` it does not know as an
 error, with its kind and its message, and SHALL pass over a member of
 `error` that it does not know. An `error` with no text under `kind` or
 `message` SHALL be of no form that it reads. It SHALL take none of these
-for an answer, for a channel with no version or for notes that name no
-step.
+for an answer, for a channel with no version, for notes that name no step
+or for a version with no breaking change.
 
 #### Scenario: A kind of a later timber
 

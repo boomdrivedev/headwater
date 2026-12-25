@@ -21,7 +21,7 @@ headwater's default rules spell a condition in a long form that no other file wi
 - **BREAKING** Each of the plugin's default rules writes its condition under `match`, such as `match = { source = "release", level = ["patch", "minor"] }`. What each rule matches stays.
 - **BREAKING** A cadence is read by weir's one reader of a length of time: a whole number and one of `s`, `m`, `h`, `d` or `w`, at least `1h`. Each cadence that reads today still reads, and `90m` now does too. A refusal names the table and the key, and says what to write.
 - **BREAKING** `headwater scan --json` gives `cadence_seconds` in place of `cadence`, since a length of time in JSON is a number whose field names its unit. The text keeps `cadence 1d`.
-- headwater reads an error of timber in the tools' one form beside today's, for a whole answer, for a channel's head and for a version's notes.
+- headwater reads an error of timber in the tools' one form beside today's, for a whole answer, for a channel's head, for a version's notes and for whether a version holds a breaking change.
 - headwater takes the weir that holds the two readers. That weir asks for the names of the events that a store commits, in place of version numbers.
 - The site shows the new forms.
 

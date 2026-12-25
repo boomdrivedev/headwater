@@ -127,7 +127,7 @@ No program of ours reads the field. A search of `cadence`, `newest_scan` and `la
 2. Else `answer`: today's form, read as today.
 3. Else, or where `error` is no such object: of no form headwater reads, with the whole answer.
 
-`notes_of` asks the error for its kind, so `absent` in either form is "timber holds no notes of it". Nothing else in the lookup looks at `answer`.
+`notes_of` asks the error for its kind, so `absent` in either form is "timber holds no notes of it". `breaks`, which reads a version's `breaking`, asks it too: `absent` says nothing of the version, and `unreadable` or any other kind leaves the version unread, which holds the release back. `HostTimber` asks for `unreadable` and the event's number in the words, which end a run's questions. Nothing else in the lookup looks at `answer`.
 
 `PROTOCOL` stays 8, the least that the lookup takes. timber's plan makes it 9 with the errors' form, and `spoken` (`timber.rs`) takes 8 or later. The value of an answer that is one does not change there.
 
@@ -201,7 +201,7 @@ No record changes, so the cloud has no other step. To go back, the set returns t
 - That `crates/headwater-lookups/src/timber.rs` holds `VersionsSource` and `ok`, and that nothing but `ok` and `notes_of` looks at `answer`: `git grep -n '"answer"' crates/*/src`.
 - That weir's main holds `parse_duration` with `DurationOptions::min`, and a `Policy::read` that reads `match`. Where either is missing, stop short. Take the names and the words as they were built.
 - Which revision `Cargo.toml` pins (decision 2), which breaking commits of weir came after `3577fc4c`, and the revision of LiveStore that weir names at the new pin.
-- timber's form as it was built, where it was: `error` with `kind`, `message` and `next`, for the whole answer, for a head and for notes, and an unchanged value of an answer that is one.
+- timber's form as it was built, where it was: `error` with `kind`, `message` and `next`, for the whole answer, for a head, for notes and for `breaking`, and an unchanged value of an answer that is one.
 - Each line of headwater named above, and that `git grep -nE 'fact = "|when = \{ (all|fact)' -- plugins site` finds no other rule. A statechart's guard is no rule.
 - The number of cases that `tiers_declaration.rs` counts, 14 at the reading.
 - The next free number in `docs/adr/`, 0028 after the bolt.

@@ -25,6 +25,12 @@
 //! Any other answer is a version that timber could not read, and never a
 //! no (a-version-that-timber-calls-breaking-is-offered-as-a-major-one).
 //!
+//! timber gives an error in the tools' one form, an object `error` with
+//! `kind`, `message` and `next`, or in its own form of before, where
+//! `answer` names the error. Both are read, by one function, wherever an
+//! answer or a part of one can be an error
+//! (every-tool-prints-an-error-in-one-json-form).
+//!
 //! A run that an event of the drive's store triggered names the event in
 //! each question, which timber answers once its copy holds it
 //! (timber-answers-for-a-followed-repository-as-for-the-drives-own). Where
@@ -585,8 +591,22 @@ enum NotOkKind {
     Absent,
     Refused,
     Unreadable,
+    /// An error of a kind that headwater does not know.
+    Other,
     /// An answer in no form that headwater reads.
     Unknown,
+}
+
+impl NotOkKind {
+    /// The kind that the word `kind` names.
+    fn named(kind: &str) -> NotOkKind {
+        match kind {
+            "absent" => NotOkKind::Absent,
+            "refused" => NotOkKind::Refused,
+            "unreadable" => NotOkKind::Unreadable,
+            _ => NotOkKind::Other,
+        }
+    }
 }
 
 impl std::fmt::Display for NotOk {
@@ -595,21 +615,24 @@ impl std::fmt::Display for NotOk {
     }
 }
 
-/// The value of an answer in timber's one answer form, or which of the
-/// other three it is, with timber's words. Every answer of timber's and
-/// each part of one is read here, and nothing else looks at the member
-/// `answer`, so another form of an error is read by this function alone.
+/// The value of an answer of timber's, or the error it is, with timber's
+/// words. Every answer and each part of one is read here, and nothing else
+/// looks at its members `error` and `answer`: the member that is there tells
+/// the tools' one form of an error from timber's form of before.
 fn ok(answer: &Value) -> Result<&Value, NotOk> {
-    let named = answer["answer"].as_str().unwrap_or_default();
     let unknown = || NotOk {
         kind: NotOkKind::Unknown,
         words: format!("of no form headwater reads: {answer}"),
     };
+    if let Some(error) = answer.get("error").filter(|error| error.is_object()) {
+        return Err(one_form(error).unwrap_or_else(unknown));
+    }
+    let named = answer["answer"].as_str().unwrap_or_default();
+    // An error in timber's form of before, which a timber of protocol 8
+    // gives. This arm goes once no computer runs one, and PROTOCOL is then 9.
     let kind = match named {
         "ok" => return answer.get("value").ok_or_else(unknown),
-        "absent" => NotOkKind::Absent,
-        "refused" => NotOkKind::Refused,
-        "unreadable" => NotOkKind::Unreadable,
+        "absent" | "refused" | "unreadable" => NotOkKind::named(named),
         _ => return Err(unknown()),
     };
     let said = &answer[named];
@@ -632,6 +655,24 @@ fn ok(answer: &Value) -> Result<&Value, NotOk> {
     Err(NotOk {
         kind,
         words: format!("{named}: {words}"),
+    })
+}
+
+/// `error`, an error in the tools' one form, with its kind, its message as
+/// it came and each command of its `next`; none where it gives no text as
+/// its kind or its message. A member it does not know is passed over.
+fn one_form(error: &Value) -> Option<NotOk> {
+    let (kind, message) = (error["kind"].as_str()?, error["message"].as_str()?);
+    let next: String = error["next"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|command| format!("; next: `{command}`"))
+        .collect();
+    Some(NotOk {
+        kind: NotOkKind::named(kind),
+        words: format!("{kind}: {message}{next}"),
     })
 }
 
@@ -1164,6 +1205,111 @@ mod tests {
         ] {
             let why = breaks(&saying("0.98.0", answer.clone())).unwrap_err();
             assert!(why.contains("perhaps"), "{answer}: {why}");
+        }
+    }
+
+    /// An error in the tools' one form, with a member that headwater does not
+    /// know.
+    fn one_form_of(kind: &str, message: &str, next: &[&str]) -> Value {
+        json!({"error": {"kind": kind, "message": message, "next": next,
+            "source": {"seam": "drive_store", "profile": "bound"}}})
+    }
+
+    /// `beta` is refused: `stable` is answered and says so, and `beta` is
+    /// unreached with the message as it came and each command that helps.
+    #[test]
+    fn one_form_error_for_a_channel() {
+        let mut beta = channel("beta", "0.98.0", 1);
+        beta["head"] = one_form_of("refused", "a fork:\n  sha256:aa", &["timber status"]);
+        let channels = vec![beta, channel("stable", "0.98.0", 2)];
+        let versions = vec![version("0.98.0", wrote(""), &[("stable", 2)])];
+        let words = "refused: a fork:\n  sha256:aa; next: `timber status`";
+        let held = stable_of(channels.clone(), versions.clone());
+        assert_eq!(held.head.as_deref(), Some("0.98.0"));
+        assert!(held.notes.refused[0].contains(words), "{:?}", held.notes);
+        let why = held_by(&bound("beta"), channels, versions).unwrap_err();
+        assert!(why.contains(words), "{why}");
+    }
+
+    #[test]
+    fn one_form_error_for_notes_absent() {
+        unread(
+            one_form_of("absent", "the notes of sluice 0.98.0", &[]),
+            &[
+                "timber holds no notes of it",
+                "absent: the notes of sluice 0.98.0",
+            ],
+        );
+    }
+
+    #[test]
+    fn one_form_error_for_notes_of_no_known_kind() {
+        unread(
+            one_form_of("expired", "the key has ended", &[]),
+            &["timber could not give them", "expired: the key has ended"],
+        );
+    }
+
+    /// timber says nothing of whether the version breaks something.
+    #[test]
+    fn one_form_error_for_breaking_absent() {
+        let absent = one_form_of("absent", "the word on sluice 0.98.0", &[]);
+        let listed = listed_of(vec![saying("0.98.0", absent)]);
+        assert_eq!((listed.breaking, listed.breaking_unread), (vec![], vec![]));
+    }
+
+    /// A failed read is never a no: the version is given with the reason.
+    #[test]
+    fn one_form_error_for_breaking_unreadable() {
+        let lost = one_form_of("unreadable", "the store did not answer", &[]);
+        let listed = listed_of(vec![saying("0.98.0", lost)]);
+        assert_eq!(listed.breaking, vec![]);
+        let [unread] = listed.breaking_unread.as_slice() else {
+            panic!("{:?}", listed.breaking_unread)
+        };
+        assert_eq!(unread.version, "0.98.0");
+        let words = "unreadable: the store did not answer. timber reads it";
+        assert!(unread.reason.starts_with(words), "{}", unread.reason);
+    }
+
+    /// The error that ends a run's questions ends them in this form too.
+    #[test]
+    fn one_form_error_of_an_event_not_held() {
+        let message = "event 4190 of the store timber_d1 cannot be read:\nnot held yet";
+        let (_folder, timber, questions) = answering(Some(4190), LONG, move |_| {
+            Some(one_form_of("unreadable", message, &[]))
+        });
+        for listed in listed_by(&timber, &["sluice", "flume"]) {
+            assert!(listed.unwrap_err().contains(message));
+        }
+        assert_eq!(questions.try_iter().count(), 1);
+    }
+
+    /// An error of a kind that a later timber gives is an error with its
+    /// kind and its message, wherever it stands.
+    #[test]
+    fn one_form_error_of_no_known_kind() {
+        let mut later = one_form_of("expired", "the key has ended", &[]);
+        later["error"]["until"] = json!("2026-12-24T09:00:00Z");
+        let why = ok(&later).unwrap_err();
+        assert_eq!(why.kind, NotOkKind::Other);
+        assert_eq!(why.words, "expired: the key has ended");
+        let why = breaks(&saying("0.98.0", later)).unwrap_err();
+        assert_eq!(why, "expired: the key has ended");
+    }
+
+    #[test]
+    fn one_form_error_with_no_message() {
+        for error in [
+            json!({"kind": "refused"}),
+            json!({"message": "not now"}),
+            json!({"kind": "absent", "message": null}),
+        ] {
+            let answer = json!({"error": error});
+            let why = ok(&answer).unwrap_err();
+            assert_eq!(why.kind, NotOkKind::Unknown, "{answer}");
+            assert!(why.words.contains("no form headwater reads"), "{why}");
+            assert!(breaks(&saying("0.98.0", answer)).is_err());
         }
     }
 
