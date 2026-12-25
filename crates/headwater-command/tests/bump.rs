@@ -5,7 +5,8 @@
 //! dependency channel, so each asks no lookup; each that pins sluice, held
 //! to timber's `stable`, asks a serving process of the test's own.
 
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 mod support;
@@ -151,11 +152,14 @@ fn bump_sluice(repo: &Path, moves: &[&str]) -> (Output, Vec<String>) {
         r#"[{"identity": "pkg:github/boomdrivedev/sluice", "version": "0.98.0", "host-steps": "none"}]"#,
     )
     .unwrap();
+    let mise = mise_that_moves();
+    let path = std::env::var("PATH").unwrap();
     let out = Command::new(support::program())
         .arg("bump")
         .arg("--repo")
         .arg(repo)
         .arg(&file)
+        .env("PATH", format!("{}:{path}", mise.path().display()))
         .env("XDG_STATE_HOME", home.path())
         .env("XDG_CONFIG_HOME", home.path())
         .env_remove("HEADWATER_DRIVE")
@@ -236,11 +240,39 @@ fn nothing_left_for_sluice(moves: &[&str], words: &str) {
     assert_eq!(git(dir.path(), &["status", "--porcelain"]), "");
 }
 
-/// The bump of sluice in a checkout that holds `file` at `bytes` beside its
-/// watch list is refused with `words`: it exits 2, asks timber nothing and
-/// changes nothing.
-fn refused_for_sluice(file: &str, bytes: &[u8], words: &str) {
-    let dir = sluice_watched();
+/// Each file under `dir` but git's own, ignored ones among them, with its
+/// bytes.
+fn files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut held = BTreeMap::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            if !path.ends_with(".git") {
+                held.extend(files(&path));
+            }
+        } else {
+            held.insert(path.clone(), std::fs::read(&path).unwrap());
+        }
+    }
+    held
+}
+
+/// A folder whose `mise` pins sluice at 0.98.0 in the `mise.toml` it runs
+/// beside, as `mise use` would, and reaches no network.
+fn mise_that_moves() -> tempfile::TempDir {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let mise = dir.path().join("mise");
+    let script = "#!/bin/sh\nsed 's/0\\.97\\.2/0.98.0/' mise.toml > new && mv new mise.toml\n";
+    std::fs::write(&mise, script).unwrap();
+    std::fs::set_permissions(&mise, std::fs::Permissions::from_mode(0o755)).unwrap();
+    dir
+}
+
+/// The bump of sluice in the checkout `dir`, once it holds `file` at `bytes`,
+/// is refused with `words`: it exits 2, asks timber nothing, and leaves the
+/// refused file and every other file of the repository as they were.
+fn refused_for_sluice(dir: tempfile::TempDir, file: &str, bytes: &[u8], words: &str) {
     let path = dir.path();
     std::fs::write(path.join(file), bytes).unwrap();
     git(path, &["add", file]);
@@ -248,8 +280,10 @@ fn refused_for_sluice(file: &str, bytes: &[u8], words: &str) {
         path,
         &["commit", "-q", "-m", "chore: a file out of its form"],
     );
-    let before = head(path);
+    let (before, held) = (head(path), files(path));
+    assert_eq!(held[&path.join(file)], bytes);
     let (out, drives) = bump_sluice(path, &["0.98.0"]);
+    assert_eq!(files(path), held);
     assert_eq!(
         String::from_utf8(out.stdout).unwrap(),
         format!(
@@ -263,19 +297,30 @@ fn refused_for_sluice(file: &str, bytes: &[u8], words: &str) {
     assert_eq!(git(path, &["status", "--porcelain"]), "");
 }
 
+/// A checkout whose `mise.toml`, which spells a move, pins sluice at 0.97.2.
+fn sluice_in_mise() -> tempfile::TempDir {
+    sluice_checkout(
+        "mise.toml",
+        "[tools]\n\"github:boomdrivedev/sluice\" = \"0.97.2\"\n",
+    )
+}
+
 /// A binding that is refused, or is no text, names no channel, so sluice
 /// would move past the one it follows: the bump says the file, its table and
-/// its key, and moves nothing.
+/// its key, and changes no file, though the move that `mise.toml` spells would
+/// run.
 #[test]
 fn unread_binary_a_refused_binding_moves_nothing() {
     let on_stable =
         "[[timber]]\nidentities = [\"pkg:github/boomdrivedev/sluice\"]\nchannel = \"stable\"\n";
     refused_for_sluice(
+        sluice_in_mise(),
         ".config/headwater.toml",
         format!("[tiers.favorites]\ncadence = \"30m\"\nidentities = []\n\n{on_stable}").as_bytes(),
         ".config/headwater.toml: [tiers.favorites] cadence: `30m` is under the least time, `1h`: write `1h` or more",
     );
     refused_for_sluice(
+        sluice_in_mise(),
         ".config/headwater.toml",
         b"channel = \"\xff\"\n",
         ".config/headwater.toml: cannot be read: stream did not contain valid UTF-8",
@@ -286,6 +331,7 @@ fn unread_binary_a_refused_binding_moves_nothing() {
 #[test]
 fn unread_binary_a_declaration_of_the_dependency_moves_nothing() {
     refused_for_sluice(
+        sluice_watched(),
         "mise.toml",
         b"[tools\n",
         "mise.toml (mise): unread, and it may declare pkg:github/boomdrivedev/sluice: mise.toml does not parse: unclosed table, expected `]`",
