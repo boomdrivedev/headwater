@@ -3,8 +3,12 @@ runner = "moon"
 toolchain = ["devenv", "print-dev-env"]
 
 [systems]
+# deneb is macos-arm64, and the pool's Mac is pool-macos-arm64, so the pool takes
+# none of the runs that a branch's systems name, and deneb builds no archive.
 macos-arm64 = { os = "macos", arch = "aarch64" }
+pool-macos-arm64 = { os = "macos", arch = "aarch64" }
 linux-x64 = { os = "linux", arch = "x86_64" }
+linux-arm64 = { os = "linux", arch = "aarch64" }
 
 # deneb, where the sessions run and submit.
 [signers.sessions]
@@ -20,7 +24,7 @@ github = { workflow = ".github/workflows/sluice.yml", ref = "refs/heads/main" }
 [pools.forge]
 github = { workflow = ".github/workflows/sluice.yml", action = "75d2ebbfb17e05ddce3367d74c13dc93c9114bbe" } # v2.0.0
 signer = "forge"
-runners = { linux-x64 = "ubuntu-24.04" }
+runners = { pool-macos-arm64 = "macos-15", linux-x64 = "ubuntu-24.04", linux-arm64 = "ubuntu-24.04-arm" }
 setup = "proto"
 
 # A key names a check as a branch requires it, a tag or a task.
@@ -29,11 +33,23 @@ setup = "proto"
 "#check-fast" = ["hosts"]
 "#check-openspec" = ["hosts"]
 "site:release" = ["forge"]
+"cli:dist-x86_64-linux" = ["forge"]
+"cli:dist-aarch64-linux" = ["forge"]
+"cli:dist-aarch64-darwin" = ["forge"]
 "nix:*" = ["hosts"]
 
-# site:release too, so a bolt's version carries the files a version of main does.
+# site:release and the archives too, so a bolt's version carries the files a
+# version of main does.
 [branches."bolt/*"]
-require = ["#check-static", "#check-fast", "#check-openspec", "site:release"]
+require = [
+  "#check-static",
+  "#check-fast",
+  "#check-openspec",
+  "site:release",
+  "cli:dist-x86_64-linux",
+  "cli:dist-aarch64-linux",
+  "cli:dist-aarch64-darwin",
+]
 systems = ["macos-arm64"]
 trust = ["sessions", "forge"]
 parallel = 4
@@ -44,6 +60,9 @@ remote = "origin"
 
 [branches."bolt/*".systems_for]
 "site:release" = ["linux-x64"]
+"cli:dist-x86_64-linux" = ["linux-x64"]
+"cli:dist-aarch64-linux" = ["linux-arm64"]
+"cli:dist-aarch64-darwin" = ["pool-macos-arm64"]
 
 [branches.main]
 require = [
@@ -51,6 +70,9 @@ require = [
   "#check-fast",
   "#check-openspec",
   "site:release",
+  "cli:dist-x86_64-linux",
+  "cli:dist-aarch64-linux",
+  "cli:dist-aarch64-darwin",
   "nix:build",
 ]
 systems = ["macos-arm64"]
@@ -64,6 +86,8 @@ remote = "origin"
 [branches.main.pull_requests]
 reviews = 0
 
-# Only the pool has a runner for linux-x64.
 [branches.main.systems_for]
 "site:release" = ["linux-x64"]
+"cli:dist-x86_64-linux" = ["linux-x64"]
+"cli:dist-aarch64-linux" = ["linux-arm64"]
+"cli:dist-aarch64-darwin" = ["pool-macos-arm64"]

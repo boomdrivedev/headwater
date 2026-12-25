@@ -1,0 +1,34 @@
+[package]
+name = "headwater-command"
+edition.workspace = true
+license.workspace = true
+description = "The library of the headwater command line, which the program headwater runs and hands the name of its build: the scan, the word on a release, the check of each pin, and the Boomdrive plugin's adapter and bump."
+
+[dependencies]
+headwater-core = { path = "../headwater-core" }
+headwater-lookups = { path = "../headwater-lookups" }
+headwater-store = { path = "../headwater-store" }
+headwater-boomdrive = { path = "../../plugins/boomdrive" }
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+time.workspace = true
+# The failure a capture run names a checkout by, in the capture contract;
+# its tests check an adapter's configuration against its schema with it,
+# as millpond does.
+weir-capture.workspace = true
+# The reading of the version that headwater's installer wrote.
+weir-resident.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+# A test's hold on the drive's store, which a command finds held.
+tokio.workspace = true
+tokio-util.workspace = true
+weir-pack.workspace = true
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true

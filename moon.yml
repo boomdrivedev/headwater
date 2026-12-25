@@ -35,6 +35,7 @@ tasks:
       - '!/site/.astro/**/*'
       - '!/site/headwater-site.tar.gz'
       - '!/target/**/*'
+      - '!/crates/headwater/dist/**/*'
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
   licenses:

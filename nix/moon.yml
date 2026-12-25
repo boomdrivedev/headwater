@@ -13,16 +13,17 @@ tasks:
     inputs: ['/flake.nix', '/flake.lock', '/nix/check.sh', '/devenv.nix', '/devenv.lock']
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
-  # Needs Nix, so it runs on a host alone. It reads the whole tree, revision
-  # included, so it never replays.
+  # Needs Nix, so it runs on a host alone. The program names the whole tree, so
+  # it never replays.
   build:
     script: |
       out=$(nix --extra-experimental-features 'nix-command flakes' build .#default --no-link --print-out-paths --print-build-logs) || exit 1
+      tree=$(git rev-parse 'HEAD^{tree}') || exit 1
       said="$("$out/bin/headwater" --version)"
       case "$said" in
-      "headwater revision $(git rev-parse HEAD), built by "*) echo "$said" ;;
+      "headwater tree $tree, built by "*) echo "$said" ;;
       *)
-        echo "headwater --version says '$said', built from $(git rev-parse HEAD)" >&2
+        echo "headwater --version says '$said', built from the tree $tree" >&2
         exit 1
         ;;
       esac

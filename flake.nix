@@ -2,9 +2,9 @@
 # and for a host's or Boomdrive's flake to pin by its tag, as timber's and
 # sluice's are. The development shell is devenv's (devenv.nix). Rust is the
 # version .prototools names, so the package is built by the compiler the
-# checks ran with. The package names no version: the binary names the
-# revision it was built from, which this gives it, and the build that made
-# it, and timber names the version.
+# checks ran with. The package names no version: the program names the tree
+# of the flake's source, which this gives it, and the build that made it,
+# and timber names the version.
 {
   description = "headwater: every release newer than what a repository pins, with upstream's notes";
 
@@ -41,7 +41,6 @@
           )
         );
       rustVersion = (builtins.fromTOML (builtins.readFile ./.prototools)).rust;
-      revision = self.rev or self.dirtyRev or "unknown";
     in
     {
       packages = forAll (
@@ -56,7 +55,6 @@
         rec {
           headwater = platform.buildRustPackage {
             name = "headwater";
-            env.HEADWATER_REVISION = revision;
             src = self;
             # The family's shared crates come from weir by the revision
             # Cargo.lock pins, fetched by that revision.
@@ -73,12 +71,21 @@
             # libclang without the hook; on macOS it builds without it, as
             # timber's and sluice's flakes build their own.
             nativeBuildInputs = [
+              pkgs.gitMinimal
               pkgs.pkg-config
             ]
             ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
               platform.bindgenHook
             ];
             buildInputs = [ pkgs.sqlite ];
+            # The sandbox has no checkout to ask for the tree, so weir's
+            # script gives the id that git gives the files of the flake's
+            # source, which are the commit's
+            # (a-build-names-its-revision-and-takes-nothing-from-outside-its-tree).
+            preBuild = ''
+              HEADWATER_TREE=$(sh "$cargoDeps/weir-git-tree-0.0.0/source-tree.sh" ${self})
+              export HEADWATER_TREE
+            '';
             cargoBuildFlags = [
               "-p"
               "headwater"

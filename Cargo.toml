@@ -5,6 +5,7 @@ members = [
   "crates/headwater-lookups",
   "crates/headwater-store",
   "crates/headwater",
+  "crates/headwater-command",
   "plugins/boomdrive",
 ]
 
@@ -13,7 +14,7 @@ edition = "2021"
 license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
-clap = { version = "4", features = ["derive"] }
+clap = { version = "4", features = ["derive", "string"] }
 # npm's range grammar, as npm reads a declared range.
 node-semver = "2"
 # PEP 440's versions and specifiers, and PEP 508's requirement lines, as
@@ -54,6 +55,14 @@ weir-capture = { git = "https://github.com/boomdrivedev/weir", rev = "9485643a33
 weir-pack = { git = "https://github.com/boomdrivedev/weir", rev = "9485643a3366cf0215df4f05cbd8b484aa65cbf6" }
 weir-kinds = { git = "https://github.com/boomdrivedev/weir", rev = "9485643a3366cf0215df4f05cbd8b484aa65cbf6" }
 weir-policy = { git = "https://github.com/boomdrivedev/weir", rev = "9485643a3366cf0215df4f05cbd8b484aa65cbf6" }
+# The name of a build by its files, which the program's build script gives
+# it (a-build-names-its-revision-and-takes-nothing-from-outside-its-tree).
+# It alone is at a second revision of weir's main, b3a12ed0, weir v0.13.0: the
+# revision above holds no such crate, and this one's others refuse the form of
+# the policy's rules that headwater has and speak a newer version of the
+# host's calls, each a change of its own. The crate needs no other package,
+# so a build holds one copy of each crate all the same.
+weir-git-tree = { git = "https://github.com/boomdrivedev/weir", rev = "b3a12ed09e39a29def2a326c390894f74bc5ea65" }
 # headwater's store for each drive, opened through weir's one way for a
 # tool to open its store for a drive
 # (a-tool-opens-its-store-for-a-drive-through-weir-resident), at the
