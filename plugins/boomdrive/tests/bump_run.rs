@@ -1486,6 +1486,20 @@ fn unread_run_a_move_that_breaks_a_file_is_not_moved() {
             r#"{"dependencies": {"a": "catalog:", "b": "catalog:"}}"#,
             "after its moves, package.json#/dependencies/b (npm) is unread: ",
         ),
+        // An entry is known by its name, whatever else of its file the move
+        // mends.
+        (
+            "package.json",
+            r#"{"dependencies": {"react": "catalog:"}, "devDependencies": {"react": "18.2.0"}}"#,
+            r#"{"dependencies": {"react": "18.2.0"}, "devDependencies": {"react": "catalog:"}}"#,
+            "after its moves, package.json#/devDependencies/react (npm) is unread: ",
+        ),
+        (
+            "Dockerfile",
+            "FROM $BASE\nFROM acme/app:1.0.0\n",
+            "FROM $BASE\nFROM $BASE",
+            "after its moves, Dockerfile:2 (container-images) is unread: ",
+        ),
         (
             ".config/headwater.toml",
             "",

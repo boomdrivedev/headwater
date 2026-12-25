@@ -119,25 +119,28 @@ pub fn unread_beside(params: &Params, reading: &Reading) -> Vec<String> {
 }
 
 /// Each declaration of `after`, the reading after a move, that is unread and
-/// was read in `before`. One unread all along is known by its entry; or,
-/// since a move can shift a line and a lock can name a node anew, by its file
-/// and its reason.
+/// was read in `before`. An entry or a file is known by its name. A move can
+/// shift a line, and a lock can name a node anew, so of those a file may hold
+/// no more of one reason than before.
 fn newly_unread<'a>(before: &[Unread], after: &'a [Unread]) -> Vec<&'a Unread> {
-    type Same = fn(&Unread, &Unread) -> bool;
-    let by_entry: Same = |a, b| !on_a_line(&a.location) && a.location == b.location;
-    let by_reason: Same =
-        |a, b| file_of(&a.location) == file_of(&b.location) && a.reason == b.reason;
-    let mut known: Vec<&Unread> = before.iter().collect();
+    let mut known: Vec<_> = before.iter().map(known_by).collect();
     let mut new: Vec<&Unread> = after.iter().collect();
-    for same in [by_entry, by_reason] {
-        new.retain(|one| {
-            let at = known
-                .iter()
-                .position(|held| held.description == one.description && same(held, one));
-            at.map(|at| known.swap_remove(at)).is_none()
-        });
-    }
+    new.retain(|one| {
+        let at = known.iter().position(|held| *held == known_by(one));
+        at.map(|at| known.swap_remove(at)).is_none()
+    });
     new
+}
+
+/// What [`newly_unread`] knows `unread` by: its description and its location,
+/// or, for a line or a lock's node, its file and its reason.
+fn known_by(unread: &Unread) -> (&str, &str, Option<&str>) {
+    let location = unread.location.as_str();
+    if on_a_line(location) || is_a_node(location) {
+        (&unread.description, file_of(location), Some(&unread.reason))
+    } else {
+        (&unread.description, location, None)
+    }
 }
 
 /// Whether `unread` may be a declaration of `identity`, whose readable ones
@@ -206,6 +209,13 @@ fn line_of(location: &str) -> Option<(&str, &str)> {
 
 fn on_a_line(location: &str) -> bool {
     line_of(location).is_some()
+}
+
+/// Whether `location` is a node of a lock file.
+fn is_a_node(location: &str) -> bool {
+    location
+        .split_once('#')
+        .is_some_and(|(_, entry)| entry.starts_with("/nodes/"))
 }
 
 /// The file that `location` is in.
