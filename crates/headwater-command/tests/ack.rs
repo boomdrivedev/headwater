@@ -9,7 +9,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use headwater::ack::{acknowledgement, asker, record, Request};
+use headwater_command::ack::{acknowledgement, asker, record, Request};
 use headwater_core::held::{Acknowledgement, Recorded, Word};
 use headwater_core::store::{Memory, Store};
 use serde::Deserialize;

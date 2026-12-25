@@ -137,6 +137,20 @@ a release to an agent in its own worktree, and a Boomdrive plugin whose adapter
 hands each release to [millpond](https://github.com/agentplot/millpond), the
 inbox.
 
+## Install
+
+Each version's [release on GitHub](https://github.com/boomdrivedev/headwater/releases)
+holds the program as one file for each system: `headwater-aarch64-darwin.tar.gz`
+for a Mac with Apple silicon, and `headwater-x86_64-linux.tar.gz` and
+`headwater-aarch64-linux.tar.gz` for Linux, which need no library of the
+machine's. Unpack the one for your system into a folder on your `PATH`:
+
+```sh
+curl -fsSL https://github.com/boomdrivedev/headwater/releases/latest/download/headwater-aarch64-darwin.tar.gz |
+  tar -xz -C ~/.local/bin
+headwater --version
+```
+
 ## Design
 
 - [The design book](https://agentplot.github.io/blueprints/headwater/)

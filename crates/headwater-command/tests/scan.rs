@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use headwater::render;
-use headwater::scan::{report, scan, Lookups, TimberDrive};
+use headwater_command::render;
+use headwater_command::scan::{report, scan, Lookups, TimberDrive};
 use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
 use headwater_core::drive::RepositoryReport;
@@ -34,6 +34,9 @@ mod support;
 
 /// The repository of the drive each run of a checkout names.
 const REPOSITORY: &str = "boomdrivedev/headwater";
+
+/// The tree that the example `headwater` names.
+const TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 const LOCK: &str = r#"{"nodes": {
   "sluice": {"original": {"type": "github", "owner": "boomdrivedev", "repo": "sluice", "ref": "v0.21.2"}},
@@ -536,42 +539,24 @@ fn thirty_five_the_text_gives_each_advisory() {
     assert!(!lodash.contains("advisory GHSA"), "{lodash}");
 }
 
-/// `headwater --version` prints one line naming the revision the binary
-/// was built from and the build that made it, and no version; `-V`
-/// prints the same bytes.
+/// `headwater --version` prints one line of the tree and the build that the
+/// library is handed; `-V` prints the same bytes.
 #[test]
-fn the_binary_names_its_revision_and_its_build() {
-    let run = |flag: &str| {
-        let out = Command::new(env!("CARGO_BIN_EXE_headwater"))
-            .arg(flag)
-            .output()
-            .unwrap();
+fn either_flag_prints_the_tree_and_the_build() {
+    for flag in ["--version", "-V"] {
+        let out = Command::new(support::program()).arg(flag).output().unwrap();
         assert!(out.status.success(), "{flag}");
-        out.stdout
-    };
-    let long = run("--version");
-    let said = String::from_utf8(long.clone()).unwrap();
-    let line = said.strip_suffix('\n').expect(&said);
-    assert!(!line.contains('\n'), "{said}");
-    let rest = line.strip_prefix("headwater revision ").expect(line);
-    let (revision, build) = rest.split_once(", built by ").expect(line);
-    assert!(
-        revision == "unknown"
-            || (revision.len() == 40 && revision.chars().all(|c| c.is_ascii_hexdigit())),
-        "{line}"
-    );
-    let (compiler, target) = build.rsplit_once(" for ").expect(line);
-    assert!(compiler.starts_with("rustc "), "{line}");
-    assert!(!target.is_empty(), "{line}");
-    assert!(!line.contains("0.0.0"), "{line}");
-    assert_eq!(run("-V"), long);
+        assert_eq!(
+            String::from_utf8(out.stdout).unwrap(),
+            format!("headwater tree {TREE}, built by rustc 0.0.0 for a-test\n")
+        );
+    }
 }
 
-/// `headwater scan --json` gives a report whose `headwater` is the
-/// revision that the same binary's `--version` line names, and no
-/// version.
+/// `headwater scan --json` gives a report whose `headwater` is the tree
+/// that the program's `--version` line names.
 #[test]
-fn thirty_two_a_report_names_the_revision_that_derived_it() {
+fn thirty_two_a_report_names_the_tree_that_derived_it() {
     let (dir, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     image_checkout(dir.path());
     let out = headwater_in(home.path())
@@ -585,21 +570,7 @@ fn thirty_two_a_report_names_the_revision_that_derived_it() {
         String::from_utf8_lossy(&out.stderr)
     );
     let form: Value = serde_json::from_slice(&out.stdout).unwrap();
-    let line = String::from_utf8(
-        headwater_in(home.path())
-            .arg("--version")
-            .output()
-            .unwrap()
-            .stdout,
-    )
-    .unwrap();
-    let revision = line
-        .strip_prefix("headwater revision ")
-        .and_then(|rest| rest.split_once(", built by "))
-        .expect(&line)
-        .0;
-    assert_eq!(form["headwater"], json!(revision));
-    assert_ne!(form["headwater"], json!("0.0.0"));
+    assert_eq!(form["headwater"], json!(TREE));
 }
 
 /// The binary's capture of a repository whose one flake input no lookup
@@ -749,7 +720,7 @@ fn c1_the_configuration_names_the_drive() {
 /// headwater's state, its data and flume's accounts, which hold no
 /// `host.toml`, and no drive named by the environment.
 fn headwater_in(home: &Path) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_headwater"));
+    let mut command = Command::new(support::program());
     command
         .env("HOME", home)
         .env("XDG_STATE_HOME", home.join("state"))
@@ -2701,16 +2672,21 @@ fn sixty_one_an_acknowledgement_holds_in_another_checkout() {
     let state = tempfile::tempdir().unwrap();
     let store = drive_store(state.path());
 
-    let request = headwater::ack::Request {
+    let request = headwater_command::ack::Request {
         release: "pkg:npm/lodash@4.17.21".into(),
         words: vec![Word::Dismissed],
         by: Some("Ada".into()),
     };
     let named = repository_of(&first).unwrap();
-    let given =
-        headwater::ack::acknowledgement(&first, &named, &request, None, "2026-12-08T08:00:00Z")
-            .unwrap();
-    headwater::ack::record(&store, &given).unwrap();
+    let given = headwater_command::ack::acknowledgement(
+        &first,
+        &named,
+        &request,
+        None,
+        "2026-12-08T08:00:00Z",
+    )
+    .unwrap();
+    headwater_command::ack::record(&store, &given).unwrap();
 
     let npm = NpmHost::failing(None);
     let other = npm_scan(&second, &npm, &store, "2026-12-08T09:00:00Z");

@@ -1,4 +1,8 @@
-//! The `headwater` command line, one surface over the one core, which
+//! The library of the `headwater` command line, which the program
+//! `crates/headwater` runs and hands the name of its build, so a commit
+//! compiles this library no more
+//! (a-build-names-its-revision-and-takes-nothing-from-outside-its-tree). It
+//! is one surface over the one core, which
 //! computes nothing of its own: it reads the repository, asks the bound
 //! lookups, derives the report and prints it, as JSON on request or for a
 //! person; and the Boomdrive plugin's two parts: `headwater capture`, its
@@ -12,5 +16,10 @@
 pub mod ack;
 pub mod capture;
 pub mod check;
+mod command;
 pub mod render;
 pub mod scan;
+mod version;
+
+pub use command::main;
+pub use version::Build;
