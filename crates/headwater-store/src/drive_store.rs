@@ -24,7 +24,7 @@ use weir_resident::health::SyncHealth;
 use weir_resident::store::{DriveId, OpenError, OpenStore};
 use weir_resident::tasks::Tasks;
 
-use crate::events::Event;
+use crate::events::{self, Event};
 use crate::open::{self, json_of, Accounts, Build};
 
 /// How long a write to a store with a backend waits for none of its events
@@ -356,8 +356,18 @@ pub fn input(event: &Recorded) -> Result<EventInput, String> {
         Recorded::Scanned(findings) => ("v1.Scanned", serde_json::to_value(findings)),
         Recorded::Acknowledged(given) => ("v1.Acknowledged", serde_json::to_value(given)),
     };
-    let args = args.map_err(|error| format!("{name} does not write: {error}"))?;
-    Event::read(name, args)
+    input_of(
+        name,
+        args.map_err(|error| format!("{name} does not write: {error}"))?,
+    )
+}
+
+/// LiveStore's input of the event `name` with the arguments `args`, held to
+/// their version as they stand: the read after it leaves out a property that
+/// the version lacks, which a write would lose with nothing said.
+fn input_of(name: &str, args: Value) -> Result<EventInput, String> {
+    events::check(name, &args)
+        .and_then(|()| Event::read(name, args))
         .and_then(|event| event.input())
         .map_err(|refused| format!("{name} is refused: {refused}"))
 }
@@ -516,6 +526,30 @@ mod tests {
         };
         assert_eq!(unread.runs, [run].into());
         assert!(unread.answers.is_empty());
+    }
+
+    /// A write is held to its version whole: a property that the version
+    /// lacks refuses it by name, at the top and deeper, where a read of the
+    /// same arguments leaves it out.
+    #[test]
+    fn c6_a_write_with_a_property_its_version_lacks_is_refused() {
+        let scan = suite::run(
+            "2026-12-08T10:00:00Z",
+            &[("pkg:npm/lodash", "npm", Ok("4.17.21"))],
+        );
+        let Recorded::Scanned(findings) = &scan else {
+            panic!("{scan:?}")
+        };
+        let whole = serde_json::to_value(findings).unwrap();
+        assert!(input_of("v1.Scanned", whole.clone()).is_ok());
+        for at in ["", "/dependencies/0"] {
+            let mut more = whole.clone();
+            more.pointer_mut(at).unwrap()["mood"] = Value::from("calm");
+            assert!(Event::read("v1.Scanned", more.clone()).is_ok(), "{at}");
+            let why = input_of("v1.Scanned", more).expect_err("it was taken");
+            assert!(why.starts_with("v1.Scanned is refused: "), "{why}");
+            assert!(why.contains("additionalProperties"), "{why}");
+        }
     }
 
     #[test]
