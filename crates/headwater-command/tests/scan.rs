@@ -179,6 +179,9 @@ impl Http for Offline {
     fn get(&self, url: &str, _: &[(&str, &str)]) -> Result<Answer, String> {
         Err(format!("{url} is not reached here"))
     }
+    fn status(&self, url: &str) -> Result<u16, String> {
+        Err(format!("{url} is not reached here"))
+    }
 }
 
 /// OSV, answering every batched request with HTTP 503.

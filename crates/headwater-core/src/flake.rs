@@ -100,6 +100,20 @@ pub fn describe_move(declaration: &Declaration, version: &str, tags: &[String]) 
     FLAKE.describe_move(declaration, version, tags)
 }
 
+/// The address of the file that `declaration`, an archive input of a flake
+/// or of devenv, names once it moves to `version`, a release attested at
+/// `tags`; none of any other input, or where no attested tag spells a
+/// version as a pin's does.
+pub(crate) fn archive_at(
+    declaration: &Declaration,
+    version: &str,
+    tags: &[String],
+) -> Option<String> {
+    let archive = Archive::of(&declaration.says)?;
+    let tag = tag(declaration.tag_scheme.as_ref()?, version, tags)?;
+    Some(archive.at(&tag).address)
+}
+
 impl NixLock {
     /// What the profile reads of a repository state from its tracked lock
     /// and claims file, as they stand, under the repository's `binding`,
@@ -530,9 +544,9 @@ const GITHUB: &str = "github.com";
 /// A tool's archive input's address, read: a file of a GitHub release, or a
 /// file as timber's registry serves a release's archive.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Archive {
+struct Archive {
     /// The address as the lock records it.
-    pub(crate) address: String,
+    address: String,
     owner: String,
     repo: String,
     /// The tag, as the address writes it.
@@ -556,7 +570,7 @@ impl Archive {
     /// any other host of a path that ends `/<owner>/<repo>/<tag>/<file>`,
     /// its tag spelling a version as a ref does; none for any other address.
     /// Whose file it is is [`Archive::is_of`]'s to judge.
-    pub(crate) fn of(address: &str) -> Option<Archive> {
+    fn of(address: &str) -> Option<Archive> {
         let rest = address.strip_prefix("https://")?;
         if rest.contains(['?', '#']) {
             return None;
@@ -616,7 +630,7 @@ impl Archive {
     /// The archive at `tag`, a tag that spells a version: its address with
     /// that tag, and with the new version at each place in the file's name
     /// that holds the old one, each as its tag writes it.
-    pub(crate) fn at(&self, tag: &str) -> Archive {
+    fn at(&self, tag: &str) -> Archive {
         let file = with_version(&self.file, written(&self.tag), written(tag));
         let moved = |text: &str| {
             let end = format!("{}/{}", self.tag, self.file);

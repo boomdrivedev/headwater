@@ -31,6 +31,7 @@ pub mod notes;
 pub mod npm;
 pub mod python;
 pub mod reading;
+pub mod release_files;
 pub mod report;
 pub mod seams;
 pub mod store;
