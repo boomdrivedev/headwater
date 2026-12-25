@@ -111,6 +111,8 @@ in
   packages = [
     pkgs.git
     pkgs.jq
+    # cli:dist-cases reads its cases with it.
+    pkgs.taplo
     proto
     pkgs.git-cliff
     cargoDeny

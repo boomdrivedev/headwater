@@ -2,24 +2,27 @@
 # timber's policy for headwater, .config/timber.toml, declares what timber
 # releases of the tree at <root>, the folder of this script unless given,
 # and the tree's workflows are what releases it:
-#   the components two, headwater and site. headwater packs no output, has
-#                  no projection and carries the prefix v, so a version is
-#                  a name and a tag that a host takes through Boomdrive's
-#                  flake; site packs the one output headwater-site.tar.gz, projected
+#   the components two, headwater and site. headwater packs the program's
+#                  three archives, headwater-<system>.tar.gz for
+#                  x86_64-linux, aarch64-linux and aarch64-darwin, each
+#                  projected as a file, and carries the prefix v; site
+#                  packs the one output headwater-site.tar.gz, projected
 #                  as a file, carries the prefix site-v, and its paths hold
 #                  site/** and .prototools, what site:release reads; and
-#                  [build.outputs] builds headwater-site.tar.gz by site:release and
-#                  nothing else
+#                  [build.outputs] builds each of headwater's archives by
+#                  cli:dist-<system>, headwater-site.tar.gz by
+#                  site:release, and nothing else
 #                  (`a-version-belongs-to-a-declared-component`;
-#                  `the-flakes-set-is-each-tool-at-a-release-tag`;
+#                  `every-family-tool-has-a-command-line-for-each-system-and-a-site`;
 #                  `a-site-is-a-component-that-timber-publishes-and-applies`);
 #   its paths      each member of the workspace that Cargo.toml declares,
-#                  the workspace's manifest and lock, the flake and its
+#                  the workspace's manifest and lock, the toolchain that
+#                  rustup reads, the flake and its
 #                  lock, and each file flake.nix reads by a path relative
 #                  to it, lie under a path; and each path is one of those
 #                  files, or <d>/** for a top-level folder <d> that holds a
-#                  member, so the paths are what the package is built from
-#                  and nothing else (`plugins-come-from-the-tools-flake`);
+#                  member, so the paths are what the archives and the
+#                  package are built from and nothing else (`plugins-come-from-the-tools-flake`);
 #   the bump       the policy's [version] and cliff.toml's [bump] each give
 #                  features_always_bump_minor = true and
 #                  breaking_always_bump_major = false, so release-preview
@@ -28,16 +31,18 @@
 #   the signers    [signers.main] lists the workflow timber of
 #                  boomdrivedev/headwater on refs/heads/main, for
 #                  provenance and promotion, and [signers.forge] the
-#                  workflow sluice on refs/heads/main, for the verdict of
-#                  site:release, each a workflow the tree holds; and
+#                  workflow sluice on refs/heads/main, for the verdicts of
+#                  site:release and of the three cli:dist-<system>, each a
+#                  workflow the tree holds; and
 #                  [acceptance] requires a provenance that main signed and
-#                  a verdict of site:release that forge signed, so the job
-#                  that runs timber's action signs each version and each
-#                  move it makes, and only its versions, with the pool's
-#                  build of the site, count
+#                  a verdict of each of the four that forge signed, so the
+#                  job that runs timber's action signs each version and
+#                  each move it makes, and only its versions, with the
+#                  pool's build of each archive, count
 #                  (`timber-signs-in-a-ci-job-by-its-workflow-identity`);
 #   the installations
-#                  headwater.github, a github_release, and site.live, a
+#                  headwater.github, a github_release whose assets are
+#                  headwater's three archives, and site.live, a
 #                  cloudflare_workers deploy from site/, each follow beta;
 #   the workflows  .github/workflows holds sluice.yml, sluice-pr.yml and
 #                  timber.yml and no other file; timber.yml holds one job
@@ -172,6 +177,7 @@ files=$(printf '%s\n' "$reads" | jq -R -s -c '
   [
     {path: "Cargo.toml", why: "the manifest of the workspace"},
     {path: "Cargo.lock", why: "the lock of the workspace"},
+    {path: "rust-toolchain.toml", why: "the toolchain that builds the archives"},
     {path: "flake.nix", why: "the flake that builds the package"},
     {path: "flake.lock", why: "the lock of the flake"}
   ]
@@ -182,6 +188,13 @@ files=$(printf '%s\n' "$reads" | jq -R -s -c '
 # the build reads is known, its [version], its signer and its acceptance.
 program=$(
   cat <<'EOF'
+def systems: ["x86_64-linux", "aarch64-linux", "aarch64-darwin"];
+def archives: systems | map("headwater-\(.).tar.gz");
+def dists: systems | map("cli:dist-\(.)");
+def builds: (systems | map({key: "headwater-\(.).tar.gz", value: "cli:dist-\(.)"}) | from_entries)
+  + {"headwater-site.tar.gz": "site:release"};
+def signed: dists + ["site:release"];
+def sorted: if type == "array" then sort else . end;
 def folder: if type == "string" and endswith("/**") then .[:-3] else null end;
 def tops: $members | map(split("/")[0]) | unique;
 def holds_member($m): folder as $d | $d != null and $d != "" and ($m == $d or ($m | startswith($d + "/")));
@@ -201,10 +214,8 @@ def held($h):
         | "the path \(tojson) holds what the package is not built from: it is none of the files the build reads, and not <d>/** for a top-level folder <d> that holds a member")
   end;
 def headwater($h):
-  (if ($h | has("outputs")) | not then "the component headwater gives no outputs, where it gives outputs = [] and packs none"
-   elif $h.outputs != [] then "the component headwater packs the outputs \($h.outputs | tojson), where it packs none: a host takes headwater through Boomdrive's flake at the version's tag"
-   else empty end),
-  (if $h | has("projections") then "the component headwater has projections, \($h.projections | tojson), where it packs no output to project" else empty end),
+  (if ($h.outputs | sorted) != (archives | sort) then "the component headwater packs \(($h.outputs // []) | tojson), where it packs \(archives | tojson)" else empty end),
+  (if $h.projections != (archives | map({key: ., value: "file"}) | from_entries) then "the component headwater's projections are \(($h.projections // {}) | tojson), where each of \(archives | tojson) is a \"file\"" else empty end),
   (if ($h | has("prefix")) | not then "the component headwater gives no prefix, where it is \"v\""
    elif $h.prefix != "v" then "the component headwater's prefix is \($h.prefix | tojson), not \"v\"" else empty end),
   (if $known then held($h) else empty end);
@@ -227,8 +238,8 @@ def component:
     end;
 def build:
   ((.build // {}) | objects | .outputs // {}) as $o
-  | if ($o | type) != "object" or ($o | keys) != ["headwater-site.tar.gz"] or $o["headwater-site.tar.gz"].task != "site:release" then
-      "[build.outputs] builds \($o | tojson), where it builds headwater-site.tar.gz by site:release alone"
+  | if ($o | type) != "object" or ($o | map_values(objects | .task)) != builds then
+      "[build.outputs] builds \($o | tojson), where it builds \(builds | to_entries | map("\(.key) by \(.value)") | join(", ")) and nothing else"
     else empty end;
 def bump($table):
   if (.[$table] | type) != "object" then
@@ -255,22 +266,22 @@ def signer:
 def forge:
   ((.signers | objects | .forge) // null) as $f
   | if ($f | type) != "object" then
-      "there is no [signers.forge], where it lists \($forge_identity) for the verdict of site:release, so no verdict of the site's archive would count"
+      "there is no [signers.forge], where it lists \($forge_identity) for the verdicts of \(signed | join(", ")), so no verdict of an archive would count"
     else
       (if $f.workflow != $forge_identity then "[signers.forge] lists \($f.workflow | tojson), where it lists \($forge_identity)"
        elif ($there | any(. == $forge_workflow)) | not then "[signers.forge] lists \($forge_workflow), which is not in the tree"
        else empty end),
       (if $f.kinds != ["verdict"] then "[signers.forge]'s kinds are \($f.kinds | tojson), where they are [\"verdict\"]" else empty end),
-      (if (($f.checks // []) | arrays | any(. == "site:release")) | not then "[signers.forge]'s checks leave out site:release" else empty end)
+      (signed[] | select(. as $check | (($f.checks // []) | arrays | any(. == $check)) | not)
+        | "[signers.forge]'s checks leave out \(.)")
     end;
 def acceptance:
   [.acceptance | objects | .require | arrays | .[] | objects] as $r
   | (if [$r[] | select(.kind == "provenance" and any(.signers | arrays | .[]; . == "main"))] == [] then
-       "[acceptance] requires no provenance that main signed, where it requires main's provenance and forge's verdict of site:release"
+       "[acceptance] requires no provenance that main signed, where it requires main's provenance and forge's verdict of \(signed | join(", "))"
      else empty end),
-    (if [$r[] | select(.kind == "verdict" and .check == "site:release" and any(.signers | arrays | .[]; . == "forge"))] == [] then
-       "[acceptance] requires no verdict of site:release that forge signed, where it requires main's provenance and forge's verdict of site:release"
-     else empty end);
+    (signed[] | select(. as $check | [$r[] | select(.kind == "verdict" and .check == $check and any(.signers | arrays | .[]; . == "forge"))] == [])
+      | "[acceptance] requires no verdict of \(.) that forge signed, where it requires main's provenance and forge's verdict of \(signed | join(", "))");
 def installations:
   (.installations // {}) as $i
   | (($i.headwater // {}).github // null) as $g
@@ -278,7 +289,9 @@ def installations:
   | (if ($g | type) != "object" then "there is no [installations.headwater.github], where headwater's GitHub release follows beta"
      else
        (if $g.channel != "beta" then "[installations.headwater.github] follows \($g.channel | tojson), where it follows \"beta\"" else empty end),
-       (if (($g.target // {}) | has("github_release")) | not then "[installations.headwater.github] has no github_release target" else empty end)
+       (if (($g.target // {}) | has("github_release")) | not then "[installations.headwater.github] has no github_release target"
+        elif ($g.target.github_release.assets | sorted) != (archives | sort) then "[installations.headwater.github] holds the assets \(($g.target.github_release.assets // []) | tojson), where it holds \(archives | tojson)"
+        else empty end)
      end),
     (if ($l | type) != "object" then "there is no [installations.site.live], where the site's Worker follows beta"
      else
@@ -350,6 +363,6 @@ done
 
 [ "$status" -ne 0 ] || {
   named=$(printf '%s\n' "$reads" | sed '/^$/d' | awk 'NR > 1 { printf ", " } { printf "%s", $0 }')
-  echo "release: $policy declares headwater, which packs no output, with the prefix v and cliff.toml's bump, over the $(printf '%s' "$members" | jq length) members of the workspace, its manifest and lock, the flake and its lock, and what flake.nix reads: ${named:-nothing}; and site, of headwater-site.tar.gz by site:release; signed by main, $main_workflow on main, and forge, $forge_workflow on main, whose provenance and verdict it requires; headwater's GitHub release and the site's Worker follow beta; and $workflows holds sluice.yml, sluice-pr.yml and timber.yml alone, timber.yml one job of one step"
+  echo "release: $policy declares headwater, of its archives for x86_64-linux, aarch64-linux and aarch64-darwin, each by its cli:dist task, with the prefix v and cliff.toml's bump, over the $(printf '%s' "$members" | jq length) members of the workspace, its manifest, lock and toolchain, the flake and its lock, and what flake.nix reads: ${named:-nothing}; and site, of headwater-site.tar.gz by site:release; signed by main, $main_workflow on main, and forge, $forge_workflow on main, whose provenance and verdict of each archive it requires; headwater's GitHub release, which holds its three archives, and the site's Worker follow beta; and $workflows holds sluice.yml, sluice-pr.yml and timber.yml alone, timber.yml one job of one step"
 }
 exit $status

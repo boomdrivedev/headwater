@@ -1,5 +1,8 @@
-# The version .prototools pins, which devenv.nix holds this to.
+# The version .prototools pins, which devenv.nix holds this to. proto's Rust
+# plugin adds no target, so rustup takes the Linux archives' two from here; the
+# macOS archive's is the building Mac's own.
 [toolchain]
 channel = "1.99.1"
 components = ["clippy", "rustfmt"]
+targets = ["x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl"]
 profile = "minimal"
