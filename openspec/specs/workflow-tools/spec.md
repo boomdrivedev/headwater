@@ -16,7 +16,7 @@ SHALL each run sluice by one step of `boomdrivedev/sluice-action`, and
 the job `sign` of `sluice.yml` by its one step,
 `boomdrivedev/sluice-action/sign`. No step of the workflows' own SHALL
 install a family tool
-(`a-tool-runs-in-a-workflow-only-as-one-step-of-its-own-action@4eca4291451e`).
+(`a-tool-runs-in-a-workflow-only-as-one-step-of-its-own-action@75893d620782`).
 
 #### Scenario: The checks jobs
 
@@ -41,7 +41,7 @@ The one step of the job `timber` of `timber.yml` SHALL be
 `boomdrivedev/timber-action` named by its major version, `@v1`, or, in a
 workflow that a stuck version stops, by the full hash of its fix build's
 commit
-(`a-tools-workflows-run-its-release-or-a-stuck-releases-fix-build@d0b19605ecdb`).
+(`a-tools-workflows-run-its-release-or-a-stuck-releases-fix-build@c09b2145aeec`).
 
 #### Scenario: The job timber
 
@@ -70,8 +70,8 @@ the host that leads the branch reads the signed result and records it
 
 No job of headwater's workflows SHALL install Nix, Cachix or devenv,
 enter a shell that Nix builds, or run `nix`: no job builds a Nix
-package
-(`nix-is-installed-on-a-github-hosted-runner-only-to-build-nix-packages@0d6f717edaec`).
+package or needs what `.prototools` cannot pin
+(`a-github-hosted-job-gets-nix-only-from-a-setup-its-policy-names@bfd2b9fe70dd`).
 `root:release` SHALL fail naming each workflow with a line, outside a
 comment, that installs Nix or takes a Nix cache.
 
