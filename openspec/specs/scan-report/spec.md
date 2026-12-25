@@ -189,7 +189,7 @@ its prerelease mark SHALL be set where any lookup marks it (39).
 
 ### Requirement: One form, derived the same way every time
 
-A report SHALL name the revision of headwater that derived it, the
+A report SHALL name the tree of the headwater that derived it, the
 repository state, when it was asked, the dependency descriptions and
 lookups it bound, and SHALL be the same, field for field, for the same
 reading, answers and options (32, 35).
@@ -199,10 +199,10 @@ reading, answers and options (32, 35).
 - **WHEN** one reading and one set of answers are derived twice with the same options
 - **THEN** the two reports are equal
 
-#### Scenario: The revision that derived it
+#### Scenario: The tree that derived it
 
 - **WHEN** `headwater scan --json` reads a checkout
-- **THEN** the report's `headwater` is the revision that the same binary's `headwater --version` names, and no version
+- **THEN** the report's `headwater` is the tree id that the same program's `headwater --version` names, and no version
 
 ### Requirement: An advisory naming a pin makes its dependency affected
 
@@ -664,3 +664,21 @@ such run, `first_unread_at` SHALL be this run's time
 
 - **WHEN** a run at 15:00 cannot read 0.97.5, and cannot read the store
 - **THEN** `first_unread_at` is 15:00
+
+### Requirement: A newer release names each file that is not there yet
+
+A newer release SHALL give, as `missing_files`, each file of it that an
+archive input of the repository would name and that was not shown to be
+there when the run asked, with its `address` and the `reason`. The list
+SHALL be empty where the run asked for none, and the release SHALL stay
+among the newer ones.
+
+#### Scenario: One file of two
+
+- **WHEN** a flake takes two files of cli at `v1.2.3`, `stable` moved to 1.3.0 two minutes ago, and at `v1.3.0` the file for `x86_64-linux` answers 200 and the one for `aarch64-darwin` 404
+- **THEN** the newer release 1.3.0 gives `missing_files` `[{"address": "https://github.com/acme/cli/releases/download/v1.3.0/cli-aarch64-darwin.tar.gz", "reason": "HTTP 404"}]`
+
+#### Scenario: A file that could not be asked for
+
+- **WHEN** in the same case the file for `aarch64-darwin` answers 503
+- **THEN** `missing_files` names that file with the reason `HTTP 503`

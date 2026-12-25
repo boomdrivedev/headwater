@@ -149,6 +149,28 @@ by hand in each repository. By the default rules below, `release-advisory`
 sends it to a person at a high priority where an advisory names a pin, and
 `release-to-a-person` sends any other. Neither starts a bump.
 
+### A release whose file is not there yet
+
+A timber channel moves to a version a few minutes before the version's files
+are there. A repository that takes [a tool by a
+file](/how-it-works/#a-tools-file-is-a-pin-of-the-tool) cannot move to the
+version until then. So in the first hour after the move, the run asks for
+each file that the repository's move would name, and offers no capture of the
+release while one is not shown to be there. The completion fails the package,
+and names the repository, the version and the file:
+
+```text
+acme/web-app: 1.3.0 waits for https://github.com/acme/cli/releases/download/v1.3.0/cli-x86_64-linux.tar.gz: HTTP 404
+```
+
+A failed package has millpond run the source again within minutes, and the
+run that finds the file offers the release, once, to each repository that
+takes it. None is offered it sooner, since a release lands once by its key.
+After the hour the release is offered whatever its files, so one that never
+comes fails its bump, and someone looks.
+
+### The steps by hand
+
 Each capture names, in its fact `host-steps`, every step that a host takes
 by hand which the notes of any release from the pin up to it name under a
 heading `Moving a host`, each once, as upstream wrote it. The fact is `none`
@@ -200,7 +222,8 @@ Flume reads from the source `headwater` once a repository's lock records
 it. The kind's move runs the bump in the place, and where the bump passes,
 the place lands with no agent. Where it exits 4, no agent starts either:
 the place holds no change against its base, so Flume submits nothing, ends
-the place and tells the launcher that nothing was left to do. Where an
+the place and tells the launcher that nothing was left to do. A version
+whose file is not there yet ends so too, its pin where it was. Where an
 agent's repair is still in the place's files, they differ from the base's,
 and Flume submits the place. Any other end but exit 5 reaches the agent
 stage `carry`, which finds each step met by what the place already takes in,

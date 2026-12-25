@@ -12,7 +12,8 @@ change is theirs.
 > **Status: a first version.** It reads every dependency description of
 > C.2: a Nix flake, npm, Python, Cargo, Go, mise, GitHub Actions, container
 > images and a watch list; and a devenv lock, `devenv.lock`, with its
-> claims in `devenv.yaml`. It asks each ecosystem's package manager for each
+> claims in `devenv.yaml`. Either lock's file of a tool, on the tool's
+> GitHub release or on timber's registry, is a pin of the tool. It asks each ecosystem's package manager for each
 > dependency's releases, or deps.dev where none runs, beside GitHub's
 > releases and a timber channel, and reports every newer release with its
 > level and notes; its Boomdrive plugin's `headwater capture` reads each
@@ -34,7 +35,9 @@ change is theirs.
 > A release past a version that timber could not read is held back: no bump
 > starts for it, and it goes to a person with the reason and two ways out,
 > at once where an advisory names the pin, else after a day, once for each
-> version.
+> version. In the first hour after a channel moved to a version, a release
+> of which a file that a move would name is not there yet is not offered,
+> and its package fails, so that the run is made again.
 > The adapter names timber as its trigger, so a channel's move runs it at
 > once on a host whose millpond runs sources for timber's events, and on its
 > schedule elsewhere; the run waits for that move, and one that timber could
@@ -68,13 +71,14 @@ headwater check                                # each pin held to its dependency
 
 - **Reads declarations** a repository already has: a Nix flake, a devenv
   lock, npm, Python, Cargo, Go, mise, GitHub Actions, container images, and
-  a watch list for tools no manifest names. A flake's archive input on
-  timber's registry, a `flake = false` input at
-  `https://<registry>/<owner>/<repo>/<tag>/<repo>-…`, or at
-  `…/<tag>/<component>-…` where the `[[timber]]` entry that names the
-  repository names that `component`, is a pin of the tool
+  a watch list for tools no manifest names. A tool's file that a flake or
+  devenv takes by a `flake = false` input is a pin of the tool
   `pkg:github/<owner>/<repo>` at the version its tag spells, one
-  dependency with the tool's input on GitHub.
+  dependency with the tool's input on GitHub. Its address is a GitHub
+  release's, `https://github.com/<owner>/<repo>/releases/download/<tag>/<file>`,
+  or timber's registry's, `https://<registry>/<owner>/<repo>/<tag>/<repo>-…`;
+  a file of one component of a repository reads where the `[[timber]]` entry
+  that names the repository names that `component`.
 - **Asks each package manager first**, read-only from the checkout in the
   asker's environment, so private registries answer too: `npm view`,
   `go list -m -versions`, `mise ls-remote`, and the configured registry's
@@ -113,8 +117,10 @@ headwater check                                # each pin held to its dependency
   pin, up to that one, ask for. A bump in conflict with its base is made
   again by its own script, which takes the base's copy of each file that it
   moved and moves each dependency again. It moves a flake input pinned at a tag to
-  the tag of the version, and a tool's archive inputs with it, in one
-  commit. The commit is a `chore(deps)`, unless the
+  the tag of the version, and a tool's archive inputs with it, by one
+  command and in one commit, a version in a file's name with its tag. While
+  a file of the version is not there yet, in the first hour after the channel
+  moved, it moves none of them and has nothing left to do. The commit is a `chore(deps)`, unless the
   entry that names the channel gives another type, `commit = "fix"` or
   `commit = "feat"`, as one does for a tool that the repository carries to
   others.
@@ -136,6 +142,20 @@ plugin, a herdr plugin with a sidebar of unread releases and a key that hands
 a release to an agent in its own worktree, and a Boomdrive plugin whose adapter
 hands each release to [millpond](https://github.com/agentplot/millpond), the
 inbox.
+
+## Install
+
+Each version's [release on GitHub](https://github.com/boomdrivedev/headwater/releases)
+holds the program as one file for each system: `headwater-aarch64-darwin.tar.gz`
+for a Mac with Apple silicon, and `headwater-x86_64-linux.tar.gz` and
+`headwater-aarch64-linux.tar.gz` for Linux, which need no library of the
+machine's. Unpack the one for your system into a folder on your `PATH`:
+
+```sh
+curl -fsSL https://github.com/boomdrivedev/headwater/releases/latest/download/headwater-aarch64-darwin.tar.gz |
+  tar -xz -C ~/.local/bin
+headwater --version
+```
 
 ## Design
 

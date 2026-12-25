@@ -18,7 +18,7 @@ What the bump's exit means:
 
 The version that a dependency's line names is the one that was judged. Move no dependency past it, whatever newer version its channel or its ecosystem offers, and move none to a version that its channel does not hold: any other version gets a judgement and a bump of its own. Where only another version would do, stop short with `flume needs --to ops`, saying which version and why.
 
-Leave alone each dependency whose line says that nothing is left to do for it. Its channel has left the version, or its branch is at another commit, and a version that it offers in its place has a bump of its own. Leave its pin where it is, carry no step for it, and ask no one about it.
+Leave alone each dependency whose line says that nothing is left to do for it. Its channel has left the version, or its branch is at another commit, and a version that it offers in its place has a bump of its own. Leave alone too each dependency whose line says that a file is not there yet: its pin stays, and a later bump moves it. Leave the pin of each where it is, carry no step for it, and ask no one about it.
 
 Then settle each of the others:
 

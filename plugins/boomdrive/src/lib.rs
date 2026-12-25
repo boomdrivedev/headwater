@@ -41,6 +41,11 @@
 //!   back, since when, and two ways out, each with a command to paste
 //!   ([`held_back`]).
 //!
+//! A release of which a file is not there yet, that a repository which takes
+//! it would name, is no capture: the completion fails its package, so that
+//! millpond runs the source again within minutes
+//! (`a-channels-move-runs-each-source-that-reads-it-within-a-minute`).
+//!
 //! It builds every line from the core's releases of the drive, and
 //! computes nothing of a release itself.
 
@@ -51,7 +56,7 @@ use std::path::Path;
 
 use headwater_core::drive::{self, DriveRelease, HeldBackRelease, RepositoryReport, Use};
 use headwater_core::report::{DependencyReport, ReleaseReport, Status};
-use headwater_core::{describe_move, Declaration, Identity};
+use headwater_core::{describe_move, describe_moves, Declaration, Identity};
 use serde_json::{json, Map, Value};
 use weir_capture::{Completion, Excerpt, Facts, Failure, Key, Line, Nature, Offer, Soaks};
 
@@ -107,7 +112,9 @@ impl Run {
 /// The run the reports of a drive's repositories make: each repository's
 /// failures, its `why` naming the repository first, then one capture of
 /// each release newer than any repository's pin, whatever its tier, and one
-/// of each release held back that is due.
+/// of each release held back that is due. A release that waits for a file is
+/// a failure of its package for each repository that names one, and no
+/// capture.
 pub fn run(reports: &[RepositoryReport]) -> Run {
     let mut failed: Vec<Failure> = Vec::new();
     for read in reports {
@@ -131,6 +138,14 @@ pub fn run(reports: &[RepositoryReport]) -> Run {
             }
         }
     }
+    let mut ready = Vec::new();
+    for release in drive::releases(reports) {
+        let waits: Vec<Failure> = release.waiting().map(waits).collect();
+        if waits.is_empty() {
+            ready.push(release);
+        }
+        failed.extend(waits);
+    }
     let mut captures = Vec::new();
     let mut offer = |release: &DriveRelease<'_>, held: Option<&HeldBackRelease<'_>>| match capture(
         release, held,
@@ -141,13 +156,33 @@ pub fn run(reports: &[RepositoryReport]) -> Run {
             why,
         }),
     };
-    for release in drive::releases(reports) {
-        offer(&release, None);
+    for release in &ready {
+        offer(release, None);
     }
     for held in drive::held_back(reports) {
         offer(&held.release, Some(&held));
     }
     Run { captures, failed }
+}
+
+/// The failure of a package whose release waits, in the repository of
+/// `used`, for files that are not there yet.
+fn waits(used: &Use<'_>) -> Failure {
+    let files: Vec<String> = used
+        .release
+        .missing_files
+        .iter()
+        .map(|file| format!("{}: {}", file.address, file.reason))
+        .collect();
+    Failure {
+        what: used.dependency.identity.to_string(),
+        why: format!(
+            "{}: {} waits for {}",
+            used.repository,
+            used.release.version,
+            files.join("; ")
+        ),
+    }
 }
 
 /// The key of a release, by which millpond keeps it once:
@@ -333,16 +368,31 @@ fn repository_use(used: &Use<'_>) -> Value {
 }
 
 /// The moves to `release` that its dependency's declarations' ecosystems
-/// spell, each once, in the declarations' order.
+/// spell, each once, in the declarations' order, a flake's inputs pinned at
+/// a tag having one move together, as the bump runs them.
 pub fn moves(dependency: &DependencyReport, release: &ReleaseReport) -> Vec<String> {
-    let mut moves: Vec<String> = Vec::new();
-    for declaration in &dependency.declarations {
-        let spelled = move_of(dependency, declaration, release);
-        if let Some(spelled) = spelled.filter(|m| !moves.contains(m)) {
-            moves.push(spelled);
-        }
-    }
-    moves
+    describe_moves(
+        &dependency.identity,
+        &dependency.declarations,
+        &release.version,
+        &tags(release),
+        |declaration| inside(declaration, release),
+    )
+    .spelled
+}
+
+/// The tags at which `release`'s lookups attest it.
+fn tags(release: &ReleaseReport) -> Vec<String> {
+    release.attested.iter().map(|a| a.tag.clone()).collect()
+}
+
+/// Whether `release` is inside `declaration`'s range, where it has one.
+fn inside(declaration: &Declaration, release: &ReleaseReport) -> Option<bool> {
+    release
+        .ranges
+        .iter()
+        .find(|mark| mark.declaration == declaration.location)
+        .map(|mark| mark.inside)
 }
 
 /// The move to `release` that the ecosystem of `declaration`, one of
@@ -352,18 +402,12 @@ fn move_of(
     declaration: &Declaration,
     release: &ReleaseReport,
 ) -> Option<String> {
-    let tags: Vec<String> = release.attested.iter().map(|a| a.tag.clone()).collect();
-    let inside = release
-        .ranges
-        .iter()
-        .find(|mark| mark.declaration == declaration.location)
-        .map(|mark| mark.inside);
     describe_move(
         &dependency.identity,
         declaration,
         &release.version,
-        &tags,
-        inside,
+        &tags(release),
+        inside(declaration, release),
     )
 }
 

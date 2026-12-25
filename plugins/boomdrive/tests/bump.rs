@@ -1,6 +1,7 @@
 //! The bump's logic, with no process: the parameters it reads, the plan it
 //! makes from a reading of the checkout, and the end it gives.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use headwater_boomdrive::bump::{
@@ -8,8 +9,12 @@ use headwater_boomdrive::bump::{
 };
 use headwater_core::config::{CommitType, Config, DependencyChannel};
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
+use headwater_core::release_files::{FileAnswer, FileAnswers};
 use headwater_core::seams::{ComponentNotes, NotesAnswer};
 use headwater_core::{Identity, Reading, RepositoryState, Rules, TagScheme};
+
+/// The time of each plan here.
+const NOW: &str = "2026-12-24T09:02:00Z";
 
 fn identity(text: &str) -> Identity {
     Identity::parse(text).unwrap()
@@ -192,7 +197,7 @@ fn params(text: &str) -> Params {
 
 /// The plan where no channel was asked.
 fn plan(params: &Params, reading: &Reading) -> Plan {
-    bump::plan(params, reading, &[])
+    bump::plan(params, reading, &[], NOW)
 }
 
 /// `channel` of `id`, moved once, to `at`, whose notes wrote nothing.
@@ -202,6 +207,7 @@ fn head_of(id: &str, channel: DependencyChannel, at: &str) -> Head {
         channel,
         head: Ok(Some(at.into())),
         moves: vec![at.into()],
+        moved_at: BTreeMap::new(),
         notes: ComponentNotes {
             versions: vec![(at.into(), NotesAnswer::WroteNothing)],
             refused: vec![],
@@ -281,6 +287,7 @@ fn bump_plan_spells_the_move_from_the_checkout() {
             rules: Rules::Semver,
             steps: Steps::Unread,
             verdict: Verdict::Move(vec!["npm install react@19.0.0".into()]),
+            files: vec![],
             commit: CommitType::Chore,
         }]
     );
@@ -382,6 +389,7 @@ fn outcome(id: &str, pin: Option<&str>, version: &str, steps: Steps, end: End) -
                 End::NotMoved(why) => Verdict::Cannot(why.clone()),
                 End::Out(_) => panic!("planned by its own verdict"),
             },
+            files: vec![],
             commit: CommitType::Chore,
         },
         end,
@@ -553,7 +561,7 @@ fn nothing_left_end_lines_of_each_case() {
             "not moved pkg:github/acme/forge 1.5.0: its dependency channel, timber stable, moved back from 1.5.0 to 1.4.0, so nothing is left to do for it",
             "not moved pkg:github/acme/forge 1.5.0: its dependency channel, timber stable, moved back from 1.5.0 to 1.4.0, and its head is 1.5.1, so nothing is left to do for it",
             "not moved pkg:github/acme/forge 1.5.0: its dependency channel, branch stable, has its head at c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00 now, so nothing is left to do for it",
-            "nothing left to do: each version named is in the checkout already, or its channel has left it",
+            "nothing left to do: each version named is in the checkout already, its channel has left it, or a file of it is not there yet",
             "headwater bump: 0 moved, 1 met, 3 not moved, 0 with a step by hand",
         ]
     );
@@ -633,6 +641,7 @@ fn stable_moved(moves: &[&str]) -> Vec<Head> {
     let at = moves.last().expect("stable moved");
     vec![Head {
         moves: moves.iter().map(|v| v.to_string()).collect(),
+        moved_at: BTreeMap::new(),
         notes: ComponentNotes {
             versions: moves
                 .iter()
@@ -652,6 +661,7 @@ fn stable_without(head: Result<Option<String>, String>) -> Vec<Head> {
         channel: stable(),
         head,
         moves: vec![],
+        moved_at: BTreeMap::new(),
         notes: ComponentNotes::default(),
     }]
 }
@@ -669,7 +679,7 @@ fn sluice_named(pin: &str, versions: &[&str], heads: &[Head]) -> Planned {
         })
         .collect();
     let params = params(&serde_json::Value::from(named).to_string());
-    let mut plan = bump::plan(&params, &sluice_and_react(pin), heads);
+    let mut plan = bump::plan(&params, &sluice_and_react(pin), heads, NOW);
     assert!(matches!(plan.planned[1].verdict, Verdict::Move(_)));
     plan.planned.remove(0)
 }
@@ -721,6 +731,7 @@ fn dependency_channel_a_calendar_version_spelled_otherwise_is_held() {
             ),
             &reading,
             &stable_moved(&[held]),
+            NOW,
         );
         assert_eq!(plan.planned[0].rules, Rules::Calendar);
         assert_eq!(
@@ -1017,7 +1028,12 @@ fn steps_from(pin: &str, versions: &[(&str, NotesAnswer)], refused: &[&str]) -> 
             .collect(),
         refused: refused.iter().map(|why| why.to_string()).collect(),
     };
-    let plan = bump::plan(&params(SLUICE_AND_REACT), &sluice_and_react(pin), &heads);
+    let plan = bump::plan(
+        &params(SLUICE_AND_REACT),
+        &sluice_and_react(pin),
+        &heads,
+        NOW,
+    );
     assert_eq!(plan.planned[0].verdict, sluice_moves_to("0.98.0"));
     plan.planned[0].steps.clone()
 }
@@ -1239,6 +1255,7 @@ fn nothing_left_plan_a_late_bump_of_a_branch() {
         &schemas_at(STABLE_HEAD),
         &reading,
         &branch_at(MOVED_ON),
+        NOW,
     ));
     assert_eq!(late.version, STABLE_HEAD);
     assert_eq!(
@@ -1258,7 +1275,12 @@ fn nothing_left_plan_a_late_bump_of_a_branch() {
 fn nothing_left_plan_a_branch_past_a_pin_behind_both() {
     let reading = schemas_on_stable(&[Some(SCHEMAS_AT)]);
     let at = |version: &str, head: &str| {
-        only(bump::plan(&schemas_at(version), &reading, &branch_at(head)))
+        only(bump::plan(
+            &schemas_at(version),
+            &reading,
+            &branch_at(head),
+            NOW,
+        ))
     };
     assert_eq!(at(STABLE_HEAD, MOVED_ON).nothing_left(), branch_moved_on());
     assert_eq!(at(STABLE_HEAD, STABLE_HEAD).nothing_left(), None);
@@ -1277,7 +1299,7 @@ fn nothing_left_plan_a_head_named_and_not_last_is_not_one() {
         r#"[{{"identity": "pkg:github/boomdrivedev/schemas", "version": "{MOVED_ON}"}},
             {{"identity": "pkg:github/boomdrivedev/schemas", "version": "{STABLE_HEAD}"}}]"#
     ));
-    let schemas = only(bump::plan(&named, &reading, &branch_at(MOVED_ON)));
+    let schemas = only(bump::plan(&named, &reading, &branch_at(MOVED_ON), NOW));
     assert_eq!(schemas.nothing_left(), None);
     assert_eq!(
         schemas.verdict,
@@ -1303,7 +1325,7 @@ fn nothing_left_plan_an_unreached_channel_is_not_one() {
         without(Ok(None)),
         without(Err("gh exited 1".into())),
     ] {
-        let schemas = only(bump::plan(&schemas_at(STABLE_HEAD), &reading, &heads));
+        let schemas = only(bump::plan(&schemas_at(STABLE_HEAD), &reading, &heads, NOW));
         assert_eq!(schemas.nothing_left(), None, "{heads:?}");
         assert!(matches!(schemas.verdict, Verdict::Cannot(_)), "{heads:?}");
     }
@@ -1342,7 +1364,12 @@ fn branch_pin_plan_meets_schemas_at_the_release() {
 #[test]
 fn branch_pin_plan_moves_schemas_by_its_devenv_move() {
     let reading = schemas_on_stable(&[Some(SCHEMAS_AT)]);
-    let planned = bump::plan(&schemas_at(STABLE_HEAD), &reading, &branch_at(STABLE_HEAD));
+    let planned = bump::plan(
+        &schemas_at(STABLE_HEAD),
+        &reading,
+        &branch_at(STABLE_HEAD),
+        NOW,
+    );
     assert_eq!(planned.planned[0].pin.as_deref(), Some(SCHEMAS_AT));
     assert_eq!(
         planned.planned[0].verdict,
@@ -1462,7 +1489,12 @@ fn archive_input_plan_moves_a_flake_input_at_a_tag_on_stable() {
     let params = params(
         r#"[{"identity": "pkg:github/boomdrivedev/sluice", "version": "0.97.5", "host-steps": "none"}]"#,
     );
-    let planned = bump::plan(&params, &reading, &[head_of(SLUICE, stable(), "0.97.5")]);
+    let planned = bump::plan(
+        &params,
+        &reading,
+        &[head_of(SLUICE, stable(), "0.97.5")],
+        NOW,
+    );
     assert_eq!(
         planned.planned[0].verdict,
         Verdict::Move(vec![
@@ -1496,7 +1528,7 @@ fn archive_input_plan_a_flake_input_on_no_channel_spells_no_move() {
     let params = params(
         r#"[{"identity": "pkg:github/acme/cli", "version": "1.3.0", "host-steps": "none"}]"#,
     );
-    let planned = bump::plan(&params, &reading, &[]);
+    let planned = bump::plan(&params, &reading, &[], NOW);
     assert_eq!(
         planned.planned[0].verdict,
         Verdict::Cannot("its declaration flake.lock#/nodes/cli spells no move".into())
@@ -1506,8 +1538,8 @@ fn archive_input_plan_a_flake_input_on_no_channel_spells_no_move() {
 
 /// flume's source at `v0.56.0` on line 40 and its archives for three
 /// systems on lines 44, 48 and 52, held to `stable` by the family's
-/// prefix: the bump moves each input from `v0.56.0` to `v0.57.0`, in the
-/// lock's order.
+/// prefix: the bump moves them from `v0.56.0` to `v0.57.0` by one command,
+/// its edits in the lock's order.
 #[test]
 fn archive_input_plan_moves_flumes_source_and_archives_in_the_locks_order() {
     let systems = [
@@ -1538,15 +1570,16 @@ fn archive_input_plan_moves_flumes_source_and_archives_in_the_locks_order() {
         &params,
         &reading,
         &[head_of("pkg:github/boomdrivedev/flume", stable(), "0.57.0")],
+        NOW,
     );
-    let moves: Vec<String> = [40, 44, 48, 52]
+    let edits: Vec<String> = [40, 44, 48, 52]
         .iter()
-        .map(|line| {
-            format!(
-                r"sed -i.orig -E -e '{line}s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock"
-            )
-        })
+        .map(|line| format!(r"-e '{line}s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#'"))
         .collect();
+    let moves = vec![format!(
+        "sed -i.orig -E {} flake.nix && rm flake.nix.orig && nix flake lock",
+        edits.join(" ")
+    )];
     assert_eq!(planned.planned[0].pin.as_deref(), Some("0.56.0"));
     assert_eq!(planned.planned[0].verdict, Verdict::Move(moves));
     let asked = asks(&params, &reading);
@@ -1588,6 +1621,7 @@ fn component_archive_plan_moves_the_closed_binary_on_stable() {
             on_component,
             "1.5.0",
         )],
+        NOW,
     );
     assert_eq!(planned.planned[0].pin.as_deref(), Some("1.4.0"));
     assert_eq!(
@@ -1643,15 +1677,12 @@ fn component_archive_plan_a_third_partys_input_at_a_tag_is_not_moved() {
         &params,
         &reading,
         &[head_of("pkg:github/boomdrivedev/flume", stable(), "0.57.0")],
+        NOW,
     );
-    let flume_moves: Vec<String> = [40, 44]
-        .iter()
-        .map(|line| {
-            format!(
-                r"sed -i.orig -E -e '{line}s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock"
-            )
-        })
-        .collect();
+    let flume_moves = vec![
+        r"sed -i.orig -E -e '40s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' -e '44s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock"
+            .to_string(),
+    ];
     assert_eq!(
         summary(&planned.planned),
         vec![
@@ -1671,4 +1702,135 @@ fn component_archive_plan_a_third_partys_input_at_a_tag_is_not_moved() {
     assert_eq!(asked.len(), 1);
     assert_eq!(asked[0].identity, identity("pkg:github/boomdrivedev/flume"));
     assert_eq!(asked[0].channel, stable());
+}
+
+const CLI: &str = "pkg:github/acme/cli";
+
+/// The address of cli's file for `system` at `v<version>`.
+fn cli_file(version: &str, system: &str) -> String {
+    format!("https://github.com/acme/cli/releases/download/v{version}/cli-{system}.tar.gz")
+}
+
+/// The plan at `now` of a flake that takes cli's source and its files for
+/// `systems` at `v1.2.3`, and react, to cli 1.3.0, where `stable` moved to
+/// it at 09:00, and to react 19.0.0 where `react_too`.
+fn cli_plan(systems: &[&str], react_too: bool, now: &str) -> Plan {
+    let names: Vec<String> = systems.iter().map(|s| format!("cli-{s}")).collect();
+    let mut inputs = vec![("cli", on_github("acme", "cli", "v1.2.3"))];
+    let mut lines = vec![(4, "    cli.url = \"github:acme/cli/v1.2.3\";".to_string())];
+    for (n, (name, system)) in names.iter().zip(systems).enumerate() {
+        let url = cli_file("1.2.3", system);
+        inputs.push((name.as_str(), archive(&url)));
+        lines.push((7 + 4 * n, format!("      url = \"{url}\";")));
+    }
+    let mut reading = flake_reading(
+        &lock_of(&inputs),
+        &nix_with(&lines),
+        "[[timber]]\nidentities = [\"pkg:github/acme/cli\"]\nchannel = \"stable\"\n",
+    );
+    let mut named = vec![serde_json::json!(
+        {"identity": CLI, "version": "1.3.0", "host-steps": "none"}
+    )];
+    if react_too {
+        let (id, declarations) = react();
+        reading.deps.dependencies.push(Dependency {
+            identity: identity(id),
+            declarations,
+        });
+        named.push(serde_json::json!(
+            {"identity": id, "version": "19.0.0", "host-steps": "none"}
+        ));
+    }
+    let moved_at = BTreeMap::from([("1.3.0".to_string(), "2026-12-24T09:00:00Z".to_string())]);
+    let stable = Head {
+        moved_at,
+        ..head_of(CLI, stable(), "1.3.0")
+    };
+    let named = params(&serde_json::Value::from(named).to_string());
+    bump::plan(&named, &reading, &[stable], now)
+}
+
+const THREE: [&str; 3] = ["aarch64-darwin", "aarch64-linux", "x86_64-linux"];
+
+/// What was answered of cli 1.3.0's files: `answer` of the one for
+/// `x86_64-linux`, and that each other is there.
+fn answers(answer: FileAnswer) -> FileAnswers {
+    let mut answers: FileAnswers = THREE
+        .iter()
+        .map(|system| (cli_file("1.3.0", system), FileAnswer::There))
+        .collect();
+    answers.insert(cli_file("1.3.0", "x86_64-linux"), answer);
+    answers
+}
+
+fn not_there() -> FileAnswers {
+    answers(FileAnswer::NotThere("HTTP 404".into()))
+}
+
+#[test]
+fn not_yet_plan_moves_none_of_four() {
+    let plan = cli_plan(&THREE, false, NOW);
+    assert_eq!(plan.files(), THREE.map(|system| cli_file("1.3.0", system)));
+    assert!(!plan.nothing_left());
+    let plan = plan.with_files(&not_there());
+    assert_eq!(
+        plan.planned[0].verdict,
+        Verdict::NotYet {
+            files: vec![cli_file("1.3.0", "x86_64-linux")]
+        }
+    );
+    assert!(plan.nothing_left());
+}
+
+#[test]
+fn not_yet_plan_moves_where_a_file_is_not_known() {
+    let plan = cli_plan(&THREE, false, NOW);
+    for answer in [FileAnswer::There, FileAnswer::NotKnown("HTTP 503".into())] {
+        assert_eq!(plan.clone().with_files(&answers(answer)), plan);
+    }
+    assert!(matches!(&plan.planned[0].verdict, Verdict::Move(moves) if moves.len() == 1));
+}
+
+#[test]
+fn not_yet_plan_asks_for_none_after_the_hour() {
+    let plan = cli_plan(&THREE, false, "2026-12-24T10:00:00Z");
+    assert!(plan.files().is_empty());
+    assert!(matches!(plan.planned[0].verdict, Verdict::Move(_)));
+}
+
+/// How a run ends whose one dependency it moves is react, where `react_too`,
+/// and whose cli waits for a file.
+fn ended_not_yet(react_too: bool) -> Ended {
+    let plan = cli_plan(&["x86_64-linux"], react_too, NOW).with_files(&not_there());
+    let end = |planned: &Planned| match &planned.verdict {
+        Verdict::Move(moves) => moved(moves.clone()),
+        _ => End::Out(planned.nothing_left().unwrap()),
+    };
+    Ended::Ran(
+        plan.planned
+            .into_iter()
+            .map(|planned| Outcome {
+                end: end(&planned),
+                planned,
+            })
+            .collect(),
+    )
+}
+
+#[test]
+fn not_yet_lines_name_the_file() {
+    assert_eq!(
+        ended_not_yet(false).lines(),
+        [
+            "not moved pkg:github/acme/cli 1.3.0: https://github.com/acme/cli/releases/download/v1.3.0/cli-x86_64-linux.tar.gz is not there yet, so its pin stays, and a later bump moves it",
+            "nothing left to do: each version named is in the checkout already, its channel has left it, or a file of it is not there yet",
+            "headwater bump: 0 moved, 0 met, 1 not moved, 0 with a step by hand",
+        ]
+    );
+}
+
+#[test]
+fn not_yet_exit_beside_a_dependency_that_moves() {
+    assert_eq!(ended_not_yet(false).exit(), 4);
+    assert_eq!(ended_not_yet(true).exit(), 0);
 }

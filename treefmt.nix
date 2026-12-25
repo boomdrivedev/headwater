@@ -42,8 +42,12 @@
     # repository's own steps, and sluice then refuses the workflow.
     ".github/workflows/sluice.yml"
     ".github/workflows/sluice-pr.yml"
+    # The answers of cli:dist-cases, which it compares byte for byte with
+    # what crates/headwater/dist.sh answers over each case.
+    "crates/headwater/dist-cases/*/said.txt"
     # Build outputs and caches.
     "target/**"
+    "crates/headwater/dist/**"
     ".devenv/**"
     ".moon/cache/**"
     "site/node_modules/**"

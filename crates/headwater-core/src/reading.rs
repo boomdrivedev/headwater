@@ -34,7 +34,7 @@ pub const DESCRIPTIONS: [(&str, Description); 10] = [
         flake::FLAKE.read(files, binding)
     }),
     (devenv::PROFILE, |files, binding| {
-        devenv::DEVENV.read(files, binding)
+        devenv::read(files, binding)
     }),
     (npm::PROFILE, |files, _| npm::read(files)),
     (python::PROFILE, |files, _| python::read(files)),

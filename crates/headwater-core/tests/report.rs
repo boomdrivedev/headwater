@@ -9,6 +9,7 @@ use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin, Unread};
 use headwater_core::held::{tiers, Acknowledgement, Held, HeldAnswer, Word};
 use headwater_core::host_steps::{HostSteps, NamedStep, UnreadNotes};
+use headwater_core::release_files::MissingFile;
 use headwater_core::report::{AdvisoriesStatus, AdvisoryAnswered, Answered, HeldReport, Status};
 use headwater_core::seams::{
     Advisories, Advisory, BreakingVersion, Listed, Listing, NotesAnswer, Severity, UnreadVersion,
@@ -1709,6 +1710,7 @@ fn seventeen_each_tier_says_how_it_was_scanned() {
         held: account.clone(),
         acknowledgements: vec![],
         held_back: BTreeMap::new(),
+        missing_files: BTreeMap::new(),
     };
     let options = Options {
         asked_at: "2026-12-08T10:00:00Z".into(),
@@ -2587,4 +2589,64 @@ fn held_back_report_none_for_a_prerelease_not_asked_for() {
     assert_eq!(sluice.prereleases_left_out, 1);
     let asked = run_of(&sluice_at("0.98.0-pre.0"), listed(), None);
     assert!(asked.held_back.unwrap().release.prerelease);
+}
+
+/// The newer releases of acme/cli, pinned at 1.2.3, of which 1.2.4 and
+/// 1.3.0 are listed and `missing` are the files of 1.3.0 that the run found
+/// not to be there; and the report as JSON.
+fn cli_missing(
+    missing: Option<Vec<MissingFile>>,
+) -> (
+    Vec<headwater_core::report::ReleaseReport>,
+    serde_json::Value,
+) {
+    let cli = Identity::github("acme", "cli");
+    let pinned = declared(
+        "flake.lock#/nodes/cli",
+        Pin::Known("1.2.3".into()),
+        "cli",
+        None,
+    );
+    let r = reading(vec![dependency("acme", "cli", vec![pinned])], "");
+    let releases = ["1.2.4", "1.3.0"].map(|v| release(v, false, text("- a fix\n")));
+    let answers = BTreeMap::from([(cli.clone(), listed(releases.to_vec()))]);
+    let run = RunAccount {
+        missing_files: missing
+            .map(|files| ((cli, "1.3.0".to_string()), files))
+            .into_iter()
+            .collect(),
+        ..RunAccount::default()
+    };
+    let report = derive(&r, &answers, &BTreeMap::new(), &run, &options(None));
+    let newer = report.tiers[0].dependencies[0].newer.clone().unwrap();
+    (newer, serde_json::to_value(&report).unwrap())
+}
+
+#[test]
+fn missing_files_stand_on_the_release() {
+    let file = MissingFile {
+        address: "https://github.com/acme/cli/releases/download/v1.3.0/cli-aarch64-darwin.tar.gz"
+            .into(),
+        reason: "HTTP 404".into(),
+    };
+    let (newer, json) = cli_missing(Some(vec![file.clone()]));
+    let given: Vec<(&str, &[MissingFile])> = newer
+        .iter()
+        .map(|r| (r.version.as_str(), r.missing_files.as_slice()))
+        .collect();
+    assert_eq!(given, [("1.3.0", &[file.clone()][..]), ("1.2.4", &[])]);
+    assert_eq!(
+        json["tiers"][0]["dependencies"][0]["newer"][0]["missing_files"],
+        serde_json::json!([{"address": file.address, "reason": "HTTP 404"}])
+    );
+}
+
+#[test]
+fn missing_files_are_an_empty_list_where_none_was_asked_for() {
+    let (newer, json) = cli_missing(None);
+    assert_eq!(newer.len(), 2);
+    assert_eq!(
+        json["tiers"][0]["dependencies"][0]["newer"][0]["missing_files"],
+        serde_json::json!([])
+    );
 }

@@ -7,8 +7,8 @@
 //!   that it was stopped. [`HostRun`] runs it on the asker's host through
 //!   `weir_bounded::output`, at the family's limit for a try.
 //! - [`Http`]: a URL and its headers, to the status and the body, or why
-//!   none came. [`HostHttp`] asks it with `ureq` over rustls, the whole
-//!   call bounded by the same limit.
+//!   none came; or to the status alone, no body read. [`HostHttp`] asks it
+//!   with `ureq` over rustls, the whole call bounded by the same limit.
 //! - [`Recorded`]: both, answering from the files under one directory,
 //!   each named by the call's key, and keeping every call it was asked,
 //!   with its directory, its headers or its environment's additions.
@@ -126,11 +126,18 @@ pub struct Answer {
 pub trait Http: Sync {
     /// `url` asked with `headers`: its status and body, or why none came.
     fn get(&self, url: &str, headers: &[(&str, &str)]) -> Result<Answer, String>;
+    /// `url` asked by GET, following each redirect: the last status, with
+    /// no body read, or why none came.
+    fn status(&self, url: &str) -> Result<u16, String>;
 }
 
 impl<T: Http + ?Sized> Http for &T {
     fn get(&self, url: &str, headers: &[(&str, &str)]) -> Result<Answer, String> {
         (**self).get(url, headers)
+    }
+
+    fn status(&self, url: &str) -> Result<u16, String> {
+        (**self).status(url)
     }
 }
 
@@ -159,16 +166,21 @@ impl Default for HostHttp {
     }
 }
 
+/// Why `url` gave no answer.
+fn unanswered(url: &str, error: ureq::Error) -> String {
+    match error {
+        ureq::Error::Timeout(_) => weir_bounded::stopped(&format!("GET {url}"), url, TRY_FOR),
+        error => format!("GET {url} gave no answer: {error}"),
+    }
+}
+
 impl Http for HostHttp {
     fn get(&self, url: &str, headers: &[(&str, &str)]) -> Result<Answer, String> {
         let mut request = self.agent.get(url);
         for (name, value) in headers {
             request = request.header(*name, *value);
         }
-        let stopped = |error: ureq::Error| match error {
-            ureq::Error::Timeout(_) => weir_bounded::stopped(&format!("GET {url}"), url, TRY_FOR),
-            error => format!("GET {url} gave no answer: {error}"),
-        };
+        let stopped = |error| unanswered(url, error);
         let mut response = request.call().map_err(stopped)?;
         let status = response.status().as_u16();
         let body = response
@@ -178,6 +190,17 @@ impl Http for HostHttp {
             .read_to_vec()
             .map_err(stopped)?;
         Ok(Answer { status, body })
+    }
+
+    /// The response is dropped with its body unread, which closes the
+    /// connection.
+    fn status(&self, url: &str) -> Result<u16, String> {
+        let response = self
+            .agent
+            .get(url)
+            .call()
+            .map_err(|error| unanswered(url, error))?;
+        Ok(response.status().as_u16())
     }
 }
 
@@ -345,6 +368,10 @@ impl Http for Recorded {
             body: bytes(answer.get("body")),
         })
     }
+
+    fn status(&self, url: &str) -> Result<u16, String> {
+        self.get(url, &[]).map(|answer| answer.status)
+    }
 }
 
 #[cfg(test)]
@@ -448,5 +475,76 @@ mod tests {
             &[],
         );
         assert_eq!(ran, Ran::NotFound);
+    }
+
+    /// A server of the test's own, which gives each request's first line to
+    /// `answer`, writes what that gives, and holds the connection open for
+    /// the next: its address.
+    fn server(answer: fn(&str) -> String) -> String {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                std::thread::spawn(move || {
+                    let mut stream = stream.unwrap();
+                    let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
+                    while let Some(Ok(request)) = lines.next() {
+                        // The headers, up to the empty line that ends them.
+                        while lines.next().is_some_and(|l| l.is_ok_and(|l| !l.is_empty())) {}
+                        if stream.write_all(answer(&request).as_bytes()).is_err() {
+                            break;
+                        }
+                    }
+                });
+            }
+        });
+        address
+    }
+
+    #[test]
+    fn status_is_asked_by_get() {
+        let server = server(|request| {
+            let status = if request.starts_with("GET /file ") {
+                "200 OK"
+            } else {
+                "404 Not Found"
+            };
+            format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\n\r\n")
+        });
+        let http = HostHttp::default();
+        assert_eq!(http.status(&format!("{server}/file")), Ok(200));
+        assert_eq!(http.status(&format!("{server}/other")), Ok(404));
+    }
+
+    #[test]
+    fn status_follows_a_redirect_by_get() {
+        let server = server(|request| {
+            match request {
+                "GET /file HTTP/1.1" => {
+                    "HTTP/1.1 302 Found\r\nLocation: /stored\r\nContent-Length: 0\r\n\r\n"
+                }
+                "GET /stored HTTP/1.1" => "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n",
+                _ => "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n",
+            }
+            .to_string()
+        });
+        assert_eq!(
+            HostHttp::default().status(&format!("{server}/file")),
+            Ok(200)
+        );
+    }
+
+    /// The server announces one gigabyte, sends none of it and holds the
+    /// connection open, so an answer that waited for the body would come
+    /// only as a timeout, which is no status.
+    #[test]
+    fn status_reads_no_body() {
+        let server =
+            server(|_| "HTTP/1.1 200 OK\r\nContent-Length: 1073741824\r\n\r\n".to_string());
+        assert_eq!(
+            HostHttp::default().status(&format!("{server}/file")),
+            Ok(200)
+        );
     }
 }
