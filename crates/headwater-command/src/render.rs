@@ -267,3 +267,28 @@ fn release_text(out: &mut String, release: &ReleaseReport) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tiers_line_gives_its_cadence_as_written() {
+        let tier = TierReport {
+            name: "favorites".into(),
+            cadence: "90m".into(),
+            cadence_seconds: 5400,
+            prereleases: false,
+            asked: true,
+            newest_scan: None,
+            last_complete_scan: None,
+            due: true,
+            due_at: None,
+            dependencies: vec![],
+        };
+        assert_eq!(
+            tier_line(&tier),
+            "tier favorites (cadence 90m): asked, never scanned, due"
+        );
+    }
+}

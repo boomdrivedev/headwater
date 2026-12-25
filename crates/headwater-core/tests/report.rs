@@ -1736,6 +1736,32 @@ fn seventeen_each_tier_says_how_it_was_scanned() {
     );
 }
 
+/// The JSON of a tier gives its cadence as a number of seconds, in a field
+/// that names the unit, and no text of it.
+#[test]
+fn a_tiers_cadence_in_json_is_seconds() {
+    let tier_of = |config: &str| {
+        let report = derive(
+            &reading(vec![lodash()], config),
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            &RunAccount::default(),
+            &options(None),
+        );
+        serde_json::to_value(&report).unwrap()["tiers"][0].clone()
+    };
+    let favorites =
+        tier_of("[tiers.favorites]\ncadence = \"1d\"\nidentities = [\"pkg:npm/lodash\"]\n");
+    for (tier, name, seconds) in [
+        (favorites, "favorites", 86400),
+        (tier_of(""), "default", 604800),
+    ] {
+        assert_eq!(tier["name"], name);
+        assert_eq!(tier["cadence_seconds"], seconds, "{name}");
+        assert_eq!(tier.get("cadence"), None, "{name}");
+    }
+}
+
 /// A person's word `word` on lodash's `version`, given by `by` at `at`.
 fn ack(version: &str, word: Word, by: &str, at: &str) -> Acknowledgement {
     Acknowledgement {
