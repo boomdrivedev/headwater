@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 70,
+  "branch": "bolt/headwater-is-built-once-for-the-same-files",
+  "head": "d12e82b83c06e2ef710ccfc9e408aab3604ab3db",
+  "from": {
+    "agent": "chore/headwaters-program-names-the-files-it-was-built-from",
+    "worktree": "chore/headwaters-program-names-the-files-it-was-built-from",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/chore--headwaters-program-names-the-files-it-was-built-from",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-25T03:05:39Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "85c1d5497e058eb16b87c643eda76c54de1a508a",
+    "on": "f1499782d50dfdf046f5e2811186cee3ca5599ad",
+    "submissions": [
+      70
+    ]
+  },
+  "result": "passed",
+  "landed_as": "93a07f021f240c1154e1571fbca8b24c972b31e6",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 90000,
+  "span": "00-6444ab03eb2c5812cd99288acaa77178-befdedf6934094cf-01"
+}

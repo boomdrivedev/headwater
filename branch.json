@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/headwater-is-built-once-for-the-same-files",
+  "log": "sluice/log@1",
+  "base": "93a07f021f240c1154e1571fbca8b24c972b31e6",
+  "verified": true,
+  "covered_by": {
+    "at": "93a07f021f240c1154e1571fbca8b24c972b31e6",
+    "result": "passed",
+    "ran": 2,
+    "replayed": 29
+  },
+  "window": 4,
+  "next_place": 3,
+  "next_candidate": 2,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "93a07f021f240c1154e1571fbca8b24c972b31e6",
+  "made_from": "main",
+  "kept": "2026-12-25T03:07:20Z",
+  "pool_starts": {
+    "forge": [
+      4
+    ]
+  }
+}
