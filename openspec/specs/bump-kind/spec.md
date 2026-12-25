@@ -16,7 +16,7 @@ The plugin SHALL hold one package of the kind, `kinds/bump@2/`, whose
 `kind.toml` declares one statechart kind, `bump`, at version 2, that lands,
 and whose every part lies inside the package, so Flume reads it from the
 plugin's kinds folder as `headwater/bump@2`
-(`the-set-gives-headwaters-plugin-to-millpond-and-flume-and-locks-no-kind`;
+(`the-set-gives-each-tools-plugin-to-the-tools-that-read-it-and-locks-no-kind`;
 `until-an-outside-account-holds-data-each-tool-reads-only-the-newest-format`).
 
 #### Scenario: The package read as Flume reads it

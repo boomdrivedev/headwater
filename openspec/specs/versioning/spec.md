@@ -253,9 +253,11 @@ commit
 `[signers.main]` SHALL list the workflow `timber.yml` on main for
 provenance and promotion, and `[signers.forge]` the workflow
 `sluice.yml` on main for the verdicts of `site:release` and of each
-`cli:dist-<system>`, each a workflow in the tree. `root:release` SHALL
-fail naming `.config/timber.toml` and each break
-(`timber-signs-in-a-ci-job-by-its-workflow-identity@e93c0bf8dc9e`).
+`cli:dist-<system>`, each a workflow in the tree. The rule
+lists each workflow with no ref; headwater's two listings still end in
+`@refs/heads/main`. `root:release` SHALL fail naming
+`.config/timber.toml` and each break
+(`timber-signs-in-a-ci-job-by-its-workflow-identity@35cbbb36cbfa`).
 
 #### Scenario: The signers as they land
 
