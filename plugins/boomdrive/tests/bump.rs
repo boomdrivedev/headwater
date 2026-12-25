@@ -1679,14 +1679,10 @@ fn component_archive_plan_a_third_partys_input_at_a_tag_is_not_moved() {
         &[head_of("pkg:github/boomdrivedev/flume", stable(), "0.57.0")],
         NOW,
     );
-    let flume_moves: Vec<String> = [40, 44]
-        .iter()
-        .map(|line| {
-            format!(
-                r"sed -i.orig -E -e '{line}s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock"
-            )
-        })
-        .collect();
+    let flume_moves = vec![
+        r"sed -i.orig -E -e '40s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' -e '44s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock"
+            .to_string(),
+    ];
     assert_eq!(
         summary(&planned.planned),
         vec![

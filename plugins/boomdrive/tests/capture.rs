@@ -1519,10 +1519,13 @@ fn one_lock_capture_carries_one_move() {
 const CLI_FILE: &str =
     "https://github.com/acme/cli/releases/download/v1.3.0/cli-x86_64-linux.tar.gz";
 
-/// The reports of `drive`: each repository with the systems whose files of
-/// cli it takes beside the source, its binding, and whether the file
-/// [`CLI_FILE`] answered 404 to its scan.
-fn cli_drive(drive: &[(&str, &[(&str, u32)], &str, bool)]) -> Vec<RepositoryReport> {
+/// A repository that takes cli: its name, the systems whose files of cli it
+/// takes beside the source, its binding, and whether the file [`CLI_FILE`]
+/// answered 404 to its scan.
+type TakesCli<'a> = (&'a str, &'a [(&'a str, u32)], &'a str, bool);
+
+/// The reports of `drive`.
+fn cli_drive(drive: &[TakesCli]) -> Vec<RepositoryReport> {
     let cli = Identity::github("acme", "cli");
     let answers = BTreeMap::from([(
         cli.clone(),
@@ -1556,11 +1559,11 @@ fn cli_drive(drive: &[(&str, &[(&str, u32)], &str, bool)]) -> Vec<RepositoryRepo
         .collect()
 }
 
-/// What a run over `reports` offers, each key with the repositories it is
-/// offered to, and what it fails, each with its why.
-fn offered_and_failed(
-    reports: &[RepositoryReport],
-) -> (Vec<(String, serde_json::Value)>, Vec<(String, String)>) {
+/// Each key that a run offers, with the repositories it is offered to.
+type Offered = Vec<(String, serde_json::Value)>;
+
+/// What a run over `reports` offers, and what it fails, each with its why.
+fn offered_and_failed(reports: &[RepositoryReport]) -> (Offered, Vec<(String, String)>) {
     let run = run(reports);
     let offered = run
         .captures
