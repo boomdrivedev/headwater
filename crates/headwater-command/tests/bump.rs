@@ -183,7 +183,7 @@ fn judged_version_binary_moves_nothing_back() {
     assert_eq!(
         String::from_utf8(out.stdout).unwrap(),
         "met pkg:github/boomdrivedev/sluice: the checkout pins 0.98.0\n\
-         nothing left to do: each version named is in the checkout already, or its channel has left it\n\
+         nothing left to do: each version named is in the checkout already, its channel has left it, or a file of it is not there yet\n\
          headwater bump: 0 moved, 1 met, 0 not moved, 0 with a step by hand\n"
     );
     assert_eq!(out.status.code(), Some(4));
@@ -227,7 +227,7 @@ fn nothing_left_for_sluice(moves: &[&str], words: &str) {
         String::from_utf8(out.stdout).unwrap(),
         format!(
             "not moved pkg:github/boomdrivedev/sluice 0.98.0: its dependency channel, timber stable, {words}, so nothing is left to do for it\n\
-             nothing left to do: each version named is in the checkout already, or its channel has left it\n\
+             nothing left to do: each version named is in the checkout already, its channel has left it, or a file of it is not there yet\n\
              headwater bump: 0 moved, 0 met, 1 not moved, 0 with a step by hand\n"
         )
     );
@@ -306,7 +306,7 @@ fn made_again_binary_second_version_merged_first() {
         format!(
             "took in {}: the base's copy of {WATCH}\n\
              met pkg:npm/acme-cli: the checkout pins 1.4.0\n\
-             nothing left to do: each version named is in the checkout already, or its channel has left it\n\
+             nothing left to do: each version named is in the checkout already, its channel has left it, or a file of it is not there yet\n\
              headwater bump: 0 moved, 1 met, 0 not moved, 0 with a step by hand\n",
             &base[..12]
         )
@@ -345,7 +345,7 @@ fn made_again_binary_first_run_merges_nothing() {
     assert_eq!(
         String::from_utf8(out.stdout).unwrap(),
         "met pkg:npm/acme-cli: the checkout pins 1.3.0\n\
-         nothing left to do: each version named is in the checkout already, or its channel has left it\n\
+         nothing left to do: each version named is in the checkout already, its channel has left it, or a file of it is not there yet\n\
          headwater bump: 0 moved, 1 met, 0 not moved, 0 with a step by hand\n"
     );
     assert_eq!(out.status.code(), Some(4));

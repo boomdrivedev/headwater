@@ -19,11 +19,19 @@
 //! On a branch, a release that is not the head is named not moved.
 //!
 //! A dependency has nothing left to do where the checkout pins its version
-//! or a newer one, where its channel moved back from the version, or where
-//! its branch is at another commit ([`Planned::nothing_left`]). Such a one
+//! or a newer one, where its channel moved back from the version, where its
+//! branch is at another commit, or where a file that its move would name is
+//! not there yet ([`Planned::nothing_left`]). Such a one
 //! holds back no other, and a bump of such ones alone exits 4. A version
 //! named that the pin has not reached and its timber channel never held is
 //! work for someone: where nothing moves, its dependency is named not moved.
+//!
+//! A timber channel moves to a version a few minutes before the version's
+//! files are there. In the first hour the plan names each file that a move
+//! would name ([`Plan::files`]), its caller asks for them, and a move with
+//! one that is not there does not run ([`Plan::with_files`]). A file that
+//! could not be asked for holds back nothing, since the lock is the better
+//! judge of it.
 //!
 //! Where the merge queue found the place in conflict with a revision of its
 //! base, the bump first merges that revision, with the base's copy of each
@@ -46,6 +54,7 @@ use std::process::{Command, Stdio};
 use headwater_core::check::Asked;
 use headwater_core::config::{CommitType, DependencyChannel};
 use headwater_core::host_steps::steps_named;
+use headwater_core::release_files::{self, FileAnswer, FileAnswers};
 use headwater_core::seams::{ComponentNotes, NotesAnswer};
 use headwater_core::{
     describe_moves, read_repository, Dependency, Identity, Order, Pin, Reading, Rules, TagScheme,
@@ -228,6 +237,9 @@ pub enum Verdict {
         channel: DependencyChannel,
         head: String,
     },
+    /// Nothing: each of these files, which its move would name, is not there
+    /// yet.
+    NotYet { files: Vec<String> },
     /// Nothing, and why the bump cannot move it.
     Cannot(String),
 }
@@ -235,7 +247,8 @@ pub enum Verdict {
 /// One dependency the bump takes: its identity and name, its pin in the
 /// checkout where known, the release it moves to, one that the parameters
 /// name, the version rules it is ordered by, the steps by hand to that
-/// release, what it does, and the type of the commit its move makes.
+/// release, what it does, the files to ask for before it does, and the type
+/// of the commit its move makes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Planned {
     pub identity: Identity,
@@ -245,6 +258,9 @@ pub struct Planned {
     pub rules: Rules,
     pub steps: Steps,
     pub verdict: Verdict,
+    /// The address of each file that its move would name, where its timber
+    /// channel moved to the version less than an hour ago.
+    pub files: Vec<String>,
     pub commit: CommitType,
 }
 
@@ -272,6 +288,10 @@ impl Planned {
             Verdict::MovedOn { channel, head } => Some(format!(
                 "its dependency channel, {channel}, has its head at {head} now"
             )),
+            Verdict::NotYet { files } => {
+                let are = if files.len() == 1 { "is" } else { "are" };
+                Some(format!("{} {are} not there yet", files.join(" and ")))
+            }
             Verdict::Move(_) | Verdict::Cannot(_) => None,
         }
     }
@@ -296,6 +316,31 @@ impl Plan {
     /// Whether nothing is left to do for any dependency.
     pub fn nothing_left(&self) -> bool {
         self.planned.iter().all(|p| p.nothing_left().is_some())
+    }
+
+    /// Each file to ask for before the plan is run, once, in order.
+    pub fn files(&self) -> Vec<String> {
+        let mut files: Vec<String> = Vec::new();
+        for file in self.planned.iter().flat_map(|p| &p.files) {
+            if !files.contains(file) {
+                files.push(file.clone());
+            }
+        }
+        files
+    }
+
+    /// The plan where `answers` are what was said of its files: a dependency
+    /// of which one is not there does not move.
+    pub fn with_files(mut self, answers: &FileAnswers) -> Plan {
+        for planned in &mut self.planned {
+            let not_there =
+                |file: &&String| matches!(answers.get(*file), Some(FileAnswer::NotThere(_)));
+            let files: Vec<String> = planned.files.iter().filter(not_there).cloned().collect();
+            if matches!(planned.verdict, Verdict::Move(_)) && !files.is_empty() {
+                planned.verdict = Verdict::NotYet { files };
+            }
+        }
+        self
     }
 }
 
@@ -398,14 +443,15 @@ fn reached(rules: Rules, pin: &str, release: &Release) -> bool {
 /// The head of a dependency's channel, as its channel answered: a timber
 /// channel's version or a branch's commit; or why the channel was not
 /// reached. Beside a timber channel's, the version that each of its moves
-/// brought it to, oldest move first, and the notes of each version of its
-/// component.
+/// brought it to, oldest move first, when it last moved to each, in
+/// RFC 3339, and the notes of each version of its component.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Head {
     pub identity: Identity,
     pub channel: DependencyChannel,
     pub head: Result<Option<String>, String>,
     pub moves: Vec<String>,
+    pub moved_at: BTreeMap<String, String>,
     pub notes: ComponentNotes,
 }
 
@@ -417,13 +463,14 @@ pub struct Head {
 /// any other moves to the newest of its releases. Its moves are spelled
 /// from the checkout's declarations, as its capture spelled them. A
 /// dependency's pin and rules are the reading's: one on a branch is at the
-/// commit its locks record, under no rules.
-pub fn plan(params: &Params, reading: &Reading, heads: &[Head]) -> Plan {
+/// commit its locks record, under no rules. `now`, in RFC 3339, decides
+/// whether the files of a move are to be asked for.
+pub fn plan(params: &Params, reading: &Reading, heads: &[Head], now: &str) -> Plan {
     let planned = named(params, reading)
         .into_iter()
         .map(|named| {
             let head = heads.iter().find(|h| &h.identity == named.identity);
-            planned(&named, reading, head)
+            planned(&named, reading, head, now)
         })
         .collect();
     Plan { planned }
@@ -437,7 +484,7 @@ struct Settled {
     verdict: Verdict,
 }
 
-fn planned(named: &Named, reading: &Reading, head: Option<&Head>) -> Planned {
+fn planned(named: &Named, reading: &Reading, head: Option<&Head>, now: &str) -> Planned {
     let Named {
         identity,
         dependency,
@@ -473,6 +520,12 @@ fn planned(named: &Named, reading: &Reading, head: Option<&Head>) -> Planned {
             }
         }
     };
+    let files = match (&settled.verdict, dependency, head) {
+        (Verdict::Move(_), Some(dependency), Some(head)) => {
+            files(dependency, &settled.version, rules, head, now)
+        }
+        _ => vec![],
+    };
     Planned {
         identity: identity.clone(),
         name,
@@ -481,8 +534,29 @@ fn planned(named: &Named, reading: &Reading, head: Option<&Head>) -> Planned {
         rules,
         steps: settled.steps,
         verdict: settled.verdict,
+        files,
         commit: reading.config.commit_type(identity),
     }
+}
+
+/// The files to ask for before `dependency` moves to `version`, which the
+/// channel of `head` holds: none of a branch, whose head gives no moment.
+fn files(
+    dependency: &Dependency,
+    version: &str,
+    rules: Rules,
+    head: &Head,
+    now: &str,
+) -> Vec<String> {
+    // The channel may spell the version otherwise than the parameters.
+    let moved_at = head
+        .moved_at
+        .iter()
+        .filter(|(held, _)| rules.order(held, version) == Order::Same)
+        .map(|(_, at)| at.as_str())
+        .max();
+    let tags = [dependency.tag_scheme().tag_of(version)];
+    release_files::to_ask(&dependency.declarations, version, &tags, moved_at, now)
 }
 
 /// What the bump does for `dependency`, on no channel and pinned at `pin`,
@@ -750,8 +824,9 @@ pub enum End {
     },
     /// The checkout pins its release or newer.
     Met,
-    /// Left where it is, since its channel has left its release, in the
-    /// words of [`Planned::nothing_left`]: nothing is left to do for it.
+    /// Left where it is, since its channel has left its release or a file of
+    /// it is not there yet, in the words of [`Planned::nothing_left`]:
+    /// nothing is left to do for it.
     Out(String),
     /// Not moved, and why.
     NotMoved(String),
@@ -823,9 +898,13 @@ impl Ended {
                     )
                 }
                 End::Met => format!("met {identity}: {}", pinned(planned)),
-                End::Out(why) => format!(
-                    "not moved {identity} {version}: {why}, so nothing is left to do for it"
-                ),
+                End::Out(why) => {
+                    let so = match planned.verdict {
+                        Verdict::NotYet { .. } => "its pin stays, and a later bump moves it",
+                        _ => "nothing is left to do for it",
+                    };
+                    format!("not moved {identity} {version}: {why}, so {so}")
+                }
                 End::NotMoved(why) => format!("not moved {identity} {version}: {why}"),
             });
             if let End::Moved {
@@ -855,7 +934,7 @@ impl Ended {
         }
         if self.exit() == NOTHING_LEFT {
             lines.push(
-                "nothing left to do: each version named is in the checkout already, or its channel has left it"
+                "nothing left to do: each version named is in the checkout already, its channel has left it, or a file of it is not there yet"
                     .to_string(),
             );
         }
@@ -1172,9 +1251,10 @@ pub fn run(plan: &Plan, checkout: &Path, out: &mut dyn Write) -> Ended {
         .map(|planned| {
             let end = match (&planned.verdict, &unrestored) {
                 (Verdict::Met, _) => End::Met,
-                (Verdict::MovedBack { .. } | Verdict::MovedOn { .. }, _) => {
-                    End::Out(planned.nothing_left().unwrap_or_default())
-                }
+                (
+                    Verdict::MovedBack { .. } | Verdict::MovedOn { .. } | Verdict::NotYet { .. },
+                    _,
+                ) => End::Out(planned.nothing_left().unwrap_or_default()),
                 (Verdict::Cannot(why), _) => End::NotMoved(why.clone()),
                 (Verdict::Move(_), Some(why)) => End::NotMoved(format!(
                     "the tracked files were not restored after an earlier move: {why}"
@@ -1392,6 +1472,7 @@ mod tests {
                         rules: Rules::Semver,
                         steps: Steps::None,
                         verdict: Verdict::Met,
+                        files: vec![],
                         commit,
                     };
                     let subject = move_subject(&planned);

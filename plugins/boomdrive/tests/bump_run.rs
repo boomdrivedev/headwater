@@ -4,6 +4,7 @@
 //! pins with `sed`, since the watch list spells no move of its own and no
 //! test reaches the network.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Command;
 
@@ -11,8 +12,12 @@ use headwater_boomdrive::bump::{
     plan, run, take_in, End, Ended, Head, Params, Plan, Planned, Steps, Stopped, Verdict,
 };
 use headwater_core::config::DependencyChannel;
+use headwater_core::release_files::FileAnswer;
 use headwater_core::seams::{ComponentNotes, NotesAnswer};
 use headwater_core::{read_repository, CommitType, Identity, Rules};
+
+/// The time of each plan here.
+const NOW: &str = "2026-12-24T09:02:00Z";
 
 const WATCH: &str = ".config/headwater-watch.toml";
 
@@ -73,6 +78,7 @@ fn planned(id: &str, pin: &str, version: &str, moves: Vec<String>) -> Planned {
         rules: Rules::Semver,
         steps: Steps::None,
         verdict: Verdict::Move(moves),
+        files: vec![],
         commit: CommitType::Chore,
     }
 }
@@ -410,6 +416,7 @@ fn schemas_plan() -> Plan {
             rules: Rules::None,
             steps: Steps::None,
             verdict: Verdict::Move(vec!["cp prepared.lock devenv.lock".into()]),
+            files: vec![],
             commit: CommitType::Chore,
         }],
     }
@@ -609,7 +616,7 @@ fn timber_at_once_commit_opens_with_the_entrys_type() {
         r#"[{"identity": "pkg:github/boomdrivedev/flume", "version": "0.57.0", "host-steps": "none"}]"#,
     )
     .unwrap();
-    let mut plan = plan(&params, &read_repository(path), &[]);
+    let mut plan = plan(&params, &read_repository(path), &[], NOW);
     plan.planned[0].verdict = Verdict::Move(vec![FLUME_MOVE.into()]);
     let ended = run(&plan, path, &mut Vec::new());
     assert_eq!(ends(&ended), vec![&moved(vec![FLUME_MOVE.into()])]);
@@ -814,7 +821,7 @@ fn launch(releases: &[(&str, &str)]) -> Params {
 /// The plan of `releases` over the checkout, each tool that is not met given
 /// its move from the checkout's pin, which the watch list does not spell.
 fn plan_tools(path: &Path, releases: &[(&str, &str)], heads: &[Head]) -> Plan {
-    let mut plan = plan(&launch(releases), &read_repository(path), heads);
+    let mut plan = plan(&launch(releases), &read_repository(path), heads, NOW);
     for planned in &mut plan.planned {
         match &planned.verdict {
             Verdict::Met => {}
@@ -1238,6 +1245,7 @@ fn made_again_moves_to_the_version_named() {
                 .collect(),
             refused: vec![],
         },
+        moved_at: BTreeMap::new(),
         moves,
     };
     let plan = plan_tools(path, &[("forge", "1.5.0")], &[stable]);
@@ -1307,4 +1315,96 @@ fn made_again_twice_keeps_every_commit() {
             &["merge-base", "--is-ancestor", commit.trim(), "HEAD"],
         );
     }
+}
+
+/// `flake.nix` and `flake.lock` that take cli's source and its file for
+/// `x86_64-linux` at `v<version>`.
+fn cli_flake(version: &str) -> (String, String) {
+    let file = cli_file(version);
+    let nix = format!(
+        "{{\n  inputs = {{\n    cli.url = \"github:acme/cli/v{version}\";\n    cli-x86_64-linux = {{\n      url = \"{file}\";\n      flake = false;\n    }};\n  }};\n}}\n"
+    );
+    let lock = serde_json::json!({
+        "nodes": {
+            "cli": {"original": {"type": "github", "owner": "acme", "repo": "cli", "ref": format!("v{version}")}},
+            "cli-x86_64-linux": {"flake": false, "original": {"type": "tarball", "url": file}},
+            "root": {"inputs": {"cli": "cli", "cli-x86_64-linux": "cli-x86_64-linux"}}
+        },
+        "root": "root",
+        "version": 7
+    });
+    (nix, lock.to_string())
+}
+
+fn cli_file(version: &str) -> String {
+    format!("https://github.com/acme/cli/releases/download/v{version}/cli-x86_64-linux.tar.gz")
+}
+
+/// The first run finds the file not there, and the next one, in the same
+/// checkout, finds it. The plan is the checkout's own, but that its lock is
+/// a prepared file copied in, in place of `nix`.
+#[test]
+fn not_yet_run_leaves_every_line_and_the_next_try_moves_it() {
+    let dir = checkout();
+    let path = dir.path();
+    let (nix, lock) = cli_flake("1.2.3");
+    std::fs::write(path.join("flake.nix"), &nix).unwrap();
+    std::fs::write(path.join("flake.lock"), &lock).unwrap();
+    std::fs::write(
+        path.join(".config/headwater.toml"),
+        "[[timber]]\nidentities = [\"pkg:github/acme/cli\"]\nchannel = \"stable\"\n",
+    )
+    .unwrap();
+    git(path, &["add", "."]);
+    git(path, &["commit", "-q", "-m", "chore: cli at v1.2.3"]);
+    let (moved_nix, moved_lock) = cli_flake("1.3.0");
+    std::fs::write(path.join("prepared.lock"), &moved_lock).unwrap();
+    let held = || {
+        ["flake.nix", "flake.lock"].map(|file| std::fs::read_to_string(path.join(file)).unwrap())
+    };
+    let params = Params::read(
+        r#"[{"identity": "pkg:github/acme/cli", "version": "1.3.0", "host-steps": "none"}]"#,
+    )
+    .unwrap();
+    let stable = Head {
+        identity: Identity::github("acme", "cli"),
+        channel: DependencyChannel::Timber {
+            channel: "stable".into(),
+            component: None,
+        },
+        head: Ok(Some("1.3.0".into())),
+        moves: vec!["1.3.0".into()],
+        moved_at: BTreeMap::from([("1.3.0".to_string(), "2026-12-24T09:00:00Z".to_string())]),
+        notes: ComponentNotes {
+            versions: vec![("1.3.0".into(), NotesAnswer::WroteNothing)],
+            refused: vec![],
+        },
+    };
+    let bump = |answer: FileAnswer| {
+        let stable = std::slice::from_ref(&stable);
+        let plan = headwater_boomdrive::bump::plan(&params, &read_repository(path), stable, NOW);
+        assert_eq!(plan.files(), [cli_file("1.3.0")]);
+        let mut plan = plan.with_files(&BTreeMap::from([(cli_file("1.3.0"), answer)]));
+        if let Verdict::Move(moves) = &mut plan.planned[0].verdict {
+            for spelled in moves {
+                assert!(spelled.ends_with("nix flake lock"), "{spelled}");
+                *spelled = spelled.replace("nix flake lock", "cp prepared.lock flake.lock");
+            }
+        }
+        run(&plan, path, &mut Vec::new())
+    };
+
+    let before = head(path);
+    let ended = bump(FileAnswer::NotThere("HTTP 404".into()));
+    assert_eq!(ended.exit(), 4);
+    assert_eq!(held(), [nix, lock]);
+    assert_eq!(head(path), before);
+    assert_eq!(tracked_changes(path), "");
+
+    let ended = bump(FileAnswer::There);
+    assert_eq!(ended.exit(), 0, "{:?}", ended.lines());
+    assert_eq!(held(), [moved_nix, moved_lock]);
+    assert_eq!(parents(path, "HEAD"), [before.trim()]);
+    assert_eq!(subject(path), "chore(deps): bump cli from 1.2.3 to 1.3.0");
+    assert_eq!(tracked_changes(path), "");
 }
