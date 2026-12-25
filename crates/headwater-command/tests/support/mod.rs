@@ -1,13 +1,23 @@
-//! timber, as a test of the binary or of its code stands in for it: its
+//! The command line as a program; and timber, as a test of the binary or of its code stands in for it: its
 //! answer to the question `versions`, in the form of timber's protocol 8,
 //! and a serving process of the test's own on the socket of a state folder.
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixListener;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver};
 
 use serde_json::{json, Value};
+
+/// The command line as a program, the example `headwater`, which cargo
+/// builds in the folder beside the tests' own. Its build's name is a fixed
+/// one, so a commit builds no test again.
+pub fn program() -> PathBuf {
+    let tests = std::env::current_exe().unwrap();
+    let program = tests.ancestors().nth(2).unwrap().join("examples/headwater");
+    assert!(program.is_file(), "{} is not built", program.display());
+    program
+}
 
 /// timber's answer about boomdrivedev's repository `name`: its channel
 /// `stable`, moved to each of `moves` in turn from 1795000000 on, a second

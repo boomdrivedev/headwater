@@ -7,8 +7,8 @@
 use std::path::Path;
 use std::process::Command;
 
-use headwater::check::{check, json, text, Lookups};
-use headwater::scan::TimberDrive;
+use headwater_command::check::{check, json, text, Lookups};
+use headwater_command::scan::TimberDrive;
 use headwater_lookups::seams::Recorded;
 use headwater_lookups::timber::VersionsSource;
 use serde_json::Value;
@@ -304,7 +304,7 @@ fn binary_in(home: &Path, repo: &Path, args: &[&str]) -> std::process::Output {
     )
     .unwrap();
     std::os::unix::fs::symlink(git.trim(), bin.path().join("git")).unwrap();
-    Command::new(env!("CARGO_BIN_EXE_headwater"))
+    Command::new(support::program())
         .args(["check", "--repo"])
         .arg(repo)
         .args(args)

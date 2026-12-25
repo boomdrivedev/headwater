@@ -93,7 +93,7 @@ pub struct Findings {
     pub commit: Option<String>,
     /// Whether the checkout held changes its commit does not.
     pub uncommitted: bool,
-    /// The revision of headwater that made the findings (31).
+    /// The tree of the headwater that made the findings (31).
     pub headwater: String,
     /// Each tier the run scanned.
     pub tiers: Vec<TierFound>,

@@ -1,24 +1,24 @@
 $schema: 'https://moonrepo.dev/schemas/project.json'
 
 language: 'rust'
-dependsOn: [core, lookups, store, plugin-boomdrive]
+dependsOn: [command]
 
 tasks:
   format:
     command: 'cargo fmt -p headwater --check'
-    inputs: ['/crates/headwater/**/*', '/crates/headwater-core/**/*', '/crates/headwater-lookups/**/*', '/crates/headwater-store/**/*', '/schema/**/*', '/plugins/boomdrive/**/*', '/Cargo.toml', '/rust-toolchain.toml', '/.prototools']
+    inputs: ['/crates/headwater/**/*', '/crates/headwater-command/**/*', '/crates/headwater-core/**/*', '/crates/headwater-lookups/**/*', '/crates/headwater-store/**/*', '/schema/**/*', '/plugins/boomdrive/**/*', '/Cargo.toml', '/rust-toolchain.toml', '/.prototools']
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
   lint:
     command: 'cargo clippy -p headwater --all-targets -- -D warnings'
-    inputs: ['/crates/headwater/**/*', '/crates/headwater-core/**/*', '/crates/headwater-lookups/**/*', '/crates/headwater-store/**/*', '/schema/**/*', '/plugins/boomdrive/**/*', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.prototools', '/devenv.nix', '/devenv.lock']
+    inputs: ['/crates/headwater/**/*', '/crates/headwater-command/**/*', '/crates/headwater-core/**/*', '/crates/headwater-lookups/**/*', '/crates/headwater-store/**/*', '/schema/**/*', '/plugins/boomdrive/**/*', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.prototools', '/devenv.nix', '/devenv.lock']
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
   # A script, since moon passes a script no argument after `--`: it always runs
   # the whole suite.
   test:
     script: 'cargo test -p headwater'
-    inputs: ['/crates/headwater/**/*', '/crates/headwater-core/**/*', '/crates/headwater-lookups/**/*', '/crates/headwater-store/**/*', '/schema/**/*', '/plugins/boomdrive/**/*', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.prototools', '/devenv.nix', '/devenv.lock']
+    inputs: ['/crates/headwater/**/*', '/crates/headwater-command/**/*', '/crates/headwater-core/**/*', '/crates/headwater-lookups/**/*', '/crates/headwater-store/**/*', '/schema/**/*', '/plugins/boomdrive/**/*', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.prototools', '/devenv.nix', '/devenv.lock']
     tags: [check-fast]
     options: {runFromWorkspaceRoot: true}
   # Some of the tests, named after `--`. No gate runs it.

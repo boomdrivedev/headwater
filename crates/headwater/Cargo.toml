@@ -3,35 +3,18 @@ name = "headwater"
 edition.workspace = true
 license.workspace = true
 description = "Reports every release newer than what a repository pins, with upstream's notes and how big a step it is."
-build = "build.rs"
 
+# The program holds no test of its own, and Cargo would make an empty one.
 [[bin]]
 name = "headwater"
 path = "src/main.rs"
+test = false
 
 [dependencies]
-headwater-core = { path = "../headwater-core" }
-headwater-lookups = { path = "../headwater-lookups" }
-headwater-store = { path = "../headwater-store" }
-headwater-boomdrive = { path = "../../plugins/boomdrive" }
-clap.workspace = true
-serde.workspace = true
-serde_json.workspace = true
-time.workspace = true
-# The failure a capture run names a checkout by, in the capture contract;
-# its tests check an adapter's configuration against its schema with it,
-# as millpond does.
-weir-capture.workspace = true
+headwater-command = { path = "../headwater-command" }
 
-[dev-dependencies]
-tempfile.workspace = true
-# A test's hold on the drive's store, which a command finds held.
-tokio.workspace = true
-tokio-util.workspace = true
-weir-pack.workspace = true
-
-[lib]
-doctest = false
+[build-dependencies]
+weir-git-tree.workspace = true
 
 [lints]
 workspace = true
