@@ -28,8 +28,8 @@ it does not define, leaves out a `[[timber]]` entry's `channel` or a
 `[[git]]` entry's `branch`, names a tier `default`, names an identity
 that is not a Package URL without a version, names one identity outright
 in two `[[timber]]` or `[[git]]` entries or gives one prefix in two, or
-gives a cadence that is not a whole number and one unit, or is under an
-hour (C.1, C.7; `dependency-channel`).
+gives a cadence that is not a whole number of hours, days or weeks (C.1,
+C.7; `dependency-channel`).
 
 #### Scenario: An identity with a version
 
@@ -39,7 +39,7 @@ hour (C.1, C.7; `dependency-channel`).
 #### Scenario: A cadence in words
 
 - **WHEN** the tier `favorites` gives the cadence `weekly`
-- **THEN** the file is refused, naming `[tiers.favorites]` and `cadence`, and saying that `weekly` is not a whole number and one unit
+- **THEN** the file is refused, naming `favorites` and saying its cadence is not a whole number of hours, days or weeks
 
 #### Scenario: One producer named on two channels
 
@@ -128,24 +128,17 @@ file, read as no file with the reason naming it (51, 67, C.7).
 - **WHEN** `[binding] dependency_descriptions` names `devenv` alone
 - **THEN** the devenv description is bound, and no other is read
 
-### Requirement: A cadence is a whole number and one unit
+### Requirement: A cadence is a whole number of hours, days or weeks
 
-Each cadence, the default tier's among them, SHALL be a text that holds
-a whole number and one unit, `s`, `m`, `h`, `d` or `w`, for seconds,
-minutes, hours, days or weeks, and SHALL be read as that long a time. A
-day is 24 hours. The least cadence SHALL be one hour, and there SHALL be
-no greatest (C.7; vocabulary: cadence;
-`a-length-of-time-is-a-whole-number-and-one-unit`).
+Each cadence, the default tier's among them, SHALL be spelt as a whole
+number greater than nought followed by `h` for hours, `d` for days or
+`w` for weeks, and SHALL be read as that long a time (C.7; vocabulary:
+cadence).
 
 #### Scenario: Three spellings
 
 - **WHEN** the tiers `hourly`, `favorites` and `slow` give the cadences `12h`, `1d` and `2w`
 - **THEN** they are read as twelve hours, one day and fourteen days
-
-#### Scenario: Minutes and seconds
-
-- **WHEN** two tiers give the cadences `90m` and `3600s`
-- **THEN** they are read as ninety minutes and one hour
 
 ### Requirement: A git entry names a branch
 
@@ -254,30 +247,3 @@ an entry's `commit` is none of `fix`, `feat` and `chore` (C.1, C.7).
 
 - **WHEN** a `[[git]]` entry gives `commit = "fix!"`
 - **THEN** the file is refused, naming `fix!`, `fix`, `feat` and `chore`
-
-### Requirement: A cadence's refusal says what to write
-
-The refusal of a cadence SHALL name the file, the table and the key,
-`cadence`, and SHALL say what is wrong with the value and what to write
-in its place. For a cadence under the least, it SHALL name the least
-(`a-length-of-time-is-a-whole-number-and-one-unit`).
-
-#### Scenario: Several parts
-
-- **WHEN** the tier `slow` gives the cadence `1d12h`
-- **THEN** the file is refused, naming `[tiers.slow]` and `cadence`, and saying to write `36h`
-
-#### Scenario: A bare number
-
-- **WHEN** `[default]` gives `cadence = 7`
-- **THEN** the file is refused, naming `[default]` and `cadence`, saying that `7` has no unit, and giving `7d` in quotes among what to write
-
-#### Scenario: Under the least
-
-- **WHEN** the tier `favorites` gives the cadence `30m`
-- **THEN** the file is refused, naming the least time, `1h`
-
-#### Scenario: Neither a text nor a number
-
-- **WHEN** the tier `favorites` gives `cadence = true`
-- **THEN** the file is refused, naming `[tiers.favorites]` and `cadence`, and saying to write a length of time in quotes, such as `"1d"`
