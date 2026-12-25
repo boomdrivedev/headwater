@@ -31,17 +31,10 @@ version, and nothing SHALL read that as headwater's version.
 `headwater --version` and `headwater -V` SHALL print one line,
 `headwater <version>, tree <id>, built by <compiler> for <target>`, and
 exit 0. `<version>` SHALL be the one that `headwater.version` gives in the
-folder of the executable, read as headwater runs and through every link to
-it; where that file is missing, or holds anything but one line of a SemVer
-version with no `v` and no build metadata, the line SHALL be `headwater
-tree <id>, built by <compiler> for <target>`. `<id>` SHALL be the tree id
-that `HEADWATER_TREE` gives the build, where that is not empty, else the id
-that git gives the tracked files of the build's checkout as they are on
-disk, else `unknown`. `<compiler>` SHALL be what the build's `rustc -V`
-prints, and `<target>` the build's target. The program itself SHALL hold no
-version and no commit
-(`a-tool-reads-its-version-from-the-package-that-installed-it@b5f5efd2b1db`,
-`a-build-names-its-revision-and-takes-nothing-from-outside-its-tree@5c6e63569279`).
+folder of the executable, read as headwater runs and through every link;
+where none is given the line SHALL be `headwater tree <id>, built by
+<compiler> for <target>`
+(`a-tool-reads-its-version-from-the-package-that-installed-it@b5f5efd2b1db`).
 
 #### Scenario: The version line
 
@@ -62,6 +55,14 @@ version and no commit
 
 - **WHEN** `headwater -V` runs
 - **THEN** it prints the line that `headwater --version` prints
+
+### Requirement: A build is named by its checkout's tree
+
+The tree id of a build SHALL be the one that `HEADWATER_TREE` gives it,
+where that is not empty, else the id that git gives the tracked files of
+its checkout as they are on disk, else `unknown`. The program SHALL hold no
+version and no commit
+(`a-build-names-its-revision-and-takes-nothing-from-outside-its-tree@5c6e63569279`).
 
 #### Scenario: Two commits of the same files
 
