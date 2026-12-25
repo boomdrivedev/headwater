@@ -25,7 +25,8 @@ headwater's default rules spell a condition in a long form that no other file wi
 - headwater reads the moment of a channel's move as text in UTC beside a number of seconds, since timber's next protocol prints it so. The two compare as one moment.
 - An `error` of timber that is no object is an error of no known form, whatever stands beside it.
 - An event is held to its version before it is written, so a property that the version lacks is refused, and never dropped.
-- `headwater bump` is refused, at exit 2, where `.config/headwater.toml` or a declaration that it rests on cannot be read. It said nothing of it before, and could move a tool past its channel.
+- `headwater bump` is refused, at exit 2, where `.config/headwater.toml` cannot be read. It said nothing of it before, and could move a tool past its channel.
+- `headwater bump` does not move a dependency that an unread declaration may declare, at exit 1, and moves every other. It names each other unread declaration of a type that it moves, and takes no move that leaves unread what was read before it.
 - headwater takes the weir that holds the two readers. That weir asks for the names of the events that a store commits, in place of version numbers.
 - The site shows the new forms.
 
@@ -42,7 +43,7 @@ None.
 - `scan-report`: the JSON gives a tier's cadence in seconds.
 - `timber-lookup`: an error of timber, and the moment of a move, are read in both forms.
 - `drive-store`: headwater lists the events that it commits by name, and holds each whole to its version before it writes it.
-- `release-bumps`: a bump that rests on what cannot be read is refused.
+- `release-bumps`: a bump is refused where its binding cannot be read, and says of each declaration that it cannot read what that keeps back.
 
 ## Out of scope
 

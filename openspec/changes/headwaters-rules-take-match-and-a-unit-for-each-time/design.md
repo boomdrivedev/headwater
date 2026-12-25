@@ -159,27 +159,36 @@ A head in one form and a move in the other are then equal where they are one mom
 
 *Not taken:* a comparison of the JSON before and after the read. It says the same with a second rule of our own.
 
-### 8. A bump is refused where what it rests on is unread
+### 8. An unread binding refuses a bump, and an unread declaration keeps its dependency
 
-A bump goes by its binding, which names the channel that a dependency follows, and by every declaration of a dependency that it moves, whose oldest pin is the dependency's. `read_repository` passes over what it cannot read, for a scan to report. A bump that did so would move a pin past its channel, or leave one of its pins behind. So `headwater_boomdrive::bump::read` gives a bump its reading, or refuses it:
+A bump goes by its binding, which names the channel that a dependency follows, and by every declaration of a dependency that it moves, whose oldest pin is the dependency's. `read_repository` passes over what it cannot read, for a scan to report. A bump that did so would move a pin past its channel, or leave one of its pins behind.
 
-| Left unread | A bump rests on it |
+**The binding.** `headwater_boomdrive::bump::read` gives a bump its reading, or refuses the whole of it, since no channel is then known. The refusal is that of `check`: exit 2, on the bump's own line `refused`, with the file, the table and the key, nothing moved and no channel asked. The kind's prompt for exit 2 sends it to the drive's ops already. The file is missing only where nothing stands at its path. A link to nothing there, or at `.config`, is refused, since what it named may hold a channel.
+
+**A declaration.** `may_declare` says whether an unread declaration may be one of a dependency named:
+
+| Left unread | It may declare the dependency |
 |---|---|
-| `.config/headwater.toml`, refused or no text | always |
-| a whole file: a `package.json`, `Cargo.toml`, `pyproject.toml`, `go.mod`, `mise.toml`, `flake.lock`, `devenv.lock` or the watch list, that does not parse or whose entries are passed over | where the file can declare the Package URL type of a dependency named: `mise.toml` and the watch list any, each other its ecosystem's own, and `github` beside it for npm, Python and Cargo |
-| one declaration whose address names a repository | where that is the repository of a dependency named |
-| one declaration with no address, or one that names no repository, such as `catalog:` | where its entry has the name of a dependency named |
-| a line with no entry and no address, such as `FROM $BASE` | never: nothing says what it declares. `check` still fails on it |
+| a whole file: a `package.json`, `Cargo.toml`, `pyproject.toml`, `go.mod`, `mise.toml`, `flake.lock`, `devenv.lock` or the watch list, that does not parse or whose entries are passed over | where the file can declare its Package URL type: `mise.toml` and the watch list any, each other its ecosystem's own, and `github` beside it for npm, Python and Cargo |
+| one declaration whose address names a repository | where that is the dependency's |
+| one declaration with no address, or one that names no repository, such as `catalog:` | where its entry has the dependency's name, Python's names compared as Python does |
+| a line with no entry and no address, such as `FROM $BASE` | never: nothing says what it declares |
 
-The refusal is that of `check`: exit 2, on the bump's own line `refused`, nothing moved and no channel asked. For the binding its words are the file, the table and the key, as `check` gives them, and for a declaration its place, the dependency that it may declare and the reason. The whole bump is refused, and not one dependency of it, since the bump is one change. The kind's prompt for exit 2 sends it to the drive's ops already.
+That dependency alone is not moved, with each such place and its reason in its line, at exit 1, as any other that could not be moved. No channel is asked about it. Every other dependency of the bump goes on, and the agent that exit 1 brings moves this one by hand or stops short. So no second pin is left behind in silence, and one entry never costs a day's bump.
+
+**What `may_declare` cannot tell.** An entry can hold a dependency under another name, and an address can name no repository that headwater can tell. So the bump prints each other declaration that the reading gives as unread, one line each, where it can declare the type of a dependency named: `unread package.json#/dependencies/left-pad (npm): <reason>`. The lines stand before the bump's report and change no exit.
+
+**After the moves.** A dependency's move is none where something is unread that was read before it. `newly_unread` compares the two readings. What was unread all along is known by its entry, or by its file and its reason, since a move can shift a line and a lock can name a node anew. The binding is read again too.
+
+This speaks of what the reading gives as unread. What the reading itself passes over with nothing said, such as a `mise.toml` with no rights, is the same for a scan and a check, and is no part of this change.
+
+On a clone of boomdrive-cloud's main at `14df96a7da`, a bump of all 56 of its dependencies ends at exit 1 with none moved and 62 lines `unread`. The program at main, `33a74a4e`, ends the same way with no such line. 33 of the 56 are named for an entry at `catalog:`. Of those, 31 ran a move at the root before and failed, and two had an unknown pin. The other 23 end as they did. Both runs had an `npm` that writes the version into the root's `package.json` and nothing else, so no run asked a registry.
 
 The reading comes after the base's revision is merged, where Flume names one, since that revision can hold the mended file. The merge then stays on the branch.
 
-After its moves, a dependency's checkout is read by the same function, so a move that leaves such a file unread is no move, and its files are restored.
-
 `headwater bump` takes no `--json`: its answer is text at every end, and this change gives it none. `scan`, `capture` and `check` read as before.
 
-*Not taken:* a refusal for any unread declaration, as `check` fails for. One line `FROM $BASE` would then stop every bump of its repository for good. *Not taken:* the dependency named not moved, at exit 1. The kind's agent then moves it by hand, past a channel that no one could read.
+*Not taken:* the whole bump refused for a declaration. In a repository that declares its packages at `catalog:`, that would stop every bump that gathers one of them with others. *Not taken:* a refusal for any unread declaration, as `check` fails for. One line `FROM $BASE` would then stop every bump of its repository for good. *Not taken:* the bump going on with an unread binding, each dependency at exit 1. The kind's agent would then move it by hand, past a channel that no one could read.
 
 ## Who writes and who reads each form
 
