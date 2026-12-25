@@ -85,6 +85,10 @@ pub struct ChannelHeld {
     /// bump's alone: no answer of the check gives them.
     #[serde(skip)]
     pub moves: Vec<String>,
+    /// When the channel last moved to each version that it held, in
+    /// RFC 3339. The bump's alone, as the moves are.
+    #[serde(skip)]
+    pub moved_at: BTreeMap<String, String>,
     /// The bump's alone, as the moves are.
     #[serde(skip)]
     pub notes: ComponentNotes,
@@ -175,6 +179,7 @@ impl ChannelAnswers {
             Err(why) => ChannelAnswer::Unreached(why),
             Ok(ChannelAnswered::Timber(held)) => ChannelAnswer::Held(ChannelHeld {
                 moves: vec![],
+                moved_at: BTreeMap::new(),
                 notes: ComponentNotes::default(),
                 ..held.clone()
             }),
@@ -220,6 +225,19 @@ impl ChannelAnswers {
         match self.of(identity, channel) {
             Ok(ChannelAnswered::Timber(held)) => held.moves.clone(),
             Ok(ChannelAnswered::Branch(_)) | Err(_) => vec![],
+        }
+    }
+
+    /// When `channel` last moved to each version for `identity`, in
+    /// RFC 3339: none of a branch, or of a channel that was not reached.
+    pub fn moved_at(
+        &self,
+        identity: &Identity,
+        channel: &DependencyChannel,
+    ) -> BTreeMap<String, String> {
+        match self.of(identity, channel) {
+            Ok(ChannelAnswered::Timber(held)) => held.moved_at.clone(),
+            Ok(ChannelAnswered::Branch(_)) | Err(_) => BTreeMap::new(),
         }
     }
 

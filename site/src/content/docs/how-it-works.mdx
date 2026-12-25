@@ -47,7 +47,8 @@ binds in `[binding] dependency_descriptions`; with none named, each
 description that recognises a file the checkout tracks reads it. The
 `devenv` description reads `devenv.lock` as `nix-flake` reads
 `flake.lock`, each input of its root one declaration, and takes its
-claims from the lines of `devenv.yaml` that give the input's URL. It
+claims from the lines of `devenv.yaml` that give the input's URL. Both read
+[a tool's file by its address](#a-tools-file-is-a-pin-of-the-tool). It
 evaluates no Nix. weir's `devenv.yaml` gives the schema sets' URL on
 line 15:
 
@@ -380,7 +381,34 @@ moves from `v0.97.2` to 0.97.5 by
 sed -i.orig -E -e '42s#([/=])v0\.97\.2([^A-Za-z0-9._@+-]|$)#\1v0.97.5\2#' flake.nix && rm flake.nix.orig && nix flake lock
 ```
 
-A tool's archive input on timber's registry is a pin of the tool.
+### A tool's file is a pin of the tool
+
+A flake or a `devenv.yaml` can take a tool as a file that the tool's release
+built, an archive or a program alone. headwater reads the file's address in
+two forms, and takes the tool and its version from it. On `github.com`, it
+is a file of a release, by any name:
+
+```text
+https://github.com/<owner>/<repo>/releases/download/<tag>/<file>
+https://github.com/acme/cli/releases/download/v1.2.3/cli-1.2.3-x86_64-linux.tar.gz
+```
+
+On any other host, as timber's registry, the file's name begins with the
+repository's:
+
+```text
+https://<registry>/<owner>/<repo>/<tag>/<repo>-…
+https://registry.timber.dev/acme/main/acme/cli/v1.2.3/cli-x86_64-linux.tar.gz
+```
+
+Both are pins of `pkg:github/acme/cli` at `1.2.3`. Where the file's name
+holds the version, it moves with the tag. acme/web-app names the first on
+line 12 of its `flake.nix`, and it moves to `v1.3.0` by
+
+```sh
+sed -i.orig -E -e '12s#([/=])v1\.2\.3/cli-1\.2\.3-x86_64-linux\.tar\.gz([^A-Za-z0-9._@+-]|$)#\1v1.3.0/cli-1.3.0-x86_64-linux.tar.gz\2#' flake.nix && rm flake.nix.orig && nix flake lock
+```
+
 Boomdrive's flake takes flume's command line for `aarch64-darwin` as
 the archive flume's merge checks built, its address on line 44 of
 `flake.nix`:
@@ -403,9 +431,8 @@ and its `flake.lock` holds the input's node:
 ```
 
 An input the lock records as `flake: false`, of type `tarball` or
-`file`, at an `https` address whose path ends
-`/<owner>/<repo>/<tag>/<repo>-…`, its tag spelling a version, is a
-declaration of `pkg:github/<owner>/<repo>`. So headwater declares
+`file`, at an `https` address of either form, its tag spelling a version,
+is a declaration of `pkg:github/<owner>/<repo>`. So headwater declares
 `pkg:github/boomdrivedev/flume` at
 `flake.lock#/nodes/flume-aarch64-darwin`, pinned at `0.56.0`, under the
 label `flume-aarch64-darwin`, with the claim `flake.nix:44` and no
@@ -444,14 +471,11 @@ component = "boomdrive"
 So headwater declares `pkg:github/boomdrivedev/boomdrive-cloud` at
 `flake.lock#/nodes/boomdrive-aarch64-darwin`, pinned at `1.4.0` under
 the tag scheme `boomdrive-v`, held to `stable` of `boomdrive`. Under a
-binding that names no such component, the input is unread.
+binding that names no such component, the input is unread. On GitHub, the
+tag names the component: a file at the tag `agent-v1.2.3` of acme/cli reads
+only where the entry names the component `agent`.
 
-Any other input not on GitHub is unread, naming its type, and the
-`devenv` description reads no archive input. A GitHub release's file,
-`https://github.com/acme/cli/releases/download/v1.2.3/cli-x86_64-linux.tar.gz`,
-is among them: its last four parts name the repository `download`,
-which no entry names, and its file is named for no repository or
-component of it.
+Any other input not on GitHub is unread, naming its type.
 
 An input on a branch moves to the branch's head, a commit. Where it
 names a revision, the same edit carries its claims from that revision
@@ -577,14 +601,14 @@ says that `stable` never held it, and exits 1 for someone to look. It does so
 too where an older version that the launch names is in the checkout already.
 
 A bump can find that its work is over before it starts. It then moves
-nothing, commits nothing and exits 4, in each of three cases. The first is
+nothing, commits nothing and exits 4, in each of four cases. The first is
 a pin that is there already, since no pin goes back. Where the checkout pins
 forge at 1.5.0, or past it, the launch for 1.5.0 asks timber nothing,
 wherever `stable` is:
 
 ```text
 met pkg:github/acme/forge: the checkout pins 1.5.0
-nothing left to do: each version named is in the checkout already, or its channel has left it
+nothing left to do: each version named is in the checkout already, its channel has left it, or a file of it is not there yet
 headwater bump: 0 moved, 1 met, 0 not moved, 0 with a step by hand
 ```
 
@@ -594,7 +618,7 @@ has moved on to a newer one since. Here `stable` went from 1.5.0 back to
 
 ```text
 not moved pkg:github/acme/forge 1.5.0: its dependency channel, timber stable, moved back from 1.5.0 to 1.4.2, so nothing is left to do for it
-nothing left to do: each version named is in the checkout already, or its channel has left it
+nothing left to do: each version named is in the checkout already, its channel has left it, or a file of it is not there yet
 headwater bump: 0 moved, 0 met, 1 not moved, 0 with a step by hand
 ```
 
@@ -605,9 +629,33 @@ branch `stable`, and the launch names `1a77e0c`:
 
 ```text
 not moved pkg:github/acme/schemas 1a77e0c4d2b3f6a7e8c9d0b1a2f3e4d5c6b7a8f9: its dependency channel, branch stable, has its head at c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00 now, so nothing is left to do for it
-nothing left to do: each version named is in the checkout already, or its channel has left it
+nothing left to do: each version named is in the checkout already, its channel has left it, or a file of it is not there yet
 headwater bump: 0 moved, 0 met, 1 not moved, 0 with a step by hand
 ```
+
+The fourth is a version whose file is not there yet. A channel moves to a
+version a few minutes before the version's files are on the tool's GitHub
+release or on timber's registry. In the first hour after the channel moved,
+the bump asks for each file that its move would name, before any move runs,
+and moves none of the tool's inputs where one answers 404:
+
+```text
+not moved pkg:github/acme/cli 1.3.0: https://github.com/acme/cli/releases/download/v1.3.0/cli-1.3.0-x86_64-linux.tar.gz is not there yet, so its pin stays, and a later bump moves it
+nothing left to do: each version named is in the checkout already, its channel has left it, or a file of it is not there yet
+headwater bump: 0 moved, 0 met, 1 not moved, 0 with a step by hand
+```
+
+A file that it cannot ask for, as where the network is down, holds back
+nothing: `nix flake lock` fetches the file, and says what is wrong.
+
+A scan asks for the files too, in the same hour, and gives each that is not
+shown to be there under its release:
+
+```text
+      not there yet: https://github.com/acme/cli/releases/download/v1.3.0/cli-1.3.0-x86_64-linux.tar.gz (HTTP 404)
+```
+
+A capture [waits for them](/how-it-fits/#a-release-whose-file-is-not-there-yet).
 
 A dependency with nothing left to do holds back no other. A bump that moves
 React, and finds that `stable` moved back from forge, exits as it would for
@@ -682,15 +730,13 @@ there, and a tool's archive inputs with it. Boomdrive's
 `flake.nix` takes flume's source on line 40 and its archives for
 `aarch64-darwin`, `aarch64-linux` and `x86_64-linux` on lines 44, 48
 and 52, each at `v0.56.0`. Once `stable` holds 0.57.0, the capture
-of that version moves all four, in the lock's order:
+of that version moves all four in one command, in the lock's order, so the
+four are locked together or not at all:
 
 ```text
 $ headwater bump params.json
-$ sed -i.orig -E -e '40s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock
-$ sed -i.orig -E -e '44s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock
-$ sed -i.orig -E -e '48s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock
-$ sed -i.orig -E -e '52s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock
-moved pkg:github/boomdrivedev/flume from 0.56.0 to 0.57.0: sed -i.orig -E -e '40s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock; sed -i.orig -E -e '44s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock; sed -i.orig -E -e '48s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock; sed -i.orig -E -e '52s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock
+$ sed -i.orig -E -e '40s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' -e '44s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' -e '48s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' -e '52s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock
+moved pkg:github/boomdrivedev/flume from 0.56.0 to 0.57.0: sed -i.orig -E -e '40s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' -e '44s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' -e '48s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' -e '52s#([/=])v0\.56\.0([^A-Za-z0-9._@+-]|$)#\1v0.57.0\2#' flake.nix && rm flake.nix.orig && nix flake lock
 headwater bump: 1 moved, 0 met, 0 not moved, 0 with a step by hand
 ```
 

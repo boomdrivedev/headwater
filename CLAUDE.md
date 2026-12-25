@@ -13,12 +13,13 @@ store for each drive (`crates/headwater-store`), the command line
 build (`crates/headwater`) and the Boomdrive plugin's adapter
 (`plugins/boomdrive`). It reads every dependency description of C.2,
 and `devenv.lock` with its claims in `devenv.yaml` (`devenv.rs`, over
-`flake.rs`'s reading of a Nix lock; record 0014); the flake description
-reads a tool's archive input on timber's registry as a pin of the tool,
+`flake.rs`'s reading of a Nix lock; record 0014); both descriptions
+read a tool's archive input as a pin of the tool,
 `pkg:github/<owner>/<repo>` at the tag its address names, one dependency
-with the tool's input on GitHub, its file named for the repository or
-for the component that the binding's `[[timber]]` entry names for it
-(record 0022). It asks
+with the tool's input on GitHub: on timber's registry, its file named for
+the repository or for the component that the binding's `[[timber]]` entry
+names for it (record 0022), and on a GitHub release, its file of any name
+(record 0030). It asks
 each ecosystem's package manager, or deps.dev where none runs, beside
 GitHub's releases and timber, asks only the tiers that are due by their
 cadence, and timber at each run about each dependency on a timber
@@ -38,8 +39,14 @@ channel to the newest version that the parameters name of those the
 channel holds, whatever its head is, and never back, with the steps by
 hand from timber's notes of each version published since the pin and up to
 that one (record 0024). It moves a flake input pinned at a tag to the tag
-of that version, and a tool's archive inputs with it, in one commit
-(record 0023). A move that ends at any other version is not committed, and
+of that version, and a tool's archive inputs with it, by one command and in
+one commit (record 0023), a version in a file's name with its tag. In the
+first hour after a timber channel moved to a version, a capture and a bump
+ask for each file that a move would name (`release_files.rs` in the core and
+in the lookups): the capture offers no release of which one is not shown to
+be there, and fails its package, so that it is run again, and the bump moves
+none of the tool's inputs where one answers 404, with nothing left to do
+(record 0030). A move that ends at any other version is not committed, and
 where a git hook of the repository changed a commit the bump says so. A
 dependency has nothing left to do where the checkout pins its version or a
 newer one, where its channel moved back from the version, or where its

@@ -1636,3 +1636,45 @@ fn branch_pin_lookup_no_such_branch_is_unreached() {
     assert!(why.contains("stabel"), "{why}");
     assert!(why.contains("Branch not found (HTTP 404)"), "{why}");
 }
+
+/// A channel that moved to 1.3.0, back to 1.2.3 and to 1.3.0 again gives the
+/// moment of the last move to each.
+#[test]
+fn moved_at_is_the_last_move_to_each_version() {
+    let moves = |at: &[i64]| -> Vec<Value> {
+        at.iter()
+            .map(|at| json!({"channel": "stable", "moved_at": at}))
+            .collect()
+    };
+    let version = |version: &str, at: &[i64]| {
+        json!({"component": "repository", "version": version, "index": format!("sha256:{version}"),
+            "moves": moves(at), "notes": {"answer": "ok", "value": ""}})
+    };
+    let answer = json!({"answer": "ok", "value": {"repositories": [{
+    "repository": {"owner": "acme", "name": "cli"},
+    "channels": [{"component": "repository", "channel": "stable", "head": {"answer": "ok",
+        "value": {"version": "1.3.0", "index": "sha256:1.3.0", "moved_at": 1_795_000_180}}}],
+    "versions": [
+        version("1.2.3", &[1_795_000_000, 1_795_000_120]),
+        version("1.3.0", &[1_795_000_060, 1_795_000_180])
+    ]}]}});
+    let cli = Bound {
+        identity: Identity::github("acme", "cli"),
+        channel: "stable".into(),
+        component: None,
+    };
+    let held = ask_held(&Versions(Ok(answer)), &on_d1(), &cli).unwrap();
+    assert_eq!(held.moves, ["1.2.3", "1.3.0", "1.2.3", "1.3.0"]);
+    let moved_at: Vec<(&str, &str)> = held
+        .moved_at
+        .iter()
+        .map(|(version, at)| (version.as_str(), at.as_str()))
+        .collect();
+    assert_eq!(
+        moved_at,
+        [
+            ("1.2.3", "2026-11-18T11:08:40Z"),
+            ("1.3.0", "2026-11-18T11:09:40Z")
+        ]
+    );
+}

@@ -1,9 +1,8 @@
 //! The devenv dependency description: each input of the root of
 //! `devenv.lock`, a lock of `flake.lock`'s form, read as the flake
 //! description reads its lock, its claims the lines of `devenv.yaml` that
-//! give the input's URL; a tool's archive input, which the flake
-//! description reads as a declaration of the tool, it reports unread,
-//! naming its type. It reads the lock alone and evaluates no Nix.
+//! give the input's URL; a tool's archive input is a declaration of the
+//! tool, as in a flake. It reads the lock alone and evaluates no Nix.
 //!
 //! The move of an input pinned at a tag, or at a revision moved to a
 //! commit, edits its claims' lines as a flake input's move does, then
@@ -26,7 +25,6 @@ pub const DEVENV: NixLock = NixLock {
     claims: "devenv.yaml",
     relock: devenv_update,
     update: devenv_update,
-    archives: false,
 };
 
 fn devenv_update(input: &str) -> String {
@@ -34,10 +32,10 @@ fn devenv_update(input: &str) -> String {
 }
 
 /// What the profile reads of a repository state from its tracked
-/// `devenv.lock` and `devenv.yaml`; none where it tracks no lock. It reads
-/// no archive input, so no binding changes what it reads.
-pub fn read(files: &Files) -> Option<Deps> {
-    DEVENV.read(files, &Config::default())
+/// `devenv.lock` and `devenv.yaml` under its `binding`, which names the
+/// component of a tool's archive; none where it tracks no lock.
+pub fn read(files: &Files, binding: &Config) -> Option<Deps> {
+    DEVENV.read(files, binding)
 }
 
 /// The move of a devenv input to `version`, a release attested at `tags`.
@@ -49,6 +47,11 @@ pub fn describe_move(declaration: &Declaration, version: &str, tags: &[String]) 
 mod tests {
     use super::*;
     use crate::declaration::{Dependency, Pin};
+
+    /// What the description reads of `files` under no binding.
+    fn read(files: &Files) -> Option<Deps> {
+        super::read(files, &Config::default())
+    }
 
     const SCHEMAS_AT: &str = "3713d3138a934704e357f70c646e2c693f96c8ba";
 
@@ -257,40 +260,69 @@ mod tests {
         assert!(read(&Files::inline([("devenv.yaml", YAML)])).is_none());
     }
 
+    /// What the description reads of `devenv.lock` whose one input `cli`
+    /// is a `flake: false` one at `url`, given on line 9 of `devenv.yaml`,
+    /// under `binding`.
+    fn file_at(url: &str, binding: &str) -> Deps {
+        let lock = serde_json::json!({
+            "nodes": {
+                "cli": {
+                    "flake": false,
+                    "locked": {"narHash": "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "type": "tarball", "url": url},
+                    "original": {"type": "tarball", "url": url}
+                },
+                "root": {"inputs": {"cli": "cli"}}
+            },
+            "root": "root",
+            "version": 7
+        })
+        .to_string();
+        let yaml = format!("inputs:\n{}  cli:\n    url: {url}\n", "\n".repeat(6));
+        super::read(
+            &Files::inline([("devenv.lock", lock.as_str()), ("devenv.yaml", &yaml)]),
+            &Config::parse(binding).unwrap(),
+        )
+        .unwrap()
+    }
+
+    const CLI: &str =
+        "https://github.com/acme/cli/releases/download/v1.2.3/cli-x86_64-linux.tar.gz";
+
     #[test]
-    fn archive_input_devenv_reads_no_archive_input() {
-        let url = "https://registry.timber.dev/boomdrive/boomdrive/boomdrivedev/flume/v0.56.0/flume-aarch64-darwin.tar.gz";
-        let lock = format!(
-            r#"{{
-  "nodes": {{
-    "flume-aarch64-darwin": {{
-      "flake": false,
-      "locked": {{"narHash": "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "type": "tarball", "url": "{url}"}},
-      "original": {{"type": "tarball", "url": "{url}"}}
-    }},
-    "root": {{"inputs": {{"flume-aarch64-darwin": "flume-aarch64-darwin"}}}}
-  }},
-  "root": "root",
-  "version": 7
-}}"#
+    fn devenv_file_is_a_pin_of_its_repository() {
+        let deps = file_at(CLI, "");
+        assert!(deps.unread.is_empty(), "{:?}", deps.unread);
+        let cli = &dependency(&deps, "pkg:github/acme/cli").declarations[0];
+        assert_eq!(cli.description, "devenv");
+        assert_eq!(cli.location, "devenv.lock#/nodes/cli");
+        assert_eq!(cli.pin, Pin::Known("1.2.3".into()));
+        assert_eq!(cli.revision, None);
+        assert_eq!(cli.claims, ["devenv.yaml:9"]);
+    }
+
+    #[test]
+    fn devenv_file_reads_under_its_binding() {
+        let url = "https://github.com/acme/tools/releases/download/cli-v1.2.3/linux.tar.gz";
+        let unread = file_at(url, "");
+        assert!(unread.dependencies.is_empty(), "{unread:?}");
+        assert!(unread.unread[0].reason.contains("type tarball"));
+        let deps = file_at(
+            url,
+            "[[timber]]\nidentities = [\"pkg:github/acme/tools\"]\nchannel = \"stable\"\ncomponent = \"cli\"\n",
         );
-        let yaml = format!("inputs:\n  flume-aarch64-darwin:\n    url: {url}\n    flake: false\n");
-        let deps = read(&Files::inline([
-            ("devenv.lock", lock.as_str()),
-            ("devenv.yaml", yaml.as_str()),
-        ]))
-        .unwrap();
-        assert!(deps.dependencies.is_empty(), "{:?}", deps.dependencies);
-        assert_eq!(deps.unread.len(), 1);
-        assert_eq!(deps.unread[0].description, "devenv");
+        let cli = &dependency(&deps, "pkg:github/acme/tools").declarations[0];
+        assert_eq!(cli.pin, Pin::Known("1.2.3".into()));
+    }
+
+    #[test]
+    fn devenv_file_moves_by_devenv_update() {
+        let deps = file_at(CLI, "");
+        let cli = &dependency(&deps, "pkg:github/acme/cli").declarations[0];
         assert_eq!(
-            deps.unread[0].location,
-            "devenv.lock#/nodes/flume-aarch64-darwin"
-        );
-        assert!(
-            deps.unread[0].reason.contains("type tarball"),
-            "{}",
-            deps.unread[0].reason
+            describe_move(cli, "1.3.0", &["v1.3.0".into()]).as_deref(),
+            Some(
+                r"sed -i.orig -E -e '9s#([/=])v1\.2\.3([^A-Za-z0-9._@+-]|$)#\1v1.3.0\2#' devenv.yaml && rm devenv.yaml.orig && devenv update cli"
+            )
         );
     }
 
