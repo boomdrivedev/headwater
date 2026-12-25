@@ -6,7 +6,7 @@
 // custom domain, and Cloudflare writes the name's record and certificate
 // when the Worker deploys; the apply names the files with --assets
 // (boomdrives-own-sites-deploy-to-cloudflare-workers-through-timber@239a34727949,
-// each-tools-site-is-served-at-its-own-name-under-boomdrive-dev@a300671a0927).
+// each-tools-site-is-served-at-its-own-name-under-boomdrive-dev@bb6f8621e541).
 // It names no account: the installation's credential reaches the account
 // that holds boomdrive.dev.
 {

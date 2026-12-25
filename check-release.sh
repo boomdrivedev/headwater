@@ -33,7 +33,8 @@
 #                  provenance and promotion, and [signers.forge] the
 #                  workflow sluice on refs/heads/main, for the verdicts of
 #                  site:release and of the three cli:dist-<system>, each a
-#                  workflow the tree holds; and
+#                  workflow the tree holds; the rule lists each
+#                  with no ref, and headwater's two still end in main's; and
 #                  [acceptance] requires a provenance that main signed and
 #                  a verdict of each of the four that forge signed, so the
 #                  job that runs timber's action signs each version and
@@ -49,9 +50,9 @@
 #                  of one step, which uses boomdrivedev/timber-action and
 #                  runs no command; and no workflow line installs Nix or
 #                  takes a Nix cache, since no job of headwater's builds a
-#                  Nix package
+#                  Nix package or needs what .prototools cannot pin
 #                  (`every-merge-and-each-deploy-runs-one-timber-workflow`;
-#                  `nix-is-installed-on-a-github-hosted-runner-only-to-build-nix-packages`).
+#                  `a-github-hosted-job-gets-nix-only-from-a-setup-its-policy-names`).
 # It reads the three TOML files as JSON by the nix devenv.nix pins
 # (`tools-at-their-pinned-versions`), offline and read-only against a
 # dummy store whose store directory is none of the host's, with its

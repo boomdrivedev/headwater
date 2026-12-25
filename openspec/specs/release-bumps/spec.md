@@ -241,7 +241,7 @@ The bump SHALL read a dependency whose dependency channel is a branch
 at the commit its locks record. It SHALL meet one pinned at the release
 the parameters name, and otherwise run the moves its declarations spell
 to that commit, once its channel's head is that release
-(`headwater-offers-and-moves-a-pin-only-to-its-channels-head`).
+(`dependency-channels-are-named-in-headwater-and-checked-in-the-merge-gate`).
 
 #### Scenario: The schema sets moved to stable's head
 
