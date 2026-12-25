@@ -622,18 +622,38 @@ Where timber or the branch cannot be asked, a dependency that is not at the
 version named is not moved. The bump says why and exits 1.
 
 A bump goes by `.config/headwater.toml`, which names the channel that a
-dependency follows, and by each place that declares the dependency. Where it
-cannot read one of them, it moves nothing, asks nothing and exits 2. Say the
-file gives a tier the cadence `30m`:
+dependency follows. Where it cannot read that file, it moves nothing, asks
+nothing and exits 2. Say the file gives a tier the cadence `30m`:
 
 ```text
 refused .config/headwater.toml: [tiers.favorites] cadence: `30m` is under the least time, `1h`: write `1h` or more
 headwater bump: 0 moved, 0 met, 0 not moved, 0 with a step by hand
 ```
 
-It does the same where a `mise.toml` that does not parse may pin forge too, or
-where an entry named `react` in one `package.json` cannot be read. A file that
-cannot declare the dependency stops nothing.
+A link that leads nowhere, at that path or at `.config`, is refused too. A
+repository with no such file has no channels, and its bump goes on.
+
+A dependency can also be declared in a place that the bump cannot read. Say
+acme/web pins React in `package.json` and declares it again in
+`apps/admin/package.json`, at `catalog:`. The bump does not move React, since
+the second pin would stay behind. It moves every other dependency of its
+launch, here forge, and exits 1:
+
+```text
+unread apps/admin/package.json#/dependencies/left-pad (npm): left-pad names catalog:, neither a version of npm's registry nor a repository on GitHub
+not moved pkg:npm/react 19.0.0: apps/admin/package.json#/dependencies/react (npm) may declare it and is unread: react names catalog:, neither a version of npm's registry nor a repository on GitHub
+moved pkg:github/acme/forge from 1.4.0 to 1.5.0: mise use github:acme/forge@1.5.0
+headwater bump: 1 moved, 0 met, 1 not moved, 0 with a step by hand
+```
+
+A file that does not parse, such as a broken `mise.toml`, keeps back each
+dependency that it could declare. The first line above names an entry that
+seems to be no dependency of this bump. The bump prints one for each such
+entry of an ecosystem that it was asked to move, so that you can see whether
+it holds one under another name. The line changes no exit.
+
+A move is also undone where it leaves unread a file or an entry that could be
+read before it.
 
 Two bumps can change the same lines. Say acme/infra pins forge at 1.4.0 and
 anvil at 2.0.0 in one `flake.nix` and one `flake.lock`, and both publish at
