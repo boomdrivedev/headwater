@@ -308,6 +308,18 @@ pub static FAILURES: LazyLock<Table> = LazyLock::new(|| {
         .column(Column::text("content"))
 });
 
+/// Each version that a run could not read whether it holds a breaking
+/// change, by the lookup that failed and when it was asked. A row is only
+/// ever added, so the table is the same in whatever order the events come.
+pub static UNREAD_VERSIONS: LazyLock<Table> = LazyLock::new(|| {
+    Table::new("unread_versions")
+        .column(Column::text("repository").primary_key())
+        .column(Column::text("identity").primary_key())
+        .column(Column::text("lookup").primary_key())
+        .column(Column::text("version").primary_key())
+        .column(Column::text("asked_at").primary_key())
+});
+
 /// Each dependency of a repository as its newest scan read it, for a
 /// reader of the store: its labels, tier, pin, why it is unread, and its
 /// advisories, with when that scan began and its content.
@@ -448,7 +460,7 @@ fn scanned(repository: &str, identity: &str, began: &str, complete: bool) -> Sql
 /// each dependency's row, and of each dependency it scanned, its scans and
 /// each release lookup's answer or failure, each kept where it is later,
 /// or of one time where its content is greater, as the core's fold keeps
-/// them.
+/// them, and each version that the failure says could not be read.
 fn scan_rows(findings: &Findings) -> Result<Vec<SqlStatement>, MaterializeError> {
     let repository = &findings.repository;
     let mut statements = vec![counted(repository)];
@@ -507,12 +519,26 @@ fn scan_rows(findings: &Findings) -> Result<Vec<SqlStatement>, MaterializeError>
                     ],
                 ));
             }
+            for version in asked.versions_not_read() {
+                statements.push(SqlStatement::new(
+                    "INSERT OR IGNORE INTO unread_versions \
+                     (repository, identity, lookup, version, asked_at) \
+                     VALUES (?, ?, ?, ?, ?)",
+                    [
+                        text(repository),
+                        text(&found.identity),
+                        text(&asked.lookup),
+                        text(&version),
+                        text(&asked.asked_at),
+                    ],
+                ));
+            }
         }
     }
     Ok(statements)
 }
 
-/// The store's LiveStore schema: its six tables, and the materializer of
+/// The store's LiveStore schema: its seven tables, and the materializer of
 /// each event. A `Scanned` event folds its findings into the repository's
 /// rows; an `Acknowledged` event is a row of its own by its sequence, so an
 /// event read again leaves one row and every acknowledgement stays a row
@@ -523,6 +549,7 @@ pub fn schema() -> SchemaBuilder {
         .table(SCANS.clone())
         .table(ANSWERS.clone())
         .table(FAILURES.clone())
+        .table(UNREAD_VERSIONS.clone())
         .table(DEPENDENCIES.clone())
         .table(ACKNOWLEDGEMENTS.clone())
         .materialize::<v1::Scanned, _>(|e, _| {

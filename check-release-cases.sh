@@ -171,7 +171,7 @@ after Cargo.toml '  "plugins/boomdrive",' '  "tools/extra",'
 expect 1 "$policy" "no path holds tools/extra, a member of the workspace"
 
 fresh "a flake that reads ./nix/extra.nix"
-after flake.nix '      revision = self.rev or self.dirtyRev or "unknown";' '      extra = import ./nix/extra.nix;'
+after flake.nix '      rustVersion = (builtins.fromTOML (builtins.readFile ./.prototools)).rust;' '      extra = import ./nix/extra.nix;'
 expect 1 "$policy" "no path holds nix/extra.nix, which flake.nix reads"
 
 for path in 'site/**' 'openspec/**' '**'; do

@@ -11,6 +11,7 @@ projects:
   core: 'crates/headwater-core'
   lookups: 'crates/headwater-lookups'
   store: 'crates/headwater-store'
+  command: 'crates/headwater-command'
   cli: 'crates/headwater'
   plugin-boomdrive: 'plugins/boomdrive'
   nix: 'nix'

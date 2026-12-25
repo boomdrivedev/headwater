@@ -13,7 +13,8 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use headwater_core::held::{
-    Acknowledgement, Failure, FoundRelease, Held, HeldAnswer, NewestScan, Recorded,
+    Acknowledgement, Failure, FoundRelease, Held, HeldAnswer, NewestScan, Recorded, UnreadRun,
+    UnreadVersions,
 };
 use headwater_core::store::{Place, Store, Version, WriteError};
 use livestore_schema::EventInput;
@@ -192,13 +193,23 @@ fn rows(
     repository: &str,
     order: &str,
 ) -> Result<Vec<Map<String, Value>>, String> {
+    let of = format!("repository = {}", quoted(repository));
+    rows_where(store, table, &of, order)
+}
+
+/// The rows of `table` that the SQL condition `holds` of, in `order`.
+fn rows_where(
+    store: &OpenStore,
+    table: &str,
+    holds: &str,
+    order: &str,
+) -> Result<Vec<Map<String, Value>>, String> {
     let leader = store
         .leader()
         .ok_or_else(|| format!("{} is shut", store.id()))?;
     leader
         .query(&format!(
-            "select * from \"{table}\" where repository = {} order by {order}",
-            quoted(repository)
+            "select * from \"{table}\" where {holds} order by {order}"
         ))
         .map_err(|error| format!("{} does not read its {table}: {error}", store.id()))
 }
@@ -219,16 +230,66 @@ fn version(store: &OpenStore, repository: &str) -> Result<Version, String> {
     Ok(Version(events))
 }
 
+/// Why a row of `table` does not read.
+fn row_unread(store: &OpenStore, table: &str, why: &str) -> String {
+    format!(
+        "{} holds a row of {table} that does not read: {why}",
+        store.id()
+    )
+}
+
+/// The answer that a row of `answers` keeps.
+fn answer_of(store: &OpenStore, row: &Map<String, Value>) -> Result<HeldAnswer, String> {
+    let releases: Vec<FoundRelease> = serde_json::from_value(json_of(&row["releases"]))
+        .map_err(|error| row_unread(store, "answers", &error.to_string()))?;
+    Ok(HeldAnswer {
+        asked_at: text_of(row, "asked_at").unwrap_or_default(),
+        pin: text_of(row, "pin"),
+        notes_lookup: text_of(row, "notes_lookup"),
+        releases: releases.iter().map(FoundRelease::listed).collect(),
+    })
+}
+
+/// The versions of `identity` that `lookup` could not read, as the store's
+/// tables keep them, over every repository.
+fn unread_versions(
+    store: &OpenStore,
+    identity: &str,
+    lookup: &str,
+) -> Result<UnreadVersions, String> {
+    let of = format!(
+        "identity = {} and lookup = {}",
+        quoted(identity),
+        quoted(lookup)
+    );
+    let mut unread = UnreadVersions::default();
+    for row in rows_where(store, "unread_versions", &of, "repository, version")? {
+        let (Some(repository), Some(version), Some(asked_at)) = (
+            text_of(&row, "repository"),
+            text_of(&row, "version"),
+            text_of(&row, "asked_at"),
+        ) else {
+            return Err(row_unread(store, "unread_versions", "a column is no text"));
+        };
+        unread.runs.insert(UnreadRun {
+            repository,
+            version,
+            asked_at,
+        });
+    }
+    for row in rows_where(store, "answers", &of, "repository")? {
+        let repository = text_of(&row, "repository")
+            .ok_or_else(|| row_unread(store, "answers", "no repository"))?;
+        unread.answers.insert(repository, answer_of(store, &row)?);
+    }
+    Ok(unread)
+}
+
 /// `repository`'s held state as the store's tables keep it, and its
 /// version: each identity's scans, each release lookup's answer and its
 /// failure while later, and every acknowledgement, oldest first.
 fn held(store: &OpenStore, repository: &str) -> Result<(Held, Version), String> {
-    let unread = |table: &str, why: String| {
-        format!(
-            "{} holds a row of {table} that does not read: {why}",
-            store.id()
-        )
-    };
+    let unread = |table: &str, why: String| row_unread(store, table, &why);
     let mut held = Held::default();
     for row in rows(store, "scans", repository, "identity")? {
         let identity =
@@ -249,20 +310,13 @@ fn held(store: &OpenStore, repository: &str) -> Result<(Held, Version), String> 
         else {
             return Err(unread("answers", "no identity or lookup".into()));
         };
-        let releases: Vec<FoundRelease> = serde_json::from_value(json_of(&row["releases"]))
-            .map_err(|error| unread("answers", error.to_string()))?;
         held.identities
             .entry(identity)
             .or_default()
             .lookups
             .entry(lookup)
             .or_default()
-            .answer = Some(HeldAnswer {
-            asked_at: text_of(&row, "asked_at").unwrap_or_default(),
-            pin: text_of(&row, "pin"),
-            notes_lookup: text_of(&row, "notes_lookup"),
-            releases: releases.iter().map(FoundRelease::listed).collect(),
-        });
+            .answer = Some(answer_of(store, &row)?);
     }
     for row in rows(store, "failures", repository, "identity, lookup")? {
         let (Some(identity), Some(lookup)) = (text_of(&row, "identity"), text_of(&row, "lookup"))
@@ -340,6 +394,10 @@ impl Store for DriveStore {
         })
         .map_err(WriteError::Failed)?
     }
+
+    fn unread_versions(&self, identity: &str, lookup: &str) -> Result<UnreadVersions, String> {
+        self.with_store(|store, _| unread_versions(store, identity, lookup))?
+    }
 }
 
 #[cfg(test)]
@@ -390,6 +448,66 @@ mod tests {
         ) -> Result<(), WriteError> {
             self.store.record(repository, read, event)
         }
+        fn unread_versions(&self, identity: &str, lookup: &str) -> Result<UnreadVersions, String> {
+            self.store.unread_versions(identity, lookup)
+        }
+    }
+
+    /// An event that an older headwater wrote, given as it stands in a store
+    /// today: the version that its failure names is read back from it.
+    #[test]
+    fn held_back_rows_of_an_event_there_today() {
+        let event = serde_json::json!({
+            "repository": "acme/web-app",
+            "began": "2026-12-08T09:00:00Z",
+            "commit": "32e2674f98df252875689f690f09a4d6694b289c",
+            "uncommitted": false,
+            "headwater": "9c1786a960ddfa50f30e8739c1130313336b0c18",
+            "tiers": [],
+            "dependencies": [{
+                "identity": "pkg:github/acme/app", "labels": ["app"], "tier": "default",
+                "pin": {"version": "0.97.2"}, "unread": null,
+                "scanned": {"complete": false}, "advisories": [],
+                "lookups": [{
+                    "lookup": "timber", "asked_at": "2026-12-08T09:00:00Z", "pin": "0.97.2",
+                    "notes_lookup": "timber",
+                    "failed": "0.98.0 is not offered: timber could not say whether 0.97.5 holds a breaking change: the store did not answer. You can also read what changed and move the pin by hand"
+                }]
+            }]
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().to_path_buf();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let (tasks, stop) = (TaskTracker::new(), CancellationToken::new());
+        let store = runtime
+            .block_on(open::open(
+                &state,
+                &local(),
+                built(),
+                None,
+                &tasks,
+                stop.child_token(),
+            ))
+            .unwrap();
+        let input = Event::read("v1.Scanned", event).unwrap().input().unwrap();
+        runtime.block_on(store.commit(vec![input])).unwrap();
+        runtime.block_on(store.shut()).unwrap();
+        drop(store);
+
+        let store = DriveStore::new(Some(state), local(), built(), None);
+        let unread = store
+            .unread_versions("pkg:github/acme/app", "timber")
+            .unwrap();
+        let run = UnreadRun {
+            repository: "acme/web-app".into(),
+            version: "0.97.5".into(),
+            asked_at: "2026-12-08T09:00:00Z".into(),
+        };
+        assert_eq!(unread.runs, [run].into());
+        assert!(unread.answers.is_empty());
     }
 
     #[test]

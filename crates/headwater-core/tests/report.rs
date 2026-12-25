@@ -1708,6 +1708,7 @@ fn seventeen_each_tier_says_how_it_was_scanned() {
         asked: BTreeSet::new(),
         held: account.clone(),
         acknowledgements: vec![],
+        held_back: BTreeMap::new(),
     };
     let options = Options {
         asked_at: "2026-12-08T10:00:00Z".into(),
@@ -2255,14 +2256,12 @@ fn run_of(
     mut answers: BTreeMap<Identity, Vec<Answered>>,
     notes: Option<usize>,
 ) -> headwater_core::report::DependencyReport {
-    hold_back(reading, &mut answers);
-    let report = derive(
-        reading,
-        &answers,
-        &BTreeMap::new(),
-        &RunAccount::default(),
-        &options(notes),
-    );
+    let held_back = hold_back(reading, &mut answers);
+    let run = RunAccount {
+        held_back,
+        ..RunAccount::default()
+    };
+    let report = derive(reading, &answers, &BTreeMap::new(), &run, &options(notes));
     find(&report, "pkg:github/boomdrivedev/sluice").clone()
 }
 
@@ -2478,4 +2477,114 @@ proptest! {
         };
         prop_assert_eq!(given.level, expected);
     }
+}
+
+/// Why timber could not read a version, in the cases below.
+const LOST: &str = "the store did not answer";
+
+/// sluice at 0.97.2, where timber lists 0.98.0, says that `breaking` hold a
+/// breaking change, and could not read 0.97.5.
+fn held_back_sluice(breaking: &[(&str, NotesAnswer)]) -> headwater_core::report::DependencyReport {
+    let answers = timbers("0.98.0", breaking, &[("0.97.5", LOST)]);
+    run_of(&sluice_at("0.97.2"), answers, None)
+}
+
+/// A version between that could not be read: the release stands apart from
+/// the newer ones, at level undecided, with the version and why.
+#[test]
+fn held_back_report_gives_the_release_apart() {
+    let sluice = held_back_sluice(&[]);
+    assert!(matches!(sluice.status, Status::Unread { .. }));
+    assert_eq!(sluice.newer, None);
+    let json = serde_json::to_value(&sluice).unwrap();
+    let held = &json["held_back"];
+    assert_eq!(held["release"]["version"], "0.98.0");
+    assert_eq!(held["release"]["level"], "undecided");
+    assert_eq!(held["release"]["facts"]["level"], "undecided");
+    assert_eq!(held["lookup"], "timber");
+    assert_eq!(
+        held["unread"],
+        serde_json::json!([{"version": "0.97.5", "reason": LOST}])
+    );
+    assert_eq!(held["first_unread_at"], "2026-10-17T08:00:00Z");
+}
+
+/// Another version is known to break something: the level stays undecided,
+/// and the change is given.
+#[test]
+fn held_back_report_is_undecided_beside_a_known_break() {
+    let held = held_back_sluice(&[("0.97.6", notes_breaking(RENAMED))])
+        .held_back
+        .unwrap();
+    assert_eq!(held.release.level, Level::Undecided);
+    assert_eq!(held.release.facts["level"], "undecided");
+    assert_eq!(
+        held.release.breaking_changes,
+        [change("0.97.6", &[RENAMED])]
+    );
+}
+
+/// The last answer gave 0.98.0 as a minor, and timber cannot read of it
+/// now: it stands among the newer ones alone.
+#[test]
+fn held_back_report_none_where_the_last_answer_gave_it() {
+    let reading = sluice_at("0.97.2");
+    let mut answers = timbers("0.98.0", &[], &[("0.98.0", LOST)]);
+    let answered = &mut answers.values_mut().next().unwrap()[0];
+    answered.held = Some(HeldAnswer {
+        asked_at: "2026-10-17T07:00:00Z".into(),
+        pin: Some("0.97.2".into()),
+        notes_lookup: Some("timber".into()),
+        releases: vec![sluice_release("0.98.0", NotesAnswer::WroteNothing)],
+    });
+    let sluice = run_of(&reading, answers, None);
+    assert!(matches!(sluice.status, Status::Unread { .. }));
+    assert_eq!(sluice.newer.unwrap()[0].level, Level::Minor);
+    assert_eq!(sluice.held_back, None);
+}
+
+#[test]
+fn held_back_report_none_where_every_version_is_read() {
+    let sluice = run_of(&sluice_at("0.97.2"), timbers("0.98.0", &[], &[]), None);
+    let json = serde_json::to_value(&sluice).unwrap();
+    assert_eq!(json.get("held_back"), Some(&serde_json::Value::Null));
+}
+
+/// A person dismissed 0.98.0: the package is unread with the reason, and
+/// the release is left out as any other dismissed one, unless the report
+/// disregards every acknowledgement.
+#[test]
+fn held_back_report_none_for_a_dismissed_release() {
+    let reading = sluice_at("0.97.2");
+    let mut answers = timbers("0.98.0", &[], &[("0.97.5", LOST)]);
+    let dismissal = Acknowledgement {
+        identity: "pkg:github/boomdrivedev/sluice".into(),
+        ..ack("0.98.0", Word::Dismissed, "Ada", "2026-10-17T07:00:00Z")
+    };
+    let run = RunAccount {
+        held_back: hold_back(&reading, &mut answers),
+        acknowledgements: vec![dismissal],
+        ..RunAccount::default()
+    };
+    for (disregard, left_out) in [(false, 1), (true, 0)] {
+        let options = Options {
+            disregard_acknowledgements: disregard,
+            ..options(None)
+        };
+        let report = derive(&reading, &answers, &BTreeMap::new(), &run, &options);
+        let sluice = find(&report, "pkg:github/boomdrivedev/sluice");
+        assert!(matches!(sluice.status, Status::Unread { .. }));
+        assert_eq!(sluice.held_back.is_none(), !disregard);
+        assert_eq!(sluice.left_out_by_acknowledgements, left_out);
+    }
+}
+
+#[test]
+fn held_back_report_none_for_a_prerelease_not_asked_for() {
+    let listed = || timbers("0.98.0-pre.1", &[], &[("0.98.0-pre.1", LOST)]);
+    let sluice = run_of(&sluice_at("0.97.2"), listed(), None);
+    assert_eq!(sluice.held_back, None);
+    assert_eq!(sluice.prereleases_left_out, 1);
+    let asked = run_of(&sluice_at("0.98.0-pre.0"), listed(), None);
+    assert!(asked.held_back.unwrap().release.prerelease);
 }

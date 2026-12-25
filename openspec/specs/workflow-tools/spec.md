@@ -88,15 +88,15 @@ comment, that installs Nix or takes a Nix cache.
 ### Requirement: The flake's package builds in main's gate on a host
 
 The task `nix:build` SHALL build the flake's package `.#default` and
-fail where its `headwater --version` does not name the commit that the
-gate's checkout is at. It SHALL be in no layer, and main's gate SHALL
+fail where its `headwater --version` does not name the tree of the commit
+that the gate's checkout is at. It SHALL be in no layer, and main's gate SHALL
 require it by name on main's system, `macos-arm64`, which deneb's
 signer claims, where Nix is. It SHALL never replay a cached run.
 
 #### Scenario: main's gate
 
 - **WHEN** sluice gates a candidate onto main
-- **THEN** it runs `nix:build` on deneb, which builds the flake's package and passes where `headwater --version` names the candidate's commit
+- **THEN** it runs `nix:build` on deneb, which builds the flake's package and passes where `headwater --version` names the tree of the candidate's commit
 
 ### Requirement: The gate runs the fast checks on a host
 

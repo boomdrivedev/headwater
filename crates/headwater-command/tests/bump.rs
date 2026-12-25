@@ -61,7 +61,7 @@ fn bump_after(repo: &Path, text: &str, conflict: Option<&str>) -> Output {
     let params = tempfile::tempdir().unwrap();
     let file = params.path().join("params");
     std::fs::write(&file, text).unwrap();
-    let mut command = Command::new(env!("CARGO_BIN_EXE_headwater"));
+    let mut command = Command::new(support::program());
     command
         .arg("bump")
         .arg("--repo")
@@ -151,7 +151,7 @@ fn bump_sluice(repo: &Path, moves: &[&str]) -> (Output, Vec<String>) {
         r#"[{"identity": "pkg:github/boomdrivedev/sluice", "version": "0.98.0", "host-steps": "none"}]"#,
     )
     .unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_headwater"))
+    let out = Command::new(support::program())
         .arg("bump")
         .arg("--repo")
         .arg(repo)

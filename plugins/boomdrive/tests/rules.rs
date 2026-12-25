@@ -7,10 +7,14 @@ use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
 use headwater_core::drive::RepositoryReport;
 use headwater_core::report::{AdvisoriesReport, AdvisoriesStatus, Answered, NamedAdvisory};
-use headwater_core::seams::{BreakingVersion, Listed, Listing, NotesAnswer};
+use headwater_core::seams::{Advisories, BreakingVersion, Listed, Listing, NotesAnswer};
 use headwater_core::{derive, Identity, Options, Reading, RepositoryState, RunAccount, TagScheme};
 use serde_json::{json, Value};
 use weir_policy::{Answer, Facts, Outcome, People, Policy, Priority, Rule, Soaks, Stated};
+
+mod support;
+
+use support::{advisory, flake, Repo, DAY_AGO, NOW};
 
 fn policy() -> Policy {
     let text =
@@ -320,4 +324,46 @@ fn breaking_rule_sends_a_break_from_timber_to_a_person() {
     let policy = policy();
     let rule = first(&policy, "release", facts).unwrap();
     assert_eq!(rule.name, "release-to-a-person");
+}
+
+/// The facts of the capture that the plugin makes of app 0.98.1, a patch by
+/// its number, held back since `first_unread_at`, where an advisory lookup
+/// answered `advised`.
+fn facts_held_back(first_unread_at: &'static str, advised: Option<Advisories>) -> Value {
+    let mut repo = Repo::new("acme/web-app", vec![flake("0.98.0")], first_unread_at);
+    repo.version = "0.98.1";
+    repo.unread[0].version = "0.98.1".into();
+    repo.advised = advised;
+    let run = headwater_boomdrive::run(&[repo.report()]);
+    assert_eq!(run.captures.len(), 1);
+    let facts = run.captures[0].offer.facts.to_json();
+    assert_eq!(facts["lookup"], "timber");
+    facts
+}
+
+/// At the first run, whatever part of the version changed.
+#[test]
+fn held_back_rule_an_advisory_goes_to_a_person_at_high() {
+    let facts = facts_held_back(NOW, Some(Advisories::Read(vec![advisory()])));
+    let policy = policy();
+    let rule = first(&policy, "release", facts).unwrap();
+    assert_eq!(rule.name, "release-advisory");
+    assert_eq!(rule.priority, Some(Priority::High));
+    assert!(matches!(rule.outcome, Outcome::Person(_)));
+}
+
+#[test]
+fn held_back_rule_any_other_goes_to_a_person() {
+    let policy = policy();
+    for (advised, word) in [
+        (Some(Advisories::Read(vec![])), "none"),
+        (Some(Advisories::Unreached("HTTP 502".into())), "unread"),
+        (None, "known to no lookup"),
+    ] {
+        let facts = facts_held_back(DAY_AGO, advised);
+        assert_eq!(facts["advisories"], word);
+        let rule = first(&policy, "release", facts).unwrap();
+        assert_eq!(rule.name, "release-to-a-person", "{word}");
+        assert!(matches!(rule.outcome, Outcome::Person(_)));
+    }
 }

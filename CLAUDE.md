@@ -9,7 +9,8 @@ design book is at https://boomdrivedev.github.io/blueprints/headwater/.
 A first version is built: the core (`crates/headwater-core`), the release
 lookups and the OSV advisory lookup (`crates/headwater-lookups`), the
 store for each drive (`crates/headwater-store`), the command line
-(`crates/headwater`) and the Boomdrive plugin's adapter
+(`crates/headwater-command`), the program that hands it the name of its
+build (`crates/headwater`) and the Boomdrive plugin's adapter
 (`plugins/boomdrive`). It reads every dependency description of C.2,
 and `devenv.lock` with its claims in `devenv.yaml` (`devenv.rs`, over
 `flake.rs`'s reading of a Nix lock; record 0014); the flake description
@@ -56,14 +57,18 @@ the release, makes the release a major one, for the report, the store's
 event and the capture alike (`breaking_changes.rs` in the core); one of
 which timber could not read holds the release back, its package unread with
 the reason, and one that says nothing is judged by its number (record
-0028). A dependency on a branch is
+0028). A release held back is in the report as `held_back`, and
+`headwater capture` offers it to a person at level `undecided`, under its
+key and then `held-back`: at once where an advisory names a pin, else a day
+after a run of the drive first could not read the version, which the store's
+table `unread_versions` keeps (record 0029). A dependency on a branch is
 pinned at the commit its locks record; a scan asks the branch lookup,
 the release lookup `branch`, which offers it the branch's head, and the
 bump moves it there (records 0013 to 0017). `.config/headwater.toml`'s
 `[updates] ignore` names the packages the repository takes no update
 of, outright or by a prefix ending in `/` (`config.rs`); a scan still
 reports each, marked `ignored` (record 0018). `headwater capture`
-(`crates/headwater/src/capture.rs`) reads each checkout of the drive its
+(`crates/headwater-command/src/capture.rs`) reads each checkout of the drive its
 configuration names, `--repo`, else `repositories`, else `repository`,
 and offers each release once, in `offered_to` to each repository that
 takes it, with the oldest pin's facts among them and each lookup that
@@ -138,7 +143,7 @@ The layers run on deneb, in the devenv shell. Beside them, main's gate
 and each bolt's require `site:release`, the site's archive, which
 sluice's pool builds on GitHub's linux-x64 runner, and main's gate
 requires `nix:build`, the build of the flake's package with its
-`--version` held to the commit, on deneb, since no GitHub-hosted runner
+`--version` held to the tree, on deneb, since no GitHub-hosted runner
 installs Nix (`.config/sluice.toml`).
 
 `sluice exec main` runs what the gate requires, each layer, once your
@@ -146,7 +151,7 @@ work is committed, under the host's bound, and
 `sluice exec main -- moon run <project>:<task>` one check, under the same
 bound (`every-build-and-test-of-an-agent-counts-in-its-hosts-room`): the
 projects are `core` (`crates/headwater-core`), `lookups` (`crates/headwater-lookups`), `store`
-(`crates/headwater-store`), `cli` (`crates/headwater`),
+(`crates/headwater-store`), `command` (`crates/headwater-command`), `cli` (`crates/headwater`),
 `plugin-boomdrive` (`plugins/boomdrive`), `nix`, `site` (`site/`) and
 `root`. A project's `test` always runs its whole
 suite and takes no argument after `--`; some of its tests run by its
@@ -166,8 +171,15 @@ diagrams live.
 
 ## Releases
 
-No file of the tree carries a version, and `headwater --version` names
-the revision it was built from and the build that made it. git-cliff, in
+No file of the tree carries a version, and `headwater --version` prints
+the version that its installer wrote in `headwater.version` beside the
+program, where there is one, then the tree of the checkout it was built from
+and the build that made it, and no commit
+(`a-build-names-its-revision-and-takes-nothing-from-outside-its-tree`,
+`a-tool-reads-its-version-from-the-package-that-installed-it`). Only
+`crates/headwater` takes the name of its build, so a commit compiles no
+library again, and a test starts the library's example `headwater`, whose
+name is fixed. git-cliff, in
 timber's publish, names the version of each landing that changes
 headwater from its Conventional Commits, and timber tags the commit that
 main landed. `.github/workflows/` holds three workflows and no other,

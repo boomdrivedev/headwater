@@ -13,13 +13,21 @@
 //! version that one of them takes from its timber channel says so whichever
 //! pin is oldest. So it is with the breaking changes since the pin of any of
 //! them, any of which makes the level major.
+//!
+//! A release that a repository's report holds back is given apart, by
+//! [`held_back`], and only once it is due: at once where an advisory names
+//! the pin of a repository that takes it, and a day after a run first could
+//! not read the version otherwise.
 
 use serde_json::{json, Map, Value};
+use time::Duration;
 
 use crate::breaking_changes::BreakingChange;
 use crate::declaration::Dependency;
+use crate::held::time_of;
 use crate::identity::Identity;
-use crate::report::{oldest_first, DependencyReport, ReleaseReport, Report};
+use crate::report::{oldest_first, DependencyReport, HeldBack, ReleaseReport, Report};
+use crate::seams::UnreadVersion;
 use crate::version::{Level, Order, Rules};
 use crate::watch;
 
@@ -84,43 +92,134 @@ impl<'a> DriveRelease<'a> {
     }
 }
 
+/// How long a release is held back before it is offered to a person, where
+/// no advisory names a pin: 24 hours, so a read that failed once says
+/// nothing.
+const HELD_FOR: Duration = Duration::DAY;
+
+/// A release that is held back from each repository that takes it and is
+/// due to reach a person.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HeldBackRelease<'a> {
+    /// The release, for those repositories alone, at level undecided.
+    pub release: DriveRelease<'a>,
+    /// The lookup that could not read a version.
+    pub lookup: &'a str,
+    /// When a run of the drive first could not read a version since the
+    /// pin of any of them.
+    pub first_unread_at: &'a str,
+    /// Each version since the pin of any of them that could not be read,
+    /// once, oldest first.
+    pub unread: Vec<UnreadVersion>,
+}
+
+/// Each release that `reports` hold back and that is due, once, over the
+/// repositories that take its package: where an advisory names the pin of
+/// any of them, or where a day has passed since a run first could not read
+/// a version since the pin of any of them. Advisories that could not be
+/// read are neither one nor none, so such a release waits its day.
+pub fn held_back(reports: &[RepositoryReport]) -> Vec<HeldBackRelease<'_>> {
+    let now = reports
+        .iter()
+        .filter_map(|r| time_of(&r.report.asked_at))
+        .max();
+    let uses = reports.iter().flat_map(|read| {
+        dependencies(&read.report)
+            .filter(|dependency| !dependency.ignored)
+            .filter_map(|dependency| {
+                let held = dependency.held_back.as_ref()?;
+                Some(Use::of(read, dependency, &held.release))
+            })
+    });
+    grouped(uses)
+        .into_iter()
+        .filter_map(|(rules, uses)| {
+            let held: Vec<&HeldBack> = uses
+                .iter()
+                .filter_map(|used| used.dependency.held_back.as_ref())
+                .collect();
+            let first = held
+                .iter()
+                .min_by_key(|held| time_of(&held.first_unread_at))?;
+            let mut unread: Vec<UnreadVersion> = Vec::new();
+            for one in held.iter().flat_map(|held| &held.unread) {
+                if !unread.iter().any(|given| given.version == one.version) {
+                    unread.push(one.clone());
+                }
+            }
+            unread.sort_by(|a, b| oldest_first(rules, &a.version, &b.version));
+            let mut release = drive_release(reports, rules, uses);
+            release
+                .facts
+                .insert("level".to_string(), json!(Level::Undecided.as_str()));
+            let named = release.facts.get("advisories").is_some_and(Value::is_array);
+            let a_day_ago = now
+                .zip(time_of(&first.first_unread_at))
+                .is_some_and(|(now, first)| now - first >= HELD_FOR);
+            (named || a_day_ago).then_some(HeldBackRelease {
+                release,
+                lookup: &first.lookup,
+                first_unread_at: &first.first_unread_at,
+                unread,
+            })
+        })
+        .collect()
+}
+
 /// Every release any of `reports` holds as newer than its pin, once, in the
 /// order it first appears: by the reports' order, each report's tiers and
 /// then its unplaced dependencies, and each dependency's releases newest
 /// first, as its report holds them.
 pub fn releases(reports: &[RepositoryReport]) -> Vec<DriveRelease<'_>> {
-    let mut grouped: Vec<(Rules, Vec<Use<'_>>)> = Vec::new();
-    for read in reports {
-        for dependency in dependencies(&read.report) {
-            let rules = rules_of(dependency);
-            for release in dependency.newer.iter().flatten() {
-                let used = Use {
-                    repository: &read.repository,
-                    offered: !dependency.ignored,
-                    dependency,
-                    release,
-                };
-                let same = grouped.iter_mut().find(|(rules, uses)| {
-                    let first = uses[0];
-                    first.dependency.identity == dependency.identity
-                        && (first.release.version == release.version
-                            || rules.order(&first.release.version, &release.version) == Order::Same)
-                });
-                match same {
-                    Some((_, uses)) => {
-                        if !uses.iter().any(|u| u.repository == used.repository) {
-                            uses.push(used);
-                        }
-                    }
-                    None => grouped.push((rules, vec![used])),
-                }
-            }
-        }
-    }
-    grouped
+    let uses = reports.iter().flat_map(|read| {
+        dependencies(&read.report).flat_map(|dependency| {
+            let newer = dependency.newer.iter().flatten();
+            newer.map(|release| Use::of(read, dependency, release))
+        })
+    });
+    grouped(uses)
         .into_iter()
         .map(|(rules, uses)| drive_release(reports, rules, uses))
         .collect()
+}
+
+impl<'a> Use<'a> {
+    fn of(
+        read: &'a RepositoryReport,
+        dependency: &'a DependencyReport,
+        release: &'a ReleaseReport,
+    ) -> Use<'a> {
+        Use {
+            repository: &read.repository,
+            offered: !dependency.ignored,
+            dependency,
+            release,
+        }
+    }
+}
+
+/// `uses` by the release each is of, with its version rules, in the order
+/// each release first appears: of one repository, the first alone.
+fn grouped<'a>(uses: impl Iterator<Item = Use<'a>>) -> Vec<(Rules, Vec<Use<'a>>)> {
+    let mut grouped: Vec<(Rules, Vec<Use<'a>>)> = Vec::new();
+    for used in uses {
+        let version = &used.release.version;
+        let same = grouped.iter_mut().find(|(rules, uses)| {
+            let first = uses[0];
+            first.dependency.identity == used.dependency.identity
+                && (first.release.version == *version
+                    || rules.order(&first.release.version, version) == Order::Same)
+        });
+        match same {
+            Some((_, uses)) => {
+                if !uses.iter().any(|u| u.repository == used.repository) {
+                    uses.push(used);
+                }
+            }
+            None => grouped.push((rules_of(used.dependency), vec![used])),
+        }
+    }
+    grouped
 }
 
 fn drive_release<'a>(

@@ -108,6 +108,47 @@ forge.toml`, and its raw `repositories.json` gives each repository's
 `breaking_changes` against its own pin. By the default rules below, such a
 release goes to a person and starts no bump.
 
+### A release that is held back
+
+Where timber cannot say whether a version since the pin holds a breaking
+change, headwater [holds the release
+back](/how-it-works/#scanned-as-often-as-it-matters). It offers it all the
+same, for a person to act on: at once where an advisory names the pin of a
+repository that takes it, else a day after a run first could not read the
+version. No advisory lookup that headwater asks today knows a package on a
+timber channel, so such a release waits its day.
+
+The capture has a key of its own, `release/github/acme/app/0.98.0/held-back`,
+so it lands once, and the ordinary capture of 0.98.0 still comes once timber
+can read the version. Its level is `undecided`, whatever part of the version
+changed:
+
+```json
+{
+  "identity": "pkg:github/acme/app",
+  "pin": "0.97.2",
+  "version": "0.98.0",
+  "level": "undecided",
+  "advisories": "known to no lookup",
+  "lookup": "timber",
+  "offered_to": ["acme/web-app"]
+}
+```
+
+Its excerpt is headwater's own words:
+
+```text
+app 0.98.0 is out, and headwater holds it back: since 2026-12-08T09:00:00Z
+timber could not say whether 0.98.0 holds a breaking change. No bump starts
+for it until timber can.
+```
+
+The reason follows, and two ways out, each with a command to paste: one
+makes a checkout that lets timber read the version, and one moves the pin
+by hand in each repository. By the default rules below, `release-advisory`
+sends it to a person at a high priority where an advisory names a pin, and
+`release-to-a-person` sends any other. Neither starts a bump.
+
 Each capture names, in its fact `host-steps`, every step that a host takes
 by hand which the notes of any release from the pin up to it name under a
 heading `Moving a host`, each once, as upstream wrote it. The fact is `none`
