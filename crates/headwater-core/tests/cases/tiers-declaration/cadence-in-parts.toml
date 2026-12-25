@@ -1,0 +1,3 @@
+[tiers.slow]
+cadence = "1d12h"
+identities = ["pkg:npm/react"]

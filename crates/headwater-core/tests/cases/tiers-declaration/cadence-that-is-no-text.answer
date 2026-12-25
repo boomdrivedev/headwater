@@ -1,0 +1,1 @@
+refused: .config/headwater.toml: [tiers.favorites] cadence: is not a length of time: write a whole number and one unit in quotes, such as `"1d"`
