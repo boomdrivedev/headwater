@@ -653,7 +653,8 @@ entry of an ecosystem that it was asked to move, so that you can see whether
 it holds one under another name. The line changes no exit.
 
 A move is also undone where it leaves unread a file or an entry that could be
-read before it.
+read before it. The bump compares an entry with a name by that name, and a line
+or a lock file's node by how many in its file are unread for one reason.
 
 Two bumps can change the same lines. Say acme/infra pins forge at 1.4.0 and
 anvil at 2.0.0 in one `flake.nix` and one `flake.lock`, and both publish at
