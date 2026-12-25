@@ -13,6 +13,8 @@ mod support;
 
 const CONFLICT_REVISION: &str = "FLUME_CONFLICT_REVISION";
 
+const BINDING: &str = ".config/headwater.toml";
+
 const WATCH_LIST: &str = r#"[[entry]]
 name = "acme-cli"
 purl = "pkg:npm/acme-cli"
@@ -135,11 +137,20 @@ fn sluice_checkout(file: &str, text: &str) -> tempfile::TempDir {
     dir
 }
 
+/// The launch of the bump of sluice to 0.98.0.
+const SLUICE: &str = r#"[{"identity": "pkg:github/boomdrivedev/sluice", "version": "0.98.0", "host-steps": "none"}]"#;
+
 /// The binary's bump of the checkout at `repo`, asked to move sluice to
-/// 0.98.0 and naming no drive, on a host whose drive `d1` keeps acme/web,
-/// the checkout's repository, with `stable` moved to each of `moves` in
-/// turn; and the drive of each question timber was asked.
+/// 0.98.0, as [`bump_beside_sluice`] runs it.
 fn bump_sluice(repo: &Path, moves: &[&str]) -> (Output, Vec<String>) {
+    bump_beside_sluice(repo, moves, SLUICE)
+}
+
+/// The binary's bump of the checkout at `repo` with the parameters `text`,
+/// naming no drive, on a host whose drive `d1` keeps acme/web, the
+/// checkout's repository, with sluice's `stable` moved to each of `moves` in
+/// turn; and the drive of each question timber was asked.
+fn bump_beside_sluice(repo: &Path, moves: &[&str], text: &str) -> (Output, Vec<String>) {
     let home = tempfile::tempdir().unwrap();
     let versions: Vec<(&str, &str)> = moves.iter().map(|version| (*version, "")).collect();
     let answer = support::stable_of("sluice", moves, &versions);
@@ -147,11 +158,7 @@ fn bump_sluice(repo: &Path, moves: &[&str]) -> (Output, Vec<String>) {
     support::d1_keeps(home.path(), "acme/web");
     let params = tempfile::tempdir().unwrap();
     let file = params.path().join("params");
-    std::fs::write(
-        &file,
-        r#"[{"identity": "pkg:github/boomdrivedev/sluice", "version": "0.98.0", "host-steps": "none"}]"#,
-    )
-    .unwrap();
+    std::fs::write(&file, text).unwrap();
     let mise = mise_that_moves();
     let path = std::env::var("PATH").unwrap();
     let out = Command::new(support::program())
@@ -241,12 +248,15 @@ fn nothing_left_for_sluice(moves: &[&str], words: &str) {
 }
 
 /// Each file under `dir` but git's own, ignored ones among them, with its
-/// bytes.
+/// bytes, or with the path it names where it is a link.
 fn files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     let mut held = BTreeMap::new();
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
-        if path.is_dir() {
+        if path.is_symlink() {
+            let named = std::fs::read_link(&path).unwrap();
+            held.insert(path, named.into_os_string().into_encoded_bytes());
+        } else if path.is_dir() {
             if !path.ends_with(".git") {
                 held.extend(files(&path));
             }
@@ -269,19 +279,17 @@ fn mise_that_moves() -> tempfile::TempDir {
     dir
 }
 
-/// The bump of sluice in the checkout `dir`, once it holds `file` at `bytes`,
-/// is refused with `words`: it exits 2, asks timber nothing, and leaves the
-/// refused file and every other file of the repository as they were.
-fn refused_for_sluice(dir: tempfile::TempDir, file: &str, bytes: &[u8], words: &str) {
+/// The bump of sluice in a checkout whose `mise.toml` spells its move, and
+/// whose binding `write` leaves as nothing can read it, is refused with
+/// `words`: it exits 2, asks timber nothing, and leaves every file of the
+/// repository as it was, the binding among them.
+fn refused_for_sluice(write: impl Fn(&Path), words: &str) {
+    let dir = sluice_in_mise();
     let path = dir.path();
-    std::fs::write(path.join(file), bytes).unwrap();
-    git(path, &["add", file]);
-    git(
-        path,
-        &["commit", "-q", "-m", "chore: a file out of its form"],
-    );
+    write(path);
+    git(path, &["add", "--all"]);
+    git(path, &["commit", "-q", "-m", "chore: the binding"]);
     let (before, held) = (head(path), files(path));
-    assert_eq!(held[&path.join(file)], bytes);
     let (out, drives) = bump_sluice(path, &["0.98.0"]);
     assert_eq!(files(path), held);
     assert_eq!(
@@ -313,29 +321,87 @@ fn sluice_in_mise() -> tempfile::TempDir {
 fn unread_binary_a_refused_binding_moves_nothing() {
     let on_stable =
         "[[timber]]\nidentities = [\"pkg:github/boomdrivedev/sluice\"]\nchannel = \"stable\"\n";
+    let under = format!("[tiers.favorites]\ncadence = \"30m\"\nidentities = []\n\n{on_stable}");
     refused_for_sluice(
-        sluice_in_mise(),
-        ".config/headwater.toml",
-        format!("[tiers.favorites]\ncadence = \"30m\"\nidentities = []\n\n{on_stable}").as_bytes(),
+        |path| std::fs::write(path.join(BINDING), &under).unwrap(),
         ".config/headwater.toml: [tiers.favorites] cadence: `30m` is under the least time, `1h`: write `1h` or more",
     );
     refused_for_sluice(
-        sluice_in_mise(),
-        ".config/headwater.toml",
-        b"channel = \"\xff\"\n",
+        |path| std::fs::write(path.join(BINDING), b"channel = \"\xff\"\n").unwrap(),
         ".config/headwater.toml: cannot be read: stream did not contain valid UTF-8",
     );
 }
 
-/// A `mise.toml` that does not parse may pin sluice too, at another version.
+/// A link to nothing at the binding's path, or at its folder's, is no missing
+/// binding: what it named may hold sluice to a channel.
 #[test]
-fn unread_binary_a_declaration_of_the_dependency_moves_nothing() {
+fn unread_binary_a_binding_linked_to_nothing_moves_nothing() {
+    use std::os::unix::fs::symlink;
     refused_for_sluice(
-        sluice_watched(),
-        "mise.toml",
-        b"[tools\n",
-        "mise.toml (mise): unread, and it may declare pkg:github/boomdrivedev/sluice: mise.toml does not parse: unclosed table, expected `]`",
+        |path| {
+            std::fs::remove_file(path.join(BINDING)).unwrap();
+            symlink("gone.toml", path.join(BINDING)).unwrap();
+        },
+        ".config/headwater.toml: cannot be read: .config/headwater.toml is a link to nothing",
     );
+    refused_for_sluice(
+        |path| {
+            std::fs::remove_dir_all(path.join(".config")).unwrap();
+            symlink("gone", path.join(".config")).unwrap();
+        },
+        ".config/headwater.toml: cannot be read: .config is a link to nothing",
+    );
+}
+
+/// react has a second declaration, which nothing can read: it alone is not
+/// moved, and sluice is. The bump names the other unread declaration of npm,
+/// and says nothing of the Dockerfile's, which declares an image.
+#[test]
+fn unread_binary_only_the_dependency_it_may_declare_is_not_moved() {
+    let dir = sluice_checkout(
+        "mise.toml",
+        "[tools]\n\"github:boomdrivedev/sluice\" = \"0.97.2\"\n\"npm:react\" = \"18.2.0\"\n",
+    );
+    let path = dir.path();
+    write_commit(
+        path,
+        "package.json",
+        r#"{"dependencies": {"left-pad": "catalog:", "react": "catalog:"}}"#,
+        "feat: the catalog",
+    );
+    write_commit(path, "Dockerfile", "FROM $BASE\n", "feat: the image");
+    let react = r#"[{"identity": "pkg:npm/react", "version": "19.0.0", "host-steps": "none"},"#;
+    let both = SLUICE.replacen('[', react, 1);
+    let (out, drives) = bump_beside_sluice(path, &["0.98.0"], &both);
+    let printed = String::from_utf8(out.stdout).unwrap();
+    let report: Vec<&str> = printed.lines().filter(|l| !l.starts_with('$')).collect();
+    let [beside, react, sluice, count] = report[..] else {
+        panic!("{printed}")
+    };
+    let why = "names catalog:, neither a version of npm's registry nor a repository on GitHub";
+    assert_eq!(
+        beside,
+        format!("unread package.json#/dependencies/left-pad (npm): left-pad {why}")
+    );
+    assert_eq!(
+        react,
+        format!("not moved pkg:npm/react 19.0.0: package.json#/dependencies/react (npm) may declare it and is unread: react {why}")
+    );
+    assert!(
+        sluice.starts_with("moved pkg:github/boomdrivedev/sluice from 0.97.2 to 0.98.0: "),
+        "{sluice}"
+    );
+    assert_eq!(
+        count,
+        "headwater bump: 1 moved, 0 met, 1 not moved, 0 with a step by hand"
+    );
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(drives, vec!["d1"]);
+    assert_eq!(
+        git(path, &["show", "--name-only", "--format=", "HEAD"]),
+        "mise.toml\n"
+    );
+    assert_eq!(git(path, &["status", "--porcelain"]), "");
 }
 
 #[test]

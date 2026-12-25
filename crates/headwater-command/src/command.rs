@@ -135,12 +135,13 @@ enum Command {
     /// parameters name to the newest version they name of it, on a timber
     /// channel the newest of those the channel holds, as the checkout spells
     /// its move, and commit each; the exit says whether the place may land
-    /// with no agent: 0 where it may, 1 where a dependency was not moved, 2
-    /// where the parameters or the checkout were refused, the binding or a
-    /// declaration of a dependency named that cannot be read among them, 3
-    /// where a step by hand is named or notes are unread, 4 where nothing is
-    /// left to do, each version named being in the checkout already or left
-    /// by its channel, and 5 where a conflict is left to an agent.
+    /// with no agent: 0 where it may, 1 where a dependency was not moved, one
+    /// that a declaration that cannot be read may declare among them, 2 where
+    /// the parameters or the checkout were refused, a binding that cannot be
+    /// read among them, 3 where a step by hand is named or notes are unread, 4
+    /// where nothing is left to do, each version named being in the checkout
+    /// already or left by its channel, and 5 where a conflict is left to an
+    /// agent.
     ///
     /// Where FLUME_CONFLICT_REVISION names a revision, the base's that the
     /// place's submission is in conflict with, the bump first merges it into
@@ -393,6 +394,7 @@ pub fn main(build: Build) -> ExitCode {
             drive,
             params,
         } => {
+            let mut beside = Vec::new();
             let ended = match std::fs::read_to_string(&params) {
                 Err(error) => Ended::Refused(format!(
                     "params: {} cannot be read: {error}",
@@ -404,9 +406,10 @@ pub fn main(build: Build) -> ExitCode {
                     // the plan starts from the base's pins.
                     Ok(params) => match take_in(&repo, &mut out) {
                         Err(stopped) => stopped.into(),
-                        Ok(()) => match bump::read(&repo, params.identities()) {
+                        Ok(()) => match bump::read(&repo) {
                             Err(unread) => Ended::Refused(unread),
                             Ok(reading) => {
+                                beside = bump::unread_beside(&params, &reading);
                                 let plan = planned(&params, &reading, &repo, drive);
                                 bump::run(&plan, &repo, &mut out)
                             }
@@ -414,7 +417,7 @@ pub fn main(build: Build) -> ExitCode {
                     },
                 },
             };
-            for line in ended.lines() {
+            for line in beside.into_iter().chain(ended.lines()) {
                 if writeln!(out, "{line}").is_err() {
                     return ExitCode::FAILURE;
                 }

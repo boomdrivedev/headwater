@@ -31,11 +31,12 @@
 //! ([`take_in`]). A conflict in anything else is left as it was, for an
 //! agent, at exit 5. It never rebases.
 //!
-//! A bump rests on what the checkout declares: its binding, which names the
-//! channel that a dependency follows, and every declaration of a dependency
-//! it moves. Where one of them could not be read, the bump is refused whole
-//! ([`read`]), since it would move a pin past its channel, or leave one of
-//! its pins behind.
+//! The binding names the channel that a dependency follows. Where it cannot
+//! be read, the bump is refused whole ([`read`]), since it would move a pin
+//! past its channel. Where another declaration is unread that may be one of a
+//! dependency's, that dependency alone is not moved, since one of its pins
+//! would be left behind; the bump names each other unread declaration that
+//! its dependencies' types allow ([`unread_beside`]).
 //!
 //! It runs no text the parameters carry: their `move` is read as nothing,
 //! and a version holds only characters a shell reads as text, so each
@@ -45,7 +46,7 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -54,51 +55,89 @@ use headwater_core::config::{self, CommitType, Config, DependencyChannel};
 use headwater_core::host_steps::steps_named;
 use headwater_core::seams::{ComponentNotes, NotesAnswer};
 use headwater_core::{
-    cargo, describe_move, devenv, flake, golang, npm, python, read_repository, Dependency,
-    Identity, Order, Pin, Reading, Rules, TagScheme, Unread,
+    actions, cargo, container, describe_move, devenv, flake, golang, npm, python, read_repository,
+    Dependency, Identity, Order, Pin, Reading, Rules, TagScheme, Unread,
 };
 use serde_json::Value;
 
-/// The reading of the checkout at `checkout` that a bump of `moved` goes by,
-/// or why it has none: the binding is refused or is no text, so no channel is
-/// known; or a declaration that may be one of `moved`'s is unread. The words
-/// name each file, and the table and the key of a binding refused for one.
-pub fn read<'a>(
-    checkout: &Path,
-    moved: impl IntoIterator<Item = &'a Identity>,
-) -> Result<Reading, String> {
+/// The reading of the checkout at `checkout` that a bump goes by, or why it
+/// has none: the binding is refused, or something stands at its path that
+/// gives no text, so no channel is known. The words name the file, and the
+/// table and the key of one refused for its text.
+pub fn read(checkout: &Path) -> Result<Reading, String> {
+    let unreadable = |why: String| Err(format!("{}: cannot be read: {why}", config::PATH));
     match std::fs::read_to_string(checkout.join(config::PATH)) {
         Ok(text) => {
             Config::parse(&text).map_err(|refused| refused.to_string())?;
         }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(format!("{}: cannot be read: {error}", config::PATH)),
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            if let Some(link) = link_to_nothing(checkout, config::PATH) {
+                return unreadable(format!("{link} is a link to nothing"));
+            }
+        }
+        Err(error) => return unreadable(error.to_string()),
     }
-    let reading = read_repository(checkout);
-    let mut unread: Vec<String> = Vec::new();
-    for identity in moved {
-        let dependency = reading
-            .deps
-            .dependencies
+    Ok(read_repository(checkout))
+}
+
+/// The first part of `path` in `checkout`, a folder or the file, that is a
+/// link to nothing; none where nothing stands at `path`.
+fn link_to_nothing<'a>(checkout: &Path, path: &'a str) -> Option<&'a str> {
+    path.match_indices('/')
+        .map(|(at, _)| &path[..at])
+        .chain([path])
+        .find(|part| {
+            let part = checkout.join(part);
+            part.is_symlink()
+                && std::fs::metadata(part).is_err_and(|error| error.kind() == ErrorKind::NotFound)
+        })
+}
+
+/// `unread`'s place, as the bump's words name it.
+fn place(unread: &Unread) -> String {
+    format!("{} ({})", unread.location, unread.description)
+}
+
+/// A line for each declaration that `reading` gives as unread, that
+/// [`may_declare`] finds for no dependency `params` name, and that can declare
+/// the type of one: it may hold one of them under another name.
+pub fn unread_beside(params: &Params, reading: &Reading) -> Vec<String> {
+    let named = named(params, reading);
+    let mut lines = Vec::new();
+    for one in &reading.deps.unread {
+        let of_a_type = named
             .iter()
-            .find(|d| &d.identity == identity);
-        for one in &reading.deps.unread {
-            if may_declare(one, identity, dependency) {
-                let words = format!(
-                    "{} ({}): unread, and it may declare {identity}: {}",
-                    one.location, one.description, one.reason
-                );
-                if !unread.contains(&words) {
-                    unread.push(words);
-                }
+            .any(|n| declares_type(&one.description, n.identity.kind()));
+        if of_a_type && !named.iter().any(|n| n.unread.contains(&one)) {
+            let line = format!("unread {}: {}", place(one), one.reason);
+            if !lines.contains(&line) {
+                lines.push(line);
             }
         }
     }
-    if unread.is_empty() {
-        Ok(reading)
-    } else {
-        Err(unread.join("; "))
+    lines
+}
+
+/// Each declaration of `after`, the reading after a move, that is unread and
+/// was read in `before`. One unread all along is known by its entry; or,
+/// since a move can shift a line and a lock can name a node anew, by its file
+/// and its reason.
+fn newly_unread<'a>(before: &[Unread], after: &'a [Unread]) -> Vec<&'a Unread> {
+    type Same = fn(&Unread, &Unread) -> bool;
+    let by_entry: Same = |a, b| !on_a_line(&a.location) && a.location == b.location;
+    let by_reason: Same =
+        |a, b| file_of(&a.location) == file_of(&b.location) && a.reason == b.reason;
+    let mut known: Vec<&Unread> = before.iter().collect();
+    let mut new: Vec<&Unread> = after.iter().collect();
+    for same in [by_entry, by_reason] {
+        new.retain(|one| {
+            let at = known
+                .iter()
+                .position(|held| held.description == one.description && same(held, one));
+            at.map(|at| known.swap_remove(at)).is_none()
+        });
     }
+    new
 }
 
 /// Whether `unread` may be a declaration of `identity`, whose readable ones
@@ -130,6 +169,11 @@ fn may_declare(unread: &Unread, identity: &Identity, dependency: Option<&Depende
     std::iter::once(name).chain(labels).any(|name| {
         // An entry's name ends its location, and follows a table or, for an
         // npm package of another scope, that scope.
+        let spelling = if identity.kind() == "pypi" {
+            python::normalise
+        } else {
+            spelling
+        };
         let (entry, name) = (spelling(entry), spelling(&name));
         entry.strip_suffix(&name).is_some_and(|before| {
             before.ends_with('/')
@@ -147,20 +191,40 @@ fn entry_of(location: &str) -> Option<&str> {
     if let Some((_, entry)) = location.split_once('#') {
         return Some(entry);
     }
-    location
-        .rsplit_once(':')
-        .map(|(_, line)| line)
-        .filter(|line| !line.is_empty() && line.bytes().all(|b| b.is_ascii_digit()))
+    line_of(location).map(|(_, line)| line)
 }
 
-/// `name` as the ecosystems compare it, in one case and with one separator.
+/// The file and the line of `location`, where it names a line.
+fn line_of(location: &str) -> Option<(&str, &str)> {
+    if location.contains('#') {
+        return None;
+    }
+    location
+        .rsplit_once(':')
+        .filter(|(_, line)| !line.is_empty() && line.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn on_a_line(location: &str) -> bool {
+    line_of(location).is_some()
+}
+
+/// The file that `location` is in.
+fn file_of(location: &str) -> &str {
+    match (location.split_once('#'), line_of(location)) {
+        (Some((file, _)), _) | (None, Some((file, _))) => file,
+        (None, None) => location,
+    }
+}
+
+/// `name` as the ecosystems but Python's compare it, in one case and with one
+/// separator.
 fn spelling(name: &str) -> String {
     name.to_lowercase().replace(['_', '.'], "-")
 }
 
 /// Whether the dependency description `description` can declare a dependency
 /// of the Package URL type `kind`: a `mise.toml` and the watch list declare
-/// any.
+/// any, and a workflow an action or an image.
 fn declares_type(description: &str, kind: &str) -> bool {
     match description {
         flake::PROFILE | devenv::PROFILE => kind == "github",
@@ -168,6 +232,8 @@ fn declares_type(description: &str, kind: &str) -> bool {
         python::PROFILE => matches!(kind, "pypi" | "github"),
         cargo::PROFILE => matches!(kind, "cargo" | "github"),
         golang::PROFILE => kind == "golang",
+        actions::PROFILE => matches!(kind, "github" | "docker"),
+        container::PROFILE => kind == "docker",
         _ => true,
     }
 }
@@ -258,11 +324,6 @@ impl Params {
             .map(|(n, given)| release(n, given))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Params { releases })
-    }
-
-    /// The dependency of each release, in their order.
-    pub fn identities(&self) -> impl Iterator<Item = &Identity> {
-        self.releases.iter().map(|release| &release.identity)
     }
 }
 
@@ -425,12 +486,13 @@ impl Plan {
 }
 
 /// One dependency that the parameters name: its declarations in the checkout
-/// where it has any, its version rules, its releases in the parameters'
-/// order, and the newest of them by those rules, the later in the list of
-/// two they cannot order.
+/// where it has any, each unread one that may be its own, its version rules,
+/// its releases in the parameters' order, and the newest of them by those
+/// rules, the later in the list of two they cannot order.
 struct Named<'a> {
     identity: &'a Identity,
     dependency: Option<&'a Dependency>,
+    unread: Vec<&'a Unread>,
     rules: Rules,
     releases: Vec<&'a Release>,
     newest: &'a Release,
@@ -475,9 +537,13 @@ fn named<'a>(params: &'a Params, reading: &'a Reading) -> Vec<Named<'a>> {
                 .collect();
             let newest = newest(rules, releases.iter().copied())
                 .expect("each identity is listed from a release of it");
+            let unread = reading.deps.unread.iter();
             Named {
                 identity,
                 dependency,
+                unread: unread
+                    .filter(|one| may_declare(one, identity, dependency))
+                    .collect(),
                 rules,
                 releases,
                 newest,
@@ -490,10 +556,12 @@ fn named<'a>(params: &'a Params, reading: &'a Reading) -> Vec<Named<'a>> {
 /// each dependency `params` name whose pin the checkout gives. A timber
 /// channel is asked only where the pin is older than the newest version
 /// named, or has no order against it, since nothing else can move; a branch
-/// only where the pin is not the commit named.
+/// only where the pin is not the commit named. None is asked for a dependency
+/// that an unread declaration keeps where it is.
 pub fn asks(params: &Params, reading: &Reading) -> Vec<Asked> {
     named(params, reading)
         .into_iter()
+        .filter(|named| named.unread.is_empty())
         .filter_map(|named| {
             let Pin::Known(pin) = reading.pin(named.dependency?) else {
                 return None;
@@ -539,10 +607,11 @@ pub struct Head {
 /// dependency on a timber channel moves to the newest of its releases that
 /// the channel holds, at the tag its tag scheme spells for it; one on a
 /// branch moves to the commit named, where that is the branch's head; and
-/// any other moves to the newest of its releases. Its moves are spelled
-/// from the checkout's declarations, as its capture spelled them. A
-/// dependency's pin and rules are the reading's: one on a branch is at the
-/// commit its locks record, under no rules.
+/// any other moves to the newest of its releases. One that an unread
+/// declaration may declare does not move, whatever its other pins and its
+/// channel say. Its moves are spelled from the checkout's declarations, as its
+/// capture spelled them. A dependency's pin and rules are the reading's: one
+/// on a branch is at the commit its locks record, under no rules.
 pub fn plan(params: &Params, reading: &Reading, heads: &[Head]) -> Plan {
     let planned = named(params, reading)
         .into_iter()
@@ -568,6 +637,7 @@ fn planned(named: &Named, reading: &Reading, head: Option<&Head>) -> Planned {
         dependency,
         rules,
         newest,
+        ref unread,
         ..
     } = *named;
     let name = dependency
@@ -580,6 +650,19 @@ fn planned(named: &Named, reading: &Reading, head: Option<&Head>) -> Planned {
         verdict,
     };
     let settled = match (dependency, &pin) {
+        _ if !unread.is_empty() => {
+            let each: Vec<String> = unread
+                .iter()
+                .map(|one| {
+                    format!(
+                        "{} may declare it and is unread: {}",
+                        place(one),
+                        one.reason
+                    )
+                })
+                .collect();
+            as_named(Verdict::Cannot(each.join("; ")))
+        }
         (None, _) | (_, None) => as_named(Verdict::Cannot(
             "declared nowhere in the checkout".to_string(),
         )),
@@ -1331,17 +1414,18 @@ pub fn run(plan: &Plan, checkout: &Path, out: &mut dyn Write) -> Ended {
     Ended::Ran(outcomes)
 }
 
-/// Runs each move, holds the dependency's pin, read through the reading of
-/// the checkout after the moves, to be its release, neither older nor
-/// newer, and commits the tracked files the moves changed; or says why not.
-/// It gives what a git hook of the repository changed as it committed,
-/// where one did ([`commit`]).
+/// Runs each move, holds every declaration that was read before the moves to
+/// be read after them, and the dependency's pin then to be its release,
+/// neither older nor newer, and commits the tracked files the moves changed;
+/// or says why not. It gives what a git hook of the repository changed as it
+/// committed, where one did ([`commit`]).
 fn carry(
     planned: &Planned,
     moves: &[String],
     checkout: &Path,
     out: &mut dyn Write,
 ) -> Result<Option<String>, String> {
+    let before = read_repository(checkout);
     for spelled in moves {
         let _ = writeln!(out, "$ {spelled}");
         let ran = Command::new("/bin/sh")
@@ -1363,8 +1447,14 @@ fn carry(
     if changed(checkout)?.is_empty() {
         return Err("its moves changed no tracked file".to_string());
     }
-    let reading =
-        read(checkout, [&planned.identity]).map_err(|why| format!("after its moves, {why}"))?;
+    let reading = read(checkout).map_err(|why| format!("after its moves, {why}"))?;
+    let new: Vec<String> = newly_unread(&before.deps.unread, &reading.deps.unread)
+        .into_iter()
+        .map(|one| format!("{} is unread: {}", place(one), one.reason))
+        .collect();
+    if !new.is_empty() {
+        return Err(format!("after its moves, {}", new.join("; ")));
+    }
     let dependency = reading
         .deps
         .dependencies
