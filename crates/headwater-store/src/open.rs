@@ -39,8 +39,11 @@ use crate::{MAKERS, SPOKEN};
 /// The store's name: a drive's store is `headwater_<drive>`.
 pub const STORE: &str = "headwater";
 
-/// The drive whose store never syncs, and the one a command uses where it
-/// names none (headwater-takes-its-drive-from-drive-headwater-drive-or-local).
+/// The drive whose store never syncs, and the one whose store a command
+/// uses where it names none. It takes neither its repository's drive nor the
+/// host's default drive yet, as
+/// headwater-takes-the-named-drive-else-its-repositorys-else-the-default
+/// asks.
 pub const LOCAL: &str = "local";
 
 /// The variable that names a command's drive where `--drive` does not.
