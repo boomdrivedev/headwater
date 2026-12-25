@@ -236,6 +236,62 @@ fn nothing_left_for_sluice(moves: &[&str], words: &str) {
     assert_eq!(git(dir.path(), &["status", "--porcelain"]), "");
 }
 
+/// The bump of sluice in a checkout that holds `file` at `bytes` beside its
+/// watch list is refused with `words`: it exits 2, asks timber nothing and
+/// changes nothing.
+fn refused_for_sluice(file: &str, bytes: &[u8], words: &str) {
+    let dir = sluice_watched();
+    let path = dir.path();
+    std::fs::write(path.join(file), bytes).unwrap();
+    git(path, &["add", file]);
+    git(
+        path,
+        &["commit", "-q", "-m", "chore: a file out of its form"],
+    );
+    let before = head(path);
+    let (out, drives) = bump_sluice(path, &["0.98.0"]);
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        format!(
+            "refused {words}\n\
+             headwater bump: 0 moved, 0 met, 0 not moved, 0 with a step by hand\n"
+        )
+    );
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(drives, Vec::<String>::new());
+    assert_eq!(head(path), before);
+    assert_eq!(git(path, &["status", "--porcelain"]), "");
+}
+
+/// A binding that is refused, or is no text, names no channel, so sluice
+/// would move past the one it follows: the bump says the file, its table and
+/// its key, and moves nothing.
+#[test]
+fn unread_binary_a_refused_binding_moves_nothing() {
+    let on_stable =
+        "[[timber]]\nidentities = [\"pkg:github/boomdrivedev/sluice\"]\nchannel = \"stable\"\n";
+    refused_for_sluice(
+        ".config/headwater.toml",
+        format!("[tiers.favorites]\ncadence = \"30m\"\nidentities = []\n\n{on_stable}").as_bytes(),
+        ".config/headwater.toml: [tiers.favorites] cadence: `30m` is under the least time, `1h`: write `1h` or more",
+    );
+    refused_for_sluice(
+        ".config/headwater.toml",
+        b"channel = \"\xff\"\n",
+        ".config/headwater.toml: cannot be read: stream did not contain valid UTF-8",
+    );
+}
+
+/// A `mise.toml` that does not parse may pin sluice too, at another version.
+#[test]
+fn unread_binary_a_declaration_of_the_dependency_moves_nothing() {
+    refused_for_sluice(
+        "mise.toml",
+        b"[tools\n",
+        "mise.toml (mise): unread, and it may declare pkg:github/boomdrivedev/sluice: mise.toml does not parse: unclosed table, expected `]`",
+    );
+}
+
 #[test]
 fn nothing_left_binary_moved_back() {
     nothing_left_for_sluice(&["0.98.0", "0.97.5"], "moved back from 0.98.0 to 0.97.5");

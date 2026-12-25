@@ -31,6 +31,12 @@
 //! ([`take_in`]). A conflict in anything else is left as it was, for an
 //! agent, at exit 5. It never rebases.
 //!
+//! A bump rests on what the checkout declares: its binding, which names the
+//! channel that a dependency follows, and every declaration of a dependency
+//! it moves. Where one of them could not be read, the bump is refused whole
+//! ([`read`]), since it would move a pin past its channel, or leave one of
+//! its pins behind.
+//!
 //! It runs no text the parameters carry: their `move` is read as nothing,
 //! and a version holds only characters a shell reads as text, so each
 //! move it runs is headwater's own words
@@ -44,13 +50,127 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use headwater_core::check::Asked;
-use headwater_core::config::{CommitType, DependencyChannel};
+use headwater_core::config::{self, CommitType, Config, DependencyChannel};
 use headwater_core::host_steps::steps_named;
 use headwater_core::seams::{ComponentNotes, NotesAnswer};
 use headwater_core::{
-    describe_move, read_repository, Dependency, Identity, Order, Pin, Reading, Rules, TagScheme,
+    cargo, describe_move, devenv, flake, golang, npm, python, read_repository, Dependency,
+    Identity, Order, Pin, Reading, Rules, TagScheme, Unread,
 };
 use serde_json::Value;
+
+/// The reading of the checkout at `checkout` that a bump of `moved` goes by,
+/// or why it has none: the binding is refused or is no text, so no channel is
+/// known; or a declaration that may be one of `moved`'s is unread. The words
+/// name each file, and the table and the key of a binding refused for one.
+pub fn read<'a>(
+    checkout: &Path,
+    moved: impl IntoIterator<Item = &'a Identity>,
+) -> Result<Reading, String> {
+    match std::fs::read_to_string(checkout.join(config::PATH)) {
+        Ok(text) => {
+            Config::parse(&text).map_err(|refused| refused.to_string())?;
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("{}: cannot be read: {error}", config::PATH)),
+    }
+    let reading = read_repository(checkout);
+    let mut unread: Vec<String> = Vec::new();
+    for identity in moved {
+        let dependency = reading
+            .deps
+            .dependencies
+            .iter()
+            .find(|d| &d.identity == identity);
+        for one in &reading.deps.unread {
+            if may_declare(one, identity, dependency) {
+                let words = format!(
+                    "{} ({}): unread, and it may declare {identity}: {}",
+                    one.location, one.description, one.reason
+                );
+                if !unread.contains(&words) {
+                    unread.push(words);
+                }
+            }
+        }
+    }
+    if unread.is_empty() {
+        Ok(reading)
+    } else {
+        Err(unread.join("; "))
+    }
+}
+
+/// Whether `unread` may be a declaration of `identity`, whose readable ones
+/// are `dependency`'s: a whole file of a description that declares its type;
+/// a declaration whose address names its repository; or one whose address
+/// names no repository, or that gives none, at an entry of its name.
+fn may_declare(unread: &Unread, identity: &Identity, dependency: Option<&Dependency>) -> bool {
+    let Some(entry) = entry_of(&unread.location) else {
+        return declares_type(&unread.description, identity.kind());
+    };
+    let repositories = unread.input.as_ref().and_then(|input| input.repositories());
+    if let Some(named) = repositories.filter(|named| !named.is_empty()) {
+        return named
+            .iter()
+            .any(|(owner, repo)| &Identity::github(owner, repo) == identity);
+    }
+    if !declares_type(&unread.description, identity.kind()) {
+        return false;
+    }
+    // A Package URL spells npm's scope `%40acme`.
+    let scope = identity
+        .namespace()
+        .and_then(|namespace| namespace.strip_prefix("%40"));
+    let name = match scope {
+        Some(scope) => format!("@{scope}/{}", identity.name()),
+        None => identity.name().to_string(),
+    };
+    let labels = dependency.map(Dependency::labels).unwrap_or_default();
+    std::iter::once(name).chain(labels).any(|name| {
+        // An entry's name ends its location, and follows a table or, for an
+        // npm package of another scope, that scope.
+        let (entry, name) = (spelling(entry), spelling(&name));
+        entry.strip_suffix(&name).is_some_and(|before| {
+            before.ends_with('/')
+                && !before[..before.len() - 1]
+                    .rsplit('/')
+                    .next()
+                    .is_some_and(|segment| segment.starts_with('@'))
+        })
+    })
+}
+
+/// What `location` names inside its file, an entry, as `/tools/node`, or a
+/// line; none where it is the file.
+fn entry_of(location: &str) -> Option<&str> {
+    if let Some((_, entry)) = location.split_once('#') {
+        return Some(entry);
+    }
+    location
+        .rsplit_once(':')
+        .map(|(_, line)| line)
+        .filter(|line| !line.is_empty() && line.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// `name` as the ecosystems compare it, in one case and with one separator.
+fn spelling(name: &str) -> String {
+    name.to_lowercase().replace(['_', '.'], "-")
+}
+
+/// Whether the dependency description `description` can declare a dependency
+/// of the Package URL type `kind`: a `mise.toml` and the watch list declare
+/// any.
+fn declares_type(description: &str, kind: &str) -> bool {
+    match description {
+        flake::PROFILE | devenv::PROFILE => kind == "github",
+        npm::PROFILE => matches!(kind, "npm" | "github"),
+        python::PROFILE => matches!(kind, "pypi" | "github"),
+        cargo::PROFILE => matches!(kind, "cargo" | "github"),
+        golang::PROFILE => kind == "golang",
+        _ => true,
+    }
+}
 
 /// What the notes of the releases since a dependency's pin say a host
 /// does by hand: nothing, unknown, or each step.
@@ -138,6 +258,11 @@ impl Params {
             .map(|(n, given)| release(n, given))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Params { releases })
+    }
+
+    /// The dependency of each release, in their order.
+    pub fn identities(&self) -> impl Iterator<Item = &Identity> {
+        self.releases.iter().map(|release| &release.identity)
     }
 }
 
@@ -1238,7 +1363,8 @@ fn carry(
     if changed(checkout)?.is_empty() {
         return Err("its moves changed no tracked file".to_string());
     }
-    let reading = read_repository(checkout);
+    let reading =
+        read(checkout, [&planned.identity]).map_err(|why| format!("after its moves, {why}"))?;
     let dependency = reading
         .deps
         .dependencies

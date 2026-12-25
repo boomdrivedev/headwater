@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::Command;
 
 use headwater_boomdrive::bump::{
-    plan, run, take_in, End, Ended, Head, Params, Plan, Planned, Steps, Stopped, Verdict,
+    self, plan, run, take_in, End, Ended, Head, Params, Plan, Planned, Steps, Stopped, Verdict,
 };
 use headwater_core::config::DependencyChannel;
 use headwater_core::seams::{ComponentNotes, NotesAnswer};
@@ -1307,4 +1307,149 @@ fn made_again_twice_keeps_every_commit() {
             &["merge-base", "--is-ancestor", commit.trim(), "HEAD"],
         );
     }
+}
+
+/// A checkout whose watch list pins acme-cli and zod, and that tracks each of
+/// `files`, a path and its text.
+fn checkout_with(files: &[(&str, &str)]) -> tempfile::TempDir {
+    let dir = checkout();
+    let path = dir.path();
+    for (file, text) in files {
+        std::fs::write(path.join(file), text).unwrap();
+        git(path, &["add", file]);
+    }
+    git(path, &["commit", "-q", "-m", "chore: the files"]);
+    dir
+}
+
+/// A `flake.lock` of one input, an archive at `url`, which no tag names.
+fn archive_lock(url: &str) -> String {
+    serde_json::json!({"nodes": {
+        "tool": {"locked": {"type": "tarball", "url": url, "narHash": "sha256-A"},
+            "original": {"type": "tarball", "url": url}},
+        "root": {"inputs": {"tool": "tool"}}
+    }, "root": "root", "version": 7})
+    .to_string()
+}
+
+/// A bump is refused for each declaration left unread that may be one of the
+/// dependency it moves, by its file, its address or its name, and for no
+/// other: each case names a file, its text, a dependency, and the location
+/// that the refusal gives, or none.
+#[test]
+fn unread_run_refuses_what_the_bump_rests_on() {
+    let forge = archive_lock("https://example.com/acme/forge/latest/forge.tar.gz");
+    let manifest = "[package]\nname = \"app\"\n\n[dependencies]\n";
+    let not_on_github = |key: &str| {
+        format!("{manifest}{key} = {{ git = \"https://gitlab.com/acme/{key}.git\" }}\n")
+    };
+    let anvil = not_on_github("anvil");
+    let cases = [
+        // A whole file, for each type that it can declare.
+        ("package.json", "{", "pkg:npm/react", Some("package.json")),
+        (
+            "package.json",
+            "{",
+            "pkg:github/acme/forge",
+            Some("package.json"),
+        ),
+        ("package.json", "{", "pkg:cargo/serde", None),
+        (
+            "flake.lock",
+            "{",
+            "pkg:github/acme/forge",
+            Some("flake.lock"),
+        ),
+        ("flake.lock", "{", "pkg:npm/react", None),
+        ("mise.toml", "[tools", "pkg:npm/react", Some("mise.toml")),
+        ("go.mod", "required x\n", "pkg:npm/react", None),
+        // An address that names a repository.
+        (
+            "flake.lock",
+            &forge,
+            "pkg:github/acme/forge",
+            Some("flake.lock#/nodes/tool"),
+        ),
+        ("flake.lock", &forge, "pkg:github/acme/anvil", None),
+        (
+            "Cargo.toml",
+            &anvil,
+            "pkg:github/acme/anvil",
+            Some("Cargo.toml#/dependencies/anvil"),
+        ),
+        ("Cargo.toml", &anvil, "pkg:cargo/anvil", None),
+        // A name, where no address names a repository.
+        (
+            "package.json",
+            r#"{"dependencies": {"react": "catalog:"}}"#,
+            "pkg:npm/react",
+            Some("package.json#/dependencies/react"),
+        ),
+        (
+            "package.json",
+            r#"{"dependencies": {"@acme/react": "catalog:"}}"#,
+            "pkg:npm/react",
+            None,
+        ),
+        (
+            "package.json",
+            r#"{"dependencies": {"@acme/react": "catalog:"}}"#,
+            "pkg:npm/%40acme/react",
+            Some("package.json#/dependencies/@acme/react"),
+        ),
+        (
+            "package.json",
+            r#"{"dependencies": {"preact": "catalog:"}}"#,
+            "pkg:npm/react",
+            None,
+        ),
+        // A line that names nothing the description reads.
+        (
+            "Dockerfile",
+            "FROM $BASE\n",
+            "pkg:docker/library/rust",
+            None,
+        ),
+    ];
+    for (file, text, id, refused) in cases {
+        let dir = checkout_with(&[(file, text)]);
+        let read = bump::read(dir.path(), [&Identity::parse(id).unwrap()]);
+        match (read, refused) {
+            (Ok(reading), None) => {
+                assert!(!reading.deps.unread.is_empty(), "{file} {id}")
+            }
+            (Err(why), Some(location)) => {
+                assert!(why.starts_with(&format!("{location} (")), "{id}: {why}");
+                assert!(why.contains(&format!("may declare {id}: ")), "{why}");
+            }
+            (read, _) => panic!("{file} {id}: {:?}", read.map(|r| r.deps.unread)),
+        }
+    }
+}
+
+/// A move that reaches its release in one file and leaves another unread is
+/// no move: nothing is committed, and both files are as they were.
+#[test]
+fn unread_run_a_move_that_breaks_a_file_is_not_moved() {
+    let dir = checkout_with(&[("mise.toml", "[tools]\n")]);
+    let path = dir.path();
+    let moves = vec![format!(
+        "{} && echo '[tools' > mise.toml",
+        pin_move("1.2.0", "1.3.0")
+    )];
+    let plan = Plan {
+        planned: vec![planned("pkg:npm/acme-cli", "1.2.0", "1.3.0", moves)],
+    };
+    let ended = run(&plan, path, &mut Vec::new());
+    let [End::NotMoved(why)] = ends(&ended)[..] else {
+        panic!("{ended:?}")
+    };
+    assert!(
+        why.starts_with(
+            "after its moves, mise.toml (mise): unread, and it may declare pkg:npm/acme-cli: "
+        ),
+        "{why}"
+    );
+    assert_eq!(commits(path), "2");
+    assert_eq!(tracked_changes(path), "");
 }

@@ -10,7 +10,7 @@ use std::process::ExitCode;
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use headwater_boomdrive::bump::{self, Ended, Params};
 use headwater_core::reading::repository;
-use headwater_core::{read_repository, Options};
+use headwater_core::Options;
 use headwater_lookups::HostTimber;
 use headwater_store::open::command_drive;
 use headwater_store::{DriveStore, NotesFolder};
@@ -136,10 +136,11 @@ enum Command {
     /// channel the newest of those the channel holds, as the checkout spells
     /// its move, and commit each; the exit says whether the place may land
     /// with no agent: 0 where it may, 1 where a dependency was not moved, 2
-    /// where the parameters or the checkout were refused, 3 where a step by
-    /// hand is named or notes are unread, 4 where nothing is left to do,
-    /// each version named being in the checkout already or left by its
-    /// channel, and 5 where a conflict is left to an agent.
+    /// where the parameters or the checkout were refused, the binding or a
+    /// declaration of a dependency named that cannot be read among them, 3
+    /// where a step by hand is named or notes are unread, 4 where nothing is
+    /// left to do, each version named being in the checkout already or left
+    /// by its channel, and 5 where a conflict is left to an agent.
     ///
     /// Where FLUME_CONFLICT_REVISION names a revision, the base's that the
     /// place's submission is in conflict with, the bump first merges it into
@@ -403,10 +404,13 @@ pub fn main(build: Build) -> ExitCode {
                     // the plan starts from the base's pins.
                     Ok(params) => match take_in(&repo, &mut out) {
                         Err(stopped) => stopped.into(),
-                        Ok(()) => {
-                            let plan = planned(&params, &read_repository(&repo), &repo, drive);
-                            bump::run(&plan, &repo, &mut out)
-                        }
+                        Ok(()) => match bump::read(&repo, params.identities()) {
+                            Err(unread) => Ended::Refused(unread),
+                            Ok(reading) => {
+                                let plan = planned(&params, &reading, &repo, drive);
+                                bump::run(&plan, &repo, &mut out)
+                            }
+                        },
                     },
                 },
             };
