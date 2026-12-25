@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 77,
+  "branch": "bolt/headwaters-texts-name-the-rules-that-stand",
+  "head": "39a7766548e88a155a3b82bc2dbb10472cf1463b",
+  "from": {
+    "agent": "chore/headwaters-documents-cite-each-rule-as-it-stands",
+    "worktree": "chore/headwaters-documents-cite-each-rule-as-it-stands",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/chore--headwaters-documents-cite-each-rule-as-it-stands",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-25T17:00:45Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "0ccab442c82b7dfcdebac879b7abd74706820afb",
+    "on": "bb8544dc378936ea845e049858fd8222d40eb4ef",
+    "submissions": [
+      77
+    ]
+  },
+  "result": "passed",
+  "landed_as": "e2e08688d58483d5bb3d1930edf307eccb55d1a3",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 310000,
+  "span": "00-3bcae52723d2206ea3a4665293132065-37e3a2b298898d74-01"
+}

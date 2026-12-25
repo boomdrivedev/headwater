@@ -1,0 +1,31 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/headwaters-texts-name-the-rules-that-stand",
+  "log": "sluice/log@1",
+  "base": "e2e08688d58483d5bb3d1930edf307eccb55d1a3",
+  "verified": true,
+  "covered_by": {
+    "at": "e2e08688d58483d5bb3d1930edf307eccb55d1a3",
+    "result": "passed",
+    "ran": 2,
+    "replayed": 30
+  },
+  "window": 4,
+  "next_place": 5,
+  "next_candidate": 2,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "e2e08688d58483d5bb3d1930edf307eccb55d1a3",
+  "made_from": "main",
+  "kept": "2026-12-25T17:06:06Z",
+  "pool_starts": {
+    "forge": [
+      5,
+      3,
+      4
+    ]
+  }
+}
