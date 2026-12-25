@@ -1,7 +1,8 @@
 ---
 number: 5
 title: A cadence is a whole number of hours, days or weeks
-status: proposed
+status: superseded
+superseded-by: 30
 date: 2026-12-08
 decision-makers:
 - the change a-headwater-run-asks-only-the-tiers-that-are-due's design
@@ -10,9 +11,9 @@ decision-makers:
 
 # A cadence is a whole number of hours, days or weeks
 
-Status: proposed, until the user has seen it as a record. The choice is
-the change's design's own, made on the rules written and cheap to change:
-a finer or another spelling is one more arm of one function.
+Status: superseded by record 0030,
+[a cadence is read by weir's one reader and is at least an hour](0030-a-cadence-is-read-by-weirs-one-reader-and-is-at-least-an-hour.md).
+headwater keeps no reader of a cadence of its own.
 
 ## Context and problem statement
 

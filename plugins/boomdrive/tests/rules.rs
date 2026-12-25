@@ -22,6 +22,20 @@ fn policy() -> Policy {
     Policy::read(&text).unwrap_or_else(|error| panic!("{error}"))
 }
 
+/// Each rule holds a table under `match`, and none a condition under `when`
+/// (every-condition-is-a-match-in-one-form).
+#[test]
+fn default_rules_hold_their_condition_under_match() {
+    let text = include_str!("../rules.toml");
+    let file: toml::Table = text.parse().unwrap();
+    let rules = file["rules"].as_array().unwrap();
+    assert_eq!(rules.len(), 5);
+    for rule in rules {
+        assert!(rule["match"].is_table(), "{}", rule["name"]);
+        assert!(rule.get("when").is_none(), "{}", rule["name"]);
+    }
+}
+
 /// The first rule whose match holds for a capture of `source` stating
 /// `facts`, as it lands. No default rule names a soak, so a rule that
 /// answers moves at once and never waits.
@@ -92,7 +106,7 @@ fn default_rules_read_as_a_policy() {
     let daily = Policy::read(
         r#"[[rules]]
 name = "daily"
-when = { all = [] }
+match = { all = [] }
 person = "a look"
 priority = "low"
 window = "0 6 * * *"

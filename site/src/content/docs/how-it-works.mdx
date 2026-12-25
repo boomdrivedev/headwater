@@ -122,10 +122,12 @@ reports both, so a major release is never hidden.
 
 A repository names tiers of its dependencies in `.config/headwater.toml`,
 each with a cadence: the longest the tier may go without a complete scan.
-A cadence is a whole number of hours, days or weeks, `12h`, `1d` or `2w`;
-a file that spells one otherwise is refused, naming the tier, and read as
-no file. A repository with no such file has one tier, scanned every seven
-days.
+A cadence is a whole number and one unit, `s`, `m`, `h`, `d` or `w`, such as
+`90m`, `12h` or `2w`. A day is 24 hours, and the least cadence is `1h`. A
+file that spells one otherwise is refused and read as no file, and the
+refusal names the table and says what to write: for `cadence = "1d12h"`
+under `[tiers.favorites]`, it says to write `36h`. A repository with no such
+file has one tier, scanned every seven days.
 
 ```toml
 [default]
@@ -157,6 +159,9 @@ tier favorites (cadence 1d): not asked, newest scan 2026-12-08T09:00:00Z, due at
   lodash  pkg:npm/lodash  pins 4.17.20  1 newer
     4.17.21        patch      2021-02-20  https://www.npmjs.com/package/lodash/v/4.17.21
 ```
+
+With `--json`, the tier gives its cadence as a number of seconds,
+`"cadence_seconds": 86400`.
 
 A package on a timber channel has no cadence. timber runs on your own
 host and answers for a package's channel in one request, so each run asks
@@ -615,6 +620,41 @@ React alone.
 
 Where timber or the branch cannot be asked, a dependency that is not at the
 version named is not moved. The bump says why and exits 1.
+
+A bump goes by `.config/headwater.toml`, which names the channel that a
+dependency follows. Where it cannot read that file, it moves nothing, asks
+nothing and exits 2. Say the file gives a tier the cadence `30m`:
+
+```text
+refused .config/headwater.toml: [tiers.favorites] cadence: `30m` is under the least time, `1h`: write `1h` or more
+headwater bump: 0 moved, 0 met, 0 not moved, 0 with a step by hand
+```
+
+A link that leads nowhere, at that path or at `.config`, is refused too. A
+repository with no such file has no channels, and its bump goes on.
+
+A dependency can also be declared in a place that the bump cannot read. Say
+acme/web pins React in `package.json` and declares it again in
+`apps/admin/package.json`, at `catalog:`. The bump does not move React, since
+the second pin would stay behind. It moves every other dependency of its
+launch, here forge, and exits 1:
+
+```text
+unread apps/admin/package.json#/dependencies/left-pad (npm): left-pad names catalog:, neither a version of npm's registry nor a repository on GitHub
+not moved pkg:npm/react 19.0.0: apps/admin/package.json#/dependencies/react (npm) may declare it and is unread: react names catalog:, neither a version of npm's registry nor a repository on GitHub
+moved pkg:github/acme/forge from 1.4.0 to 1.5.0: mise use github:acme/forge@1.5.0
+headwater bump: 1 moved, 0 met, 1 not moved, 0 with a step by hand
+```
+
+A file that does not parse, such as a broken `mise.toml`, keeps back each
+dependency that it could declare. The first line above names an entry that
+seems to be no dependency of this bump. The bump prints one for each such
+entry of an ecosystem that it was asked to move, so that you can see whether
+it holds one under another name. The line changes no exit.
+
+A move is also undone where it leaves unread a file or an entry that could be
+read before it. The bump compares an entry with a name by that name, and a line
+or a lock file's node by how many in its file are unread for one reason.
 
 Two bumps can change the same lines. Say acme/infra pins forge at 1.4.0 and
 anvil at 2.0.0 in one `flake.nix` and one `flake.lock`, and both publish at

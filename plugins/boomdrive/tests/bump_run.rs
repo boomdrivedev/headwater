@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::Command;
 
 use headwater_boomdrive::bump::{
-    plan, run, take_in, End, Ended, Head, Params, Plan, Planned, Steps, Stopped, Verdict,
+    self, plan, run, take_in, End, Ended, Head, Params, Plan, Planned, Steps, Stopped, Verdict,
 };
 use headwater_core::config::DependencyChannel;
 use headwater_core::seams::{ComponentNotes, NotesAnswer};
@@ -1306,5 +1306,243 @@ fn made_again_twice_keeps_every_commit() {
             path,
             &["merge-base", "--is-ancestor", commit.trim(), "HEAD"],
         );
+    }
+}
+
+/// A checkout whose watch list pins acme-cli and zod, and that tracks each of
+/// `files`, a path and its text.
+fn checkout_with(files: &[(&str, &str)]) -> tempfile::TempDir {
+    let dir = checkout();
+    let path = dir.path();
+    for (file, text) in files {
+        std::fs::write(path.join(file), text).unwrap();
+        git(path, &["add", file]);
+    }
+    git(path, &["commit", "-q", "-m", "chore: the files"]);
+    dir
+}
+
+/// A `flake.lock` of one input, an archive at `url`, which no tag names.
+fn archive_lock(url: &str) -> String {
+    serde_json::json!({"nodes": {
+        "tool": {"locked": {"type": "tarball", "url": url, "narHash": "sha256-A"},
+            "original": {"type": "tarball", "url": url}},
+        "root": {"inputs": {"tool": "tool"}}
+    }, "root": "root", "version": 7})
+    .to_string()
+}
+
+/// Where a declaration left unread leaves the bump of one dependency.
+enum Unread {
+    /// It may be the dependency's own, which is not moved, naming this place.
+    Own(&'static str),
+    /// It is of a type that it can declare, so the bump names it.
+    Beside,
+    /// It cannot declare the dependency's type, so the bump says nothing.
+    Silent,
+}
+
+/// A dependency is not moved for each declaration left unread that may be its
+/// own, by its file, its address or its name, and for no other: each case
+/// names a file, its text, a dependency, and what the bump makes of it.
+#[test]
+fn unread_run_only_its_own_declaration_keeps_a_dependency() {
+    use Unread::{Beside, Own, Silent};
+    let forge = archive_lock("https://example.com/acme/forge/latest/forge.tar.gz");
+    let manifest = "[package]\nname = \"app\"\n\n[dependencies]\n";
+    let not_on_github = |key: &str| {
+        format!("{manifest}{key} = {{ git = \"https://gitlab.com/acme/{key}.git\" }}\n")
+    };
+    let anvil = not_on_github("anvil");
+    let python = "[project]\nname = \"app\"\ndependencies = [\"foo__.Bar @ file:///bar.whl\"]\n";
+    let react = r#"{"dependencies": {"react": "catalog:"}}"#;
+    let scoped = r#"{"dependencies": {"@acme/react": "catalog:"}}"#;
+    let preact = r#"{"dependencies": {"preact": "catalog:"}}"#;
+    let cases = [
+        // A whole file, for each type that it can declare.
+        ("package.json", "{", "pkg:npm/react", Own("package.json")),
+        (
+            "package.json",
+            "{",
+            "pkg:github/acme/forge",
+            Own("package.json"),
+        ),
+        ("package.json", "{", "pkg:cargo/serde", Silent),
+        (
+            "flake.lock",
+            "{",
+            "pkg:github/acme/forge",
+            Own("flake.lock"),
+        ),
+        ("flake.lock", "{", "pkg:npm/react", Silent),
+        ("mise.toml", "[tools", "pkg:npm/react", Own("mise.toml")),
+        ("go.mod", "required x\n", "pkg:npm/react", Silent),
+        // An address that names a repository.
+        (
+            "flake.lock",
+            &forge,
+            "pkg:github/acme/forge",
+            Own("flake.lock#/nodes/tool"),
+        ),
+        ("flake.lock", &forge, "pkg:github/acme/anvil", Beside),
+        (
+            "Cargo.toml",
+            &anvil,
+            "pkg:github/acme/anvil",
+            Own("Cargo.toml#/dependencies/anvil"),
+        ),
+        ("Cargo.toml", &anvil, "pkg:cargo/anvil", Beside),
+        // A name, where no address names a repository.
+        (
+            "package.json",
+            react,
+            "pkg:npm/react",
+            Own("package.json#/dependencies/react"),
+        ),
+        ("package.json", scoped, "pkg:npm/react", Beside),
+        (
+            "package.json",
+            scoped,
+            "pkg:npm/%40acme/react",
+            Own("package.json#/dependencies/@acme/react"),
+        ),
+        ("package.json", preact, "pkg:npm/react", Beside),
+        // Python's names, any run of `-`, `_` and `.` as one.
+        (
+            "pyproject.toml",
+            python,
+            "pkg:pypi/foo-bar",
+            Own("pyproject.toml#/project/dependencies/foo__.Bar"),
+        ),
+        ("pyproject.toml", python, "pkg:pypi/bar", Beside),
+        // A line that names nothing the description reads.
+        (
+            "Dockerfile",
+            "FROM $BASE\n",
+            "pkg:docker/library/rust",
+            Beside,
+        ),
+        ("Dockerfile", "FROM $BASE\n", "pkg:npm/react", Silent),
+    ];
+    for (file, text, id, unread) in cases {
+        let dir = checkout_with(&[(file, text)]);
+        let reading = bump::read(dir.path()).unwrap();
+        let [one] = &reading.deps.unread[..] else {
+            panic!("{file}: {:?}", reading.deps.unread)
+        };
+        let params =
+            Params::read(&format!(r#"[{{"identity": "{id}", "version": "99.0.0"}}]"#)).unwrap();
+        let plan = plan(&params, &reading, &[]);
+        let Verdict::Cannot(why) = &plan.planned[0].verdict else {
+            panic!("{file} {id}: {plan:?}")
+        };
+        let place = format!("{} ({})", one.location, one.description);
+        let beside = bump::unread_beside(&params, &reading);
+        match unread {
+            Own(location) => {
+                assert_eq!(one.location, location);
+                let words = format!("{place} may declare it and is unread: {}", one.reason);
+                assert_eq!((why, beside), (&words, vec![]), "{file} {id}");
+            }
+            Beside => {
+                assert_eq!(why, "declared nowhere in the checkout", "{file} {id}");
+                assert_eq!(beside, vec![format!("unread {place}: {}", one.reason)]);
+            }
+            Silent => {
+                assert_eq!(why, "declared nowhere in the checkout", "{file} {id}");
+                assert_eq!(beside, Vec::<String>::new(), "{file} {id}");
+            }
+        }
+    }
+}
+
+/// The run that moves acme-cli to 1.3.0 in a checkout that tracks each of
+/// `files`, by a move that runs `beside` too.
+fn run_beside(files: &[(&str, &str)], beside: &str) -> (tempfile::TempDir, Ended) {
+    let dir = checkout_with(files);
+    let moves = vec![format!("{} && {beside}", pin_move("1.2.0", "1.3.0"))];
+    let plan = Plan {
+        planned: vec![planned("pkg:npm/acme-cli", "1.2.0", "1.3.0", moves)],
+    };
+    let ended = run(&plan, dir.path(), &mut Vec::new());
+    (dir, ended)
+}
+
+/// A move that reaches its release and leaves unread what was read before it,
+/// a file, an entry or the binding, is no move: nothing is committed, and
+/// each file is as it was.
+#[test]
+fn unread_run_a_move_that_breaks_a_file_is_not_moved() {
+    let cases = [
+        (
+            "mise.toml",
+            "[tools]\n",
+            "[tools",
+            "after its moves, mise.toml (mise) is unread: ",
+        ),
+        (
+            "package.json",
+            r#"{"dependencies": {"a": "catalog:", "b": "1.0.0"}}"#,
+            r#"{"dependencies": {"a": "catalog:", "b": "catalog:"}}"#,
+            "after its moves, package.json#/dependencies/b (npm) is unread: ",
+        ),
+        // An entry is known by its name, whatever else of its file the move
+        // mends.
+        (
+            "package.json",
+            r#"{"dependencies": {"react": "catalog:"}, "devDependencies": {"react": "18.2.0"}}"#,
+            r#"{"dependencies": {"react": "18.2.0"}, "devDependencies": {"react": "catalog:"}}"#,
+            "after its moves, package.json#/devDependencies/react (npm) is unread: ",
+        ),
+        (
+            "Dockerfile",
+            "FROM $BASE\nFROM acme/app:1.0.0\n",
+            "FROM $BASE\nFROM $BASE",
+            "after its moves, Dockerfile:2 (container-images) is unread: ",
+        ),
+        (
+            ".config/headwater.toml",
+            "",
+            "[tiers",
+            "after its moves, .config/headwater.toml: ",
+        ),
+    ];
+    for (file, before, after, words) in cases {
+        let (dir, ended) = run_beside(&[(file, before)], &format!("echo '{after}' > {file}"));
+        let path = dir.path();
+        let [End::NotMoved(why)] = ends(&ended)[..] else {
+            panic!("{file}: {ended:?}")
+        };
+        assert!(why.starts_with(words), "{why}");
+        assert_eq!(
+            why.matches("is unread").count(),
+            words.matches("is unread").count()
+        );
+        assert_eq!(commits(path), "2");
+        assert_eq!(tracked_changes(path), "");
+    }
+}
+
+/// What was unread all along undoes no move: an entry, a line that the move
+/// shifts, and a node of a lock that the move names anew.
+#[test]
+fn unread_run_what_was_unread_all_along_undoes_no_move() {
+    let lock = archive_lock("https://example.com/acme/forge/latest/forge.tar.gz");
+    let (dir, ended) = run_beside(
+        &[
+            ("package.json", r#"{"dependencies": {"a": "catalog:"}}"#),
+            ("Dockerfile", "FROM $BASE\nFROM $BASE\n"),
+            ("flake.lock", &lock),
+        ],
+        "echo '# syntax' | cat - Dockerfile > new && mv new Dockerfile \
+         && sed 's/\"tool\":{/\"tool_2\":{/; s/\"tool\":\"tool\"/\"tool\":\"tool_2\"/' flake.lock > new && mv new flake.lock",
+    );
+    let path = dir.path();
+    assert!(matches!(ends(&ended)[..], [End::Moved { .. }]), "{ended:?}");
+    assert_eq!(commits(path), "3");
+    let unread = read_repository(path).deps.unread;
+    let places: Vec<&str> = unread.iter().map(|one| one.location.as_str()).collect();
+    for place in ["Dockerfile:2", "Dockerfile:3", "flake.lock#/nodes/tool_2"] {
+        assert!(places.contains(&place), "{places:?}");
     }
 }

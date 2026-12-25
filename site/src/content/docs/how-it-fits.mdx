@@ -272,25 +272,22 @@ any other release goes to a person:
 ```toml
 [[rules]]
 name = "release-channel-bump"
-when = { all = [
-  { fact = "source", is = "release" },
-  { fact = "level", in = ["patch", "minor"] },
-  { fact = "lookup", is = "timber" },
-] }
+match = { source = "release", level = ["patch", "minor"], lookup = "timber" }
 kind = "headwater/bump"
 priority = "normal"
 
 [[rules]]
 name = "release-bump"
-when = { all = [
-  { fact = "source", is = "release" },
-  { fact = "level", in = ["patch", "minor"] },
-] }
+match = { source = "release", level = ["patch", "minor"] }
 kind = "headwater/bump"
 repository = "<repository>"
 priority = "low"
 window = "0 6 * * *"
 ```
+
+In `match`, a fact is the key and its test is the value, and every key must
+hold. A drive that holds the older rules, which write `when`, copies these
+again once its millpond reads `match`.
 
 A version on a timber channel does not wait for the morning: the channel
 took it by its own policy before headwater saw it, and a repository that

@@ -6,7 +6,7 @@ You are the {{stage}} stage of the bump {{name}}, working in the place {{place}}
 
 {{words}}
 
-{{/words}}The words name the bump's exit and the path of its output, which Flume keeps whole. Read that output first. It gives one line for each dependency, moved, met or not moved and why, and a line `not as moved` after a moved one whose commit, or the checkout after it, a git hook of the repository changed; then each step by hand that a release since a moved dependency's pin names; then each moved dependency whose notes could not be read; then the count. Each dependency the bump moved is already one commit on {{branch}}.
+{{/words}}The words name the bump's exit and the path of its output, which Flume keeps whole. Read that output first. It gives one line for each dependency, moved, met or not moved and why, and a line `not as moved` after a moved one whose commit, or the checkout after it, a git hook of the repository changed; then each step by hand that a release since a moved dependency's pin names; then each moved dependency whose notes could not be read; then the count. A line that begins `unread` can stand before all of these. It names a declaration that the bump could not read and that seems to be of no dependency of this bump. Do nothing about it in this bump, and name it in your report. Each dependency the bump moved is already one commit on {{branch}}.
 
 Where the output begins with a line `took in`, the bump ran again after a conflict with the base. It has taken that revision of the base in already, in a merge on {{branch}}, with the base's copy of each file that its line names: make no merge of it yourself. It then moved each dependency again, so a dependency can have an older commit of its move too. An agent of this stage may have worked here before: a step that a commit of {{branch}} already carries is settled by that commit, so report it as carried by it, and make no second change for it.
 
@@ -29,7 +29,7 @@ Then settle each of the others:
 
 Nothing lands before each step and each dependency is one of these: when this stage passes, the place lands with no one looking again. Never rebase, and never rewrite a commit already on {{branch}}.
 
-Then write {{report}}, saying how each step and each dependency not moved stands: met and by what, carried and by which commit, or moved by hand and by which commit. Name each dependency with nothing left to do as left where it is. Your deliverable is that report: the stage is done once it is written and you are quiet. Leave the branch where your last commit puts it; what happens to it after this stage is not yours to do.
+Then write {{report}}, saying how each step and each dependency not moved stands: met and by what, carried and by which commit, or moved by hand and by which commit. Name each dependency with nothing left to do as left where it is, and each declaration that a line `unread` names, with its reason. Your deliverable is that report: the stage is done once it is written and you are quiet. Leave the branch where your last commit puts it; what happens to it after this stage is not yours to do.
 
 Your one way to ask is to stop short with `flume needs --to ops "<words>"`, saying what you need of the drive's ops; it ends this stage short. Stopping short is done so: {{needs}}
 

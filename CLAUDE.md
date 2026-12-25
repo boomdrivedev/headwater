@@ -21,7 +21,7 @@ for the component that the binding's `[[timber]]` entry names for it
 (record 0022). It asks
 each ecosystem's package manager, or deps.dev where none runs, beside
 GitHub's releases and timber, asks only the tiers that are due by their
-cadence, and timber at each run about each dependency on a timber
+cadence, a whole number and one unit of an hour or more (record 0030), and timber at each run about each dependency on a timber
 channel, which has no cadence and makes no tier due
 (`headwater-scans-a-tier-only-once-its-cadence-has-passed`), writing such
 an ask only where its answer changed, and keeps its held state in its store for the drive
@@ -49,9 +49,14 @@ v0.66.1 or later (record 0026). A bump in conflict is made again by its own
 script: it merges the revision that `FLUME_CONFLICT_REVISION` names, with the
 base's copy of each file that its moves changed, and moves each dependency
 again, and it leaves any other conflict to the agent of `fix`, at exit 5
-(record 0027). The
+(record 0027). A bump is refused whole, at exit 2, where the binding cannot be
+read; a dependency that another unread declaration may declare is alone not
+moved, at exit 1, and the bump names each other unread declaration of a type
+it was asked to move (record 0031). The
 timber lookup asks the host's timber its question `versions`, on its
-socket, about the checkout's drive (record 0025). timber says of each
+socket, about the checkout's drive, and reads an error of timber's in the
+tools' one form and in timber's form of before, and the moment of a move as
+text in UTC and as a number of seconds (record 0025). timber says of each
 version whether it holds a breaking change, and one after the pin, up to
 the release, makes the release a major one, for the report, the store's
 event and the capture alike (`breaking_changes.rs` in the core); one of
@@ -81,7 +86,8 @@ their schedule: `CAPTURE_TRIGGER` hands the run the event's number, which
 each question to timber names, so that the answer holds that move, and a run
 that timber did not answer in 120 seconds, or whose event it does not hold,
 fails each such package, so that it is run again.
-The plugin's default rules (`plugins/boomdrive/rules.toml`) start a bump
+The plugin's default rules (`plugins/boomdrive/rules.toml`), each condition
+under `match`, start a bump
 at once for a patch or a minor that an advisory names or that a timber
 channel lists, the second in each repository of `offered_to`, gather any
 other patch or minor once a day, and send every other release to a

@@ -1,5 +1,6 @@
 //! The tiers declaration, `.config/headwater.toml`: each tier's name, its
-//! cadence, the identities it names outright or by a prefix and whether it
+//! cadence, a whole number and one unit, `s`, `m`, `h`, `d` or `w`, of an
+//! hour or more, the identities it names outright or by a prefix and whether it
 //! asks for prereleases, with the default tier's cadence; the binding:
 //! the lookups named, release and advisory; and each producer's dependency
 //! channel, a `[[timber]]` entry's channel, which the timber lookup alone
@@ -53,6 +54,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 use time::Duration;
+use weir_duration::{parse_duration, DurationOptions};
 
 use crate::identity::Identity;
 
@@ -75,6 +77,10 @@ pub const RELEASE_LOOKUPS: [&str; 9] = [
 /// The default tier's name and cadence where the file sets none.
 pub const DEFAULT_TIER: &str = "default";
 pub const DEFAULT_CADENCE: &str = "7d";
+
+/// What a cadence takes: an hour or more, since a finer one asks a source
+/// again for nothing.
+const CADENCE: DurationOptions = DurationOptions::new().min(std::time::Duration::from_secs(3600));
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -138,7 +144,7 @@ fn is_ignore_prefix(entry: &str) -> bool {
 #[serde(deny_unknown_fields)]
 pub struct DefaultTier {
     #[serde(default = "default_cadence")]
-    pub cadence: String,
+    pub cadence: Cadence,
 }
 
 impl Default for DefaultTier {
@@ -149,8 +155,58 @@ impl Default for DefaultTier {
     }
 }
 
-fn default_cadence() -> String {
-    DEFAULT_CADENCE.to_string()
+fn default_cadence() -> Cadence {
+    Cadence::Text(DEFAULT_CADENCE.to_string())
+}
+
+/// A cadence as the file writes it, of whatever type, so that
+/// [`Config::parse`], which knows the tier, words each refusal. A file it
+/// accepts holds texts alone.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum Cadence {
+    Text(String),
+    Number(i64),
+    Other(serde::de::IgnoredAny),
+}
+
+impl Eq for Cadence {}
+
+impl Cadence {
+    /// The length of time it spells, or what is wrong with it and what to
+    /// write in its place.
+    fn length(&self) -> Result<Duration, String> {
+        let refused = match self {
+            Cadence::Text(text) => match parse_duration(text, &CADENCE) {
+                Ok(length) => {
+                    return Duration::try_from(length).map_err(|error| format!("`{text}`: {error}"))
+                }
+                Err(refused) => refused.to_string(),
+            },
+            // An integer is no length, whatever weir reads of its digits.
+            Cadence::Number(number) => match parse_duration(&number.to_string(), &CADENCE) {
+                Ok(_) => format!("`{number}` has no unit"),
+                Err(refused) => format!("{refused}, in quotes"),
+            },
+            Cadence::Other(_) => "is not a length of time: write a whole number and one unit in \
+                                  quotes, such as `\"1d\"`"
+                .to_string(),
+        };
+        Err(refused)
+    }
+}
+
+/// The table of the tier `name`, as the file writes its header.
+fn table_of(name: &str) -> String {
+    let bare = !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'));
+    match name {
+        DEFAULT_TIER => format!("[{DEFAULT_TIER}]"),
+        _ if bare => format!("[tiers.{name}]"),
+        _ => format!("[tiers.{}]", serde_json::Value::from(name)),
+    }
 }
 
 /// A named set of a repository's dependencies, with a cadence.
@@ -158,7 +214,7 @@ fn default_cadence() -> String {
 #[serde(deny_unknown_fields)]
 pub struct TierDeclaration {
     #[serde(default = "default_cadence")]
-    pub cadence: String,
+    pub cadence: Cadence,
     #[serde(default)]
     pub identities: Vec<String>,
     #[serde(default)]
@@ -451,11 +507,9 @@ impl Config {
                 .map(|(name, tier)| (name.as_str(), &tier.cadence)),
         );
         for (tier, cadence) in cadences {
-            if length(cadence).is_none() {
-                return Err(ConfigError(format!(
-                    "the cadence of the tier {tier}, {cadence}, is not a whole number of hours, days or weeks, as 12h, 1d or 2w"
-                )));
-            }
+            cadence
+                .length()
+                .map_err(|why| ConfigError(format!("{} cadence: {why}", table_of(tier))))?;
         }
         let named = config
             .tiers
@@ -546,18 +600,26 @@ impl Config {
         }
     }
 
-    /// A tier's cadence, the default tier's included.
-    pub fn cadence(&self, tier: &str) -> &str {
+    fn cadence_of(&self, tier: &str) -> &Cadence {
         self.tiers
             .get(tier)
-            .map_or(self.default.cadence.as_str(), |t| t.cadence.as_str())
+            .map_or(&self.default.cadence, |t| &t.cadence)
+    }
+
+    /// A tier's cadence as the file spells it, the default tier's included;
+    /// empty where it is no text, which no file `parse` accepted gives.
+    pub fn cadence(&self, tier: &str) -> &str {
+        match self.cadence_of(tier) {
+            Cadence::Text(text) => text,
+            Cadence::Number(_) | Cadence::Other(_) => "",
+        }
     }
 
     /// How long a tier's cadence is, the default tier's included; none
     /// where its spelling is not a cadence, which no file `parse` accepted
     /// gives.
     pub fn cadence_length(&self, tier: &str) -> Option<Duration> {
-        length(self.cadence(tier))
+        self.cadence_of(tier).length().ok()
     }
 
     /// The `[[timber]]` or `[[git]]` entry that names `identity` closest:
@@ -625,24 +687,6 @@ impl Config {
             .as_ref()
             .is_none_or(|named| named.iter().any(|n| n == lookup))
     }
-}
-
-/// The length a cadence spells: a whole number greater than nought
-/// followed by `h` for hours, `d` for days or `w` for weeks; none for any
-/// other spelling, or for one too long to count in seconds.
-fn length(cadence: &str) -> Option<Duration> {
-    let unit = match cadence.chars().last()? {
-        'h' => 3_600,
-        'd' => 86_400,
-        'w' => 604_800,
-        _ => return None,
-    };
-    let count = &cadence[..cadence.len() - 1];
-    if count.starts_with('0') || count.is_empty() || !count.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    let seconds = count.parse::<i64>().ok()?.checked_mul(unit)?;
-    Some(Duration::seconds(seconds))
 }
 
 #[cfg(test)]
@@ -725,16 +769,31 @@ channel = "stable"
     }
 
     #[test]
-    fn c7_a_cadence_is_hours_days_or_weeks() {
+    fn c7_a_cadence_is_a_whole_number_and_one_unit() {
         let config = Config::parse(
-            "[tiers.hourly]\ncadence = \"12h\"\n\n[tiers.favorites]\ncadence = \"1d\"\n\n[tiers.slow]\ncadence = \"2w\"\n",
+            "[tiers.hourly]\ncadence = \"12h\"\n\n[tiers.favorites]\ncadence = \"1d\"\n\n[tiers.slow]\ncadence = \"2w\"\n\n[tiers.minutes]\ncadence = \"90m\"\n\n[tiers.seconds]\ncadence = \"3600s\"\n",
         )
         .unwrap();
+        assert_eq!(
+            config.cadence_length("minutes"),
+            Some(Duration::minutes(90))
+        );
+        assert_eq!(config.cadence_length("seconds"), Some(Duration::hours(1)));
         assert_eq!(config.cadence("hourly"), "12h");
         assert_eq!(config.cadence_length("hourly"), Some(Duration::hours(12)));
         assert_eq!(config.cadence_length("favorites"), Some(Duration::days(1)));
         assert_eq!(config.cadence_length("slow"), Some(Duration::days(14)));
         assert_eq!(config.cadence_length("default"), Some(Duration::days(7)));
+    }
+
+    #[test]
+    fn c7_a_refusal_quotes_a_tiers_name_as_the_file_does() {
+        let refused = Config::parse("[tiers.\"my tools\"]\ncadence = \"0d\"\n").unwrap_err();
+        let refused = refused.to_string();
+        assert!(
+            refused.contains("[tiers.\"my tools\"] cadence: `0d` is under the least time, `1h`"),
+            "{refused}"
+        );
     }
 
     #[test]

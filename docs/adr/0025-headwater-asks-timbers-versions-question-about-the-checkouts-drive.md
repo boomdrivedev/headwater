@@ -6,6 +6,7 @@ date: 2026-12-23
 decision-makers:
 - the change a-bump-takes-only-the-version-that-was-judged's design
 - its apply stage, which wrote it into `headwater_lookups::timber` and `headwater_store::open`
+- the change headwaters-rules-take-match-and-a-unit-for-each-time's design, for D5
 ---
 
 # headwater asks timber's versions question about the checkout's drive
@@ -104,6 +105,41 @@ timber's words.
 
 - Not taken: a fourth value for absent notes. No reader treats it
   otherwise.
+
+### D5. An error of timber is read in two forms
+
+The accepted rule
+`every-tool-prints-an-error-in-one-json-form@964c1dff6018` gives an error
+one form, an object `error` with `kind`, `message` and `next`. A timber of a
+protocol before 10 names its error in `answer`. One function, `ok`, reads both, for
+the whole answer, a channel's head, a version's notes and a version's
+`breaking`, and tells them apart by the member that is there. The reason
+holds the kind, the message as it came and each command of `next`. A kind
+that headwater does not know is an error like any other, and an `error`
+with no kind or message is of no form that it reads. So is an `error` that is
+no object, whatever stands beside it: an `ok` beside it is not read.
+
+Both are read because headwater and timber are two programs on one
+computer, and headwater comes first. Without the new form headwater would
+not go wrong: it would give the whole JSON as the reason. The older form
+goes by a change of its own, once no computer runs a timber of a protocol
+before 10, and the least protocol that headwater takes is then 10.
+
+- Not taken: the form chosen by the protocol's number. The member that is
+  there says it already.
+- Not taken: timber's own members `why`, `what` and `said` read from the new
+  form. `message` holds them all.
+
+### D6. The moment of a move is read in two forms
+
+From its protocol 10 on, timber gives `moved_at` as text in UTC, by the
+accepted rule `a-recorded-time-is-rfc-3339-in-a-field-named-at@3033ec0a79ec`,
+and before it as a number of seconds. One function, `moment`, reads both, for
+a channel's head and for each move, and the two compare as one moment. A text
+that is no moment in UTC is read as one that is missing. The number goes with
+the older form of an error.
+
+- Not taken: a text in another offset. The rule gives one form.
 
 ### Consequences
 

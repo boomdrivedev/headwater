@@ -108,7 +108,8 @@ pub struct BindingReport {
 }
 
 /// The answer of a scan: one form a program reads, the same for every
-/// surface, which only ever gains fields.
+/// surface, which only ever gains fields from the version that gives a
+/// tier's `cadence_seconds` on.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Report {
     pub answer: &'static str,
@@ -125,10 +126,16 @@ pub struct Report {
     pub tiers: Vec<TierReport>,
 }
 
+/// One tier and its dependencies. Its cadence is a number of seconds in
+/// JSON, whose field names the unit, and as the file spells it in text
+/// (a-length-of-time-is-a-whole-number-and-one-unit).
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct TierReport {
     pub name: String,
+    /// The cadence as the file spells it, which the JSON leaves out.
+    #[serde(skip)]
     pub cadence: String,
+    pub cadence_seconds: i64,
     pub prereleases: bool,
     /// Whether this run asked the tier's release lookups.
     pub asked: bool,
@@ -443,6 +450,11 @@ pub fn derive(
                         let scans = run.tiers.get(&name);
                         TierReport {
                             cadence: reading.config.cadence(&name).to_string(),
+                            cadence_seconds: reading
+                                .config
+                                .cadence_length(&name)
+                                .expect("a file that is read holds lengths of time")
+                                .whole_seconds(),
                             prereleases,
                             asked: run.asked.contains(&name),
                             newest_scan: scans.and_then(|s| s.newest.clone()),

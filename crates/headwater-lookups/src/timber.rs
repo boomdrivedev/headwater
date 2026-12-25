@@ -25,6 +25,17 @@
 //! Any other answer is a version that timber could not read, and never a
 //! no (a-version-that-timber-calls-breaking-is-offered-as-a-major-one).
 //!
+//! timber gives an error in the tools' one form, an object `error` with
+//! `kind`, `message` and `next`, or in its own form of before, where
+//! `answer` names the error. Both are read, by one function, wherever an
+//! answer or a part of one can be an error
+//! (every-tool-prints-an-error-in-one-json-form). An `error` that is there
+//! is never passed over: one that is no object is of no form.
+//!
+//! timber gives the moment of a move, `moved_at`, as text in UTC from its
+//! protocol 10 on, and as a number of seconds before it. One function reads
+//! both, and the two compare as one moment.
+//!
 //! A run that an event of the drive's store triggered names the event in
 //! each question, which timber answers once its copy holds it
 //! (timber-answers-for-a-followed-repository-as-for-the-drives-own). Where
@@ -329,12 +340,26 @@ struct Asked<'a> {
 }
 
 /// A channel's head: its version, that version's index where the answer
-/// gives it, and the moment the channel moved there, in seconds since the
-/// Unix epoch.
+/// gives it, and the moment the channel moved there.
 struct Head<'a> {
     version: &'a str,
     index: Option<&'a str>,
-    moved_at: i64,
+    moved_at: OffsetDateTime,
+}
+
+/// The moment that `given` spells, in either form of a timber's `moved_at`:
+/// text in UTC, in RFC 3339, or a whole number of seconds since the Unix
+/// epoch; none where it is neither
+/// (a-recorded-time-is-rfc-3339-in-a-field-named-at).
+fn moment(given: &Value) -> Option<OffsetDateTime> {
+    match given {
+        Value::String(text) => OffsetDateTime::parse(text, &Rfc3339)
+            .ok()
+            .filter(|at| at.offset().is_utc()),
+        // The form of a timber of a protocol before 10. This arm goes once
+        // no computer runs one, and PROTOCOL is then 10.
+        _ => OffsetDateTime::from_unix_timestamp(given.as_i64()?).ok(),
+    }
 }
 
 impl<'a> Asked<'a> {
@@ -437,7 +462,7 @@ impl<'a> Asked<'a> {
                 self.owner, self.name
             )
         })?;
-        match (head["version"].as_str(), head["moved_at"].as_i64()) {
+        match (head["version"].as_str(), moment(&head["moved_at"])) {
             (Some(version), Some(moved_at)) => Ok(Head {
                 version,
                 index: head["index"].as_str(),
@@ -460,9 +485,7 @@ impl<'a> Asked<'a> {
                     && (head.index.is_none() || v["index"].as_str() == head.index)
             })
             .map_or_else(none_carried, |v| notes_of(v));
-        let date = OffsetDateTime::from_unix_timestamp(head.moved_at)
-            .ok()
-            .and_then(|t| t.format(&Rfc3339).ok());
+        let date = head.moved_at.format(&Rfc3339).ok();
         let tag = query.tag_scheme.tag_of(head.version);
         let (breaking, breaking_unread) = self.breaking(&versions)?;
         Ok(Listed {
@@ -522,7 +545,7 @@ impl<'a> Asked<'a> {
         // Each move of the channel: its moment, whether it is the head's,
         // and its version. The answer gives the versions by the version
         // rules, which the sort keeps for moves of one moment.
-        let mut moves: Vec<(i64, bool, &str)> = Vec::new();
+        let mut moves: Vec<(OffsetDateTime, bool, &str)> = Vec::new();
         for one in self.of_component("versions")? {
             let Some(version) = one["version"].as_str() else {
                 return Err(self.unformed("gives a version with no name"));
@@ -532,7 +555,7 @@ impl<'a> Asked<'a> {
                 return Err(self.unformed(&format!("gives {version} no list of moves")));
             };
             for to in moved {
-                let (Some(channel), Some(at)) = (to["channel"].as_str(), to["moved_at"].as_i64())
+                let (Some(channel), Some(at)) = (to["channel"].as_str(), moment(&to["moved_at"]))
                 else {
                     return Err(self.unformed(&format!(
                         "gives a move to {version} with no channel or moment: {to}"
@@ -585,8 +608,22 @@ enum NotOkKind {
     Absent,
     Refused,
     Unreadable,
+    /// An error of a kind that headwater does not know.
+    Other,
     /// An answer in no form that headwater reads.
     Unknown,
+}
+
+impl NotOkKind {
+    /// The kind that the word `kind` names.
+    fn named(kind: &str) -> NotOkKind {
+        match kind {
+            "absent" => NotOkKind::Absent,
+            "refused" => NotOkKind::Refused,
+            "unreadable" => NotOkKind::Unreadable,
+            _ => NotOkKind::Other,
+        }
+    }
 }
 
 impl std::fmt::Display for NotOk {
@@ -595,21 +632,27 @@ impl std::fmt::Display for NotOk {
     }
 }
 
-/// The value of an answer in timber's one answer form, or which of the
-/// other three it is, with timber's words. Every answer of timber's and
-/// each part of one is read here, and nothing else looks at the member
-/// `answer`, so another form of an error is read by this function alone.
+/// The value of an answer of timber's, or the error it is, with timber's
+/// words. Every answer and each part of one is read here, and nothing else
+/// looks at its members `error` and `answer`: the member that is there tells
+/// the tools' one form of an error from timber's form of before.
 fn ok(answer: &Value) -> Result<&Value, NotOk> {
-    let named = answer["answer"].as_str().unwrap_or_default();
     let unknown = || NotOk {
         kind: NotOkKind::Unknown,
         words: format!("of no form headwater reads: {answer}"),
     };
+    // An `error` that is no object has no kind and no message, so it is of
+    // no form, whatever stands beside it.
+    if let Some(error) = answer.get("error") {
+        return Err(one_form(error).unwrap_or_else(unknown));
+    }
+    let named = answer["answer"].as_str().unwrap_or_default();
+    // An error in timber's form of before, which a timber of a protocol
+    // before 10 gives. This arm goes once no computer runs one, and PROTOCOL
+    // is then 10.
     let kind = match named {
         "ok" => return answer.get("value").ok_or_else(unknown),
-        "absent" => NotOkKind::Absent,
-        "refused" => NotOkKind::Refused,
-        "unreadable" => NotOkKind::Unreadable,
+        "absent" | "refused" | "unreadable" => NotOkKind::named(named),
         _ => return Err(unknown()),
     };
     let said = &answer[named];
@@ -632,6 +675,24 @@ fn ok(answer: &Value) -> Result<&Value, NotOk> {
     Err(NotOk {
         kind,
         words: format!("{named}: {words}"),
+    })
+}
+
+/// `error`, an error in the tools' one form, with its kind, its message as
+/// it came and each command of its `next`; none where it gives no text as
+/// its kind or its message. A member it does not know is passed over.
+fn one_form(error: &Value) -> Option<NotOk> {
+    let (kind, message) = (error["kind"].as_str()?, error["message"].as_str()?);
+    let next: String = error["next"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|command| format!("; next: `{command}`"))
+        .collect();
+    Some(NotOk {
+        kind: NotOkKind::named(kind),
+        words: format!("{kind}: {message}{next}"),
     })
 }
 
@@ -1164,6 +1225,206 @@ mod tests {
         ] {
             let why = breaks(&saying("0.98.0", answer.clone())).unwrap_err();
             assert!(why.contains("perhaps"), "{answer}: {why}");
+        }
+    }
+
+    /// An error in the tools' one form, with a member that headwater does not
+    /// know.
+    fn one_form_of(kind: &str, message: &str, next: &[&str]) -> Value {
+        json!({"error": {"kind": kind, "message": message, "next": next,
+            "source": {"seam": "drive_store", "profile": "bound"}}})
+    }
+
+    /// `beta` is refused: `stable` is answered and says so, and `beta` is
+    /// unreached with the message as it came and each command that helps.
+    #[test]
+    fn one_form_error_for_a_channel() {
+        let mut beta = channel("beta", "0.98.0", 1);
+        beta["head"] = one_form_of("refused", "a fork:\n  sha256:aa", &["timber status"]);
+        let channels = vec![beta, channel("stable", "0.98.0", 2)];
+        let versions = vec![version("0.98.0", wrote(""), &[("stable", 2)])];
+        let words = "refused: a fork:\n  sha256:aa; next: `timber status`";
+        let held = stable_of(channels.clone(), versions.clone());
+        assert_eq!(held.head.as_deref(), Some("0.98.0"));
+        assert!(held.notes.refused[0].contains(words), "{:?}", held.notes);
+        let why = held_by(&bound("beta"), channels, versions).unwrap_err();
+        assert!(why.contains(words), "{why}");
+    }
+
+    #[test]
+    fn one_form_error_for_notes_absent() {
+        unread(
+            one_form_of("absent", "the notes of sluice 0.98.0", &[]),
+            &[
+                "timber holds no notes of it",
+                "absent: the notes of sluice 0.98.0",
+            ],
+        );
+    }
+
+    #[test]
+    fn one_form_error_for_notes_of_no_known_kind() {
+        unread(
+            one_form_of("expired", "the key has ended", &[]),
+            &["timber could not give them", "expired: the key has ended"],
+        );
+    }
+
+    /// timber says nothing of whether the version breaks something.
+    #[test]
+    fn one_form_error_for_breaking_absent() {
+        let absent = one_form_of("absent", "the word on sluice 0.98.0", &[]);
+        let listed = listed_of(vec![saying("0.98.0", absent)]);
+        assert_eq!((listed.breaking, listed.breaking_unread), (vec![], vec![]));
+    }
+
+    /// A failed read is never a no: the version is given with the reason.
+    #[test]
+    fn one_form_error_for_breaking_unreadable() {
+        let lost = one_form_of("unreadable", "the store did not answer", &[]);
+        let listed = listed_of(vec![saying("0.98.0", lost)]);
+        assert_eq!(listed.breaking, vec![]);
+        let [unread] = listed.breaking_unread.as_slice() else {
+            panic!("{:?}", listed.breaking_unread)
+        };
+        assert_eq!(unread.version, "0.98.0");
+        let words = "unreadable: the store did not answer. timber reads it";
+        assert!(unread.reason.starts_with(words), "{}", unread.reason);
+    }
+
+    /// The error that ends a run's questions ends them in this form too.
+    #[test]
+    fn one_form_error_of_an_event_not_held() {
+        let message = "event 4190 of the store timber_d1 cannot be read:\nnot held yet";
+        let (_folder, timber, questions) = answering(Some(4190), LONG, move |_| {
+            Some(one_form_of("unreadable", message, &[]))
+        });
+        for listed in listed_by(&timber, &["sluice", "flume"]) {
+            assert!(listed.unwrap_err().contains(message));
+        }
+        assert_eq!(questions.try_iter().count(), 1);
+    }
+
+    /// An error of a kind that a later timber gives is an error with its
+    /// kind and its message, wherever it stands.
+    #[test]
+    fn one_form_error_of_no_known_kind() {
+        let mut later = one_form_of("expired", "the key has ended", &[]);
+        later["error"]["until"] = json!("2026-12-24T09:00:00Z");
+        let why = ok(&later).unwrap_err();
+        assert_eq!(why.kind, NotOkKind::Other);
+        assert_eq!(why.words, "expired: the key has ended");
+        let why = breaks(&saying("0.98.0", later)).unwrap_err();
+        assert_eq!(why, "expired: the key has ended");
+    }
+
+    #[test]
+    fn one_form_error_with_no_message() {
+        for error in [
+            json!({"kind": "refused"}),
+            json!({"message": "not now"}),
+            json!({"kind": "absent", "message": null}),
+        ] {
+            let answer = json!({"error": error});
+            let why = ok(&answer).unwrap_err();
+            assert_eq!(why.kind, NotOkKind::Unknown, "{answer}");
+            assert!(why.words.contains("no form headwater reads"), "{why}");
+            assert!(breaks(&saying("0.98.0", answer)).is_err());
+        }
+    }
+
+    /// An `error` that is no object is an error of no known form, whatever
+    /// stands beside it, and never the value beside it.
+    #[test]
+    fn one_form_error_that_is_no_object() {
+        for error in [json!("lost"), json!(["lost"]), json!(false), Value::Null] {
+            let mut answer = wrote_bool(false);
+            answer["error"] = error;
+            let why = ok(&answer).unwrap_err();
+            assert_eq!(why.kind, NotOkKind::Unknown, "{answer}");
+            assert!(why.words.contains("no form headwater reads"), "{why}");
+            assert!(breaks(&saying("0.98.0", answer)).is_err());
+        }
+    }
+
+    /// The moment 1767225600 plus `seconds`, as a number and as text in UTC.
+    fn both_forms(seconds: i64) -> [Value; 2] {
+        [
+            json!(1_767_225_600 + seconds),
+            json!(format!("2026-01-01T00:00:0{seconds}Z")),
+        ]
+    }
+
+    /// `stable` moved to 0.97.5 and then to 0.98.0, its head: what a bump
+    /// reads and what a scan lists, where timber gives the head's moment as
+    /// `head` and the moves' as `moves`.
+    fn moved_at(head: &Value, moves: [&Value; 2]) -> (Result<ChannelHeld, String>, Listing) {
+        let mut stable = channel("stable", "0.98.0", 0);
+        stable["head"]["value"]["moved_at"] = head.clone();
+        let versions: Vec<Value> = ["0.98.0", "0.97.5"]
+            .iter()
+            .zip([moves[1], moves[0]])
+            .map(|(at, moment)| {
+                let mut one = version(at, wrote(""), &[("stable", 0)]);
+                one["moves"][0]["moved_at"] = moment.clone();
+                one
+            })
+            .collect();
+        let held = held_by(&bound("stable"), vec![stable.clone()], versions.clone());
+        let lookup = Timber {
+            source: Sluice {
+                channels: vec![stable],
+                versions,
+                asked: RefCell::new(vec![]),
+            },
+            drive: Ok("d1".into()),
+            bound: vec![bound("stable")],
+        };
+        let query = Query::of_identity(Identity::github("boomdrivedev", "sluice"));
+        (held, lookup.list_releases(&[query]).remove(0).1)
+    }
+
+    /// Each moment as a number or as text, the head's in one and a move's in
+    /// the other: they compare as one moment, so the head's move is found
+    /// and not added, and the release has one date.
+    #[test]
+    fn moment_in_both_forms_is_one_moment() {
+        for head in &both_forms(2) {
+            for first in &both_forms(1) {
+                for last in &both_forms(2) {
+                    let (held, listing) = moved_at(head, [first, last]);
+                    let named = format!("{head} {first} {last}");
+                    assert_eq!(held.unwrap().moves, ["0.97.5", "0.98.0"], "{named}");
+                    let Listing::Listed(listed) = listing else {
+                        panic!("{named}: {listing:?}")
+                    };
+                    assert_eq!(listed[0].date.as_deref(), Some("2026-01-01T00:00:02Z"));
+                }
+            }
+        }
+    }
+
+    /// A text that is no moment in UTC is what a missing one is, in a head
+    /// and in a move.
+    #[test]
+    fn moment_that_is_none_is_as_a_missing_one() {
+        let [_, good] = both_forms(2);
+        for bad in [
+            Value::Null,
+            json!("soon"),
+            json!(""),
+            json!("1767225602"),
+            json!("2026-01-01"),
+            json!("2026-01-01T02:00:02+02:00"),
+        ] {
+            let (held, listing) = moved_at(&bad, [&good, &good]);
+            let words = "gives a head of stable with no version or moment";
+            let why = held.unwrap_err();
+            assert!(why.contains(words), "{bad}: {why}");
+            assert!(matches!(listing, Listing::Unreached(why) if why.contains(words)));
+            let why = moved_at(&good, [&bad, &good]).0.unwrap_err();
+            let words = "gives a move to 0.97.5 with no channel or moment";
+            assert!(why.contains(words), "{bad}: {why}");
         }
     }
 

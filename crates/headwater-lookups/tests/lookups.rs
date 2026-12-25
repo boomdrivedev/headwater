@@ -309,6 +309,40 @@ fn dependency_channel_timber_a_refused_answer_is_unreached() {
     assert!(why.contains("no list of versions"), "{why}");
 }
 
+/// A whole answer that is an error in the tools' one form is unreached for
+/// a scan and for a bump, with its kind, its message and the command that
+/// helps.
+#[test]
+fn one_form_error_whole_answer_is_unreached() {
+    let absent = json!({"error": {"kind": "absent",
+        "message": "the drive d1 holds nothing of acme/forge", "next": ["timber policy"]}});
+    let forge = Bound {
+        identity: Identity::github("acme", "forge"),
+        channel: "stable".into(),
+        component: None,
+    };
+    let for_the_bump =
+        ask_held(&Versions(Ok(absent.clone())), &on_d1(), &forge).expect_err("forge is answered");
+    let lookup = Timber {
+        drive: on_d1(),
+        source: Versions(Ok(absent)),
+        bound: vec![forge],
+    };
+    let listed = lookup.list_releases(&[query("acme", "forge")]).remove(0).1;
+    let Listing::Unreached(for_the_scan) = listed else {
+        panic!("forge is listed: {listed:?}")
+    };
+    for why in [for_the_bump, for_the_scan] {
+        for word in [
+            "absent",
+            "the drive d1 holds nothing of acme/forge",
+            "timber policy",
+        ] {
+            assert!(why.contains(word), "{why}");
+        }
+    }
+}
+
 /// The answers recorded under `tests/answers`.
 fn recorded() -> Answers {
     Answers::new(format!("{}/tests/answers", env!("CARGO_MANIFEST_DIR")))
