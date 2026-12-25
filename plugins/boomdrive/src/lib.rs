@@ -41,6 +41,11 @@
 //!   back, since when, and two ways out, each with a command to paste
 //!   ([`held_back`]).
 //!
+//! A release of which a file is not there yet, that a repository which takes
+//! it would name, is no capture: the completion fails its package, so that
+//! millpond runs the source again within minutes
+//! (`a-channels-move-runs-each-source-that-reads-it-within-a-minute`).
+//!
 //! It builds every line from the core's releases of the drive, and
 //! computes nothing of a release itself.
 
@@ -107,7 +112,9 @@ impl Run {
 /// The run the reports of a drive's repositories make: each repository's
 /// failures, its `why` naming the repository first, then one capture of
 /// each release newer than any repository's pin, whatever its tier, and one
-/// of each release held back that is due.
+/// of each release held back that is due. A release that waits for a file is
+/// a failure of its package for each repository that names one, and no
+/// capture.
 pub fn run(reports: &[RepositoryReport]) -> Run {
     let mut failed: Vec<Failure> = Vec::new();
     for read in reports {
@@ -131,6 +138,14 @@ pub fn run(reports: &[RepositoryReport]) -> Run {
             }
         }
     }
+    let mut ready = Vec::new();
+    for release in drive::releases(reports) {
+        let waits: Vec<Failure> = release.waiting().map(waits).collect();
+        if waits.is_empty() {
+            ready.push(release);
+        }
+        failed.extend(waits);
+    }
     let mut captures = Vec::new();
     let mut offer = |release: &DriveRelease<'_>, held: Option<&HeldBackRelease<'_>>| match capture(
         release, held,
@@ -141,13 +156,33 @@ pub fn run(reports: &[RepositoryReport]) -> Run {
             why,
         }),
     };
-    for release in drive::releases(reports) {
-        offer(&release, None);
+    for release in &ready {
+        offer(release, None);
     }
     for held in drive::held_back(reports) {
         offer(&held.release, Some(&held));
     }
     Run { captures, failed }
+}
+
+/// The failure of a package whose release waits, in the repository of
+/// `used`, for files that are not there yet.
+fn waits(used: &Use<'_>) -> Failure {
+    let files: Vec<String> = used
+        .release
+        .missing_files
+        .iter()
+        .map(|file| format!("{}: {}", file.address, file.reason))
+        .collect();
+    Failure {
+        what: used.dependency.identity.to_string(),
+        why: format!(
+            "{}: {} waits for {}",
+            used.repository,
+            used.release.version,
+            files.join("; ")
+        ),
+    }
 }
 
 /// The key of a release, by which millpond keeps it once:

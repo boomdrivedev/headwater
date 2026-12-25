@@ -10,6 +10,7 @@ use headwater_boomdrive::run;
 use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin, Unread};
 use headwater_core::drive::RepositoryReport;
+use headwater_core::release_files::MissingFile;
 use headwater_core::report::{AdvisoryAnswered, Answered};
 use headwater_core::seams::{Advisories, Advisory, BreakingVersion, Listed, Listing, NotesAnswer};
 use headwater_core::{derive, Identity, Options, Reading, RepositoryState, RunAccount, TagScheme};
@@ -1512,4 +1513,144 @@ fn one_lock_capture_carries_one_move() {
         .join("repositories.json");
     let uses: serde_json::Value = serde_json::from_slice(&std::fs::read(uses).unwrap()).unwrap();
     assert_eq!(uses[0]["moves"], serde_json::json!([moved]));
+}
+
+/// The file of cli 1.3.0 for `x86_64-linux`.
+const CLI_FILE: &str =
+    "https://github.com/acme/cli/releases/download/v1.3.0/cli-x86_64-linux.tar.gz";
+
+/// The reports of `drive`: each repository with the systems whose files of
+/// cli it takes beside the source, its binding, and whether the file
+/// [`CLI_FILE`] answered 404 to its scan.
+fn cli_drive(drive: &[(&str, &[(&str, u32)], &str, bool)]) -> Vec<RepositoryReport> {
+    let cli = Identity::github("acme", "cli");
+    let answers = BTreeMap::from([(
+        cli.clone(),
+        listed(
+            "timber",
+            vec![release("1.3.0", NotesAnswer::Text("- a fix\n".into()))],
+        ),
+    )]);
+    let missing = vec![MissingFile {
+        address: CLI_FILE.into(),
+        reason: "HTTP 404".into(),
+    }];
+    drive
+        .iter()
+        .map(|(repository, files, config, waits)| RepositoryReport {
+            repository: repository.to_string(),
+            report: derive(
+                &cli_reading(files, config),
+                &answers,
+                &BTreeMap::new(),
+                &RunAccount {
+                    missing_files: waits
+                        .then(|| ((cli.clone(), "1.3.0".to_string()), missing.clone()))
+                        .into_iter()
+                        .collect(),
+                    ..RunAccount::default()
+                },
+                &options(),
+            ),
+        })
+        .collect()
+}
+
+/// What a run over `reports` offers, each key with the repositories it is
+/// offered to, and what it fails, each with its why.
+fn offered_and_failed(
+    reports: &[RepositoryReport],
+) -> (Vec<(String, serde_json::Value)>, Vec<(String, String)>) {
+    let run = run(reports);
+    let offered = run
+        .captures
+        .iter()
+        .map(|c| {
+            let to = c.offer.facts.to_json()["offered_to"].clone();
+            (c.offer.key.as_str().to_string(), to)
+        })
+        .collect();
+    let failed = run.failed.into_iter().map(|f| (f.what, f.why)).collect();
+    (offered, failed)
+}
+
+const LINUX: &[(&str, u32)] = &[("x86_64-linux", 7)];
+const CLI_1_3_0: &str = "release/github/acme/cli/1.3.0";
+
+fn web_app_waits() -> (String, String) {
+    (
+        "pkg:github/acme/cli".into(),
+        format!("acme/web-app: 1.3.0 waits for {CLI_FILE}: HTTP 404"),
+    )
+}
+
+#[test]
+fn missing_files_capture_waits_and_fails_the_package() {
+    let web_app = |waits| cli_drive(&[("acme/web-app", LINUX, "", waits)]);
+    assert_eq!(
+        offered_and_failed(&web_app(true)),
+        (vec![], vec![web_app_waits()])
+    );
+    assert_eq!(
+        offered_and_failed(&web_app(false)),
+        (
+            vec![(CLI_1_3_0.into(), serde_json::json!("acme/web-app"))],
+            vec![]
+        )
+    );
+}
+
+/// The one key would land for the repository that waits for nothing, and
+/// never come to the other.
+#[test]
+fn missing_files_capture_waits_for_every_repository() {
+    let both = |waits| {
+        cli_drive(&[
+            ("acme/web-app", LINUX, "", waits),
+            ("acme/infra", &[], "", false),
+        ])
+    };
+    assert_eq!(
+        offered_and_failed(&both(true)),
+        (vec![], vec![web_app_waits()])
+    );
+    assert_eq!(
+        offered_and_failed(&both(false)),
+        (
+            vec![(
+                CLI_1_3_0.into(),
+                serde_json::json!(["acme/web-app", "acme/infra"])
+            )],
+            vec![]
+        )
+    );
+}
+
+#[test]
+fn missing_files_capture_passes_over_one_that_ignores_it() {
+    let ignoring = "[updates]\nignore = [\"pkg:github/acme/cli\"]\n";
+    let drive = cli_drive(&[
+        ("acme/web-app", LINUX, ignoring, true),
+        ("acme/infra", &[], "", false),
+    ]);
+    assert_eq!(
+        offered_and_failed(&drive),
+        (
+            vec![(CLI_1_3_0.into(), serde_json::json!("acme/infra"))],
+            vec![]
+        )
+    );
+}
+
+/// The completion counts the package that waits, and the pack finds no
+/// breach of it.
+#[test]
+fn missing_files_capture_passes_the_pack() {
+    let raw = tempfile::tempdir().unwrap();
+    let drive = cli_drive(&[("acme/web-app", LINUX, "", true)]);
+    let lines = drive_lines(&drive, raw.path());
+    let [Line::Done(done)] = lines.as_slice() else {
+        panic!("{lines:?}")
+    };
+    assert_eq!((done.listed, done.failed.len()), (1, 1));
 }

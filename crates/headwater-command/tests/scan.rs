@@ -7,6 +7,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Mutex;
 
 use headwater_command::render;
 use headwater_command::scan::{report, scan, Lookups, TimberDrive};
@@ -3050,6 +3051,7 @@ fn thirty_five_the_text_gives_each_tiers_scans() {
         },
         acknowledgements: vec![],
         held_back: BTreeMap::new(),
+        missing_files: BTreeMap::new(),
     };
     let text = render::text(&derive(
         &reading,
@@ -4077,4 +4079,189 @@ fn held_back_run_still_fails_the_package() {
         let (_, failed) = held_back_run("acme/web-app", head_unread(), &store, at_time);
         assert_eq!(failed, ["pkg:github/boomdrivedev/sluice"], "{at_time}");
     }
+}
+
+/// The addresses of cli's files at `v<version>`, for two systems.
+fn cli_files(version: &str) -> [String; 2] {
+    ["aarch64-darwin", "x86_64-linux"].map(|system| {
+        format!("https://github.com/acme/cli/releases/download/v{version}/cli-{system}.tar.gz")
+    })
+}
+
+/// Servers that answer each file of cli 1.3.0 with the status beside it, in
+/// the order of [`cli_files`], and fail the test that asks for another; and
+/// each address asked.
+struct Files {
+    statuses: [u16; 2],
+    asked: Mutex<Vec<String>>,
+}
+
+impl Files {
+    fn answering(statuses: [u16; 2]) -> Files {
+        Files {
+            statuses,
+            asked: Mutex::default(),
+        }
+    }
+
+    fn asked(&self) -> Vec<String> {
+        let mut asked = self.asked.lock().unwrap().clone();
+        asked.sort();
+        asked
+    }
+}
+
+impl Http for Files {
+    fn get(&self, url: &str, _: &[(&str, &str)]) -> Result<Answer, String> {
+        panic!("the body of {url} was asked for")
+    }
+    fn status(&self, url: &str) -> Result<u16, String> {
+        self.asked.lock().unwrap().push(url.to_string());
+        let n = cli_files("1.3.0").iter().position(|file| file == url);
+        Ok(self.statuses[n.unwrap_or_else(|| panic!("{url} was asked for"))])
+    }
+}
+
+const CLI_ON_STABLE: &str =
+    "[[timber]]\nidentities = [\"pkg:github/acme/cli\"]\nchannel = \"stable\"\n";
+
+/// Two minutes after `stable` moved to cli 1.3.0, and an hour after.
+const MINUTES_AFTER: &str = "2026-11-18T11:08:41Z";
+const AN_HOUR_AFTER: &str = "2026-11-18T12:06:41Z";
+
+/// The scan at `at_time` of a flake that takes cli's files for two systems
+/// at `v1.2.3`, under `binding`, where timber's `stable` moved to 1.3.0 and
+/// GitHub lists no release.
+fn cli_scan(binding: &str, http: &Files, store: &dyn Store, at_time: &str) -> Report {
+    let [darwin, linux] = cli_files("1.2.3")
+        .map(|url| json!({"flake": false, "original": {"type": "tarball", "url": url}}));
+    let lock = json!({
+        "nodes": {
+            "cli-aarch64-darwin": darwin,
+            "cli-x86_64-linux": linux,
+            "root": {"inputs": {
+                "cli-aarch64-darwin": "cli-aarch64-darwin",
+                "cli-x86_64-linux": "cli-x86_64-linux"
+            }}
+        },
+        "root": "root",
+        "version": 7
+    })
+    .to_string();
+    let files = headwater_core::Files::inline([("flake.lock", lock.as_str())]);
+    let mut reading = github_reading(binding, &[]);
+    reading.deps = headwater_core::flake::read(&files).unwrap();
+    let mut answer = support::stable_of(
+        "cli",
+        &["1.2.3", "1.3.0"],
+        &[("1.2.3", ""), ("1.3.0", "- a fix\n")],
+    );
+    answer["value"]["repositories"][0]["repository"]["owner"] = json!("acme");
+    report(
+        &reading,
+        Ok("acme/web-app"),
+        Lookups {
+            github: NoReleases,
+            timber: Answering(Ok(answer)),
+            drive: on_d1(),
+            run: Offline,
+            http,
+            python_index: None,
+            osv: NoOsv,
+        },
+        store,
+        &MemoryNotes::default(),
+        &at(at_time),
+    )
+}
+
+/// The missing files of the one newer release of cli, each with its reason.
+fn missing_of(run: &Report) -> Vec<(String, String)> {
+    let newer = dependency(run, "pkg:github/acme/cli").newer.as_deref();
+    let Some([release]) = newer else {
+        panic!("{newer:?}")
+    };
+    assert_eq!(release.version, "1.3.0");
+    release
+        .missing_files
+        .iter()
+        .map(|file| (file.address.clone(), file.reason.clone()))
+        .collect()
+}
+
+#[test]
+fn missing_files_scan_names_one_of_two() {
+    let http = Files::answering([404, 200]);
+    let run = cli_scan(CLI_ON_STABLE, &http, &Memory::default(), MINUTES_AFTER);
+    let [darwin, _] = cli_files("1.3.0");
+    assert_eq!(missing_of(&run), [(darwin, "HTTP 404".to_string())]);
+    assert_eq!(http.asked(), cli_files("1.3.0"));
+}
+
+#[test]
+fn missing_files_scan_names_one_not_known() {
+    let http = Files::answering([503, 200]);
+    let run = cli_scan(CLI_ON_STABLE, &http, &Memory::default(), MINUTES_AFTER);
+    let [darwin, _] = cli_files("1.3.0");
+    assert_eq!(missing_of(&run), [(darwin, "HTTP 503".to_string())]);
+}
+
+#[test]
+fn missing_files_scan_asks_for_none_after_the_hour() {
+    let http = Files::answering([404, 404]);
+    let run = cli_scan(CLI_ON_STABLE, &http, &Memory::default(), AN_HOUR_AFTER);
+    assert_eq!(missing_of(&run), []);
+    assert!(http.asked().is_empty());
+}
+
+#[test]
+fn missing_files_scan_asks_for_none_with_no_channel() {
+    let http = Files::answering([404, 404]);
+    let run = cli_scan("", &http, &Memory::default(), MINUTES_AFTER);
+    let cli = dependency(&run, "pkg:github/acme/cli");
+    assert_eq!(cli.pin.version.as_deref(), Some("1.2.3"));
+    assert!(http.asked().is_empty());
+}
+
+#[test]
+fn missing_files_text_gives_a_line_each() {
+    let http = Files::answering([404, 503]);
+    let run = cli_scan(CLI_ON_STABLE, &http, &Memory::default(), MINUTES_AFTER);
+    let text = render::text(&run);
+    let [darwin, linux] = cli_files("1.3.0");
+    let lines = format!(
+        "      not there yet: {darwin} (HTTP 404)\n      not there yet: {linux} (HTTP 503)\n"
+    );
+    assert!(
+        under(&text, "pkg:github/acme/cli").contains(&lines),
+        "{text}"
+    );
+}
+
+/// Two runs of one checkout over one store, a minute apart.
+#[test]
+fn missing_files_run_offers_it_once_the_file_is_there() {
+    let store = Memory::default();
+    let offered = |statuses, at_time| {
+        let http = Files::answering(statuses);
+        let run = headwater_boomdrive::run(&[RepositoryReport {
+            repository: "acme/web-app".into(),
+            report: cli_scan(CLI_ON_STABLE, &http, &store, at_time),
+        }]);
+        let keys: Vec<String> = run
+            .captures
+            .iter()
+            .map(|c| c.offer.key.as_str().to_string())
+            .collect();
+        let failed: Vec<String> = run.failed.into_iter().map(|f| f.what).collect();
+        (keys, failed)
+    };
+    assert_eq!(
+        offered([404, 200], "2026-11-18T11:07:41Z"),
+        (vec![], vec!["pkg:github/acme/cli".to_string()])
+    );
+    assert_eq!(
+        offered([200, 200], MINUTES_AFTER),
+        (vec!["release/github/acme/cli/1.3.0".to_string()], vec![])
+    );
 }

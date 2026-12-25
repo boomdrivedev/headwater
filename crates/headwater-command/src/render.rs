@@ -240,6 +240,13 @@ fn release_text(out: &mut String, release: &ReleaseReport) {
             let _ = writeln!(out, "      breaking change in {}: {line}", change.version);
         }
     }
+    for file in &release.missing_files {
+        let _ = writeln!(
+            out,
+            "      not there yet: {} ({})",
+            file.address, file.reason
+        );
+    }
     for notes in &release.notes {
         match (notes.state, &notes.text) {
             ("text", Some(text)) => {

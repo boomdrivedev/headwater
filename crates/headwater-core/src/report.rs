@@ -17,6 +17,7 @@ use crate::held::{time_of, Acknowledgement, HeldAnswer, TierScans, Word};
 use crate::host_steps::{steps_named, HostSteps, NamedStep, UnreadNotes};
 use crate::identity::Identity;
 use crate::reading::{Reading, RepositoryState};
+use crate::release_files::MissingFile;
 use crate::seams::{
     Advisories, BreakingVersion, Listed, Listing, NotesAnswer, Severity, UnreadVersion,
 };
@@ -76,6 +77,10 @@ pub struct RunAccount {
     /// The release that the run held back from a dependency, by its
     /// identity, since a version after the pin could not be read.
     pub held_back: BTreeMap<Identity, Withheld>,
+    /// The files of a newer version, by its dependency's identity and the
+    /// version as its lookup spells it, that were not shown to be there when
+    /// the run asked.
+    pub missing_files: BTreeMap<(Identity, String), Vec<MissingFile>>,
 }
 
 /// Where the held state is kept, the drive, the store and the repository
@@ -383,6 +388,11 @@ pub struct ReleaseReport {
     /// broke: any makes the level major. None of a release that is not
     /// newer than a known pin.
     pub breaking_changes: Vec<BreakingChange>,
+    /// Each file of it that an archive input of the repository would name
+    /// and that was not shown to be there when the run asked: none where it
+    /// asked for none, and none of a release that is not newer than a known
+    /// pin.
+    pub missing_files: Vec<MissingFile>,
     /// Whether it was skipped, and is held beside a newer release that is
     /// not withdrawn (21).
     pub skipped: bool,
@@ -407,6 +417,7 @@ pub fn derive(
         let answered = Lookups {
             answered: answers.get(&dependency.identity).unwrap_or(&none),
             withheld: run.held_back.get(&dependency.identity),
+            missing_files: &run.missing_files,
         };
         let none = Vec::new();
         let advised = advisories.get(&dependency.identity).unwrap_or(&none);
@@ -515,12 +526,13 @@ struct Merged<'a> {
     accounts: Vec<(&'a Answered, &'a Listed)>,
 }
 
-/// What the release lookups gave of one dependency: each one's answer, and
-/// the release that the run held back.
+/// What the release lookups gave of one dependency: each one's answer, the
+/// release that the run held back, and the run's missing files.
 #[derive(Clone, Copy)]
 struct Lookups<'a> {
     answered: &'a [Answered],
     withheld: Option<&'a Withheld>,
+    missing_files: &'a BTreeMap<(Identity, String), Vec<MissingFile>>,
 }
 
 fn dependency_report(
@@ -528,7 +540,11 @@ fn dependency_report(
     dependency: &Dependency,
     tier: Option<&str>,
     tier_prereleases: bool,
-    Lookups { answered, withheld }: Lookups<'_>,
+    Lookups {
+        answered,
+        withheld,
+        missing_files,
+    }: Lookups<'_>,
     advisories: AdvisoriesReport,
     options: &Options,
 ) -> DependencyReport {
@@ -643,6 +659,10 @@ fn dependency_report(
                 }
                 Order::Newer => newer.push(ReleaseReport {
                     host_steps: Some(host_steps(rules, &since_pin, &m.version)),
+                    missing_files: missing_files
+                        .get(&(dependency.identity.clone(), m.version.clone()))
+                        .cloned()
+                        .unwrap_or_default(),
                     ..release
                 }),
                 Order::Undecided => undecided.push(release),
@@ -1089,6 +1109,7 @@ impl Context<'_> {
             upstream_facts,
             host_steps: None,
             breaking_changes: self.breaking_changes(merged),
+            missing_files: vec![],
             skipped: false,
         }
     }
