@@ -34,7 +34,7 @@ exit 0. `<version>` SHALL be the one that `headwater.version` gives in the
 folder of the executable, read as headwater runs and through every link;
 where none is given the line SHALL be `headwater tree <id>, built by
 <compiler> for <target>`
-(`a-tool-reads-its-version-from-the-package-that-installed-it@b5f5efd2b1db`).
+(`a-tool-reads-its-version-from-the-package-that-installed-it@aaa7de0c898b`).
 
 #### Scenario: The version line
 
@@ -62,7 +62,7 @@ The tree id of a build SHALL be the one that `HEADWATER_TREE` gives it,
 where that is not empty, else the id that git gives the tracked files of
 its checkout as they are on disk, else `unknown`. The program SHALL hold no
 version and no commit
-(`a-build-names-its-revision-and-takes-nothing-from-outside-its-tree@5c6e63569279`).
+(`a-build-names-its-revision-and-takes-nothing-from-outside-its-tree@96349d88f992`).
 
 #### Scenario: Two commits of the same files
 
@@ -140,7 +140,7 @@ projected as a `file`, carry the prefix `site-v`, and hold `site/**` and
 `.prototools`, what `site:release` reads, among its paths.
 `[build.outputs]` SHALL build `headwater-site.tar.gz` by `site:release`,
 and nothing beside it and headwater's three archives. `root:release` SHALL fail naming the file and each break
-(`a-site-is-a-component-that-timber-publishes-and-applies@745e48ce99fd`).
+(`a-site-is-a-component-that-timber-publishes-and-applies@49a3c060963d`).
 
 #### Scenario: A site that is not its archive
 
@@ -184,7 +184,7 @@ each give `features_always_bump_minor = true` and
 `breaking_always_bump_major = false`, so `release-preview` names the
 version that timber's publish names. `root:release` SHALL fail naming
 the file, the table and each key that it does not give so
-(`a-version-is-timbers-name-for-a-landing-and-beta-and-stable-share-it@d130dd4a3ec3`).
+(`a-version-is-timbers-name-for-a-landing-and-beta-and-stable-share-it@7ee3c91fc588`).
 
 #### Scenario: The bump as it lands
 
@@ -202,8 +202,8 @@ the file, the table and each key that it does not give so
 `sluice-pr.yml`, and timber's one workflow, `timber.yml`, and no other
 file. `root:release` SHALL fail naming a fourth workflow and each of the
 three that is missing
-(`every-merge-and-each-deploy-runs-one-timber-workflow@9bd399a55c1e`,
-`sluice-runs-in-a-workflow-by-its-own-action@e0bc9dd12448`).
+(`every-merge-and-each-deploy-runs-one-timber-workflow@285f9e892b47`,
+`sluice-runs-in-a-workflow-by-its-own-action@ac4acdec6758`).
 
 #### Scenario: The workflows as they land
 
@@ -223,7 +223,7 @@ from the policy at main's landed head, with the one line
 major requires. Its one job, `timber`, SHALL hold one step,
 `boomdrivedev/timber-action`, and no step that runs a command.
 `root:release` SHALL fail naming the file where it does not
-(`timber-runs-in-a-ci-job-by-its-own-action@0c68e560ce61`).
+(`timber-runs-in-a-ci-job-by-its-own-action@e013f4825b1b`).
 
 #### Scenario: A push to main publishes and follows
 

@@ -16,7 +16,7 @@ SHALL each run sluice by one step of `boomdrivedev/sluice-action`, and
 the job `sign` of `sluice.yml` by its one step,
 `boomdrivedev/sluice-action/sign`. No step of the workflows' own SHALL
 install a family tool
-(`a-tool-runs-in-a-workflow-only-as-one-step-of-its-own-action@4eca4291451e`).
+(`a-tool-runs-in-a-workflow-only-as-one-step-of-its-own-action@75893d620782`).
 
 #### Scenario: The checks jobs
 
