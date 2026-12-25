@@ -45,8 +45,9 @@ SHALL hold the kind and the message, unchanged, then each command of
 
 The lookup SHALL take an `error` whose `kind` it does not know as an
 error, with its kind and its message, and SHALL pass over a member of
-`error` that it does not know. An `error` with no text under `kind` or
-`message` SHALL be of no form that it reads. It SHALL take none of these
+`error` that it does not know. An `error` that is no object, or has no
+text under `kind` or `message`, SHALL be of no form that it reads,
+whatever stands beside it. It SHALL take none of these
 for an answer, for a channel with no version, for notes that name no step
 or for a version with no breaking change.
 
@@ -60,7 +61,30 @@ or for a version with no breaking change.
 - **WHEN** timber answers `{"error":{"kind":"refused"}}`
 - **THEN** the identity is unreached, saying that the answer is of no form headwater reads
 
+#### Scenario: An error that is no object, beside an answer
+
+- **WHEN** timber answers for whether 1.5.0 holds a breaking change `{"error":"lost","answer":"ok","value":false}`
+- **THEN** 1.5.0 is given as unread, saying that the answer is of no form headwater reads
+
 #### Scenario: A kind that is not known, for notes
 
 - **WHEN** timber gives an `error` of the kind `expired` for a version's notes
 - **THEN** the notes are unread with its message
+
+### Requirement: The moment of a move is read in both forms
+
+The lookup SHALL read each `moved_at` of timber's answer as text in UTC,
+in RFC 3339, and as a whole number of seconds since the Unix epoch, and
+SHALL compare the two as one moment. A text that is no moment in UTC
+SHALL be read as a `moved_at` that is missing
+(`a-recorded-time-is-rfc-3339-in-a-field-named-at`).
+
+#### Scenario: A head as text and a move as a number
+
+- **WHEN** timber gives `stable`'s head 1.5.0 the `moved_at` `2026-01-01T00:00:02Z`, and the version 1.5.0 a move to `stable` at `1767225602`
+- **THEN** the two are one move of `stable`, its newest, and the release is dated `2026-01-01T00:00:02Z`
+
+#### Scenario: A text that is no moment
+
+- **WHEN** timber gives `stable`'s head the `moved_at` `soon`, or `2026-01-01T02:00:02+02:00`
+- **THEN** the package is unreached, saying that the head of `stable` has no version or moment

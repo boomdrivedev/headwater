@@ -22,6 +22,10 @@ headwater's default rules spell a condition in a long form that no other file wi
 - **BREAKING** A cadence is read by weir's one reader of a length of time: a whole number and one of `s`, `m`, `h`, `d` or `w`, at least `1h`. Each cadence that reads today still reads, and `90m` now does too. A refusal names the table and the key, and says what to write.
 - **BREAKING** `headwater scan --json` gives `cadence_seconds` in place of `cadence`, since a length of time in JSON is a number whose field names its unit. The text keeps `cadence 1d`.
 - headwater reads an error of timber in the tools' one form beside today's, for a whole answer, for a channel's head, for a version's notes and for whether a version holds a breaking change.
+- headwater reads the moment of a channel's move as text in UTC beside a number of seconds, since timber's next protocol prints it so. The two compare as one moment.
+- An `error` of timber that is no object is an error of no known form, whatever stands beside it.
+- An event is held to its version before it is written, so a property that the version lacks is refused, and never dropped.
+- `headwater bump` is refused, at exit 2, where `.config/headwater.toml` or a declaration that it rests on cannot be read. It said nothing of it before, and could move a tool past its channel.
 - headwater takes the weir that holds the two readers. That weir asks for the names of the events that a store commits, in place of version numbers.
 - The site shows the new forms.
 
@@ -36,12 +40,13 @@ None.
 - `default-rules`: each rule's condition is under `match`.
 - `tiers-declaration`: a cadence is a whole number and one of five units, at least an hour, and its refusal says what to write.
 - `scan-report`: the JSON gives a tier's cadence in seconds.
-- `timber-lookup`: an error of timber is read in both forms.
-- `drive-store`: headwater lists the events that it commits by name.
+- `timber-lookup`: an error of timber, and the moment of a move, are read in both forms.
+- `drive-store`: headwater lists the events that it commits by name, and holds each whole to its version before it writes it.
+- `release-bumps`: a bump that rests on what cannot be read is refused.
 
 ## Out of scope
 
-- **The end of today's form of timber's errors.** It goes by a later change, once no computer runs a timber that prints it.
+- **The end of today's form of timber's errors and moments.** It goes by a later change, once no computer runs a timber that prints it.
 - **headwater's own errors with `--json`**, which it prints as text. The same accepted rule binds them, and no planned change covers them. It waits for a change of its own (design, "Left for the planner").
 - **The key `when` in the kind `headwater/bump`.** It is the guard of a statechart, which keeps its own form.
 - **`<repository>` in the default rules**, and renaming `cadence`. No accepted rule asks for either.
@@ -49,7 +54,7 @@ None.
 
 ## Impact
 
-- Code: `plugins/boomdrive/rules.toml` and the plugin's tests; the tiers declaration and the report in `headwater-core`; the timber lookup in `headwater-lookups`; the opening of the store in `headwater-store`.
+- Code: `plugins/boomdrive/rules.toml` and the plugin's tests; the tiers declaration and the report in `headwater-core`; the timber lookup in `headwater-lookups`; the opening of the store and the write of an event in `headwater-store`; the bump in `plugins/boomdrive`, and its command.
 - Dependencies: every weir crate moves to one revision of weir's main that holds both readers, `weir-duration` joins them, and LiveStore's crates move to the revision that weir names there.
 - Needs first: `bolt/bumps-never-go-in-circles` on main and in this bolt, since it rewrote the timber lookup, and both weir changes on weir's main.
 - Data: no record changes. A drive that copied the old rules into its settings copies the new ones once its millpond reads them.

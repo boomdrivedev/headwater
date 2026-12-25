@@ -17,7 +17,7 @@ Plans of other repositories, each read whole, none built:
 |---|---|---|
 | weir `each-condition-is-written-under-match` | `4eb0c759` | `Policy::read` reads `match` alone, and refuses `when` with the words to write |
 | weir `weir-reads-a-length-of-time-for-every-tool` | `7ee36d4c` | the crate `weir-duration`: `parse_duration`, `DurationOptions` |
-| timber `timber-prints-each-error-in-one-form` | `ee221cfe3` | the new form of an error, and protocol 9 |
+| timber `timber-prints-each-error-in-one-form` | `288682eea` | the new form of an error, `moved_at` as text in UTC, and protocol 10 for both. Protocol 9 is another change's |
 | millpond `millponds-settings-take-match-and-a-unit-for-each-time` | its place, uncommitted | the same move of weir's pin |
 
 Claims this design relies on, beside the three of the proposal:
@@ -33,7 +33,9 @@ Claims this design relies on, beside the three of the proposal:
 **Goals:**
 
 - Each default rule matches exactly the captures that it matches today.
-- headwater reads timber's errors the same before, during and after timber's change.
+- headwater reads timber's errors and moments the same before, during and after timber's change.
+- A write to the store holds every property that it was given, or is refused.
+- A bump moves nothing where it could not read what it rests on.
 - The pin of weir moves with no new behaviour but what this change names.
 
 **Non-Goals:**
@@ -124,20 +126,60 @@ No program of ours reads the field. A search of `cadence`, `newest_scan` and `la
 `ok` answers with the value, or with an error that holds its kind and its words. It tells the forms apart by the key that is there:
 
 1. An object under `error`: the new form. `kind` and `message` have to be texts. The words are `<kind>: <message>`, the message byte for byte, then `` ; next: `<command>` `` for each command of `next`. Any other member is passed over. A `kind` that is not known is an error like any other.
-2. Else `answer`: today's form, read as today.
-3. Else, or where `error` is no such object: of no form headwater reads, with the whole answer.
+2. An `error` that is there and is no such object, `null` among them: of no form headwater reads, with the whole answer, whatever stands beside it. An `answer` of `ok` beside it is never read, since a lost error would then be a value, and for `breaking` a "no breaking change".
+3. No `error`, and `answer`: today's form, read as today.
+4. Neither: of no form headwater reads, with the whole answer.
 
 `notes_of` asks the error for its kind, so `absent` in either form is "timber holds no notes of it". `breaks`, which reads a version's `breaking`, asks it too: `absent` says nothing of the version, and `unreadable` or any other kind leaves the version unread, which holds the release back. `HostTimber` asks for `unreadable` and the event's number in the words, which end a run's questions. Nothing else in the lookup looks at `answer`.
 
-`PROTOCOL` stays 8, the least that the lookup takes. timber's plan makes it 9 with the errors' form, and `spoken` (`timber.rs`) takes 8 or later. The value of an answer that is one does not change there.
+`PROTOCOL` stays 8, the least that the lookup takes. timber's plan makes it 10 with the errors' form, and `spoken` (`timber.rs`) takes 8 or later. Of the value of an answer that is one, only `moved_at` changes there (decision 6).
 
-The arm for today's form carries a comment that says when it goes: once no computer runs a timber of protocol 8. That is a change of its own, which then raises `PROTOCOL` to 9.
+The arm for today's form carries a comment that says when it goes: once no computer runs a timber of a protocol before 10. That is a change of its own, which takes out the arm for a number of decision 6 with it, and then raises `PROTOCOL` to 10.
 
 This departs from "each tool reads only the newest format" on purpose: headwater and timber are two programs on a computer, and headwater comes first. Without it, headwater would not go wrong. It would read each new error as of no form, and print the whole JSON as the reason.
 
 Record 0025, the bolt's own on the versions question, gains a part that says this.
 
 *Not taken:* choosing the form by the protocol's number. The key that is there says it already, and a test answer has no protocol. *Not taken:* reading `why`, `what` and `said` from the new form. `message` holds them all.
+
+### 6. One function reads a moment of timber in both forms
+
+`moment` (`crates/headwater-lookups/src/timber.rs`) reads each `moved_at`, for `head_of` and for `held`, and gives a `time::OffsetDateTime`:
+
+1. A text: RFC 3339 in UTC, the form of timber's protocol 10, by the accepted rule `a-recorded-time-is-rfc-3339-in-a-field-named-at@3033ec0a79ec`.
+2. Anything else: a whole number of seconds since the Unix epoch, the form of a timber before protocol 10. **This arm goes** once no computer runs one, with the arm of decision 5.
+
+A head in one form and a move in the other are then equal where they are one moment. `held` finds the head's own move by that, and orders the moves by it. A text that is no moment, or one in another offset than UTC, is what a missing `moved_at` is today: the answer is of no form headwater reads, and says which head or move gave it.
+
+*Not taken:* the text turned into seconds. A moment with a fraction would be another one. *Not taken:* a text in any offset. The rule gives one form, and a timber that prints another has a fault to show.
+
+### 7. A write is held to its version before it is read
+
+`input` (`crates/headwater-store/src/drive_store.rs`) gives an event's JSON to the generated `check`, and then to `Event::read`. weir's reader leaves out a property that the version lacks, at any depth, which is right for an event that a store gave and wrong for one that is about to be written: the property would be lost with nothing said. `check` refuses it, as weir's generated text asks of a writer, and the refusal is `<name> is refused: <weir's words>`, the words that the older pin gave. Each read stays as it is.
+
+*Not taken:* a comparison of the JSON before and after the read. It says the same with a second rule of our own.
+
+### 8. A bump is refused where what it rests on is unread
+
+A bump goes by its binding, which names the channel that a dependency follows, and by every declaration of a dependency that it moves, whose oldest pin is the dependency's. `read_repository` passes over what it cannot read, for a scan to report. A bump that did so would move a pin past its channel, or leave one of its pins behind. So `headwater_boomdrive::bump::read` gives a bump its reading, or refuses it:
+
+| Left unread | A bump rests on it |
+|---|---|
+| `.config/headwater.toml`, refused or no text | always |
+| a whole file: a `package.json`, `Cargo.toml`, `pyproject.toml`, `go.mod`, `mise.toml`, `flake.lock`, `devenv.lock` or the watch list, that does not parse or whose entries are passed over | where the file can declare the Package URL type of a dependency named: `mise.toml` and the watch list any, each other its ecosystem's own, and `github` beside it for npm, Python and Cargo |
+| one declaration whose address names a repository | where that is the repository of a dependency named |
+| one declaration with no address, or one that names no repository, such as `catalog:` | where its entry has the name of a dependency named |
+| a line with no entry and no address, such as `FROM $BASE` | never: nothing says what it declares. `check` still fails on it |
+
+The refusal is that of `check`: exit 2, on the bump's own line `refused`, nothing moved and no channel asked. For the binding its words are the file, the table and the key, as `check` gives them, and for a declaration its place, the dependency that it may declare and the reason. The whole bump is refused, and not one dependency of it, since the bump is one change. The kind's prompt for exit 2 sends it to the drive's ops already.
+
+The reading comes after the base's revision is merged, where Flume names one, since that revision can hold the mended file. The merge then stays on the branch.
+
+After its moves, a dependency's checkout is read by the same function, so a move that leaves such a file unread is no move, and its files are restored.
+
+`headwater bump` takes no `--json`: its answer is text at every end, and this change gives it none. `scan`, `capture` and `check` read as before.
+
+*Not taken:* a refusal for any unread declaration, as `check` fails for. One line `FROM $BASE` would then stop every bump of its repository for good. *Not taken:* the dependency named not moved, at exit 1. The kind's agent then moves it by hand, past a channel that no one could read.
 
 ## Who writes and who reads each form
 
@@ -179,7 +221,7 @@ timber writes it. headwater reads it at the lines of decision 5, and its tests h
 5. boomdrive's set takes this headwater together with the millpond that reads `match`, or after that millpond, never before it: that millpond's older self refuses the new rules.
 6. A drive that copied the older rules into its settings copies the new ones as that set reaches its computers. millpond's plan says how, and what it found in the stores.
 7. The timber that prints the new form reaches a computer only after this headwater has. One set that carries both is enough on a computer, since a headwater command starts anew each time.
-8. The arm for timber's older form goes, by a later change.
+8. The two arms for timber's older forms, of an error and of a moment, go by a later change.
 
 No record changes, so the cloud has no other step. To go back, the set returns to the headwater before, and with it to a timber that prints today's form. A `.config/headwater.toml` that writes `s` or `m` then has to change too.
 
@@ -193,7 +235,7 @@ No record changes, so the cloud has no other step. To go back, the set returns t
 
 ## Left for the planner
 
-- **headwater's own errors with `--json`.** `every-tool-prints-an-error-in-one-json-form@964c1dff6018` binds headwater, and `scan`, `ack` and `check` print an error as text on standard error, with `--json` too (`crates/headwater-command/src/`). This unit names only the reading of timber's errors, and no unit found in the milestone's lists covers the printing.
+- **headwater's own errors with `--json`**, and that `bump` takes no `--json`. `every-tool-prints-an-error-in-one-json-form@964c1dff6018` binds headwater, and `scan`, `ack` and `check` print an error as text on standard error, with `--json` too (`crates/headwater-command/src/`). This unit names only the reading of timber's errors, and no unit found in the milestone's lists covers the printing.
 - **`cadence_seconds`** goes past the unit's words, "in its settings", by the accepted rule's own line on JSON (decision 4). It is task 2.2 alone, and can be taken out with its delta of `scan-report`.
 
 ## What a builder checks again
@@ -201,7 +243,7 @@ No record changes, so the cloud has no other step. To go back, the set returns t
 - That `crates/headwater-lookups/src/timber.rs` holds `VersionsSource` and `ok`, and that nothing but `ok` and `notes_of` looks at `answer`: `git grep -n '"answer"' crates/*/src`.
 - That weir's main holds `parse_duration` with `DurationOptions::min`, and a `Policy::read` that reads `match`. Where either is missing, stop short. Take the names and the words as they were built.
 - Which revision `Cargo.toml` pins (decision 2), which breaking commits of weir came after `3577fc4c`, and the revision of LiveStore that weir names at the new pin.
-- timber's form as it was built, where it was: `error` with `kind`, `message` and `next`, for the whole answer, for a head, for notes and for `breaking`, and an unchanged value of an answer that is one.
+- timber's form as it was built, where it was: `error` with `kind`, `message` and `next`, for the whole answer, for a head, for notes and for `breaking`, and a value of an answer that is one in which `moved_at` alone changed.
 - Each line of headwater named above, and that `git grep -nE 'fact = "|when = \{ (all|fact)' -- plugins site` finds no other rule. A statechart's guard is no rule.
 - The number of cases that `tiers_declaration.rs` counts, 14 at the reading.
 - The next free number in `docs/adr/`, 0028 after the bolt.
