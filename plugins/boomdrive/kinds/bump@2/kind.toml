@@ -4,13 +4,13 @@
 # since its pin names a step that a host takes by hand, the place lands
 # with no agent. Where the bump exits 4, nothing is left to do for any
 # release: each is in the checkout already, was left by its channel, or has a
-# file that is not there yet, which a later bump moves to. The place goes to
-# its end with no agent too, and Flume submits nothing where it holds no
-# change against its base, and submits it where an agent's repair is still in
-# its files. Any other end but exit 5 reaches `carry`, an agent that finds
-# each step met, carries it, or asks the drive's ops, and moves by hand each
-# dependency the bump could not. A submission the
-# merge queue fails reaches `fix`, an agent that mends the change.
+# file that is not there yet. The place goes to its end with no agent too,
+# and Flume submits nothing where it holds no change against its base, and
+# submits it where an agent's repair is still in its files. Any other end but
+# exit 5 reaches `carry`, an agent that finds each step met, carries it, or
+# asks the drive's ops, and moves by hand each dependency the bump could not.
+# A submission the merge queue fails reaches `fix`, an agent that mends the
+# change.
 #
 # A submission in conflict with its base goes back to `move`: the bump merges
 # the revision that Flume names in FLUME_CONFLICT_REVISION, and moves each
