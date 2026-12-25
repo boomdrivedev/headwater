@@ -178,7 +178,7 @@ That dependency alone is not moved, with each such place and its reason in its l
 
 **What `may_declare` cannot tell.** An entry can hold a dependency under another name, and an address can name no repository that headwater can tell. So the bump prints each other declaration that the reading gives as unread, one line each, where it can declare the type of a dependency named: `unread package.json#/dependencies/left-pad (npm): <reason>`. The lines stand before the bump's report and change no exit.
 
-**After the moves.** A dependency's move is none where something is unread that was read before it. `newly_unread` compares the two readings. What was unread all along is known by its entry, or by its file and its reason, since a move can shift a line and a lock can name a node anew. The binding is read again too.
+**After the moves.** A dependency's move is none where something is unread that was read before it. `newly_unread` compares the two readings. A file, and an entry that has a name, is compared by that name. A move can shift a line, and a lock can name a node anew, so a line or a lock's node is compared by the count of its reason in its file: a file may hold no more of one reason after the moves than before. The binding is read again too.
 
 This speaks of what the reading gives as unread. What the reading itself passes over with nothing said, such as a `mise.toml` with no rights, is the same for a scan and a check, and is no part of this change.
 

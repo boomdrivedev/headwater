@@ -90,12 +90,19 @@ After a dependency's moves, the bump SHALL compare the reading of the checkout
 with the one before them. Where the later one gives as unread what the earlier
 one read, or the binding cannot be read, the bump SHALL name the dependency
 not moved, with the place and the reason, and restore its files. What was
-unread before the moves SHALL undo none.
+unread before the moves SHALL undo none. The bump SHALL compare a file or an
+entry with a name by that name, and a line or a lock's node by the count of its
+reason in its file.
 
 #### Scenario: A file that no longer parses
 
 - **WHEN** the moves of acme-cli bring its pin in the watch list to 1.3.0, and leave a `mise.toml` that does not parse
 - **THEN** the bump names acme-cli not moved, with that file, and the tracked files are as the last commit holds them
+
+#### Scenario: One entry broken and another mended
+
+- **WHEN** a `package.json` declares `react` at `catalog:` under `dependencies` and at 18.2.0 under `devDependencies`, and the moves of acme-cli, which reach its release, leave the two the other way round
+- **THEN** the bump names acme-cli not moved, with `package.json#/devDependencies/react`, and the tracked files are as the last commit holds them
 
 #### Scenario: An entry unread all along
 

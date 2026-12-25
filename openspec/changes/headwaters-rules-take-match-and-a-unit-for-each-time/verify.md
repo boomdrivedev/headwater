@@ -4,28 +4,30 @@ The report on this change as the branch
 `change/headwaters-rules-take-match-and-a-unit-for-each-time` holds it at
 3abc7b38, cut from `bolt/headwaters-rules-have-their-lasting-form`. The
 checks pass, every task is done and the change validates strictly. A second
-reading, of what changed since 34ba65d7, found one point open, so the change
-does not hold yet, though it is archived.
+reading, of what changed since 34ba65d7, found one point open, which is
+mended since.
 
-## What is open
+## The point that was open
 
-**A move that breaks one declaration and mends another of the same reason, in
-one file, is committed.** `release-bumps`, "A move that leaves a file unread
-is no move", says that it is not moved. `newly_unread`
-(`plugins/boomdrive/src/bump.rs`) pairs what is unread after the move with
-what was unread before it by the entry, and then by the file and the reason.
-The second pairing is there for a line that shifts and a lock's node that is
-named anew. It also takes the broken declaration for the mended one. Each was
-run through `bump::run`, in a move that brings acme-cli to its release:
+That reading found that a move that breaks one declaration and mends another
+of the same reason, in one file, was committed. 8ed8b6dc mends it, by tasks 4.9 to
+4.11, after 3abc7b38, so the checks below do not cover it:
 
-| before | after | end |
-|---|---|---|
-| `package.json`: `react` at `catalog:` under `dependencies`, at 18.2.0 under `devDependencies` | the two the other way round | moved, and committed |
-| `Dockerfile`: `FROM $BASE`, `FROM acme/app:1.0.0` | `FROM acme/base:1.0.0`, `FROM $BASE` | moved, and committed |
+- `newly_unread` knows an entry with a name by that name alone. `react`
+  swapped between `dependencies` and `devDependencies` of a `package.json` is
+  undone, with the files as the last commit holds them.
+- A line, and a lock's node, is compared by the count of its reason in its
+  file. A swap in a `Dockerfile` keeps the count, so it undoes no move, and
+  the spec, record 0031's D4 and the site say so. A second line of one reason
+  is undone.
+- `unread_run_a_move_that_breaks_a_file_is_not_moved` holds the first and the
+  last through `bump::run`, and
+  `unread_run_what_was_unread_all_along_undoes_no_move` still passes.
+- `carry.md` names the `unread` line, and what the agent does about it.
 
-Record 0031's D4 and the site's "A move is also undone where it leaves unread
-a file or an entry that could be read before it" say more than the code does,
-by the same point. No test holds a swap.
+The copies of the 22 repositories, bumped again by the program with this
+mend and the same stand-ins, give the same: of 638 dependencies, 366 moved
+and 31 kept back, and each bump's output is the same as before.
 
 ## What that reading found to hold
 
@@ -47,11 +49,10 @@ by the same point. No test holds a swap.
   Flume hands an agent the exit and the output's path. `carry` reads the
   output, at exits 1, 2 and 3; `fix` reads it at exit 5, where no `unread`
   line is printed. A line `took in` still comes first, as `carry` expects.
-  Two things break nothing and are worth knowing. `carry.md` lists the
-  output's lines and does not name an `unread` one. A package's name that
-  holds a line break splits its line, and the rest can read as a line of the
-  report's own.
-- **The texts** say what the code does, but for the point above.
+  One thing breaks nothing and is worth knowing: a package's name that holds a
+  line break splits its line, and the rest can read as a line of the report's
+  own.
+- **The texts** say what the code does.
 
 ## The checks
 
@@ -65,7 +66,7 @@ not checked here.
 ## OpenSpec
 
 - `devenv shell -- openspec instructions apply --change headwaters-rules-take-match-and-a-unit-for-each-time --json`:
-  19 of 19 tasks complete, none remaining.
+  22 of 22 tasks complete, none remaining.
 - `devenv shell -- openspec validate headwaters-rules-take-match-and-a-unit-for-each-time --strict`:
   `Change 'headwaters-rules-take-match-and-a-unit-for-each-time' is valid`.
 
@@ -134,7 +135,7 @@ not by one recorded from a timber that prints them.
 | A file that does not parse; A Python name in another spelling; A package of another scope | `may_declare`; the cases of `unread_run_only_its_own_declaration_keeps_a_dependency` |
 | One dependency of a bump; An entry of another name | `unread_binary_only_the_dependency_it_may_declare_is_not_moved` |
 | A file of another ecosystem | the same test, and by hand, below |
-| A file that no longer parses | met, though its requirement is open for a swap, above: `newly_unread`; `unread_run_a_move_that_breaks_a_file_is_not_moved`, for a file, an entry and the binding |
+| A file that no longer parses; One entry broken and another mended | `newly_unread`; `unread_run_a_move_that_breaks_a_file_is_not_moved`, for a file, an entry, a line and the binding |
 | An entry unread all along | `unread_run_what_was_unread_all_along_undoes_no_move` |
 
 The program that the checks had built was also run by hand in checkouts of
