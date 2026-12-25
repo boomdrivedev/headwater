@@ -6,6 +6,7 @@ date: 2026-12-13
 decision-makers:
 - the change headwater-declares-what-timber-releases's design
 - its apply stage, which wrote it into `.config/timber.toml`, `check-release.sh` and `check-release-cases.sh`
+- the chore headwaters-checks-build-its-program-for-each-system, which gave the component its three archives
 ---
 
 # headwater is one timber component over what its package is built from
@@ -50,36 +51,43 @@ Each decision below lists its options, the one taken first.
 
 ## Decision outcome
 
-### D1. One component, `headwater`, that packs no output
+### D1. One component, `headwater`, of the program's three archives
 
-`.config/timber.toml` declares one `[[component]]`, named `headwater`,
-with `outputs = []`, and no `projections` and no `[build.outputs]`. A
-version of headwater is a name and a tag, as a version of crew or flume
-is, and each host takes the tagged tree through Boomdrive's flake.
+`.config/timber.toml` declares one `[[component]]` of the program, named
+`headwater`, whose outputs are `headwater-x86_64-linux.tar.gz`,
+`headwater-aarch64-linux.tar.gz` and `headwater-aarch64-darwin.tar.gz`,
+each a `file`
+(`every-family-tool-has-a-command-line-for-each-system-and-a-site`). Each
+is built by its moon task, `cli:dist-<system>`, on its own system in
+sluice's pool, whose signed verdict names it, so the publish takes the
+file the checks built and builds none
+(`each-file-is-built-once-and-taken-everywhere-by-its-digest`,
+`a-publish-with-verdicts-asks-the-build-seam-for-nothing`). headwater's
+GitHub release holds the three. A host takes headwater through
+Boomdrive's flake, or a version's archive.
 
-- Not taken: archives of the binary, one for each system, packed as
-  `file` as sluice and timber pack theirs. Each archive needs a moon
-  task that builds it on its own system, and a verdict of that task
-  signed by a pool on that system, so that a publish builds nothing
-  (`a-publish-with-verdicts-asks-the-build-seam-for-nothing`). headwater
-  has no such task and no pool, and no host of the family installs an
-  archive. A later policy can add outputs, and the versions keep their
-  names.
+- Not taken: no output, so that a version is a name and a tag alone. A
+  person without Nix could not take headwater, and each host would build
+  it.
+- Not taken: the Mac's archive on deneb, whose system is `macos-arm64`.
+  The pool's Mac is the system `pool-macos-arm64`, so no archive is built
+  on a computer of the family's.
 - Not taken: no `[[component]]`. timber would take the whole tree as
   the one component `repository`, so a landing of the site or the specs
   alone would make a version.
 
-### D2. The paths are what headwater's package is built from
+### D2. The paths are what headwater's archives and package are built from
 
 The paths are `.prototools`, `Cargo.lock`, `Cargo.toml`, `crates/**`,
-`flake.lock`, `flake.nix` and `plugins/**`: the workspace's manifest,
-its lock and its members' folders, which the flake's `cargo build`
-reads; the flake and its lock, which are the build itself; and
-`.prototools`, the one file the flake reads besides `Cargo.lock`, which
-names the Rust it builds with. `plugins/**` holds the plugin's crate,
+`flake.lock`, `flake.nix`, `plugins/**` and `rust-toolchain.toml`: the
+workspace's manifest, its lock and its members' folders, which each
+`cargo build` reads; the flake and its lock, which are the package's
+build itself; `.prototools`, which names the Rust of both builds and the
+zig and cargo-zigbuild of the archives; and `rust-toolchain.toml`, which
+gives rustup the archives' targets. `plugins/**` holds the plugin's crate,
 which is also the plugin the set copies at the tag. The rule is derived
 from the tree, not from a list kept beside it: each member that
-`Cargo.toml`'s `[workspace]` names lies under a path, and so do the four
+`Cargo.toml`'s `[workspace]` names lies under a path, and so do the five
 files and each file `flake.nix` names by a path relative to it; each
 path is one of those files, or `<d>/**` for a top-level folder `<d>` that
 holds a member.
@@ -88,16 +96,21 @@ holds a member.
   Rust that weir's generator writes from `schema/` into
   `crates/headwater-store/src/events/`, and `store:schema-generated`
   holds the two the same, so a change of the events changes `crates/**`.
-- Not taken: `devenv.nix`, `devenv.lock` and `rust-toolchain.toml`. The
-  flake's build reads none of them: it takes Rust from `.prototools`,
-  and `check-toolchain.sh` holds `rust-toolchain.toml` to it.
+- Not taken: `devenv.nix` and `devenv.lock`. Neither build reads them: the
+  pool, which proto alone sets up, enters no devenv shell.
 - Not taken: every path but the site's, as Boomdrive's flake declares.
   A landing of the specs, the records or the checks would make a version
   that changes nothing a host runs.
-- Not taken: the inputs of a moon task, as flume's paths are
-  `nix:build`'s. headwater has no task that builds its package, and the
-  inputs of `cli:lint` name `schema/**` and the devenv files, which
-  the package is not built from.
+
+The inputs of the three `cli:dist-<system>` tasks are the same paths, all
+of them. cargo reads neither `flake.nix` nor `flake.lock`, but a change of
+one makes a version, and a version's archives are the ones its own merge
+built, so each names the version's own tree. timber's tasks take its
+flake's files the same way; weir has no flake.
+
+- Not taken: the flake's two files left out of the tasks' inputs. A version
+  that `flake.lock` alone made would carry archives that name the tree of
+  an older version. The cost is a build of the three for each such landing.
 
 ### D3. The prefix is `v`
 

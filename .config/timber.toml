@@ -1,8 +1,13 @@
-# No output: each host builds headwater from its flake at the version's tag. The
-# paths are what the flake's package is built from.
+# The program, one archive for each system. The paths are what the archives and
+# the flake's package are built from, and the inputs of the tasks that build the
+# archives.
 [[component]]
 name = "headwater"
-outputs = []
+outputs = [
+  "headwater-x86_64-linux.tar.gz",
+  "headwater-aarch64-linux.tar.gz",
+  "headwater-aarch64-darwin.tar.gz",
+]
 paths = [
   ".prototools",
   "Cargo.lock",
@@ -11,8 +16,10 @@ paths = [
   "flake.lock",
   "flake.nix",
   "plugins/**",
+  "rust-toolchain.toml",
 ]
 prefix = "v"
+projections = { "headwater-x86_64-linux.tar.gz" = "file", "headwater-aarch64-linux.tar.gz" = "file", "headwater-aarch64-darwin.tar.gz" = "file" }
 
 # The file is named for headwater, since the drive's repositories share one
 # name space in the registry.
@@ -28,13 +35,27 @@ projections = { "headwater-site.tar.gz" = "file" }
 features_always_bump_minor = true
 breaking_always_bump_major = false
 
+[build.outputs."headwater-x86_64-linux.tar.gz"]
+task = "cli:dist-x86_64-linux"
+
+[build.outputs."headwater-aarch64-linux.tar.gz"]
+task = "cli:dist-aarch64-linux"
+
+[build.outputs."headwater-aarch64-darwin.tar.gz"]
+task = "cli:dist-aarch64-darwin"
+
 [build.outputs."headwater-site.tar.gz"]
 task = "site:release"
 
 [signers.forge]
 workflow = "https://github.com/boomdrivedev/headwater/.github/workflows/sluice.yml@refs/heads/main"
 kinds = ["verdict"]
-checks = ["site:release"]
+checks = [
+  "cli:dist-x86_64-linux",
+  "cli:dist-aarch64-linux",
+  "cli:dist-aarch64-darwin",
+  "site:release",
+]
 
 [signers.main]
 workflow = "https://github.com/boomdrivedev/headwater/.github/workflows/timber.yml@refs/heads/main"
@@ -45,6 +66,15 @@ require = [
   { kind = "provenance", signers = [
     "main",
   ] },
+  { kind = "verdict", check = "cli:dist-x86_64-linux", signers = [
+    "forge",
+  ] },
+  { kind = "verdict", check = "cli:dist-aarch64-linux", signers = [
+    "forge",
+  ] },
+  { kind = "verdict", check = "cli:dist-aarch64-darwin", signers = [
+    "forge",
+  ] },
   { kind = "verdict", check = "site:release", signers = [
     "forge",
   ] },
@@ -53,7 +83,11 @@ require = [
 [installations.headwater.github]
 channel = "beta"
 runs = { ci = "github-actions" }
-target.github_release = { credential = "headwater-releases", assets = [] }
+target.github_release = { credential = "headwater-releases", assets = [
+  "headwater-x86_64-linux.tar.gz",
+  "headwater-aarch64-linux.tar.gz",
+  "headwater-aarch64-darwin.tar.gz",
+] }
 
 [installations.site.live]
 channel = "beta"

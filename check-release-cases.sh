@@ -75,7 +75,7 @@ expect() {
     return
   fi
   if [ "$1" -eq 0 ]; then
-    grep -q "^release: $policy declares headwater, which packs no output" "$case.out" || {
+    grep -q "^release: $policy declares headwater, of its archives for x86_64-linux, aarch64-linux and aarch64-darwin" "$case.out" || {
       fail "check-release.sh passes without saying what holds:"
       sed 's/^/  /' "$case.out" "$case.said" >&2
     }
@@ -91,8 +91,8 @@ expect() {
 fresh "the tree as it lands"
 expect 0
 
-# The policy is two components: headwater, of no output, with the prefix
-# v, and site, of headwater-site.tar.gz by site:release, with the prefix site-v.
+# The policy is two components: headwater, of its three archives by the
+# cli:dist tasks, with the prefix v, and site, of headwater-site.tar.gz by site:release, with the prefix site-v.
 fresh "no $policy"
 rm "$case/$policy"
 expect 1 "$policy" "there is none, so timber would take the whole tree as one component, repository"
@@ -113,17 +113,23 @@ fresh "no component site"
 cut "$policy" "# The file is named for headwater, since the drive's repositories share one"
 expect 1 "$policy" 'declares the components "headwater", where it declares'
 
-fresh "an output, headwater.tar.gz"
-swap "$policy" 'outputs = []' 'outputs = ["headwater.tar.gz"]'
-expect 1 "$policy" 'the component headwater packs the outputs ["headwater.tar.gz"]'
+fresh "headwater without its archive for a Mac"
+swap "$policy" '  "headwater-aarch64-darwin.tar.gz",'
+expect 1 "$policy" 'the component headwater packs ["headwater-x86_64-linux.tar.gz","headwater-aarch64-linux.tar.gz"], where'
 
-fresh "a projections table of headwater's"
-after "$policy" 'prefix = "v"' 'projections = { "headwater.tar.gz" = "file" }'
-expect 1 "$policy" "the component headwater has projections"
+fresh "headwater's archives with no projections"
+swap "$policy" 'projections = { "headwater-x86_64-linux.tar.gz" = "file", "headwater-aarch64-linux.tar.gz" = "file", "headwater-aarch64-darwin.tar.gz" = "file" }'
+expect 1 "$policy" "the component headwater's projections are {}"
 
-fresh "a [build.outputs] table of headwater's"
+fresh "an output built beside the archives"
 printf '\n[build.outputs."headwater.tar.gz"]\ntask = "cli:release"\n' >>"$case/$policy"
-expect 1 "$policy" '"headwater.tar.gz":{"task":"cli:release"}}, where it builds headwater-site.tar.gz by site:release alone'
+expect 1 "$policy" 'and nothing else'
+
+for system in x86_64-linux aarch64-linux aarch64-darwin; do
+  fresh "the archive for $system built by cli:build"
+  swap "$policy" "task = \"cli:dist-$system\"" 'task = "cli:build"'
+  expect 1 "$policy" "headwater-$system.tar.gz by cli:dist-$system"
+done
 
 fresh "the prefix headwater-v"
 swap "$policy" 'prefix = "v"' 'prefix = "headwater-v"'
@@ -147,7 +153,7 @@ expect 1 "$policy" "the component site's paths leave out site/**"
 
 fresh "the site's archive built by site:build"
 swap "$policy" 'task = "site:release"' 'task = "site:build"'
-expect 1 "$policy" '[build.outputs] builds {"headwater-site.tar.gz":{"task":"site:build"}}, where it builds headwater-site.tar.gz by site:release alone'
+expect 1 "$policy" '"headwater-site.tar.gz":{"task":"site:build"}'
 
 # The paths are what the package is built from.
 fresh "the paths without crates/**"
@@ -165,6 +171,10 @@ expect 1 "$policy" "no path holds .prototools, which flake.nix reads"
 fresh "the paths without flake.lock"
 swap "$policy" '  "flake.lock",'
 expect 1 "$policy" "no path holds flake.lock, the lock of the flake"
+
+fresh "the paths without rust-toolchain.toml"
+swap "$policy" '  "rust-toolchain.toml",'
+expect 1 "$policy" "no path holds rust-toolchain.toml, the toolchain that builds the archives"
 
 fresh "a member tools/extra"
 after Cargo.toml '  "plugins/boomdrive",' '  "tools/extra",'
@@ -200,7 +210,7 @@ swap cliff.toml 'breaking_always_bump_major = false' 'breaking_always_bump_major
 expect 1 cliff.toml "[bump]'s breaking_always_bump_major is true, where it is false"
 
 # The signers are main's workflow timber and the pool's workflow sluice,
-# and only main's provenance with forge's verdict of the site counts.
+# and only main's provenance with forge's verdict of each archive counts.
 main='https://github.com/boomdrivedev/headwater/.github/workflows/timber.yml@refs/heads/main'
 forge='https://github.com/boomdrivedev/headwater/.github/workflows/sluice.yml@refs/heads/main'
 fresh "a policy with no [signers.main]"
@@ -227,9 +237,11 @@ fresh "forge listing timber.yml"
 swap "$policy" "workflow = \"$forge\"" "workflow = \"$main\""
 expect 1 "$policy" "[signers.forge] lists \"$main\", where it lists $forge"
 
-fresh "forge's checks without site:release"
-swap "$policy" 'checks = ["site:release"]' 'checks = ["site:build"]'
-expect 1 "$policy" "[signers.forge]'s checks leave out site:release"
+for task in site:release cli:dist-x86_64-linux cli:dist-aarch64-linux cli:dist-aarch64-darwin; do
+  fresh "forge's checks without $task"
+  swap "$policy" "  \"$task\","
+  expect 1 "$policy" "[signers.forge]'s checks leave out $task"
+done
 
 fresh "no $workflows/sluice.yml"
 rm "$case/$workflows/sluice.yml"
@@ -243,9 +255,11 @@ fresh "an acceptance of laptop's provenance"
 swap "$policy" '    "main",' '    "laptop",'
 expect 1 "$policy" "[acceptance] requires no provenance that main signed"
 
-fresh "an acceptance of no verdict of the site's archive"
-swap "$policy" '  { kind = "verdict", check = "site:release", signers = [' '  { kind = "verdict", check = "site:build", signers = ['
-expect 1 "$policy" "[acceptance] requires no verdict of site:release that forge signed"
+for task in site:release cli:dist-x86_64-linux cli:dist-aarch64-linux cli:dist-aarch64-darwin; do
+  fresh "an acceptance of no verdict of $task"
+  swap "$policy" "  { kind = \"verdict\", check = \"$task\", signers = [" '  { kind = "verdict", check = "site:build", signers = ['
+  expect 1 "$policy" "[acceptance] requires no verdict of $task that forge signed"
+done
 
 # headwater's GitHub release and the site's Worker follow beta.
 fresh "the GitHub release following stable"
@@ -255,6 +269,10 @@ expect 1 "$policy" '[installations.headwater.github] follows "stable", where it 
 fresh "no GitHub release"
 cut "$policy" '[installations.headwater.github]'
 expect 1 "$policy" "there is no [installations.headwater.github]"
+
+fresh "a GitHub release with no asset"
+rewrite "$policy" '/assets = \[$/ { sub(/\[$/, "[] }"); print; skip = 1; next } skip { if ($0 == "] }") skip = 0; next } { print }' 'the assets of the release'
+expect 1 "$policy" "[installations.headwater.github] holds the assets [], where"
 
 fresh "the Worker deployed from docs"
 swap "$policy" 'folder = "site"' 'folder = "docs"'
