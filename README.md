@@ -170,7 +170,6 @@ headwater --version
 
 ## Design
 
-- [The design book](https://agentplot.github.io/blueprints/headwater/)
 - [The statement of invariants](https://github.com/agentplot/blueprints/blob/main/design/headwater/requirements.md)
   in agentplot/blueprints, which this repository cites by clause number
 - [The site](https://headwater.boomdrive.dev), built from `site/`
