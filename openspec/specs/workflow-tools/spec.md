@@ -16,7 +16,7 @@ SHALL each run sluice by one step of `boomdrivedev/sluice-action`, and
 the job `sign` of `sluice.yml` by its one step,
 `boomdrivedev/sluice-action/sign`. No step of the workflows' own SHALL
 install a family tool
-(`a-tool-runs-in-a-workflow-only-as-one-step-of-its-own-action@4eca4291451e`).
+(`a-tool-runs-in-a-workflow-only-as-one-step-of-its-own-action@75893d620782`).
 
 #### Scenario: The checks jobs
 
@@ -41,7 +41,7 @@ The one step of the job `timber` of `timber.yml` SHALL be
 `boomdrivedev/timber-action` named by its major version, `@v1`, or, in a
 workflow that a stuck version stops, by the full hash of its fix build's
 commit
-(`a-tools-workflows-run-its-release-or-a-stuck-releases-fix-build@d0b19605ecdb`).
+(`a-tools-workflows-run-its-release-or-a-stuck-releases-fix-build@c09b2145aeec`).
 
 #### Scenario: The job timber
 
@@ -70,8 +70,8 @@ the host that leads the branch reads the signed result and records it
 
 No job of headwater's workflows SHALL install Nix, Cachix or devenv,
 enter a shell that Nix builds, or run `nix`: no job builds a Nix
-package
-(`nix-is-installed-on-a-github-hosted-runner-only-to-build-nix-packages@0d6f717edaec`).
+package or needs what `.prototools` cannot pin
+(`a-github-hosted-job-gets-nix-only-from-a-setup-its-policy-names@bfd2b9fe70dd`).
 `root:release` SHALL fail naming each workflow with a line, outside a
 comment, that installs Nix or takes a Nix cache.
 
@@ -85,18 +85,33 @@ comment, that installs Nix or takes a Nix cache.
 - **WHEN** `root:release-cases` gives a copy of the tree whose `sluice-pr.yml` holds a step of `cachix/install-nix-action`
 - **THEN** `root:release` fails over it, naming `.github/workflows/sluice-pr.yml`
 
+### Requirement: The pool builds each archive of the program on its own system
+
+main's gate and each bolt's SHALL require `cli:dist-x86_64-linux`,
+`cli:dist-aarch64-linux` and `cli:dist-aarch64-darwin`, on the pool
+`forge` alone, whose setup is `proto`, on its systems `linux-x64`,
+`linux-arm64` and `pool-macos-arm64`, GitHub's `macos-15`. deneb's signer
+SHALL claim none of the three, so no archive is built on a computer of
+the family's
+(`a-bolts-merge-builds-the-same-files-as-a-merge-into-main@5ae057099787`).
+
+#### Scenario: A candidate that changes the program
+
+- **WHEN** sluice gates a candidate onto main or onto a bolt
+- **THEN** each of the three tasks runs in a job of `sluice.yml` on its own system's runner, the job's push step puts the archive's cache entry in timber's store, and `macos-arm64` runs none of them
+
 ### Requirement: The flake's package builds in main's gate on a host
 
 The task `nix:build` SHALL build the flake's package `.#default` and
-fail where its `headwater --version` does not name the commit that the
-gate's checkout is at. It SHALL be in no layer, and main's gate SHALL
+fail where its `headwater --version` does not name the tree of the commit
+that the gate's checkout is at. It SHALL be in no layer, and main's gate SHALL
 require it by name on main's system, `macos-arm64`, which deneb's
 signer claims, where Nix is. It SHALL never replay a cached run.
 
 #### Scenario: main's gate
 
 - **WHEN** sluice gates a candidate onto main
-- **THEN** it runs `nix:build` on deneb, which builds the flake's package and passes where `headwater --version` names the candidate's commit
+- **THEN** it runs `nix:build` on deneb, which builds the flake's package and passes where `headwater --version` names the tree of the candidate's commit
 
 ### Requirement: The gate runs the fast checks on a host
 
@@ -141,3 +156,17 @@ assert that `rust-toolchain.toml`'s channel is that version.
 
 - **WHEN** `.prototools` pins a bun other than nixpkgs' in `devenv.lock`, or a Rust other than `rust-toolchain.toml`'s channel
 - **THEN** the devenv shell fails to evaluate
+
+### Requirement: The tree pins the tools and the targets of the archives
+
+`.prototools` SHALL pin the one version of zig and of cargo-zigbuild,
+which build the archives on the pool and on a host alike.
+`rust-toolchain.toml` SHALL list the Linux archives' targets,
+`x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl`, since
+proto's Rust plugin adds none
+(`the-linux-archives-build-with-zig-from-the-trees-pins@321fa2f62e9e`).
+
+#### Scenario: The pool builds a Linux archive
+
+- **WHEN** a runner that proto alone set up runs `cli:dist-x86_64-linux`
+- **THEN** `dist.sh` finds the zig and the cargo-zigbuild that `.prototools` lists, and rustup installs the target

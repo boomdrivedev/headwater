@@ -1,6 +1,6 @@
 //! The dependency channels of a run, each asked once: a timber channel
-//! through the timber lookup, which answers every version it held and its
-//! head, and a branch through the branch lookup, which answers its head and
+//! through the timber lookup, which answers its head, its moves, every
+//! version it held and the notes of its component's versions, and a branch through the branch lookup, which answers its head and
 //! then each distinct commit asked of it. Two pins of one channel share
 //! its one answer.
 
@@ -13,15 +13,18 @@ use headwater_core::Identity;
 
 use crate::git::Branches;
 use crate::seams::Run;
-use crate::timber::{ask_chain, Bound, StatusSource};
+use crate::timber::{ask_held, Bound, VersionsSource};
 
-/// The lookups a dependency channel is asked through.
-pub struct Channels<S: StatusSource, R: Run> {
+/// The lookups a dependency channel is asked through, and the drive that
+/// timber is asked about, or why none was taken, with which each timber
+/// channel is unreached.
+pub struct Channels<S: VersionsSource, R: Run> {
     pub timber: S,
+    pub drive: Result<String, String>,
     pub branches: Branches<R>,
 }
 
-impl<S: StatusSource, R: Run> Channels<S, R> {
+impl<S: VersionsSource, R: Run> Channels<S, R> {
     /// Each distinct channel of `asks` asked once, and each distinct commit
     /// of a branch once, once its head was read. A pin asked with no commit
     /// asks its channel's head alone.
@@ -56,7 +59,7 @@ impl<S: StatusSource, R: Run> Channels<S, R> {
                     channel: channel.clone(),
                     component: component.clone(),
                 };
-                ask_chain(&self.timber, &bound).map(ChannelAnswered::Timber)
+                ask_held(&self.timber, &self.drive, &bound).map(ChannelAnswered::Timber)
             }
             DependencyChannel::Git { branch } => {
                 let head = self.branches.head(identity, branch)?.commit;

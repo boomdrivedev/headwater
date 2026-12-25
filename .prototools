@@ -4,3 +4,7 @@ moon = "2.6.1"
 rust = "1.99.1"
 # devenv.nix holds nixpkgs' bun to this version.
 bun = "1.4.2"
+# They build headwater's archives (crates/headwater/dist.sh), at the releases
+# that timber's and weir's are built with.
+zig = "0.17.1"
+"cargo:cargo-zigbuild" = "0.24.1"

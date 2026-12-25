@@ -8,18 +8,19 @@ use std::path::PathBuf;
 use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
 use headwater_core::held::{
-    tiers, time_of, Acknowledgement, Failure, Findings, Found, FoundLookup, FoundPin, FoundRelease,
-    FoundScan, Held, HeldAnswer, Recorded, TierScans, Word,
+    since, tiers, time_of, Acknowledgement, Failure, Findings, Found, FoundLookup, FoundPin,
+    FoundRelease, FoundScan, Held, HeldAnswer, Recorded, TierScans, UnreadVersions, Word,
 };
 use headwater_core::report::Answered;
-use headwater_core::seams::{Listed, Listing};
+use headwater_core::seams::{BreakingVersion, Listed, Listing, NotesAnswer, UnreadVersion};
+use headwater_core::store::{Memory, Store, Version};
 use headwater_core::{Identity, Level, Reading, RepositoryState};
 use proptest::prelude::*;
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
 
-/// The revision of headwater that the fixtures' findings name.
-const REVISION: &str = "9c1786a960ddfa50f30e8739c1130313336b0c18";
+/// The tree of the headwater that the fixtures' findings name.
+const TREE: &str = "9c1786a960ddfa50f30e8739c1130313336b0c18";
 
 /// A release as a run's findings keep it.
 fn found(version: &str) -> FoundRelease {
@@ -82,7 +83,7 @@ fn findings(began: &str, dependencies: Vec<Found>) -> Recorded {
         began: began.into(),
         commit: Some("4f2e9c1".into()),
         uncommitted: false,
-        headwater: REVISION.into(),
+        headwater: TREE.into(),
         tiers: vec![],
         dependencies,
     })
@@ -483,7 +484,7 @@ fn timber_at_once_due_ignores_an_unreached_timber() {
         &unreached,
         &BTreeMap::new(),
         "2026-12-10T09:00:00Z",
-        REVISION,
+        TREE,
     );
     assert_eq!(
         found.dependencies[0].scanned,
@@ -692,7 +693,7 @@ fn findings_of(reading: &Reading, answers: &BTreeMap<Identity, Vec<Answered>>) -
         answers,
         &BTreeMap::new(),
         "2026-12-10T09:00:00Z",
-        REVISION,
+        TREE,
     )
 }
 
@@ -776,16 +777,16 @@ fn c6_a_scan_keeps_no_notes() {
     assert!(written.len() < 4096, "{} bytes", written.len());
 }
 
-/// Findings made by headwater at the fixtures' revision give that
-/// revision as their `headwater`, and no version.
+/// Findings made by the headwater of the fixtures' tree give that tree as
+/// their `headwater`.
 #[test]
-fn thirty_one_a_scans_event_names_the_revision_that_made_it() {
+fn thirty_one_a_scans_event_names_the_tree_that_made_it() {
     let lodash = "pkg:npm/lodash";
     let r = pinned(lodash, Pin::Known("4.17.20".into()));
     let kept = findings_of(&r, &npm_listing(lodash, &["4.17.21"], None));
-    assert_eq!(kept.headwater, REVISION);
+    assert_eq!(kept.headwater, TREE);
     let event = serde_json::to_value(&kept).unwrap();
-    assert_eq!(event["headwater"], serde_json::json!(REVISION), "{event}");
+    assert_eq!(event["headwater"], serde_json::json!(TREE), "{event}");
 }
 
 /// What npm answered of lodash at the pin `pin`, listing `versions`, in a
@@ -886,4 +887,245 @@ fn branch_pin_held_a_kept_answer_at_another_commit_does_not_stand() {
     let due = &tiers(&r, &held, "2026-12-08T10:00:00Z")["schemas"];
     assert!(due.due, "{due:?}");
     assert!(held.answers(&r).is_empty());
+}
+
+/// The findings of a run of sluice pinned at 0.97.2, where timber lists
+/// 0.98.0 and says that `breaking` hold a breaking change.
+fn sluice_found(breaking: &[&str]) -> Findings {
+    let listed = Listed {
+        breaking: breaking
+            .iter()
+            .map(|version| BreakingVersion {
+                version: version.to_string(),
+                notes: Some(NotesAnswer::Text(format!(
+                    "### Breaking changes\n- What {version} broke\n"
+                ))),
+            })
+            .collect(),
+        ..release("0.98.0")
+    };
+    let answered = Answered {
+        lookup: "timber".into(),
+        notes_lookup: Some("timber".into()),
+        listing: Listing::Listed(vec![listed]),
+        asked_at: "2026-12-10T09:00:00Z".into(),
+        held: None,
+    };
+    findings_of(
+        &pinned(SLUICE, Pin::Known("0.97.2".into())),
+        &[(Identity::parse(SLUICE).unwrap(), vec![answered])].into(),
+    )
+}
+
+/// The one release that the run's event keeps.
+fn kept_release(findings: &Findings) -> &FoundRelease {
+    &findings.dependencies[0].lookups[0]
+        .releases
+        .as_ref()
+        .unwrap()[0]
+}
+
+/// The release that the held state gives of sluice at `pin`.
+fn held_release(findings: &Findings, pin: &str) -> Listed {
+    let mut held = Held::default();
+    held.apply(&Recorded::Scanned(findings.clone()));
+    let answers = held.answers(&pinned(SLUICE, Pin::Known(pin.into())));
+    let Listing::Listed(listed) = &answers[&Identity::parse(SLUICE).unwrap()][0].listing else {
+        panic!("sluice is unreached")
+    };
+    listed[0].clone()
+}
+
+fn versions(listed: &Listed) -> Vec<&str> {
+    listed.breaking.iter().map(|b| b.version.as_str()).collect()
+}
+
+#[test]
+fn breaking_held_the_event_keeps_the_versions_since_the_pin() {
+    let found = sluice_found(&["0.97.5", "0.90.0"]);
+    let release = kept_release(&found);
+    assert_eq!(release.level, Some(Level::Major));
+    assert_eq!(release.upstream_facts["breaking"], r#"["0.97.5"]"#);
+    let event = serde_json::to_string(&found).unwrap();
+    assert!(!event.contains("What 0.97.5 broke"), "{event}");
+}
+
+#[test]
+fn breaking_held_no_fact_where_none_breaks() {
+    for breaking in [&[][..], &["0.90.0"]] {
+        let found = sluice_found(breaking);
+        let release = kept_release(&found);
+        assert_eq!(release.level, Some(Level::Minor));
+        assert_eq!(release.upstream_facts, BTreeMap::new());
+    }
+}
+
+#[test]
+fn breaking_held_a_later_pin_drops_the_break() {
+    let found = sluice_found(&["0.97.5"]);
+    assert_eq!(versions(&held_release(&found, "0.97.2")), ["0.97.5"]);
+    assert_eq!(
+        versions(&held_release(&found, "0.97.5")),
+        Vec::<&str>::new()
+    );
+}
+
+#[test]
+fn breaking_held_never_an_upstream_fact_of_the_report() {
+    let release = held_release(&sluice_found(&["0.97.5"]), "0.97.2");
+    assert_eq!(release.upstream_facts, BTreeMap::new());
+}
+
+/// Why timber held back `release`, since it could not read `version`.
+fn unread_of(release: &str, version: &str) -> String {
+    format!(
+        "{release} is not offered: timber could not say whether {version} holds a breaking \
+         change: the store did not answer. You can also read what changed and move the pin by hand"
+    )
+}
+
+/// One run about sluice: its repository, when it asked timber, the pin it
+/// asked at, and the releases timber listed or why it was not reached.
+type Asked<'a> = (&'a str, &'a str, &'a str, Result<Vec<&'a str>, &'a str>);
+
+/// What the drive's store holds of sluice once `runs` are recorded.
+fn reads_of(runs: &[Asked<'_>]) -> UnreadVersions {
+    let store = Memory::default();
+    let mut recorded: BTreeMap<&str, u64> = BTreeMap::new();
+    for (repository, at, pin, answer) in runs {
+        let Recorded::Scanned(mut run) = asked(at, SLUICE, "timber", answer.clone()) else {
+            unreachable!()
+        };
+        run.repository = repository.to_string();
+        run.dependencies[0].lookups[0].pin = Some(pin.to_string());
+        let version = recorded.entry(repository).or_default();
+        store
+            .record(repository, Version(*version), &Recorded::Scanned(run))
+            .unwrap();
+        *version += 1;
+    }
+    store.unread_versions(SLUICE, "timber").unwrap()
+}
+
+/// Since when `version` of sluice could not be read, for a run at `now`
+/// that cannot read it, after `runs`.
+fn since_when(runs: &[Asked<'_>], version: &str, now: &str) -> String {
+    let reading = pinned(SLUICE, Pin::Known("0.97.2".into()));
+    let rules = reading.rules(&reading.deps.dependencies[0]);
+    let unread = [UnreadVersion {
+        version: version.into(),
+        reason: "the store did not answer".into(),
+    }];
+    since(rules, &unread, &reads_of(runs), now)
+}
+
+const NINE: &str = "2026-12-08T09:00:00Z";
+const TEN: &str = "2026-12-08T10:00:00Z";
+const FIFTEEN: &str = "2026-12-08T15:00:00Z";
+
+#[test]
+fn held_back_since_another_repositorys_run() {
+    let lost = unread_of("0.98.0", "0.97.5");
+    let runs = [("acme/infra", NINE, "0.97.2", Err(lost.as_str()))];
+    assert_eq!(since_when(&runs, "0.97.5", FIFTEEN), NINE);
+    // It could read another version, and none was read before the first run.
+    assert_eq!(since_when(&runs, "0.97.6", FIFTEEN), FIFTEEN);
+    assert_eq!(since_when(&[], "0.97.5", FIFTEEN), FIFTEEN);
+}
+
+/// Unread on 1 December, read by the next run, and unread on 20 December:
+/// the first run counts no more, whichever repository's run read it.
+#[test]
+fn held_back_since_starts_again_once_read() {
+    let lost = unread_of("0.98.0", "0.97.5");
+    let now = "2026-12-20T09:00:00Z";
+    for reader in ["acme/infra", "acme/web-app"] {
+        let runs = [
+            (
+                "acme/infra",
+                "2026-12-01T09:00:00Z",
+                "0.97.2",
+                Err(lost.as_str()),
+            ),
+            (reader, "2026-12-01T10:00:00Z", "0.97.2", Ok(vec!["0.98.0"])),
+        ];
+        assert_eq!(since_when(&runs, "0.97.5", now), now);
+    }
+}
+
+/// 0.97.5 could not be read with `stable` at 0.98.0, and cannot with it at
+/// 0.99.0: the same version, so the same time.
+#[test]
+fn held_back_since_stands_when_the_channel_moves() {
+    let (old, new) = (unread_of("0.98.0", "0.97.5"), unread_of("0.99.0", "0.97.5"));
+    let runs = [
+        ("acme/web-app", NINE, "0.97.2", Err(old.as_str())),
+        ("acme/web-app", TEN, "0.97.2", Err(new.as_str())),
+    ];
+    assert_eq!(since_when(&runs, "0.97.5", FIFTEEN), NINE);
+}
+
+#[test]
+fn held_back_since_passes_over_another_failure() {
+    let lost = unread_of("0.98.0", "0.97.5");
+    let runs = [
+        ("acme/web-app", NINE, "0.97.2", Err(lost.as_str())),
+        (
+            "acme/web-app",
+            TEN,
+            "0.97.2",
+            Err("nothing answers at timber's address"),
+        ),
+    ];
+    assert_eq!(since_when(&runs, "0.97.5", FIFTEEN), NINE);
+}
+
+/// An answer says nothing of a version that its pin is at or past, nor of
+/// one after every release it lists.
+#[test]
+fn held_back_since_is_not_ended_by_an_answer_past_the_version() {
+    let lost = unread_of("0.98.0", "0.97.5");
+    for (pin, listed) in [
+        ("0.97.5", "0.98.0"),
+        ("0.97.6", "0.98.0"),
+        ("0.97.2", "0.97.4"),
+    ] {
+        let runs = [
+            ("acme/web-app", NINE, "0.97.2", Err(lost.as_str())),
+            ("acme/infra", TEN, pin, Ok(vec![listed])),
+        ];
+        assert_eq!(since_when(&runs, "0.97.5", FIFTEEN), NINE, "{pin} {listed}");
+    }
+}
+
+proptest! {
+    /// Whatever the runs before and after it, on hosts whose clocks differ,
+    /// the time is never after the run's own, and is that of a run that
+    /// could not read the version, or the run's own.
+    #[test]
+    fn held_back_since_is_never_after_the_run(
+        hours in proptest::collection::btree_map(0u32..24, (0usize..3, 0usize..2), 0..8),
+        now in 0u32..24,
+    ) {
+        let at = |hour: &u32| format!("2026-12-08T{hour:02}:00:00Z");
+        let lost = unread_of("0.98.0", "0.97.5");
+        let times: Vec<String> = hours.keys().map(at).collect();
+        let runs: Vec<Asked<'_>> = times
+            .iter()
+            .zip(hours.values())
+            .map(|(at, (answer, repository))| {
+                let answer = [Err(lost.as_str()), Err("nothing answers"), Ok(vec!["0.98.0"])]
+                    [*answer]
+                    .clone();
+                (["acme/web-app", "acme/infra"][*repository], at.as_str(), "0.97.2", answer)
+            })
+            .collect();
+        let now = at(&now);
+        let given = since_when(&runs, "0.97.5", &now);
+        prop_assert!(given <= now);
+        let of_a_run = runs
+            .iter()
+            .any(|(_, at, _, answer)| *at == given && *answer == Err(lost.as_str()));
+        prop_assert!(given == now || of_a_run);
+    }
 }

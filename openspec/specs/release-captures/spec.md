@@ -102,11 +102,11 @@ by the first such in the order read, and every other
 
 Each capture SHALL write under the raw place, at its key, the notes whole
 as `notes.md` where upstream wrote any, and the release as the report its
-facts are stated from gives it as `release.json`. A release with notes
-SHALL be its own excerpt: the notes, asserted by the upstream, of kind
-`ask`, saying the release is out and what each of those repositories
-pins, arguing with their declarations' places, each under its
-repository, and a release with none SHALL carry none (11, 12).
+facts are stated from gives it as `release.json`. Unless held back, a
+release with notes SHALL be its own excerpt: the notes, asserted by the
+upstream, of kind `ask`, saying the release is out and what each of those
+repositories pins, arguing with their declarations' places, each under its
+repository; one with none SHALL carry none (11, 12).
 
 #### Scenario: A patch release's excerpt
 
@@ -348,3 +348,241 @@ whichever pin is oldest (71; section 9).
 
 - **WHEN** `acme/web-app` pins sluice at 0.88.0 on timber's `stable`, which held ten versions since and whose head is 0.97.5
 - **THEN** the run offers one capture of sluice, of 0.97.5, whose `lookup` is `timber`
+
+### Requirement: A break makes the capture a major one
+
+A capture's fact `level` SHALL be `major` where the report of any
+repository that its facts are stated for names a break since that
+repository's pin, whichever pin is oldest; else it SHALL be the level of
+the one whose pin is oldest. A release offered held back SHALL be at
+`undecided` all the same
+(`a-version-that-timber-calls-breaking-is-offered-as-a-major-one`).
+
+#### Scenario: A break under a minor number
+
+- **WHEN** `acme/web-app` pins sluice at 0.97.2 on timber's `stable`, whose head is 0.98.0, and timber says that 0.97.5 holds a breaking change
+- **THEN** the capture of 0.98.0 states the level `major`, and the plugin's rule that matches it first is `release-to-a-person`
+
+#### Scenario: The oldest pin on no timber channel
+
+- **WHEN** `acme/infra` pins sluice at 0.97.0 and names it on no channel, `acme/web-app` pins it at 0.97.2 on timber's `stable`, both take it, GitHub's releases and `stable` each list 0.98.0, and timber says that 0.98.0 holds a breaking change
+- **THEN** the capture of 0.98.0 states the pin `0.97.0` and the level `major`
+
+#### Scenario: A break in a repository that ignores the package
+
+- **WHEN** `acme/web-app` pins sluice at 0.97.2 and ignores it, `acme/infra` pins it at 0.97.5 and takes it, both on `stable`, whose head is 0.97.6, and timber says that 0.97.5 alone holds a breaking change
+- **THEN** the capture of 0.97.6 states the level `patch` and no `breaking-changes`
+
+### Requirement: The lines that say what broke travel in the offer
+
+A capture of a release with a break SHALL carry, as its fact `breaking-changes`,
+each line that says what broke since the pin of any repository its facts
+are stated for, once, oldest version first; and, for a version with no
+such line, one line that says that the version breaks something and that
+its notes do not say what, or could not be read, with why. A capture with
+no break SHALL carry no such fact, since weir refuses a list of no
+values.
+
+#### Scenario: A line from a version between
+
+- **WHEN** `acme/web-app` pins sluice at 0.97.2, 0.98.0 is captured, and 0.97.5's line that says what broke is `**queue**: Rename queue.toml to sluice.toml`
+- **THEN** the capture's `breaking-changes` is `["**queue**: Rename queue.toml to sluice.toml"]`, and the pack finds no breach
+
+#### Scenario: No line in the notes
+
+- **WHEN** 0.98.0 breaks something, and its notes hold no line that says what broke
+- **THEN** the capture's `breaking-changes` is `["0.98.0 breaks something, and its notes do not say what."]`
+
+#### Scenario: Notes unread
+
+- **WHEN** 0.97.5 breaks something, and its notes are unread with `no history`
+- **THEN** the capture's `breaking-changes` is `["0.97.5 breaks something, and its notes could not be read: no history."]`
+
+#### Scenario: No version says
+
+- **WHEN** no version since the pin is said to break something
+- **THEN** the capture carries no fact `breaking-changes`
+
+### Requirement: The excerpt and the raw material give each break
+
+The excerpt of a capture with a break SHALL say, after what each
+repository pins, each value of its fact `breaking-changes`. Its `repositories.json`
+SHALL give each repository's `breaking_changes` against its own pin, beside its
+level.
+
+#### Scenario: The excerpt of a break
+
+- **WHEN** `acme/web-app` pins sluice at 0.97.2, 0.98.0 has notes, and its `breaking-changes` is `["**queue**: Rename queue.toml to sluice.toml"]`
+- **THEN** the excerpt says `sluice 0.98.0 is released; acme/web-app pins 0.97.2. It breaks something: **queue**: Rename queue.toml to sluice.toml`
+
+#### Scenario: Two repositories, one past the break
+
+- **WHEN** `acme/web-app` pins sluice at 0.97.2 and `acme/infra` at 0.97.5, both take 0.97.6, and 0.97.5 alone breaks something
+- **THEN** `repositories.json` gives `acme/web-app` at level `major` with 0.97.5 in its `breaking_changes`, and `acme/infra` at level `patch` with none
+
+### Requirement: The adapter names timber as its trigger
+
+The plugin's adapter declaration SHALL name `timber` as the store whose
+events trigger the adapter, so that a channel's move runs it at once and the
+run is handed the number of timber's event
+(`a-channels-move-runs-each-source-that-reads-it-within-a-minute`).
+
+#### Scenario: The declaration's trigger
+
+- **WHEN** `plugins/boomdrive/adapter.toml` is read
+- **THEN** `[adapter.headwater]` holds `trigger` `timber`
+
+### Requirement: A run hands timber the number of the event that triggered it
+
+`headwater capture` SHALL take the number of the event that its run was
+handed from the variable `CAPTURE_TRIGGER`, for every checkout it reads, and
+SHALL name none where the variable is unset or empty. A value that is no
+whole number from 1 to 2^53 − 1 SHALL refuse the run, naming the variable
+and the value, before anything is read or asked. No other command SHALL
+read it.
+
+#### Scenario: A run that an event triggered
+
+- **WHEN** a run for the drive `d1` starts with `CAPTURE_TRIGGER` `4190` and reads two checkouts that each pin a package on a timber channel
+- **THEN** each of its questions to timber names the event 4190
+
+#### Scenario: No number of an event
+
+- **WHEN** a run starts with `CAPTURE_TRIGGER` `soon`
+- **THEN** it exits with a failure naming `CAPTURE_TRIGGER` and `soon`, prints no line and asks timber nothing
+
+#### Scenario: A scan with the variable set
+
+- **WHEN** `headwater scan` runs with `CAPTURE_TRIGGER` `4190`
+- **THEN** its questions to timber name no event
+
+### Requirement: A run that timber could not answer in time names what it did not read
+
+Where timber does not hold the event a run was handed, the run's
+completion SHALL name as failed each package that it would have asked
+timber about, with timber's words, and SHALL still offer the captures
+that the kept answers give, so that millpond runs the source again and
+the trigger still counts as unread.
+
+#### Scenario: The copy stays behind
+
+- **WHEN** a run is handed the event 4190, `acme/web-app` pins sluice on timber's `stable`, timber answers that this computer does not hold event 4190 of `timber_d1` yet, and the kept answer for sluice is 0.97.5
+- **THEN** the run offers 0.97.5 as before, and its completion fails sluice with the why `acme/web-app: timber: ` and timber's words
+
+#### Scenario: Nothing kept to give
+
+- **WHEN** timber answers so, and the store keeps no answer for sluice
+- **THEN** the run offers nothing for sluice, and its completion still fails sluice with timber's words
+
+### Requirement: A run fails a package whose newer version it could not judge
+
+A run's completion SHALL name as failed each package that is unread since a
+lookup could not read whether a version since its pin holds a breaking
+change, with the reason the report gives, at each run while that lasts.
+
+#### Scenario: A followed repository with no checkout
+
+- **WHEN** `acme/web-app` pins app at 0.97.2 on timber's `stable`, whose head is 0.98.0, and timber answers of 0.98.0 that no checkout on this host has named acme/app
+- **THEN** a first run offers no 0.98.0, and the completion of each run fails app with a why that names 0.98.0 and those words
+
+### Requirement: A security fix held back is offered at once
+
+A run SHALL offer a held-back release at once where an advisory names the
+pin of any repository that takes it. Advisories that could not be read
+SHALL NOT count as one, nor as none: the offer then waits as any other, and
+states them `unread` (43;
+`a-version-that-timber-calls-breaking-is-offered-as-a-major-one`).
+
+#### Scenario: An advisory names the pin
+
+- **WHEN** `acme/web-app` pins app at 0.97.2, which GHSA-35jh-r3h4-6jhm names, and the first run that cannot read 0.98.0 captures
+- **THEN** it offers 0.98.0 with the level `undecided` and the advisories `["GHSA-35jh-r3h4-6jhm"]`, and the default rule that matches it first is `release-advisory`, a person's turn at the priority `high`
+
+#### Scenario: Advisories unread
+
+- **WHEN** in the same case the advisory lookup is unreached
+- **THEN** the first run offers no 0.98.0, and a run a day later offers it with the advisories `unread`
+
+### Requirement: Any other release held back is offered a day later
+
+A run SHALL offer any other held-back release once 24 hours have passed
+since its `first_unread_at`, for the earliest of the repositories that take it, and
+not before.
+
+#### Scenario: A read that failed once
+
+- **WHEN** a run cannot read 0.98.0 at 09:00, and the run at 10:00 reads it
+- **THEN** neither run offers 0.98.0 held back, and the second offers it as what the versions say
+
+#### Scenario: A day later
+
+- **WHEN** no run has read 0.98.0 since 09:00 on 8 December, and no advisory names the pin
+- **THEN** a run at 08:59 on 9 December offers no 0.98.0, and one at 09:00 offers it with the level `undecided`, which the default rule `release-to-a-person` matches first
+
+#### Scenario: The first run was on another host
+
+- **WHEN** a run on one host could not read 0.98.0 at 09:00 on 8 December, and the first run of another host cannot at 10:00 on 9 December
+- **THEN** the second host's run offers 0.98.0
+
+### Requirement: A release held back is offered once under its own key
+
+The capture of a held-back release SHALL have the key of its ordinary
+capture with `held-back` after it, whichever run, host or repository offers
+it, so that it lands once for each version of each package, and the
+ordinary capture still lands once the version is read (S6, 10).
+
+#### Scenario: Two runs and two hosts
+
+- **WHEN** 0.98.0 of sluice is held back, a day has passed, and two runs on two hosts capture
+- **THEN** each offers `release/github/boomdrivedev/sluice/0.98.0/held-back`, and the pack finds no breach
+
+#### Scenario: The version is then read
+
+- **WHEN** the next run reads that 0.98.0 holds no breaking change
+- **THEN** it offers `release/github/boomdrivedev/sluice/0.98.0` with the level `minor`, and nothing held back
+
+#### Scenario: One repository past the version
+
+- **WHEN** 0.97.5 cannot be read, `stable` is at 0.98.0, `acme/web-app` pins sluice at 0.97.2 and `acme/infra` at 0.97.5, and a day has passed
+- **THEN** the run offers 0.98.0 to `acme/infra` under the ordinary key, and to `acme/web-app` under the key that ends in `held-back`
+
+### Requirement: A release held back is offered to the repositories that take it
+
+The capture of a held-back release SHALL state its facts as any capture
+does, for the repositories whose report holds it back and whose `[updates]
+ignore` does not name its identity, with no fact that marks it as held
+back. Where none takes it, a run SHALL offer none.
+
+#### Scenario: Two repositories hold it back
+
+- **WHEN** `acme/web-app` pins sluice at 0.97.2 and `acme/infra` at 0.97.4, and 0.98.0 is held back for both
+- **THEN** one capture states the pin `0.97.2` and `offered_to` `["acme/web-app", "acme/infra"]`
+
+#### Scenario: No repository takes it
+
+- **WHEN** the one repository that holds 0.98.0 back ignores sluice
+- **THEN** no run offers 0.98.0 held back
+
+### Requirement: The words of a release held back give the reason and two ways out
+
+The excerpt of a held-back release SHALL be headwater's own words, of kind
+`ask`, whether or not it has notes: the release, each repository's pin,
+since when, each version that could not be read with why, and two ways out,
+each with a command that runs as pasted. The first SHALL let timber read
+the version, on the computer where headwater runs. The second SHALL be, for
+each repository, the move of its pin.
+
+#### Scenario: The two commands
+
+- **WHEN** a flake of `acme/web-app` pins `github:acme/app` at the ref `v0.97.2`, claimed at `flake.nix:42`, and 0.98.0 is held back since timber has no checkout of acme/app
+- **THEN** the excerpt gives timber's reason, `git clone https://github.com/acme/app && cd app && timber status --page`, and under `acme/web-app` the move that the ordinary capture of 0.98.0 carries
+
+#### Scenario: A pin whose move no ecosystem spells
+
+- **WHEN** a workflow of `acme/web-app` pins `acme/app` at `v0.97.2` at `.github/workflows/ci.yml:12`, and 0.98.0 is held back
+- **THEN** the second way out says to write 0.98.0 in place of the pin, and gives `git grep -n -F -e 'v0.97.2' -- '.github/workflows/ci.yml'`
+
+#### Scenario: No text of a lookup reaches a command
+
+- **WHEN** a version, a pin or a place holds a quote, a space or `$(id)`
+- **THEN** each command gives it as one quoted word, and runs nothing of it
