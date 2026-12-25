@@ -1,19 +1,75 @@
 # Verify: headwaters-rules-take-match-and-a-unit-for-each-time
 
-The change holds on the branch
-`change/headwaters-rules-take-match-and-a-unit-for-each-time` at 1475059e,
-cut from `bolt/headwaters-rules-have-their-lasting-form`. The checks pass,
-every task is done, the change validates strictly, and each requirement and
-scenario of its six specs is met. Nothing is open.
+The change holds at 1475059e. The checks pass, every task is done, the
+change validates strictly, and each requirement and scenario of its six
+specs is met. A second reading, of what changed since 290bc35d, found
+nothing open. The commits after 1475059e hold this report and the archive,
+and no code.
 
 ## The checks
 
-`sluice exec bolt/headwaters-rules-have-their-lasting-form`, run once at
-1475059e on 2026-12-25 with no command after it: exit 0, `passed: 32 tasks
-(31 replayed)`, `recorded already under their keys for 1475059`. A replayed
-task gives the result of an earlier run over the same content. The run left
-out `site:release`, which runs only in the pool `forge`, so the site's
-archive is not checked here.
+The whole gate, run at 1475059e on 2026-12-25 with no command after it:
+exit 0, `passed: 32 tasks (31 replayed)`. The run before it at the same
+commit passed the same 32 tasks with 16 replayed. A replayed task gives the
+result of an earlier run over the same content. The gate left out
+`site:release`, which runs only in the pool `forge`, so the site's archive
+is not checked here.
+
+## The second reading
+
+**What an unread declaration is known by.** `known_by` knows a line, and a
+node of `flake.lock` or `devenv.lock`, by the count of its reason in its
+file, and every other place by its name:
+
+| file | the place of an unread declaration | known by |
+|---|---|---|
+| `flake.lock`, `devenv.lock` | `#/nodes/<node>`, which a new lock can name anew | count |
+| `go.mod`, `requirements*.txt`, `.tool-versions`, a workflow, a `Dockerfile` | a line | count |
+| `package.json`, `Cargo.toml`, `pyproject.toml`, `mise.toml` | the table and the key or name | name |
+| the watch list | the entry's name, or its number where it has none | name |
+| any file that does not parse | the file | name |
+
+- `is_a_node` asks for `#/nodes/`, which only those two locks' places hold.
+- No other lock gives a place of its own. `package-lock.json`,
+  `npm-shrinkwrap.json`, `bun.lock`, `pnpm-lock.yaml`, `yarn.lock`,
+  `Cargo.lock`, `uv.lock` and `poetry.lock` are read for the version of an
+  entry of a manifest, and what is unread of them is given at that entry. Its
+  name stands over a move, whatever the lock's own order. One of these that a
+  move leaves broken makes each such entry newly unread, so the move is
+  undone.
+- An entry of the watch list with no name is known by its number, which an
+  entry put in above it would change. No move that headwater spells edits
+  the watch list.
+
+**The swap.** `unread_run_a_move_that_breaks_a_file_is_not_moved` runs the
+swap of `react` in a `package.json` through `bump::run`, and finds no commit
+and no changed tracked file.
+`unread_run_what_was_unread_all_along_undoes_no_move` commits a move beside
+an entry, two shifted lines and a renamed node that were unread before it.
+
+**`carry.md`.** `headwater bump` prints the `unread` lines before its report,
+as the prompt says. They follow a `took in` line and the output of the moves.
+
+- The package `bump@2` is published with the older words in v0.8.0, v0.9.0
+  and v0.10.0, the same content in each. Boomdrive's set pins v0.6.1, whose
+  plugin holds `bump@1`, and so does the host of this reading.
+- The new words change the package's hash, and Flume refuses a launch whose
+  lock records another one. No lock that this reading could see records
+  `headwater/bump`: not the host's, nor a `.config/flume.lock` on any branch
+  of the host's clones, as each was last fetched. So the kind keeps its
+  version. A lock on another host was not read. One that records `bump@2` as
+  published has to record it again before its next launch.
+- A place keeps the prompts of its launch, and runs the program that its host
+  has. One that began under the older words, on a host that then takes the
+  new program, can meet an `unread` line that its prompt does not explain.
+  The line gives the place and the reason, and changes no exit, and the older
+  words ask for nothing on it, so at worst the report leaves it out. A
+  dependency kept back has its reason in its own line, and a refused binding
+  is exit 2, which the older words send to the drive's ops.
+
+**The texts.** The requirement "A move that leaves a file unread is no move",
+design 8, record 0031's D4 and the site's page say this comparison as the
+code makes it.
 
 ## OpenSpec
 
