@@ -472,7 +472,7 @@ fn repository_scope_third_parties_tarballs_are_outside_and_pass() {
     );
     rex_in_devenv.description = "devenv".into();
     rex_in_devenv.location = "devenv.lock#/nodes/rex".into();
-    rex_in_devenv.reason = "the input rex is of type tarball, and only an input the lock records on GitHub has an identity (C.2)".into();
+    rex_in_devenv.reason = "the input rex is of type tarball, and only an input the lock records on GitHub, or a tool's archive at its release's address, has an identity (C.2)".into();
     let reading = reading(
         BOOMDRIVEDEV,
         vec![flume_held()],
@@ -748,4 +748,60 @@ fn archive_input_check_refuses_an_archive_only_beta_held() {
     assert_eq!(check.counts.held, 3);
     assert_eq!(check.counts.refused, 1);
     assert!(!check.passed());
+}
+
+/// A flake that takes cli's file for `x86_64-linux` from its GitHub release
+/// at `v1.3.0`, read under `binding`.
+fn cli_at_1_3_0(binding: &str) -> Reading {
+    let url = "https://github.com/acme/cli/releases/download/v1.3.0/cli-x86_64-linux.tar.gz";
+    let lock = serde_json::json!({
+        "nodes": {
+            "cli-x86_64-linux": {
+                "flake": false,
+                "original": {"type": "tarball", "url": url}
+            },
+            "root": {"inputs": {"cli-x86_64-linux": "cli-x86_64-linux"}}
+        },
+        "root": "root",
+        "version": 7
+    })
+    .to_string();
+    let files = headwater_core::Files::inline([("flake.lock", lock.as_str())]);
+    let deps = headwater_core::flake::read(&files).unwrap();
+    reading(binding, deps.dependencies, deps.unread)
+}
+
+const CLI_ON_STABLE: &str =
+    "[[timber]]\nidentities = [\"pkg:github/acme/cli\"]\nchannel = \"stable\"\n";
+
+#[test]
+fn release_file_never_held_is_refused() {
+    let held = ChannelHeld {
+        head: Some("1.2.3".into()),
+        versions: vec!["1.2.3".into()],
+        ..ChannelHeld::default()
+    };
+    let answers = ChannelAnswers {
+        channels: BTreeMap::from([(
+            (Identity::github("acme", "cli"), stable()),
+            Ok(ChannelAnswered::Timber(held)),
+        )]),
+    };
+    let check = judge(&cli_at_1_3_0(CLI_ON_STABLE), &answers);
+    assert_eq!(
+        only(&check),
+        &Verdict::Refused("cli-x86_64-linux's stable never held 1.3.0; its head is 1.2.3".into())
+    );
+    assert_eq!(check.pins[0].location, "flake.lock#/nodes/cli-x86_64-linux");
+    assert!(!check.passed());
+}
+
+#[test]
+fn release_file_with_no_channel_is_not_asked_about() {
+    let reading = cli_at_1_3_0("");
+    assert!(asks(&reading).is_empty());
+    let check = judge(&reading, &ChannelAnswers::default());
+    assert!(check.pins.is_empty() && check.unread.is_empty());
+    assert_eq!(check.counts.no_channel, 1);
+    assert!(check.passed());
 }

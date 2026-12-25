@@ -7,17 +7,24 @@
 //! where that ref spells no version, as a branch does, or the input names a
 //! revision or no ref. It reads the lock alone and evaluates no Nix.
 //!
-//! The flake description also reads a tool's archive input: an input the
-//! lock records as `flake: false`, of type `tarball` or `file`, at an
-//! `https` address with no query or fragment whose path ends
-//! `/<owner>/<repo>/<tag>/<file>`, its tag spelling a version as a ref does,
-//! as timber's registry serves a release's archive. Its file is named
-//! `<repo>-…`, or `<component>-…` where the repository's binding names the
-//! component in the `[[timber]]` entry that names the tool closest, as a
-//! repository that publishes more than one component names its files. It
-//! is a declaration of the tool, `pkg:github/<owner>/<repo>`,
-//! pinned at the version its tag spells, with no revision, and its claims
-//! the lines that hold the address's last four parts, so it is one
+//! It also reads a tool's archive input: an input the lock records as
+//! `flake: false`, of type `tarball` or `file`, at an `https` address with
+//! no query or fragment that names a file of a tool's release, its tag
+//! spelling a version as a ref does. The address has one of two forms, told
+//! apart by its host:
+//!
+//! - on `github.com`, `/<owner>/<repo>/releases/download/<tag>/<file>`, a
+//!   file of a GitHub release, whatever its name;
+//! - on any other host, a path that ends `/<owner>/<repo>/<tag>/<file>`, as
+//!   timber's registry serves a release's archive, its file named
+//!   `<repo>-…`, or `<component>-…` for a component of the repository.
+//!
+//! A component is one that the repository's binding names, in the
+//! `[[timber]]` entry that names the tool closest: so a registry's file may
+//! be named for it, and a GitHub release's tag may have its prefix. The
+//! input is a declaration of the tool, `pkg:github/<owner>/<repo>`, pinned
+//! at the version its tag spells, with no revision, and its claims the
+//! lines that hold the address from `/<owner>/<repo>/` on, so it is one
 //! dependency with the tool's input on GitHub. Every other input not on
 //! GitHub is unread, naming its type.
 //!
@@ -25,7 +32,10 @@
 //! a `sed` edit of each line that claims the input, from the ref the lock
 //! records, or an archive's address's tag, to the release's tag, then the
 //! profile's lock, which locks the changed input alone: `nix flake lock`
-//! for a flake. The move of an input not pinned at a tag, whose lock
+//! for a flake. Where the name of an archive's file holds the version, the
+//! edit writes the new one there too. The inputs of one tool that are
+//! pinned at a tag move by one such command, its edits those of each
+//! ([`NixLock::describe_tag_moves`]). The move of an input not pinned at a tag, whose lock
 //! records a revision, to a commit is the same edit from the revision the
 //! input names to the commit, then the profile's lock; or, where the input
 //! names a ref or none, the profile's update of the one input, which locks
@@ -59,9 +69,6 @@ pub struct NixLock {
     /// The command that locks the one input of the name given anew at its
     /// ref, or its repository's default branch where it names none.
     pub update: fn(&str) -> String,
-    /// Whether it reads a tool's archive input as a declaration of the
-    /// tool; where not, such an input is unread, naming its type.
-    pub archives: bool,
 }
 
 /// The Nix flake profile: `flake.lock`, its claims in `flake.nix`, locked
@@ -72,7 +79,6 @@ pub const FLAKE: NixLock = NixLock {
     claims: "flake.nix",
     relock: nix_flake_lock,
     update: nix_flake_update,
-    archives: true,
 };
 
 fn nix_flake_lock(_input: &str) -> String {
@@ -84,8 +90,7 @@ fn nix_flake_update(input: &str) -> String {
 }
 
 /// What the flake profile reads of a repository state under no binding,
-/// so it reads an archive input only where its file is named for its
-/// repository.
+/// so it reads no archive input of a component.
 pub fn read(files: &Files) -> Option<Deps> {
     FLAKE.read(files, &Config::default())
 }
@@ -183,13 +188,8 @@ impl NixLock {
             if let Some(archive) = self.archive(node, original, kind, binding) {
                 return Ok(self.archive_declaration(input, location, claims, &archive));
             }
-            let read = if self.archives {
-                "an input the lock records on GitHub, or a tool's archive at its release's address,"
-            } else {
-                "an input the lock records on GitHub"
-            };
             return Err(format!(
-                "the input {input} is of type {kind}, and only {read} has an identity (C.2)"
+                "the input {input} is of type {kind}, and only an input the lock records on GitHub, or a tool's archive at its release's address, has an identity (C.2)"
             ));
         }
         let (Some(owner), Some(repo)) = (text(original, "owner"), text(original, "repo")) else {
@@ -240,11 +240,10 @@ impl NixLock {
         ))
     }
 
-    /// The archive input `node` records, where the profile reads archive
-    /// inputs, the node records `flake: false` and its original, of type
-    /// `kind`, is a `tarball` or `file` at a release's archive's address,
-    /// its file named for its repository or for the component that
-    /// `binding` names for it.
+    /// The archive input `node` records, where the node records
+    /// `flake: false` and its original, of type `kind`, is a `tarball` or
+    /// `file` at the address of a file of a release: one of the repository
+    /// itself, or of the component that `binding` names for it.
     fn archive(
         &self,
         node: &Value,
@@ -252,23 +251,17 @@ impl NixLock {
         kind: &str,
         binding: &Config,
     ) -> Option<Archive> {
-        if !self.archives
-            || node.get("flake") != Some(&Value::Bool(false))
-            || !matches!(kind, "tarball" | "file")
-        {
+        if node.get("flake") != Some(&Value::Bool(false)) || !matches!(kind, "tarball" | "file") {
             return None;
         }
         let archive = Archive::of(text(original, "url")?)?;
         // The component is the one the timber lookup reads to find the
         // channel, so a file of a component reads where its channel can be
-        // found. A GitHub release's file names the repository `download`,
-        // which no entry names, so no component of it is ever read.
+        // found.
         let component = binding
             .timber_for(&Identity::github(&archive.owner, &archive.repo))
             .and_then(|timber| timber.component.as_deref());
-        let named = archive.named_for(&archive.repo)
-            || component.is_some_and(|component| archive.named_for(component));
-        named.then_some(archive)
+        archive.is_of(component).then_some(archive)
     }
 
     /// The declaration of the tool an archive input is a file of, pinned at
@@ -302,11 +295,9 @@ impl NixLock {
     }
 
     /// The move of `declaration`'s input to `version`, a release attested
-    /// at `tags`. Pinned at a tag: an edit of each claim's line from the
-    /// ref the lock records, or an archive input's address's tag, to the
-    /// release's tag, then the profile's lock; none where the input has no
-    /// claim, or no attested tag spells a version as a pin's ref does.
-    /// Otherwise, see [`NixLock::move_to_commit`].
+    /// at `tags`. Pinned at a tag: the edits of [`NixLock::tag_edits`],
+    /// then the profile's lock; none where there are none. Otherwise, see
+    /// [`NixLock::move_to_commit`].
     pub fn describe_move(
         &self,
         declaration: &Declaration,
@@ -316,17 +307,68 @@ impl NixLock {
         if !matches!(declaration.pin, Pin::Known(_)) {
             return self.move_to_commit(declaration, version);
         }
+        let edits = self.tag_edits(declaration, version, tags)?;
+        self.edit_and_relock(declaration, &edits)
+    }
+
+    /// The one move of `declarations`, inputs of one dependency each pinned
+    /// at a tag, to `version`, a release attested at `tags`: the edits of
+    /// each, in order, then one lock, so that the inputs are locked together
+    /// or not at all. Two alike are both kept, since an edit changes the
+    /// first place it finds on its line, and two inputs may stand on one.
+    /// None of no declaration; and the first that spells no edit, where one
+    /// does not. It is for a profile whose lock names no input.
+    pub fn describe_tag_moves<'a>(
+        &self,
+        declarations: &[&'a Declaration],
+        version: &str,
+        tags: &[String],
+    ) -> Result<Option<String>, &'a Declaration> {
+        let mut edits = Vec::new();
+        for declaration in declarations {
+            edits.extend(
+                self.tag_edits(declaration, version, tags)
+                    .ok_or(*declaration)?,
+            );
+        }
+        match declarations.first() {
+            None => Ok(None),
+            Some(first) => self.edit_and_relock(first, &edits).ok_or(*first).map(Some),
+        }
+    }
+
+    /// The edits that move `declaration`'s input, pinned at a tag, to
+    /// `version`, a release attested at `tags`: one of each claim's line,
+    /// from the ref the lock records, or an archive input's address's tag,
+    /// to the release's tag, with the file's name where it holds the
+    /// version. None where the input has no claim, where no attested tag
+    /// spells a version as a pin's ref does, or where a name to edit holds
+    /// what a command cannot.
+    fn tag_edits(
+        &self,
+        declaration: &Declaration,
+        version: &str,
+        tags: &[String],
+    ) -> Option<Vec<String>> {
         let scheme = declaration.tag_scheme.as_ref()?;
         let tag = tag(scheme, version, tags)?;
-        let reference = if declaration.says.starts_with("github:") {
+        if declaration.says.starts_with("github:") {
             // A known pin's ref holds no `/`, so it is the text after the
             // last one.
-            declaration.says.rsplit('/').next()?.to_string()
-        } else {
-            // An archive input says its address.
-            Archive::of(&declaration.says)?.tag
-        };
-        self.edit_and_relock(declaration, &reference, &tag)
+            let reference = declaration.says.rsplit('/').next()?;
+            return self.edits(declaration, reference, &tag);
+        }
+        // An archive input says its address.
+        let archive = Archive::of(&declaration.says)?;
+        let moved = archive.at(&tag);
+        if moved.file == archive.file {
+            return self.edits(declaration, &archive.tag, &tag);
+        }
+        if !archive.file.chars().all(in_a_command) {
+            return None;
+        }
+        let part = |of: &Archive| format!("{}/{}", of.tag, of.file);
+        self.edits(declaration, &part(&archive), &part(&moved))
     }
 
     /// The move of an input not pinned at a tag, whose lock records a
@@ -350,26 +392,30 @@ impl NixLock {
             .nth(2)
             .filter(|at| at.len() == 40 && at.bytes().all(|b| b.is_ascii_hexdigit()));
         match named {
-            Some(revision) => self.edit_and_relock(declaration, revision, commit),
+            Some(revision) => {
+                self.edit_and_relock(declaration, &self.edits(declaration, revision, commit)?)
+            }
             None => Some((self.update)(input)),
         }
     }
 
     /// The edit of each of `declaration`'s claims' lines from `from` to
-    /// `to`, then the profile's lock of its input; none where it has no
-    /// claim.
-    fn edit_and_relock(&self, declaration: &Declaration, from: &str, to: &str) -> Option<String> {
-        let file = self.claims;
+    /// `to`; none where it has no claim.
+    fn edits(&self, declaration: &Declaration, from: &str, to: &str) -> Option<Vec<String>> {
         let pattern = escape(from);
         let edits: Vec<String> = declaration
             .claims
             .iter()
-            .filter_map(|claim| claim.strip_prefix(&format!("{file}:")))
+            .filter_map(|claim| claim.strip_prefix(self.claims)?.strip_prefix(':'))
             .map(|line| format!("-e '{line}s#([/=]){pattern}([^A-Za-z0-9._@+-]|$)#\\1{to}\\2#'"))
             .collect();
-        if edits.is_empty() {
-            return None;
-        }
+        (!edits.is_empty()).then_some(edits)
+    }
+
+    /// `edits` made in the claims file, then the profile's lock of
+    /// `declaration`'s input.
+    fn edit_and_relock(&self, declaration: &Declaration, edits: &[String]) -> Option<String> {
+        let file = self.claims;
         let input = declaration.label.as_deref()?;
         Some(format!(
             "sed -i.orig -E {} {file} && rm {file}.orig && {}",
@@ -403,10 +449,12 @@ impl NixLock {
             .collect()
     }
 
-    /// The lines of the claims file that hold an archive input's address's
-    /// last four parts as the lock records them, read with regard to case:
-    /// the claims file may write `tarball+https://` where the lock records
-    /// `https://`, and a registry's path may tell case apart.
+    /// The lines of the claims file that hold an archive input's address
+    /// from `/<owner>/<repo>/` on as the lock records it, read with regard
+    /// to case: the claims file may write `tarball+https://` where the lock
+    /// records `https://`, and a registry's path may tell case apart. A line
+    /// that goes on, as `cli-linux-musl` does past `cli-linux`, names
+    /// another file.
     fn archive_claims(&self, claims: Option<&str>, archive: &Archive) -> Vec<String> {
         let Some(claims) = claims else {
             return vec![];
@@ -414,7 +462,14 @@ impl NixLock {
         claims
             .lines()
             .enumerate()
-            .filter(|(_, line)| line.contains(&archive.tail))
+            .filter(|(_, line)| {
+                line.match_indices(&archive.tail).any(|(at, tail)| {
+                    !line[at + tail.len()..]
+                        .chars()
+                        .next()
+                        .is_some_and(in_a_command)
+                })
+            })
             .map(|(n, _)| format!("{}:{}", self.claims, n + 1))
             .collect()
     }
@@ -469,12 +524,15 @@ fn reference(node: &Value) -> Option<String> {
     }
 }
 
-/// A tool's archive input's address, read: `https://<host>/<root…>/<owner>/
-/// <repo>/<tag>/<file>`, as timber's registry serves a release's archive.
-#[derive(Debug)]
-struct Archive {
+/// The host whose addresses have the form of a GitHub release's file.
+const GITHUB: &str = "github.com";
+
+/// A tool's archive input's address, read: a file of a GitHub release, or a
+/// file as timber's registry serves a release's archive.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Archive {
     /// The address as the lock records it.
-    address: String,
+    pub(crate) address: String,
     owner: String,
     repo: String,
     /// The tag, as the address writes it.
@@ -485,30 +543,43 @@ struct Archive {
     version: String,
     /// The file the address names, its last part.
     file: String,
-    /// The address's last four parts, `/<owner>/<repo>/<tag>/<file>`.
+    /// The address from `/<owner>/<repo>/` on.
     tail: String,
+    /// Whether it is a file of a GitHub release.
+    on_github: bool,
 }
 
 impl Archive {
     /// The archive `address` names: an `https` address with no query or
-    /// fragment whose path ends `/<owner>/<repo>/<tag>/<file>`, its tag
-    /// spelling a version as a ref does; none for any other address. Whom
-    /// its file is named for is [`Archive::named_for`]'s to judge.
-    fn of(address: &str) -> Option<Archive> {
+    /// fragment, on `github.com` of the path
+    /// `/<owner>/<repo>/releases/download/<tag>/<file>` and no other, and on
+    /// any other host of a path that ends `/<owner>/<repo>/<tag>/<file>`,
+    /// its tag spelling a version as a ref does; none for any other address.
+    /// Whose file it is is [`Archive::is_of`]'s to judge.
+    pub(crate) fn of(address: &str) -> Option<Archive> {
         let rest = address.strip_prefix("https://")?;
         if rest.contains(['?', '#']) {
             return None;
         }
-        let (_host, path) = rest.split_once('/')?;
-        let mut parts = path.rsplitn(5, '/');
-        let file = parts.next()?;
-        let tag = parts.next()?;
-        let repo = parts.next()?;
-        let owner = parts.next()?;
+        let (host, path) = rest.split_once('/')?;
+        let on_github = host.eq_ignore_ascii_case(GITHUB);
+        let parts: Vec<&str> = path.split('/').collect();
+        let (owner, repo, tag, file) = match parts[..] {
+            [owner, repo, "releases", "download", tag, file] if on_github => {
+                (owner, repo, tag, file)
+            }
+            [.., owner, repo, tag, file] if !on_github => (owner, repo, tag, file),
+            _ => return None,
+        };
         if [owner, repo, tag, file].iter().any(|part| part.is_empty()) {
             return None;
         }
         let (scheme, version) = TagScheme::of_ref(tag)?;
+        let tail = if on_github {
+            format!("/{path}")
+        } else {
+            format!("/{owner}/{repo}/{tag}/{file}")
+        };
         Some(Archive {
             address: address.to_string(),
             owner: owner.to_string(),
@@ -517,8 +588,21 @@ impl Archive {
             scheme,
             version,
             file: file.to_string(),
-            tail: format!("/{owner}/{repo}/{tag}/{file}"),
+            tail,
+            on_github,
         })
+    }
+
+    /// Whether the file is one of the repository itself, or of its component
+    /// `component`. A registry's file says so by its name. A GitHub
+    /// release's file has any name, so its tag says so: a prefix other than
+    /// `v` is a component's.
+    fn is_of(&self, component: Option<&str>) -> bool {
+        if self.on_github {
+            let prefix = self.scheme.prefix.as_str();
+            return matches!(prefix, "" | "v") || component == Some(component_of(prefix));
+        }
+        self.named_for(&self.repo) || component.is_some_and(|component| self.named_for(component))
     }
 
     /// Whether the file is named for `name`, a repository or a component:
@@ -528,6 +612,77 @@ impl Archive {
             .strip_prefix(name)
             .is_some_and(|rest| rest.starts_with('-'))
     }
+
+    /// The archive at `tag`, a tag that spells a version: its address with
+    /// that tag, and with the new version at each place in the file's name
+    /// that holds the old one, each as its tag writes it.
+    pub(crate) fn at(&self, tag: &str) -> Archive {
+        let file = with_version(&self.file, written(&self.tag), written(tag));
+        let moved = |text: &str| {
+            let end = format!("{}/{}", self.tag, self.file);
+            let start = text.strip_suffix(&end).unwrap_or(text);
+            format!("{start}{tag}/{file}")
+        };
+        let (scheme, version) = TagScheme::of_ref(tag)
+            .unwrap_or_else(|| (self.scheme.clone(), written(tag).to_string()));
+        Archive {
+            address: moved(&self.address),
+            tail: moved(&self.tail),
+            tag: tag.to_string(),
+            scheme,
+            version,
+            file,
+            ..self.clone()
+        }
+    }
+}
+
+/// The component that a tag's `prefix` names: `cli` of `cli-v`, `cli@` or
+/// `cli_`.
+fn component_of(prefix: &str) -> &str {
+    let name = prefix.strip_suffix('v').unwrap_or(prefix);
+    name.strip_suffix(['-', '_', '.', '@']).unwrap_or(name)
+}
+
+/// The version as `tag` writes it: all of it from its first digit on.
+fn written(tag: &str) -> &str {
+    tag.find(|c: char| c.is_ascii_digit())
+        .map_or("", |at| &tag[at..])
+}
+
+/// `name` with `to` at each place that holds the version `from`, and not a
+/// longer number: no digit stands on either side, and no `.` with a digit
+/// past it.
+fn with_version(name: &str, from: &str, to: &str) -> String {
+    let digit = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
+    // Whether the text that `beside` gives, going away from the place,
+    // makes a longer number of it.
+    let goes_on = |mut beside: Box<dyn Iterator<Item = char> + '_>| match beside.next() {
+        Some('.') => digit(beside.next()),
+        next => digit(next),
+    };
+    let mut moved = String::with_capacity(name.len());
+    let mut done = 0;
+    for (at, held) in name
+        .match_indices(from)
+        .filter(|(_, held)| !held.is_empty())
+    {
+        let end = at + held.len();
+        if goes_on(Box::new(name[..at].chars().rev())) || goes_on(Box::new(name[end..].chars())) {
+            continue;
+        }
+        moved.push_str(&name[done..at]);
+        moved.push_str(to);
+        done = end;
+    }
+    moved.push_str(&name[done..]);
+    moved
+}
+
+/// Whether a file's name may hold `c` where the name stands in a command:
+/// neither the shell nor the expression reads it as more than text.
+fn in_a_command(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '+' | '~' | '%' | '@' | '-')
 }
 
 /// The tag of the release at `version` that the input moves to: the one
@@ -1034,17 +1189,6 @@ mod tests {
     }
 
     #[test]
-    fn archive_input_a_github_release_file_is_unread() {
-        let reason = unread_reason(
-            "cli",
-            archive_node(
-                "https://github.com/acme/cli/releases/download/v1.2.3/cli-x86_64-linux.tar.gz",
-            ),
-        );
-        assert!(reason.contains("type tarball"), "{reason}");
-    }
-
-    #[test]
     fn archive_input_an_address_naming_no_version_is_unread() {
         let reason = unread_reason(
             "flume-aarch64-darwin",
@@ -1276,27 +1420,6 @@ mod tests {
         }
     }
 
-    /// A GitHub release's file names the repository `download`, which no
-    /// entry names, so it stays unread even where the binding names the
-    /// release's repository and the component its file is named for.
-    #[test]
-    fn component_archive_a_github_release_file_stays_unread() {
-        let binding = "[[timber]]\nidentities = [\"pkg:github/acme/cli\", \"pkg:github/acme/tools\"]\nchannel = \"stable\"\ncomponent = \"cli\"\n";
-        for url in [
-            "https://github.com/acme/cli/releases/download/v1.2.3/cli-x86_64-linux.tar.gz",
-            "https://github.com/acme/tools/releases/download/cli-v1.2.3/cli-x86_64-linux.tar.gz",
-        ] {
-            let deps = read_bound(&lock_of(&[("cli", archive_node(url))]), "", binding);
-            assert!(
-                deps.dependencies.is_empty(),
-                "{url}: {:?}",
-                deps.dependencies
-            );
-            assert_eq!(deps.unread.len(), 1, "{url}");
-            assert!(deps.unread[0].reason.contains("type tarball"), "{url}");
-        }
-    }
-
     #[test]
     fn component_archive_moves_from_its_tag() {
         let url = closed_binary("boomdrive-v1.4.0");
@@ -1313,5 +1436,199 @@ mod tests {
                 r"sed -i.orig -E -e '60s#([/=])boomdrive-v1\.4\.0([^A-Za-z0-9._@+-]|$)#\1boomdrive-v1.5.0\2#' flake.nix && rm flake.nix.orig && nix flake lock"
             )
         );
+    }
+
+    /// The address of the file `file` of the release of `acme/<repo>` at
+    /// `tag` on GitHub.
+    fn release_file(repo: &str, tag: &str, file: &str) -> String {
+        format!("https://github.com/acme/{repo}/releases/download/{tag}/{file}")
+    }
+
+    /// The binding that names `pkg:github/acme/<repo>` for timber's
+    /// `stable`, of `component` where one is given.
+    fn on_stable(repo: &str, component: Option<&str>) -> String {
+        let component = component.map_or_else(String::new, |c| format!("component = \"{c}\"\n"));
+        format!("[[timber]]\nidentities = [\"pkg:github/acme/{repo}\"]\nchannel = \"stable\"\n{component}")
+    }
+
+    /// The one input `cli` at `url`, read under `binding`: its identity and
+    /// declaration, or why it is unread.
+    fn read_one(url: &str, binding: &str) -> Result<(String, Declaration), String> {
+        let nix = nix_with(&[(9, url_line(url))]);
+        let deps = read_bound(&lock_of(&[("cli", archive_node(url))]), &nix, binding);
+        assert_eq!(deps.dependencies.len() + deps.unread.len(), 1, "{deps:?}");
+        match deps.dependencies.first() {
+            Some(d) => Ok((d.identity.to_string(), d.declarations[0].clone())),
+            None => Err(deps.unread[0].reason.clone()),
+        }
+    }
+
+    #[test]
+    fn release_file_is_a_pin_of_its_repository() {
+        let url = release_file("cli", "v1.2.3", "cli-x86_64-linux.tar.gz");
+        let (identity, cli) = read_one(&url, "").unwrap();
+        assert_eq!(identity, "pkg:github/acme/cli");
+        assert_eq!(cli.location, "flake.lock#/nodes/cli");
+        assert_eq!(cli.label.as_deref(), Some("cli"));
+        assert_eq!(cli.says, url);
+        assert_eq!(cli.pin, Pin::Known("1.2.3".into()));
+        assert_eq!(cli.tag_scheme.as_ref().unwrap().prefix, "v");
+        assert_eq!(cli.revision, None);
+        assert_eq!(cli.claims, ["flake.nix:9"]);
+    }
+
+    /// The name of a release's file is not asked, whatever component the
+    /// binding names, and the same file on a registry, whose name says whose
+    /// it is, reads by its own form.
+    #[test]
+    fn release_file_has_any_name() {
+        for (file, binding) in [
+            ("linux-amd64.zip", String::new()),
+            ("cli-x86_64-linux.tar.gz", on_stable("cli", Some("server"))),
+        ] {
+            let read = read_one(&release_file("cli", "v1.2.3", file), &binding);
+            let (identity, cli) = read.unwrap_or_else(|why| panic!("{file}: {why}"));
+            assert_eq!(identity, "pkg:github/acme/cli");
+            assert_eq!(cli.pin, Pin::Known("1.2.3".into()));
+        }
+        let registry =
+            |file: &str| format!("https://registry.acme.example/acme/main/acme/cli/v1.2.3/{file}");
+        let (identity, cli) = read_one(&registry("cli-x86_64-linux.tar.gz"), "").unwrap();
+        assert_eq!(identity, "pkg:github/acme/cli");
+        assert_eq!(cli.pin, Pin::Known("1.2.3".into()));
+        read_one(&registry("linux-amd64.zip"), "").unwrap_err();
+    }
+
+    #[test]
+    fn release_file_of_a_component_reads_under_its_binding() {
+        for (tag, prefix) in [
+            ("cli-v1.2.3", "cli-v"),
+            ("cli@1.2.3", "cli@"),
+            ("cli_1.2.3", "cli_"),
+        ] {
+            let url = release_file("tools", tag, "cli-x86_64-linux.tar.gz");
+            let read = read_one(&url, &on_stable("tools", Some("cli")));
+            let (identity, cli) = read.unwrap_or_else(|why| panic!("{tag}: {why}"));
+            assert_eq!(identity, "pkg:github/acme/tools");
+            assert_eq!(cli.pin, Pin::Known("1.2.3".into()));
+            assert_eq!(cli.tag_scheme.unwrap().prefix, prefix);
+        }
+    }
+
+    #[test]
+    fn release_file_of_an_unnamed_component_is_unread() {
+        let url = release_file("tools", "cli-v1.2.3", "cli-x86_64-linux.tar.gz");
+        let on_a_branch =
+            "[[git]]\nidentities = [\"pkg:github/acme/tools\"]\nbranch = \"main\"\n".to_string();
+        for binding in [
+            String::new(),
+            on_stable("tools", None),
+            on_stable("tools", Some("server")),
+            on_a_branch,
+        ] {
+            let reason = read_one(&url, &binding).expect_err(&binding);
+            assert!(reason.contains("type tarball"), "{reason}");
+        }
+    }
+
+    #[test]
+    fn release_file_at_another_github_address_is_unread() {
+        for path in [
+            "acme/cli/releases/latest/download/cli-x86_64-linux.tar.gz",
+            "acme/cli/archive/refs/tags/v1.2.3.tar.gz",
+            "acme/cli/releases/download/v1.2.3/cli-x86_64-linux.tar.gz?raw=1",
+            "acme/cli/releases/download/v1.2.3/cli/cli-x86_64-linux.tar.gz",
+            "acme/cli/releases/download/nightly/cli-x86_64-linux.tar.gz",
+            // The form of a registry's address.
+            "acme/cli/v1.2.3/cli-x86_64-linux.tar.gz",
+        ] {
+            let reason = read_one(&format!("https://github.com/{path}"), "").expect_err(path);
+            assert!(reason.contains("type tarball"), "{path}: {reason}");
+        }
+    }
+
+    #[test]
+    fn release_file_claims_are_the_lines_of_its_address() {
+        let linux = release_file("cli", "v1.2.3", "cli-linux");
+        let musl = release_file("cli", "v1.2.3", "cli-linux-musl");
+        let nix = nix_with(&[
+            (9, url_line(&format!("file+{linux}"))),
+            (13, url_line(&musl)),
+        ]);
+        let lock = lock_of(&[
+            ("linux", archive_node(&linux)),
+            ("musl", archive_node(&musl)),
+        ]);
+        let deps = read_lock(&lock, &nix);
+        assert_eq!(declared(&deps, "linux").claims, ["flake.nix:9"]);
+        assert_eq!(declared(&deps, "musl").claims, ["flake.nix:13"]);
+    }
+
+    /// The move of the one input at `url`, claimed at `flake.nix:9`, to
+    /// 1.3.0 at `v1.3.0`.
+    fn moved(url: &str) -> Option<String> {
+        let (_, cli) = read_one(url, "").unwrap();
+        assert_eq!(cli.claims, ["flake.nix:9"]);
+        describe_move(&cli, "1.3.0", &tags(&["v1.3.0"]))
+    }
+
+    #[test]
+    fn release_file_moves_at_its_tag() {
+        assert_eq!(
+            moved(&release_file("cli", "v1.2.3", "cli-x86_64-linux.tar.gz")).as_deref(),
+            Some(
+                r"sed -i.orig -E -e '9s#([/=])v1\.2\.3([^A-Za-z0-9._@+-]|$)#\1v1.3.0\2#' flake.nix && rm flake.nix.orig && nix flake lock"
+            )
+        );
+    }
+
+    #[test]
+    fn file_name_moves_with_its_version() {
+        let url = release_file("cli", "v1.2.3", "cli-1.2.3-x86_64-linux.tar.gz");
+        assert_eq!(
+            moved(&url).as_deref(),
+            Some(
+                r"sed -i.orig -E -e '9s#([/=])v1\.2\.3/cli-1\.2\.3-x86_64-linux\.tar\.gz([^A-Za-z0-9._@+-]|$)#\1v1.3.0/cli-1.3.0-x86_64-linux.tar.gz\2#' flake.nix && rm flake.nix.orig && nix flake lock"
+            )
+        );
+        assert_eq!(
+            Archive::of(&url).unwrap().at("v1.3.0"),
+            Archive::of(&release_file(
+                "cli",
+                "v1.3.0",
+                "cli-1.3.0-x86_64-linux.tar.gz"
+            ))
+            .unwrap()
+        );
+        for (name, at) in [
+            ("cli_v1.2.3_1.2.3.zip", "cli_v1.3.0_1.3.0.zip"),
+            ("1.2.3", "1.3.0"),
+        ] {
+            assert_eq!(with_version(name, "1.2.3", "1.3.0"), at);
+        }
+    }
+
+    #[test]
+    fn file_name_keeps_a_longer_number() {
+        assert_eq!(
+            moved(&release_file("cli", "v1.2.3", "cli-11.2.30.tar.gz")).as_deref(),
+            Some(
+                r"sed -i.orig -E -e '9s#([/=])v1\.2\.3([^A-Za-z0-9._@+-]|$)#\1v1.3.0\2#' flake.nix && rm flake.nix.orig && nix flake lock"
+            )
+        );
+        for name in ["cli-0.1.2.3", "cli-1.2.3.4", "cli-1.2.31", "cli-21.2.3"] {
+            assert_eq!(with_version(name, "1.2.3", "1.3.0"), name);
+        }
+    }
+
+    #[test]
+    fn file_name_no_command_can_hold_spells_no_move() {
+        for name in [
+            "cli-1.2.3-$(id).tar.gz",
+            "cli-1.2.3-'a.zip",
+            "cli-1.2.3-&.zip",
+        ] {
+            assert_eq!(moved(&release_file("cli", "v1.2.3", name)), None, "{name}");
+        }
     }
 }
