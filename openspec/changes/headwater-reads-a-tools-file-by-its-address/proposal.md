@@ -85,7 +85,7 @@ Nothing that the request names is left out.
   `report.rs`, `drive.rs`, and a new `release_files.rs`.
 - `crates/headwater-lookups`: `seams.rs`, `timber.rs`, and a new
   `release_files.rs`. No new dependency.
-- `crates/headwater`: `scan.rs`, `render.rs`, `main.rs`, and a new `bump.rs`.
+- `crates/headwater-command`: `scan.rs`, `render.rs`, `command.rs`, and a new `bump.rs`.
 - `plugins/boomdrive`: `bump.rs`, `lib.rs` and the prompt
   `kinds/bump@2/prompts/carry.md`. The kind's statechart, its version and
   the default rules do not change.

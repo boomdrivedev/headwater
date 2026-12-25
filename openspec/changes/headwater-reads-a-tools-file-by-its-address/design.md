@@ -170,7 +170,7 @@ nothing else is to do. Record 0026's three cases become four.
 A file that could not be asked for does not stop the bump: the lock is the
 better judge, and a quiet end for a network fault would lose the version.
 
-The asking moves from `main.rs` to `crates/headwater/src/bump.rs`, with its
+The asking moves from `command.rs` to `crates/headwater-command/src/bump.rs`, with its
 lookups given to it, so that a test gives recorded answers.
 
 `prompts/carry.md` tells its agent to leave such a dependency alone, as it
