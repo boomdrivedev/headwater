@@ -3,9 +3,55 @@
 The report on this change as the branch
 `change/headwaters-rules-take-match-and-a-unit-for-each-time` holds it at
 3abc7b38, cut from `bolt/headwaters-rules-have-their-lasting-form`. The
-checks pass, every task is done, the change validates strictly, and each
-requirement of its six specs is met. One limit of the bump, under "A limit
-of the bump", is within the specs and worth knowing.
+checks pass, every task is done and the change validates strictly. A second
+reading, of what changed since 34ba65d7, found one point open, so the change
+does not hold yet, though it is archived.
+
+## What is open
+
+**A move that breaks one declaration and mends another of the same reason, in
+one file, is committed.** `release-bumps`, "A move that leaves a file unread
+is no move", says that it is not moved. `newly_unread`
+(`plugins/boomdrive/src/bump.rs`) pairs what is unread after the move with
+what was unread before it by the entry, and then by the file and the reason.
+The second pairing is there for a line that shifts and a lock's node that is
+named anew. It also takes the broken declaration for the mended one. Each was
+run through `bump::run`, in a move that brings acme-cli to its release:
+
+| before | after | end |
+|---|---|---|
+| `package.json`: `react` at `catalog:` under `dependencies`, at 18.2.0 under `devDependencies` | the two the other way round | moved, and committed |
+| `Dockerfile`: `FROM $BASE`, `FROM acme/app:1.0.0` | `FROM acme/base:1.0.0`, `FROM $BASE` | moved, and committed |
+
+Record 0031's D4 and the site's "A move is also undone where it leaves unread
+a file or an entry that could be read before it" say more than the code does,
+by the same point. No test holds a swap.
+
+## What that reading found to hold
+
+- **A second unread entry beside an old one** is undone: `react` at
+  `catalog:` in both tables where one was, and a second `FROM $BASE`. So is a
+  swap of two entries of different names, whose reasons differ.
+- **Main's bumps.** The program of main at bb8544dc and this one each bumped
+  every dependency of a copy of 22 repositories, 638 in all, with stand-ins
+  for `npm`, `cargo` and `uv` that write the version asked for. No real
+  package manager ran. Main moved 397. This one moved 366 of them and kept 31
+  back, all in one repository, each for an unread entry of that very
+  dependency at `catalog:`. Two more there, which main did not move either,
+  have other words. No other end, and no exit, differs.
+- **The binding.** A link to a file or a folder outside the checkout that
+  stands is read: its channel is asked, and a file there that does not parse
+  refuses the bump. `.config` as a file, or as a link to one, refuses the
+  bump at exit 2.
+- **Who reads the lines.** The kind's statechart reads the exit alone, and
+  Flume hands an agent the exit and the output's path. `carry` reads the
+  output, at exits 1, 2 and 3; `fix` reads it at exit 5, where no `unread`
+  line is printed. A line `took in` still comes first, as `carry` expects.
+  Two things break nothing and are worth knowing. `carry.md` lists the
+  output's lines and does not name an `unread` one. A package's name that
+  holds a line break splits its line, and the rest can read as a line of the
+  report's own.
+- **The texts** say what the code does, but for the point above.
 
 ## The checks
 
@@ -88,7 +134,7 @@ not by one recorded from a timber that prints them.
 | A file that does not parse; A Python name in another spelling; A package of another scope | `may_declare`; the cases of `unread_run_only_its_own_declaration_keeps_a_dependency` |
 | One dependency of a bump; An entry of another name | `unread_binary_only_the_dependency_it_may_declare_is_not_moved` |
 | A file of another ecosystem | the same test, and by hand, below |
-| A file that no longer parses | `newly_unread`; `unread_run_a_move_that_breaks_a_file_is_not_moved`, for a file, an entry and the binding |
+| A file that no longer parses | met, though its requirement is open for a swap, above: `newly_unread`; `unread_run_a_move_that_breaks_a_file_is_not_moved`, for a file, an entry and the binding |
 | An entry unread all along | `unread_run_what_was_unread_all_along_undoes_no_move` |
 
 The program that the checks had built was also run by hand in checkouts of
