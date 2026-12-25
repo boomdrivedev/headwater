@@ -193,7 +193,7 @@ No record changes, so the cloud has no other step. To go back, the set returns t
 
 ## Left for the planner
 
-- **headwater's own errors with `--json`.** `every-tool-prints-an-error-in-one-json-form@964c1dff6018` binds headwater, and `scan`, `ack` and `check` print an error as text on standard error, with `--json` too (`crates/headwater/src/main.rs`). This unit names only the reading of timber's errors, and no unit found in the milestone's lists covers the printing.
+- **headwater's own errors with `--json`.** `every-tool-prints-an-error-in-one-json-form@964c1dff6018` binds headwater, and `scan`, `ack` and `check` print an error as text on standard error, with `--json` too (`crates/headwater-command/src/`). This unit names only the reading of timber's errors, and no unit found in the milestone's lists covers the printing.
 - **`cadence_seconds`** goes past the unit's words, "in its settings", by the accepted rule's own line on JSON (decision 4). It is task 2.2 alone, and can be taken out with its delta of `scan-report`.
 
 ## What a builder checks again
