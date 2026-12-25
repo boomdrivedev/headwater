@@ -9,7 +9,8 @@ design book is at https://boomdrivedev.github.io/blueprints/headwater/.
 A first version is built: the core (`crates/headwater-core`), the release
 lookups and the OSV advisory lookup (`crates/headwater-lookups`), the
 store for each drive (`crates/headwater-store`), the command line
-(`crates/headwater`) and the Boomdrive plugin's adapter
+(`crates/headwater-command`), the program that hands it the name of its
+build (`crates/headwater`) and the Boomdrive plugin's adapter
 (`plugins/boomdrive`). It reads every dependency description of C.2,
 and `devenv.lock` with its claims in `devenv.yaml` (`devenv.rs`, over
 `flake.rs`'s reading of a Nix lock; record 0014); the flake description
@@ -20,7 +21,7 @@ for the component that the binding's `[[timber]]` entry names for it
 (record 0022). It asks
 each ecosystem's package manager, or deps.dev where none runs, beside
 GitHub's releases and timber, asks only the tiers that are due by their
-cadence, and timber at each run about each dependency on a timber
+cadence, a whole number and one unit of an hour or more (record 0030), and timber at each run about each dependency on a timber
 channel, which has no cadence and makes no tier due
 (`headwater-scans-a-tier-only-once-its-cadence-has-passed`), writing such
 an ask only where its answer changed, and keeps its held state in its store for the drive
@@ -32,24 +33,61 @@ pin of each dependency that has a dependency channel, a `[[timber]]`
 entry's channel or a `[[git]]` entry's branch, to that channel, through
 the timber lookup and the branch lookup (`crates/headwater-lookups`,
 `git.rs` and `channels.rs`), and writes nothing; `headwater bump` moves
-such a dependency only to its channel's head, on a timber channel the
-head as the bump runs, whichever release the parameters name, and never
-back, with the steps by hand from the notes of each version that any
-channel of the component held since the pin, and, where the channel is
-a timber channel, moves a flake input pinned at a tag to the tag of the
-head, and a tool's archive inputs with it, in one commit (record 0023). A dependency on a branch is
+a dependency on a branch only to the branch's head, and one on a timber
+channel to the newest version that the parameters name of those the
+channel holds, whatever its head is, and never back, with the steps by
+hand from timber's notes of each version published since the pin and up to
+that one (record 0024). It moves a flake input pinned at a tag to the tag
+of that version, and a tool's archive inputs with it, in one commit
+(record 0023). A move that ends at any other version is not committed, and
+where a git hook of the repository changed a commit the bump says so. A
+dependency has nothing left to do where the checkout pins its version or a
+newer one, where its channel moved back from the version, or where its
+branch is at another commit; a bump of such ones alone exits 4, which the
+kind `headwater/bump@2` ends with nothing submitted and no agent, on Flume
+v0.66.1 or later (record 0026). A bump in conflict is made again by its own
+script: it merges the revision that `FLUME_CONFLICT_REVISION` names, with the
+base's copy of each file that its moves changed, and moves each dependency
+again, and it leaves any other conflict to the agent of `fix`, at exit 5
+(record 0027). A bump is refused whole, at exit 2, where the binding cannot be
+read; a dependency that another unread declaration may declare is alone not
+moved, at exit 1, and the bump names each other unread declaration of a type
+it was asked to move (record 0031). The
+timber lookup asks the host's timber its question `versions`, on its
+socket, about the checkout's drive, and reads an error of timber's in the
+tools' one form and in timber's form of before, and the moment of a move as
+text in UTC and as a number of seconds (record 0025). timber says of each
+version whether it holds a breaking change, and one after the pin, up to
+the release, makes the release a major one, for the report, the store's
+event and the capture alike (`breaking_changes.rs` in the core); one of
+which timber could not read holds the release back, its package unread with
+the reason, and one that says nothing is judged by its number (record
+0028). A release held back is in the report as `held_back`, and
+`headwater capture` offers it to a person at level `undecided`, under its
+key and then `held-back`: at once where an advisory names a pin, else a day
+after a run of the drive first could not read the version, which the store's
+table `unread_versions` keeps (record 0029). A dependency on a branch is
 pinned at the commit its locks record; a scan asks the branch lookup,
 the release lookup `branch`, which offers it the branch's head, and the
 bump moves it there (records 0013 to 0017). `.config/headwater.toml`'s
 `[updates] ignore` names the packages the repository takes no update
 of, outright or by a prefix ending in `/` (`config.rs`); a scan still
 reports each, marked `ignored` (record 0018). `headwater capture`
-(`crates/headwater/src/capture.rs`) reads each checkout of the drive its
+(`crates/headwater-command/src/capture.rs`) reads each checkout of the drive its
 configuration names, `--repo`, else `repositories`, else `repository`,
 and offers each release once, in `offered_to` to each repository that
 takes it, with the oldest pin's facts among them and each lookup that
-lists it for any of them (`drive.rs` in the core; records 0019 to 0021).
-The plugin's default rules (`plugins/boomdrive/rules.toml`) start a bump
+lists it for any of them (`drive.rs` in the core; records 0019 to 0021). A
+breaking change since the pin of any of them makes the capture a major one,
+which the default rules send to a person, with each line that says what
+broke in `breaking-changes`. The adapter's `trigger = "timber"` has a
+millpond that knows the field run it at each move of a channel, others on
+their schedule: `CAPTURE_TRIGGER` hands the run the event's number, which
+each question to timber names, so that the answer holds that move, and a run
+that timber did not answer in 120 seconds, or whose event it does not hold,
+fails each such package, so that it is run again.
+The plugin's default rules (`plugins/boomdrive/rules.toml`), each condition
+under `match`, start a bump
 at once for a patch or a minor that an advisory names or that a timber
 channel lists, the second in each repository of `offered_to`, gather any
 other patch or minor once a day, and send every other release to a
@@ -104,14 +142,18 @@ want the slow tests running anywhere"):
 | tag | what | who requires it |
 |---|---|---|
 | `check-static` | each project's format, lint and type check: each crate's rustfmt and clippy, which is its type check too (`one-task-per-check`); the flake's statix and its parse, which evaluates nothing; the site's Biome format and lint and astro check; the root's treefmt, cargo-deny's read of the license of each crate the workspace's build resolves, against `deny.toml`, and git-cliff's check of each commit's message since the newest release tag, under `cliff.toml` (`root:commits`) | `main` and every bolt |
-| `check-fast` | each crate's format, lint and type check (clippy, one task) and tests against recorded lookups; the flake's lint and type check; the site's format and lint (Biome), type check (astro check) and build; the root's format (treefmt), crates' licenses (cargo-deny) and commits (`root:commits`), and timber's policy for headwater and its workflows (`root:release`) with that check's cases (`root:release-cases`) | `main` and every bolt |
+| `check-fast` | each crate's format, lint and type check (clippy, one task) and tests against recorded lookups; the flake's lint and type check; the site's format and lint (Biome), type check (astro check) and build; the root's format (treefmt), crates' licenses (cargo-deny) and commits (`root:commits`), and timber's policy for headwater and its workflows (`root:release`) with that check's cases (`root:release-cases`), and the cases of the script that builds the program's archives (`cli:dist-cases`) | `main` and every bolt |
 | `check-openspec` | the root's specs, and each open change as it would archive (`root:openspec`), by plugin-openspec's program `check-openspec`, pinned in `devenv.yaml` | `main` and every bolt |
 
 The layers run on deneb, in the devenv shell. Beside them, main's gate
-and each bolt's require `site:release`, the site's archive, which
-sluice's pool builds on GitHub's linux-x64 runner, and main's gate
+and each bolt's require what sluice's pool builds on GitHub's runners:
+`site:release`, the site's archive, on linux-x64, and the program's three
+archives, `cli:dist-x86_64-linux`, `cli:dist-aarch64-linux` and
+`cli:dist-aarch64-darwin`, each on its own system, the Mac's on
+`macos-15` as `pool-macos-arm64` and never on deneb, `macos-arm64`
+(`a-bolts-merge-builds-the-same-files-as-a-merge-into-main`). Main's gate
 requires `nix:build`, the build of the flake's package with its
-`--version` held to the commit, on deneb, since no GitHub-hosted runner
+`--version` held to the tree, on deneb, since no GitHub-hosted runner
 installs Nix (`.config/sluice.toml`).
 
 `sluice exec main` runs what the gate requires, each layer, once your
@@ -119,7 +161,7 @@ work is committed, under the host's bound, and
 `sluice exec main -- moon run <project>:<task>` one check, under the same
 bound (`every-build-and-test-of-an-agent-counts-in-its-hosts-room`): the
 projects are `core` (`crates/headwater-core`), `lookups` (`crates/headwater-lookups`), `store`
-(`crates/headwater-store`), `cli` (`crates/headwater`),
+(`crates/headwater-store`), `command` (`crates/headwater-command`), `cli` (`crates/headwater`),
 `plugin-boomdrive` (`plugins/boomdrive`), `nix`, `site` (`site/`) and
 `root`. A project's `test` always runs its whole
 suite and takes no argument after `--`; some of its tests run by its
@@ -139,8 +181,15 @@ diagrams live.
 
 ## Releases
 
-No file of the tree carries a version, and `headwater --version` names
-the revision it was built from and the build that made it. git-cliff, in
+No file of the tree carries a version, and `headwater --version` prints
+the version that its installer wrote in `headwater.version` beside the
+program, where there is one, then the tree of the checkout it was built from
+and the build that made it, and no commit
+(`a-build-names-its-revision-and-takes-nothing-from-outside-its-tree`,
+`a-tool-reads-its-version-from-the-package-that-installed-it`). Only
+`crates/headwater` takes the name of its build, so a commit compiles no
+library again, and a test starts the library's example `headwater`, whose
+name is fixed. git-cliff, in
 timber's publish, names the version of each landing that changes
 headwater from its Conventional Commits, and timber tags the commit that
 main landed. `.github/workflows/` holds three workflows and no other,
@@ -156,8 +205,8 @@ registry and the drive that the organization's variables
 `TIMBER_REGISTRY` and `TIMBER_DRIVE` name; its `registry` line is the
 one line timber does not write, which timber-action's current major
 requires. `sluice.yml` and `sluice-pr.yml` are sluice's pool: a gate's
-run of `site:release` on GitHub's runner by sluice's action, whose
-checks job pushes the archive's cache entry to timber's store by
+run of `site:release` or of an archive of the program on GitHub's runner
+by sluice's action, whose checks job pushes the archive's cache entry to timber's store by
 timber-action's push step, then its signature by the action's `sign`,
 and a pull request's head run. `sluice init actions --force` writes the
 two from `.config/sluice.toml`, whose `[pools.forge]` names the action's
@@ -168,20 +217,30 @@ takes no release commit.
 from here: the next version and its notes.
 
 `.config/timber.toml` is timber's policy for headwater, read at a landed
-revision of `main`. It declares headwater as a component that packs no
-output, since each host takes headwater through Boomdrive's flake at
-the version's tag. Its paths are what the package is built from: the
+revision of `main`. It declares headwater as a component of the program's
+three archives, `headwater-x86_64-linux.tar.gz`,
+`headwater-aarch64-linux.tar.gz` and `headwater-aarch64-darwin.tar.gz`,
+each `headwater` alone. `cli:dist-<system>` builds each by
+`crates/headwater/dist.sh`, with the zig and the cargo-zigbuild that
+`.prototools` lists
+(`the-linux-archives-build-with-zig-from-the-trees-pins`), and fails where
+the program names no tree, a Linux one is not static or a Mac's links
+outside the system. Boomdrive's flake builds headwater at the version's
+tag beside them. The component's paths are what the archives and the
+package are built from, and the inputs of the three tasks: the
 workspace's manifest and lock, `crates/**` and `plugins/**`, the flake
-and its lock, and `.prototools`, so a landing of the site, the specs or
+and its lock, `rust-toolchain.toml` and `.prototools`, so a landing of the site, the specs or
 the records alone makes no version of headwater. Its prefix is `v`, and
 its `[version]` is `cliff.toml`'s `[bump]` (record 0018). Beside it, the
 component `site` packs `headwater-site.tar.gz`, which `site:release`
 builds, with the prefix `site-v`. Its signer `main` is the workflow `timber` on
 `main`, by the job's ID token, for provenance and promotion, and its
-signer `forge` is the workflow `sluice` on `main`, for the verdict of
-`site:release`; its `[acceptance]` requires `main`'s provenance and
-`forge`'s verdict of the site's archive. headwater's GitHub release,
-`[installations.headwater.github]`, and the site's Worker,
+signer `forge` is the workflow `sluice` on `main`, for the verdicts of
+`site:release` and the three `cli:dist` tasks; its `[acceptance]` requires
+`main`'s provenance and `forge`'s verdict of each archive, which the
+publish takes from the pool's cache entry and never builds. headwater's
+GitHub release, `[installations.headwater.github]`, which holds the three
+archives, and the site's Worker,
 `[installations.site.live]`, follow `beta`; stable moves only by a
 person's promotion. `root:release` holds the policy to this, and the
 workflows to the three, and `root:release-cases` holds that check.

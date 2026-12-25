@@ -15,25 +15,49 @@ use serde_json::{json, Value};
 /// words names none. Every such section of the notes is read, and any
 /// other line, prose or an indented line, names no step.
 pub fn steps_named(notes: &str) -> Vec<String> {
-    let mut steps = Vec::new();
-    let mut in_section = false;
-    for line in notes.split('\n') {
+    items(notes)
+        .filter(|item| item.under("Moving a host"))
+        .map(|item| item.text.to_string())
+        .collect()
+}
+
+/// One list item of a release's notes: its text, and the text of the
+/// heading that it stands under, none before the first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Item<'a> {
+    pub heading: Option<&'a str>,
+    pub text: &'a str,
+}
+
+impl Item<'_> {
+    /// Whether it stands under a heading `title`, of any ASCII case.
+    pub fn under(&self, title: &str) -> bool {
+        self.heading
+            .is_some_and(|heading| heading.trim().eq_ignore_ascii_case(title))
+    }
+}
+
+/// Each list item of `notes` with no indent, opened by `- `, `* ` or `+ `,
+/// under the last heading of any level before it. Its text is the rest of
+/// its line, with its carriage return and trailing whitespace dropped; an
+/// item of no words is none.
+pub(crate) fn items(notes: &str) -> impl Iterator<Item = Item<'_>> {
+    let mut under = None;
+    notes.split('\n').filter_map(move |line| {
         let line = line.strip_suffix('\r').unwrap_or(line);
         if let Some(text) = heading(line) {
-            in_section = text.trim().eq_ignore_ascii_case("Moving a host");
-            continue;
+            under = Some(text);
+            return None;
         }
-        if !in_section {
-            continue;
-        }
-        let item = ["- ", "* ", "+ "]
+        let text = ["- ", "* ", "+ "]
             .iter()
-            .find_map(|marker| line.strip_prefix(marker));
-        if let Some(step) = item.map(str::trim_end).filter(|s| !s.is_empty()) {
-            steps.push(step.to_string());
-        }
-    }
-    steps
+            .find_map(|marker| line.strip_prefix(marker))?
+            .trim_end();
+        (!text.is_empty()).then_some(Item {
+            heading: under,
+            text,
+        })
+    })
 }
 
 /// A heading's text, where `line` is one to six `#` and a space.

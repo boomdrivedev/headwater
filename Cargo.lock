@@ -117,6 +117,12 @@ checksum = "4c7f02d4ea65f2c1853089ffd8d2787bdbc63de2f0d29dedbcf8ccdfa0ccd4cf"
 
 [[package]]
 name = "base64"
+version = "0.21.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d297deb1925b89f2ccc13d7635fa0714f12c87adce1c75356b39ca9b7178567"
+
+[[package]]
+name = "base64"
 version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
@@ -684,6 +690,7 @@ checksum = "70e796c081cee67dc755e1a36a0a172b897fab85fc3f6bc48307991f64e4eca9"
 dependencies = [
  "curve25519-dalek",
  "ed25519",
+ "rand_core 0.6.4",
  "serde",
  "sha2 0.10.9",
  "subtle",
@@ -1046,6 +1053,29 @@ dependencies = [
 name = "headwater"
 version = "0.0.0"
 dependencies = [
+ "headwater-command",
+ "weir-git-tree",
+]
+
+[[package]]
+name = "headwater-boomdrive"
+version = "0.0.0"
+dependencies = [
+ "headwater-core",
+ "proptest",
+ "serde_json",
+ "tempfile",
+ "toml 0.9.12+spec-1.1.0",
+ "weir-capture",
+ "weir-kinds",
+ "weir-pack",
+ "weir-policy",
+]
+
+[[package]]
+name = "headwater-command"
+version = "0.0.0"
+dependencies = [
  "clap",
  "headwater-boomdrive",
  "headwater-core",
@@ -1059,20 +1089,7 @@ dependencies = [
  "tokio-util",
  "weir-capture",
  "weir-pack",
-]
-
-[[package]]
-name = "headwater-boomdrive"
-version = "0.0.0"
-dependencies = [
- "headwater-core",
- "serde_json",
- "tempfile",
- "toml 0.9.12+spec-1.1.0",
- "weir-capture",
- "weir-kinds",
- "weir-pack",
- "weir-policy",
+ "weir-resident",
 ]
 
 [[package]]
@@ -1092,6 +1109,7 @@ dependencies = [
  "tempfile",
  "time",
  "toml 0.9.12+spec-1.1.0",
+ "weir-duration",
 ]
 
 [[package]]
@@ -1697,7 +1715,7 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 [[package]]
 name = "livestore"
 version = "0.0.0"
-source = "git+https://github.com/afterthought/livestore-contrib?rev=fc59ceea48433714d97ba23bd27273d40aac11a2#fc59ceea48433714d97ba23bd27273d40aac11a2"
+source = "git+https://github.com/afterthought/livestore-contrib?rev=edeedc8a6522c08229500c429f71e0ccf4d11b4f#edeedc8a6522c08229500c429f71e0ccf4d11b4f"
 dependencies = [
  "futures",
  "livestore-core",
@@ -1717,7 +1735,7 @@ dependencies = [
 [[package]]
 name = "livestore-core"
 version = "0.0.0"
-source = "git+https://github.com/afterthought/livestore-contrib?rev=fc59ceea48433714d97ba23bd27273d40aac11a2#fc59ceea48433714d97ba23bd27273d40aac11a2"
+source = "git+https://github.com/afterthought/livestore-contrib?rev=edeedc8a6522c08229500c429f71e0ccf4d11b4f#edeedc8a6522c08229500c429f71e0ccf4d11b4f"
 dependencies = [
  "serde",
  "serde_json",
@@ -1727,7 +1745,7 @@ dependencies = [
 [[package]]
 name = "livestore-macros"
 version = "0.0.0"
-source = "git+https://github.com/afterthought/livestore-contrib?rev=fc59ceea48433714d97ba23bd27273d40aac11a2#fc59ceea48433714d97ba23bd27273d40aac11a2"
+source = "git+https://github.com/afterthought/livestore-contrib?rev=edeedc8a6522c08229500c429f71e0ccf4d11b4f#edeedc8a6522c08229500c429f71e0ccf4d11b4f"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1737,7 +1755,7 @@ dependencies = [
 [[package]]
 name = "livestore-schema"
 version = "0.0.0"
-source = "git+https://github.com/afterthought/livestore-contrib?rev=fc59ceea48433714d97ba23bd27273d40aac11a2#fc59ceea48433714d97ba23bd27273d40aac11a2"
+source = "git+https://github.com/afterthought/livestore-contrib?rev=edeedc8a6522c08229500c429f71e0ccf4d11b4f#edeedc8a6522c08229500c429f71e0ccf4d11b4f"
 dependencies = [
  "base64 0.22.1",
  "indexmap",
@@ -1754,7 +1772,7 @@ dependencies = [
 [[package]]
 name = "livestore-sqlite"
 version = "0.0.0"
-source = "git+https://github.com/afterthought/livestore-contrib?rev=fc59ceea48433714d97ba23bd27273d40aac11a2#fc59ceea48433714d97ba23bd27273d40aac11a2"
+source = "git+https://github.com/afterthought/livestore-contrib?rev=edeedc8a6522c08229500c429f71e0ccf4d11b4f#edeedc8a6522c08229500c429f71e0ccf4d11b4f"
 dependencies = [
  "livestore-core",
  "livestore-schema",
@@ -1767,7 +1785,7 @@ dependencies = [
 [[package]]
 name = "livestore-sync"
 version = "0.0.0"
-source = "git+https://github.com/afterthought/livestore-contrib?rev=fc59ceea48433714d97ba23bd27273d40aac11a2#fc59ceea48433714d97ba23bd27273d40aac11a2"
+source = "git+https://github.com/afterthought/livestore-contrib?rev=edeedc8a6522c08229500c429f71e0ccf4d11b4f#edeedc8a6522c08229500c429f71e0ccf4d11b4f"
 dependencies = [
  "futures",
  "livestore-core",
@@ -1784,7 +1802,7 @@ dependencies = [
 [[package]]
 name = "livestore-sync-cf"
 version = "0.0.0"
-source = "git+https://github.com/afterthought/livestore-contrib?rev=fc59ceea48433714d97ba23bd27273d40aac11a2#fc59ceea48433714d97ba23bd27273d40aac11a2"
+source = "git+https://github.com/afterthought/livestore-contrib?rev=edeedc8a6522c08229500c429f71e0ccf4d11b4f#edeedc8a6522c08229500c429f71e0ccf4d11b4f"
 dependencies = [
  "futures",
  "futures-util",
@@ -2628,6 +2646,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
+name = "ryu-js"
+version = "1.0.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1f232fd0249f55adbe7f15bee58bbbd3d40708000b84e6482066d2ba599e08a9"
+
+[[package]]
 name = "same-file"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2771,6 +2795,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "serde_json_canonicalizer"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "87f7bb64f8c7e9f783fdfe883b5fe93a90bee1597c63705baa91842c5f698620"
+dependencies = [
+ "ryu-js",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "serde_spanned"
 version = "1.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2861,6 +2896,20 @@ checksum = "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de"
 dependencies = [
  "digest 0.10.7",
  "rand_core 0.6.4",
+]
+
+[[package]]
+name = "signed_note"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aee127accd55881df0c941dc799efc824cb506c38df4a95fd30c307f3bc96504"
+dependencies = [
+ "base64 0.21.7",
+ "ed25519-dalek",
+ "rand_core 0.6.4",
+ "sha2 0.10.9",
+ "signature",
+ "thiserror 1.0.69",
 ]
 
 [[package]]
@@ -3165,6 +3214,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "tlog_tiles"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e403c85c5336d8f18b08330749b706a9179265d7d4b111ab90a35d2a51d0e0b"
+dependencies = [
+ "base64 0.21.7",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 1.0.69",
+ "url",
+]
+
+[[package]]
 name = "tokio"
 version = "1.54.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3227,6 +3290,7 @@ dependencies = [
  "futures-core",
  "futures-sink",
  "futures-util",
+ "libc",
  "pin-project-lite",
  "tokio",
 ]
@@ -3773,7 +3837,7 @@ dependencies = [
 [[package]]
 name = "weir-attach"
 version = "0.0.0"
-source = "git+https://github.com/boomdrivedev/weir?rev=d9d6029e01f858e326396da167ea8517b31f0780#d9d6029e01f858e326396da167ea8517b31f0780"
+source = "git+https://github.com/boomdrivedev/weir?rev=36a474cbd6cbcf46b3993d53e1991354dab8124c#36a474cbd6cbcf46b3993d53e1991354dab8124c"
 dependencies = [
  "backon",
  "base64 0.22.1",
@@ -3793,13 +3857,14 @@ dependencies = [
  "weir-bounded",
  "weir-drive-id",
  "weir-instance",
+ "weir-tree",
  "zeroize",
 ]
 
 [[package]]
 name = "weir-bounded"
 version = "0.0.0"
-source = "git+https://github.com/boomdrivedev/weir?rev=d9d6029e01f858e326396da167ea8517b31f0780#d9d6029e01f858e326396da167ea8517b31f0780"
+source = "git+https://github.com/boomdrivedev/weir?rev=36a474cbd6cbcf46b3993d53e1991354dab8124c#36a474cbd6cbcf46b3993d53e1991354dab8124c"
 dependencies = [
  "libc",
  "tempfile",
@@ -3809,7 +3874,7 @@ dependencies = [
 [[package]]
 name = "weir-branch"
 version = "0.0.0"
-source = "git+https://github.com/boomdrivedev/weir?rev=d9d6029e01f858e326396da167ea8517b31f0780#d9d6029e01f858e326396da167ea8517b31f0780"
+source = "git+https://github.com/boomdrivedev/weir?rev=36a474cbd6cbcf46b3993d53e1991354dab8124c#36a474cbd6cbcf46b3993d53e1991354dab8124c"
 dependencies = [
  "tempfile",
  "time",
@@ -3819,7 +3884,7 @@ dependencies = [
 [[package]]
 name = "weir-cadence"
 version = "0.0.0"
-source = "git+https://github.com/boomdrivedev/weir?rev=d9d6029e01f858e326396da167ea8517b31f0780#d9d6029e01f858e326396da167ea8517b31f0780"
+source = "git+https://github.com/boomdrivedev/weir?rev=36a474cbd6cbcf46b3993d53e1991354dab8124c#36a474cbd6cbcf46b3993d53e1991354dab8124c"
 dependencies = [
  "croner",
  "jiff",
@@ -3828,7 +3893,7 @@ dependencies = [
 [[package]]
 name = "weir-capture"
 version = "0.0.0"
-source = "git+https://github.com/boomdrivedev/weir?rev=d9d6029e01f858e326396da167ea8517b31f0780#d9d6029e01f858e326396da167ea8517b31f0780"
+source = "git+https://github.com/boomdrivedev/weir?rev=36a474cbd6cbcf46b3993d53e1991354dab8124c#36a474cbd6cbcf46b3993d53e1991354dab8124c"
 dependencies = [
  "jiff",
  "jsonschema 0.60.2",
@@ -3837,13 +3902,14 @@ dependencies = [
  "sha2 0.11.1",
  "time",
  "toml 1.2.1+spec-1.1.0",
+ "weir-drive-id",
  "weir-policy",
 ]
 
 [[package]]
 name = "weir-delivery"
 version = "0.0.0"
-source = "git+https://github.com/boomdrivedev/weir?rev=d9d6029e01f858e326396da167ea8517b31f0780#d9d6029e01f858e326396da167ea8517b31f0780"
+source = "git+https://github.com/boomdrivedev/weir?rev=36a474cbd6cbcf46b3993d53e1991354dab8124c#36a474cbd6cbcf46b3993d53e1991354dab8124c"
 dependencies = [
  "serde",
  "serde_json",
@@ -3854,7 +3920,7 @@ dependencies = [
 [[package]]
 name = "weir-drive-id"
 version = "0.0.0"
-source = "git+https://github.com/boomdrivedev/weir?rev=d9d6029e01f858e326396da167ea8517b31f0780#d9d6029e01f858e326396da167ea8517b31f0780"
+source = "git+https://github.com/boomdrivedev/weir?rev=36a474cbd6cbcf46b3993d53e1991354dab8124c#36a474cbd6cbcf46b3993d53e1991354dab8124c"
 dependencies = [
  "ssh-key",
  "uuid",
@@ -3863,18 +3929,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "weir-duration"
+version = "0.0.0"
+source = "git+https://github.com/boomdrivedev/weir?rev=36a474cbd6cbcf46b3993d53e1991354dab8124c#36a474cbd6cbcf46b3993d53e1991354dab8124c"
+
+[[package]]
 name = "weir-engine"
 version = "0.0.0"
-source = "git+https://github.com/boomdrivedev/weir?rev=d9d6029e01f858e326396da167ea8517b31f0780#d9d6029e01f858e326396da167ea8517b31f0780"
+source = "git+https://github.com/boomdrivedev/weir?rev=36a474cbd6cbcf46b3993d53e1991354dab8124c#36a474cbd6cbcf46b3993d53e1991354dab8124c"
 dependencies = [
  "time",
  "toml 1.2.1+spec-1.1.0",
 ]
 
 [[package]]
+name = "weir-git-tree"
+version = "0.0.0"
+source = "git+https://github.com/boomdrivedev/weir?rev=b3a12ed09e39a29def2a326c390894f74bc5ea65#b3a12ed09e39a29def2a326c390894f74bc5ea65"
+
+[[package]]
 name = "weir-instance"
 version = "0.0.0"
-source = "git+https://github.com/boomdrivedev/weir?rev=d9d6029e01f858e326396da167ea8517b31f0780#d9d6029e01f858e326396da167ea8517b31f0780"
+source = "git+https://github.com/boomdrivedev/weir?rev=36a474cbd6cbcf46b3993d53e1991354dab8124c#36a474cbd6cbcf46b3993d53e1991354dab8124c"
 dependencies = [
  "jsonschema 0.60.2",
  "serde_json",
@@ -3883,17 +3959,19 @@ dependencies = [
 [[package]]
 name = "weir-kinds"
 version = "0.0.0"
-source = "git+https://github.com/boomdrivedev/weir?rev=d9d6029e01f858e326396da167ea8517b31f0780#d9d6029e01f858e326396da167ea8517b31f0780"
+source = "git+https://github.com/boomdrivedev/weir?rev=36a474cbd6cbcf46b3993d53e1991354dab8124c#36a474cbd6cbcf46b3993d53e1991354dab8124c"
 dependencies = [
  "toml 1.2.1+spec-1.1.0",
  "weir-capture",
+ "weir-duration",
  "weir-engine",
+ "weir-policy",
 ]
 
 [[package]]
 name = "weir-pack"
 version = "0.0.0"
-source = "git+https://github.com/boomdrivedev/weir?rev=d9d6029e01f858e326396da167ea8517b31f0780#d9d6029e01f858e326396da167ea8517b31f0780"
+source = "git+https://github.com/boomdrivedev/weir?rev=36a474cbd6cbcf46b3993d53e1991354dab8124c#36a474cbd6cbcf46b3993d53e1991354dab8124c"
 dependencies = [
  "serde",
  "serde_json",
@@ -3908,23 +3986,28 @@ dependencies = [
 [[package]]
 name = "weir-policy"
 version = "0.0.0"
-source = "git+https://github.com/boomdrivedev/weir?rev=d9d6029e01f858e326396da167ea8517b31f0780#d9d6029e01f858e326396da167ea8517b31f0780"
+source = "git+https://github.com/boomdrivedev/weir?rev=36a474cbd6cbcf46b3993d53e1991354dab8124c#36a474cbd6cbcf46b3993d53e1991354dab8124c"
 dependencies = [
  "jiff",
  "serde",
  "serde_json",
+ "strsim",
  "time",
  "toml 1.2.1+spec-1.1.0",
  "weir-cadence",
+ "weir-duration",
 ]
 
 [[package]]
 name = "weir-resident"
 version = "0.0.0"
-source = "git+https://github.com/boomdrivedev/weir?rev=d9d6029e01f858e326396da167ea8517b31f0780#d9d6029e01f858e326396da167ea8517b31f0780"
+source = "git+https://github.com/boomdrivedev/weir?rev=36a474cbd6cbcf46b3993d53e1991354dab8124c#36a474cbd6cbcf46b3993d53e1991354dab8124c"
 dependencies = [
+ "base64 0.22.1",
+ "ed25519-dalek",
  "futures",
  "getrandom 0.3.4",
+ "libc",
  "livestore",
  "livestore-core",
  "livestore-schema",
@@ -3935,7 +4018,9 @@ dependencies = [
  "process-wrap",
  "rustls",
  "semver",
+ "serde",
  "serde_json",
+ "signed_note",
  "sysinfo",
  "tempfile",
  "time",
@@ -3947,12 +4032,14 @@ dependencies = [
  "weir-bounded",
  "weir-drive-id",
  "weir-instance",
+ "weir-tree",
+ "zeroize",
 ]
 
 [[package]]
 name = "weir-schema"
 version = "0.0.0"
-source = "git+https://github.com/boomdrivedev/weir?rev=d9d6029e01f858e326396da167ea8517b31f0780#d9d6029e01f858e326396da167ea8517b31f0780"
+source = "git+https://github.com/boomdrivedev/weir?rev=36a474cbd6cbcf46b3993d53e1991354dab8124c#36a474cbd6cbcf46b3993d53e1991354dab8124c"
 dependencies = [
  "jsonschema 0.60.2",
  "prettyplease",
@@ -3965,17 +4052,33 @@ dependencies = [
  "time",
  "typify",
  "weir-branch",
+ "weir-delivery",
 ]
 
 [[package]]
 name = "weir-sign"
 version = "0.0.0"
-source = "git+https://github.com/boomdrivedev/weir?rev=d9d6029e01f858e326396da167ea8517b31f0780#d9d6029e01f858e326396da167ea8517b31f0780"
+source = "git+https://github.com/boomdrivedev/weir?rev=36a474cbd6cbcf46b3993d53e1991354dab8124c#36a474cbd6cbcf46b3993d53e1991354dab8124c"
 dependencies = [
  "base64 0.22.1",
  "p256",
  "sha2 0.11.1",
  "ssh-key",
+]
+
+[[package]]
+name = "weir-tree"
+version = "0.0.0"
+source = "git+https://github.com/boomdrivedev/weir?rev=36a474cbd6cbcf46b3993d53e1991354dab8124c#36a474cbd6cbcf46b3993d53e1991354dab8124c"
+dependencies = [
+ "base64 0.22.1",
+ "ed25519-dalek",
+ "serde",
+ "serde_json",
+ "serde_json_canonicalizer",
+ "sha2 0.11.1",
+ "signed_note",
+ "tlog_tiles",
 ]
 
 [[package]]

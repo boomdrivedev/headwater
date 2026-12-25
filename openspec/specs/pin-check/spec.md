@@ -337,3 +337,21 @@ given with its own location
 
 - **WHEN** the address of `flume-aarch64-linux` names the tag `v0.57.0`, which only `beta` held, and `stable`'s head is `0.56.0`
 - **THEN** the pin at `flake.lock#/nodes/flume-aarch64-linux` is refused, naming it by its label: `flume-aarch64-linux's stable never held 0.57.0; its head is 0.56.0`, and the check fails
+
+### Requirement: The check says why a newer version is not offered
+
+Where a pin's timber channel is at a newer version, and timber could not
+read whether a version since the pin, up to that one, holds a breaking
+change, the check SHALL give, beside the pin's verdict, the reason that a
+scan gives, in its text and as `not_offered` in its JSON. It SHALL change
+no verdict and no exit.
+
+#### Scenario: A version that timber cannot read
+
+- **WHEN** sluice is pinned at 0.97.2, which `stable` held, `stable`'s head is 0.98.0, and timber could not read of 0.98.0, with `the store did not answer`
+- **THEN** the pin is held, the text gives under its line that 0.98.0 is not offered and `the store did not answer`, and the check exits 0
+
+#### Scenario: A pin at the head
+
+- **WHEN** sluice is pinned at 0.98.0, `stable`'s head, in the same case
+- **THEN** the check gives the pin's line alone

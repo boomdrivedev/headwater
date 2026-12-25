@@ -1,5 +1,5 @@
 //! The opening of headwater's store for a drive: the drive a command
-//! names, the store's folder in headwater's state, the account whose
+//! names, and beside it the drive that timber is asked about; the store's folder in headwater's state, the account whose
 //! `host.toml` names the drive, and the store's tables, opened through
 //! weir-resident as every tool of the family opens its store
 //! (a-tool-opens-its-store-for-a-drive-through-weir-resident,
@@ -11,7 +11,9 @@
 //! of two at one time, the greater by content, so two events materialized
 //! in either order leave one set of rows.
 
+use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::{Arc, LazyLock};
 
 use headwater_core::held::{Acknowledgement, Findings, Found};
@@ -19,10 +21,14 @@ use livestore_schema::{
     Column, MaterializeError, Schema, SchemaBuilder, SqlStatement, SqlValue, Table,
 };
 use serde_json::Value;
+use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
-use weir_attach::{CallLabels, HostKey, KeyError, KeyName, KeyStore};
+use weir_attach::{
+    read_host_drives, CallLabels, DriveAsk, DriveError, HostKey, KeyError, KeyName, KeyStore, Runs,
+};
 use weir_resident::check::Spoken;
+use weir_resident::children::{Children, Halt};
 use weir_resident::store::{Folders, OpenError, OpenStore, Opening, STORES};
 
 /// The build a store's tables are named by.
@@ -30,9 +36,10 @@ pub use weir_resident::store::Build;
 /// A drive's id, as weir checks it: letters, digits, `-` and `_`.
 pub use weir_resident::store::DriveId;
 use weir_resident::sync::{Attached, AttachedTokens};
+use weir_resident::tasks::Tasks;
 
 use crate::events::{self, v1};
-use crate::{MAKERS, SPOKEN};
+use crate::{MAKERS, SPEAKS};
 
 /// The store's name: a drive's store is `headwater_<drive>`.
 pub const STORE: &str = "headwater";
@@ -55,6 +62,16 @@ const HOST_CALLS_WORD: &str = "boomdrive";
 /// The scheme of the header of each call the host signs to the cloud.
 const HOST_CALLS_SCHEME: &str = "BoomdriveHost";
 
+/// The most children that run at one time. The read of the host's key is
+/// the one child started here, and weir runs it beside this limit.
+const ONE_READ: usize = 1;
+
+/// The child call that a read of the host's key goes through, made from an
+/// opening's children: the children themselves in every build of headwater,
+/// and a stand-in for the credential store's program only where one of this
+/// crate's unit tests gives one.
+pub(crate) type ThroughChildren = fn(Children) -> Arc<dyn Runs>;
+
 /// The drive a command names: `named`, its `--drive`, else `variable`,
 /// `HEADWATER_DRIVE`, else `local`, each empty one passed over. A drive
 /// that is no drive's id, letters, digits, `-` and `_`, is refused naming
@@ -72,6 +89,49 @@ pub fn drive(named: Option<&str>, variable: Option<&str>) -> Result<DriveId, Str
 /// ([`drive`]).
 pub fn command_drive(named: Option<&str>) -> Result<DriveId, String> {
     drive(named, std::env::var(HEADWATER_DRIVE).ok().as_deref())
+}
+
+/// The drive that timber is asked about, for a checkout of `repository`:
+/// `named`, a command's `--drive` or its configuration's, else `variable`,
+/// `HEADWATER_DRIVE`, else the drive that keeps the repository, else the
+/// host's default drive, each as weir reads the `host.toml` files of
+/// `folder`, flume's configuration folder; and `local` where the host's own
+/// `host.toml` is not there, the drive that timber's commands take on such
+/// a host. Every other reason why weir takes none is given in its words
+/// (every-tool-takes-its-drive-through-weirs-one-reading-of-host-toml).
+///
+/// It is not the drive of the store, which [`drive`] gives.
+pub fn timber_drive(
+    folder: &Path,
+    named: Option<&str>,
+    variable: Option<&str>,
+    repository: Option<&str>,
+) -> Result<String, String> {
+    let drives = read_host_drives(folder).map_err(|error| error.to_string())?;
+    let ask = DriveAsk {
+        named,
+        variable,
+        repository,
+    };
+    match drives.take_drive(&ask) {
+        Ok(taken) => Ok(taken.id),
+        Err(DriveError::NoDefault { there: false, .. }) => Ok(LOCAL.to_string()),
+        Err(why) => Err(why.to_string()),
+    }
+}
+
+/// The drive that timber is asked about by a command that names `named`
+/// ([`timber_drive`]), with `HEADWATER_DRIVE` and flume's configuration
+/// folder as this process's environment sets them.
+pub fn command_timber_drive(
+    named: Option<&str>,
+    repository: Option<&str>,
+) -> Result<String, String> {
+    let var = |name: &str| std::env::var_os(name).map(PathBuf::from);
+    let folder = flume_folder(var("XDG_CONFIG_HOME").as_deref(), var("HOME").as_deref())
+        .ok_or("neither XDG_CONFIG_HOME nor HOME is set, so the host's drives cannot be read")?;
+    let variable = std::env::var(HEADWATER_DRIVE).ok();
+    timber_drive(&folder, named, variable.as_deref(), repository)
 }
 
 /// The drive `local`.
@@ -100,23 +160,30 @@ pub fn state_folder(xdg_state_home: Option<&Path>, home: Option<&Path>) -> Optio
         .map(|state| state.join(STORE))
 }
 
-/// The accounts folder of flume's configuration: `flume/accounts/` under
-/// `xdg_config_home`, else under `home`'s `.config`.
-pub fn accounts_folder(xdg_config_home: Option<&Path>, home: Option<&Path>) -> Option<PathBuf> {
+/// flume's configuration folder, which holds the host's own `host.toml`
+/// and each account's: `flume/` under `xdg_config_home`, else under
+/// `home`'s `.config`.
+pub fn flume_folder(xdg_config_home: Option<&Path>, home: Option<&Path>) -> Option<PathBuf> {
     let config = xdg_config_home
         .filter(|path| !path.as_os_str().is_empty())
         .map(Path::to_path_buf)
         .or_else(|| home.map(|home| home.join(".config")))?;
-    Some(config.join("flume").join("accounts"))
+    Some(config.join("flume"))
+}
+
+/// The accounts folder of flume's configuration, `accounts/` of
+/// [`flume_folder`].
+pub fn accounts_folder(xdg_config_home: Option<&Path>, home: Option<&Path>) -> Option<PathBuf> {
+    Some(flume_folder(xdg_config_home, home)?.join("accounts"))
 }
 
 /// headwater's store as the cloud speaks it, given beside its schema at
 /// each opening, so weir checks each event of a commit as the cloud would
-/// check its push: the versions [`SPOKEN`] lists, the generated check, and
+/// check its push: the events [`SPEAKS`] names, the generated check, and
 /// [`MAKERS`] (weir-residents-commit-checks-each-event-as-the-cloud-speaks-its-store).
 pub fn spoken() -> Spoken {
     Spoken {
-        versions: SPOKEN,
+        names: SPEAKS,
         check: events::check,
         makers: MAKERS,
     }
@@ -124,17 +191,66 @@ pub fn spoken() -> Spoken {
 
 /// The host's credential store, reached at each ask for a sync token and
 /// at no other time, so no opening, and no store with no backend, reads
-/// it.
-struct HostCredentials;
+/// it. A read runs the credential store's program through weir's child
+/// call, as a child of this process recorded in headwater's state folder,
+/// and ends at weir's limit or once the store shuts
+/// (each-process-a-tool-starts-goes-through-weir-residents-child-call,
+/// no-wait-on-another-tool-holds-a-resident-past-its-bounds). It is of one
+/// opening of the store, since its children live on the opening's runtime.
+struct HostCredentials {
+    state: PathBuf,
+    /// The opening's tasks, whose stop ends each read.
+    tasks: Tasks,
+    through: ThroughChildren,
+    children: OnceCell<Children>,
+}
+
+impl HostCredentials {
+    /// The opening's children, owned at its first read of a key, once the
+    /// opened store has made the state folder, and held for each later one.
+    async fn children(&self) -> Result<Children, KeyError> {
+        self.children
+            .get_or_try_init(|| async { Children::own(&self.state, &self.tasks, ONE_READ).await })
+            .await
+            .cloned()
+            .map_err(|error| KeyError::Store {
+                run: "the read of the host's key".into(),
+                why: format!("could not start a child: {error}"),
+            })
+    }
+}
 
 impl KeyStore for HostCredentials {
-    fn keep(&self, name: &KeyName, key: &HostKey) -> Result<(), KeyError> {
-        weir_attach::credential_store()?.keep(name, key)
+    /// Refused: headwater attaches no host, so it keeps no key.
+    fn keep(&self, _: &KeyName, _: &HostKey) -> Result<(), KeyError> {
+        Err(KeyError::Store {
+            run: "headwater".into(),
+            why: "reads the host's key and keeps none".into(),
+        })
     }
 
-    fn read(&self, name: &KeyName) -> Result<Option<HostKey>, KeyError> {
-        weir_attach::credential_store()?.read(name)
+    fn read<'a>(
+        &'a self,
+        name: &'a KeyName,
+        halt: &'a Halt,
+    ) -> Pin<Box<dyn Future<Output = Result<Option<HostKey>, KeyError>> + Send + 'a>> {
+        Box::pin(async move {
+            let runs = (self.through)(self.children().await?);
+            weir_attach::credential_store(runs, halt)
+                .await?
+                .read(name, halt)
+                .await
+        })
     }
+}
+
+/// What keeps the key of the accounts' host.
+#[derive(Clone)]
+enum Keys {
+    /// The host's credential store, read through this child call.
+    Host(ThroughChildren),
+    /// A test's own.
+    Given(Arc<dyn KeyStore + Send + Sync>),
 }
 
 /// Where the host's attachments lie, as sluice, flume, boom and timber find
@@ -144,16 +260,22 @@ impl KeyStore for HostCredentials {
 #[derive(Clone)]
 pub struct Accounts {
     folder: PathBuf,
-    keys: Arc<dyn KeyStore + Send + Sync>,
+    keys: Keys,
 }
 
 impl Accounts {
     /// The accounts of the folder `folder`, with the host's credential
     /// store.
     pub fn at(folder: &Path) -> Accounts {
+        Accounts::reading(folder, |children| Arc::new(children))
+    }
+
+    /// The accounts as [`Accounts::at`] gives them, each read of the host's
+    /// key going through `through`.
+    pub(crate) fn reading(folder: &Path, through: ThroughChildren) -> Accounts {
         Accounts {
             folder: folder.to_path_buf(),
-            keys: Arc::new(HostCredentials),
+            keys: Keys::Host(through),
         }
     }
 
@@ -162,7 +284,7 @@ impl Accounts {
     pub fn with_keys(folder: &Path, keys: Arc<dyn KeyStore + Send + Sync>) -> Accounts {
         Accounts {
             folder: folder.to_path_buf(),
-            keys,
+            keys: Keys::Given(keys),
         }
     }
 
@@ -197,12 +319,23 @@ impl Accounts {
     /// store with its object while the file lists [`STORE`] among the
     /// drive's stores, and opens it with no backend while it does not;
     /// none where no `host.toml` names the drive, and the store has no
-    /// backend.
-    pub fn attached(&self, drive: &DriveId) -> Option<Attached> {
+    /// backend. It is for one opening of the store: each read of the host's
+    /// key is a child recorded in headwater's state folder `state`, which
+    /// ends with `tasks`, the opening's.
+    pub fn attached(&self, drive: &DriveId, state: &Path, tasks: &Tasks) -> Option<Attached> {
         let host_toml = self.naming(drive)?;
         let labels = CallLabels::new(HOST_CALLS_WORD, HOST_CALLS_SCHEME)
             .expect("the host's calls' labels are labels");
-        let tokens = AttachedTokens::new(&host_toml, self.keys.clone(), labels);
+        let keys: Arc<dyn KeyStore + Send + Sync> = match &self.keys {
+            Keys::Host(through) => Arc::new(HostCredentials {
+                state: state.to_path_buf(),
+                tasks: tasks.clone(),
+                through: *through,
+                children: OnceCell::new(),
+            }),
+            Keys::Given(keys) => keys.clone(),
+        };
+        let tokens = AttachedTokens::new(&host_toml, keys, labels);
         Some(Attached {
             host_toml,
             tokens: Arc::new(tokens),
@@ -254,6 +387,18 @@ pub static FAILURES: LazyLock<Table> = LazyLock::new(|| {
         .column(Column::text("asked_at"))
         .column(Column::text("reason"))
         .column(Column::text("content"))
+});
+
+/// Each version that a run could not read whether it holds a breaking
+/// change, by the lookup that failed and when it was asked. A row is only
+/// ever added, so the table is the same in whatever order the events come.
+pub static UNREAD_VERSIONS: LazyLock<Table> = LazyLock::new(|| {
+    Table::new("unread_versions")
+        .column(Column::text("repository").primary_key())
+        .column(Column::text("identity").primary_key())
+        .column(Column::text("lookup").primary_key())
+        .column(Column::text("version").primary_key())
+        .column(Column::text("asked_at").primary_key())
 });
 
 /// Each dependency of a repository as its newest scan read it, for a
@@ -396,7 +541,7 @@ fn scanned(repository: &str, identity: &str, began: &str, complete: bool) -> Sql
 /// each dependency's row, and of each dependency it scanned, its scans and
 /// each release lookup's answer or failure, each kept where it is later,
 /// or of one time where its content is greater, as the core's fold keeps
-/// them.
+/// them, and each version that the failure says could not be read.
 fn scan_rows(findings: &Findings) -> Result<Vec<SqlStatement>, MaterializeError> {
     let repository = &findings.repository;
     let mut statements = vec![counted(repository)];
@@ -455,12 +600,26 @@ fn scan_rows(findings: &Findings) -> Result<Vec<SqlStatement>, MaterializeError>
                     ],
                 ));
             }
+            for version in asked.versions_not_read() {
+                statements.push(SqlStatement::new(
+                    "INSERT OR IGNORE INTO unread_versions \
+                     (repository, identity, lookup, version, asked_at) \
+                     VALUES (?, ?, ?, ?, ?)",
+                    [
+                        text(repository),
+                        text(&found.identity),
+                        text(&asked.lookup),
+                        text(&version),
+                        text(&asked.asked_at),
+                    ],
+                ));
+            }
         }
     }
     Ok(statements)
 }
 
-/// The store's LiveStore schema: its six tables, and the materializer of
+/// The store's LiveStore schema: its seven tables, and the materializer of
 /// each event. A `Scanned` event folds its findings into the repository's
 /// rows; an `Acknowledged` event is a row of its own by its sequence, so an
 /// event read again leaves one row and every acknowledgement stays a row
@@ -471,6 +630,7 @@ pub fn schema() -> SchemaBuilder {
         .table(SCANS.clone())
         .table(ANSWERS.clone())
         .table(FAILURES.clone())
+        .table(UNREAD_VERSIONS.clone())
         .table(DEPENDENCIES.clone())
         .table(ACKNOWLEDGEMENTS.clone())
         .materialize::<v1::Scanned, _>(|e, _| {
@@ -653,6 +813,72 @@ mod tests {
         }
     }
 
+    /// flume's configuration folder of a host whose drives `d1` and `d2`
+    /// each keep the repositories given, its default drive `d3`.
+    fn drives_of(d1: &str, d2: &str) -> tempfile::TempDir {
+        let folder = tempfile::tempdir().unwrap();
+        let text = format!(
+            "format = \"weir-host-drives/1\"\ndefault_drive = \"d3\"\n\n\
+             [[drives]]\nid = \"d1\"\nrepositories = [{d1}]\n\n\
+             [[drives]]\nid = \"d2\"\nname = \"second\"\nrepositories = [{d2}]\n\n\
+             [[drives]]\nid = \"d3\"\n"
+        );
+        std::fs::write(folder.path().join(HOST_TOML), text).unwrap();
+        folder
+    }
+
+    #[test]
+    fn judged_version_drive_named_first() {
+        let host = drives_of("\"acme/web\"", "");
+        let take = |named, variable| timber_drive(host.path(), named, variable, Some("acme/web"));
+        assert_eq!(take(Some("d2"), Some("d3")).as_deref(), Ok("d2"));
+        assert_eq!(take(None, Some("d3")).as_deref(), Ok("d3"));
+        assert_eq!(take(Some(""), Some("second")).as_deref(), Ok("d2"));
+        // One that no `host.toml` lists is taken as it is named.
+        assert_eq!(take(Some("d9"), None).as_deref(), Ok("d9"));
+        let why = take(Some("a b"), None).unwrap_err();
+        assert!(why.contains("`a b`"), "{why}");
+    }
+
+    #[test]
+    fn judged_version_drive_of_the_repository() {
+        let host = drives_of("\"acme/web\"", "\"acme/infra\"");
+        let take = |repository| timber_drive(host.path(), None, None, repository);
+        assert_eq!(take(Some("acme/web")).as_deref(), Ok("d1"));
+        assert_eq!(take(Some("acme/infra")).as_deref(), Ok("d2"));
+        assert_eq!(take(Some("acme/other")).as_deref(), Ok("d3"));
+        assert_eq!(take(None).as_deref(), Ok("d3"));
+    }
+
+    /// A host with no `host.toml` of its own takes `local`; one whose own
+    /// file names no default drive takes none, and says what to write.
+    #[test]
+    fn judged_version_drive_local_with_no_host_toml() {
+        let host = tempfile::tempdir().unwrap();
+        let take = || timber_drive(host.path(), None, None, Some("acme/web"));
+        assert_eq!(take().as_deref(), Ok(LOCAL));
+        std::fs::write(
+            host.path().join(HOST_TOML),
+            "format = \"weir-host-drives/1\"\n",
+        )
+        .unwrap();
+        let why = take().unwrap_err();
+        assert!(why.contains("default_drive"), "{why}");
+    }
+
+    #[test]
+    fn judged_version_drive_two_keep_the_repository() {
+        let host = drives_of("\"acme/web\"", "\"acme/web\"");
+        let why = timber_drive(host.path(), None, None, Some("acme/web")).unwrap_err();
+        for word in ["`acme/web`", "`d1` and `d2`"] {
+            assert!(why.contains(word), "{why}");
+        }
+        assert_eq!(
+            timber_drive(host.path(), Some("d1"), None, Some("acme/web")).as_deref(),
+            Ok("d1")
+        );
+    }
+
     #[test]
     fn c6_a_store_opened_again_keeps_its_events() {
         kit::run(Setup::default(), |kit| async move {
@@ -696,7 +922,12 @@ mod tests {
             let accounts = Accounts::at(&kit.state().join("accounts"));
             attach(accounts.folder(), "acc-a", &[LOCAL, "d1"]);
             assert_eq!(accounts.naming(&local()), None);
-            let store = opened(&kit, &local(), accounts.attached(&local())).await;
+            let store = opened(
+                &kit,
+                &local(),
+                accounts.attached(&local(), kit.state(), kit.tasks()),
+            )
+            .await;
             assert!(matches!(store.backend(), Backend::None));
             assert_eq!(store.health(), SyncHealth::NoBackend);
         });
@@ -727,14 +958,16 @@ mod tests {
             );
             let d4 = DriveId::new("d4").unwrap();
             assert_eq!(accounts.naming(&d4), None);
-            let attached = accounts.attached(&d2).expect("acc-b attaches d2");
+            let attached = accounts
+                .attached(&d2, kit.state(), kit.tasks())
+                .expect("acc-b attaches d2");
             assert_eq!(
                 attached.host_toml,
                 accounts.folder().join("acc-b").join(HOST_TOML)
             );
-            let none = opened(&kit, &d4, accounts.attached(&d4)).await;
+            let none = opened(&kit, &d4, accounts.attached(&d4, kit.state(), kit.tasks())).await;
             assert_eq!(none.health(), SyncHealth::NoBackend);
-            let synced = opened(&kit, &d2, accounts.attached(&d2)).await;
+            let synced = opened(&kit, &d2, accounts.attached(&d2, kit.state(), kit.tasks())).await;
             match synced.backend() {
                 Backend::Cloud { origin, .. } => {
                     assert_eq!(origin.to_string(), "http://127.0.0.1:9");
@@ -788,7 +1021,12 @@ id = "keyless"
             ] {
                 let drive = DriveId::new(id).unwrap();
                 assert_eq!(accounts.naming(&drive), Some(host_toml.clone()), "{id}");
-                let store = opened(&kit, &drive, accounts.attached(&drive)).await;
+                let store = opened(
+                    &kit,
+                    &drive,
+                    accounts.attached(&drive, kit.state(), kit.tasks()),
+                )
+                .await;
                 assert_eq!(store.folder(), folder(kit.state(), &drive), "{id}");
                 if syncs {
                     assert!(matches!(store.backend(), Backend::Cloud { .. }), "{id}");

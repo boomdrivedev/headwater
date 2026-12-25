@@ -4,12 +4,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
+use headwater_core::breaking_changes::{hold_back, BreakingChange};
 use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin, Unread};
 use headwater_core::held::{tiers, Acknowledgement, Held, HeldAnswer, Word};
 use headwater_core::host_steps::{HostSteps, NamedStep, UnreadNotes};
 use headwater_core::report::{AdvisoriesStatus, AdvisoryAnswered, Answered, HeldReport, Status};
-use headwater_core::seams::{Advisories, Advisory, Listed, Listing, NotesAnswer, Severity};
+use headwater_core::seams::{
+    Advisories, Advisory, BreakingVersion, Listed, Listing, NotesAnswer, Severity, UnreadVersion,
+};
 use headwater_core::{
     derive, Identity, Level, Options, Reading, Report, RepositoryState, RunAccount, TagScheme,
 };
@@ -124,6 +127,8 @@ fn release(version: &str, prerelease: bool, notes: NotesAnswer) -> Listed {
         withdrawn: false,
         notes: Some(("fixture-notes".into(), notes)),
         upstream_facts: BTreeMap::new(),
+        breaking: vec![],
+        breaking_unread: vec![],
     }
 }
 
@@ -1267,6 +1272,8 @@ fn sluice_release(version: &str, notes: NotesAnswer) -> Listed {
         withdrawn: false,
         notes: Some(("github-release".into(), notes)),
         upstream_facts: BTreeMap::new(),
+        breaking: vec![],
+        breaking_unread: vec![],
     }
 }
 
@@ -1701,6 +1708,7 @@ fn seventeen_each_tier_says_how_it_was_scanned() {
         asked: BTreeSet::new(),
         held: account.clone(),
         acknowledgements: vec![],
+        held_back: BTreeMap::new(),
     };
     let options = Options {
         asked_at: "2026-12-08T10:00:00Z".into(),
@@ -1726,6 +1734,32 @@ fn seventeen_each_tier_says_how_it_was_scanned() {
         form["held"],
         serde_json::json!({"place": "headwater_local", "drive": "local", "store": "headwater_local", "repository": "boomdrivedev/headwater", "read": true, "written": false, "reason": "Permission denied (os error 13)"})
     );
+}
+
+/// The JSON of a tier gives its cadence as a number of seconds, in a field
+/// that names the unit, and no text of it.
+#[test]
+fn a_tiers_cadence_in_json_is_seconds() {
+    let tier_of = |config: &str| {
+        let report = derive(
+            &reading(vec![lodash()], config),
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            &RunAccount::default(),
+            &options(None),
+        );
+        serde_json::to_value(&report).unwrap()["tiers"][0].clone()
+    };
+    let favorites =
+        tier_of("[tiers.favorites]\ncadence = \"1d\"\nidentities = [\"pkg:npm/lodash\"]\n");
+    for (tier, name, seconds) in [
+        (favorites, "favorites", 86400),
+        (tier_of(""), "default", 604800),
+    ] {
+        assert_eq!(tier["name"], name);
+        assert_eq!(tier["cadence_seconds"], seconds, "{name}");
+        assert_eq!(tier.get("cadence"), None, "{name}");
+    }
 }
 
 /// A person's word `word` on lodash's `version`, given by `by` at `at`.
@@ -2034,6 +2068,8 @@ fn schemas_report(commits: [&str; 2]) -> Report {
             text("control-plane-v1.9.0 (archive sha256:dba0c4f8)"),
         )),
         upstream_facts: BTreeMap::new(),
+        breaking: vec![],
+        breaking_unread: vec![],
     };
     let mut answers = BTreeMap::new();
     answers.insert(
@@ -2181,4 +2217,400 @@ fn takes_report_a_package_no_entry_names_is_taken() {
         .find(|d| d["identity"] == "pkg:npm/lodash")
         .unwrap();
     assert_eq!(taken["ignored"], false);
+}
+
+/// The line of a breaking change as the family's notes give it.
+const RENAMED: &str = "**queue**: Rename queue.toml to sluice.toml";
+
+/// Notes whose section of breaking changes holds `line`.
+fn notes_breaking(line: &str) -> NotesAnswer {
+    text(&format!(
+        "### Breaking changes\n\n- {line}\n\n### Features\n\n- **queue**: Add a pool\n"
+    ))
+}
+
+/// The reading of a flake that pins sluice at `pin`.
+fn sluice_at(pin: &str) -> Reading {
+    let pin = Pin::Known(pin.into());
+    let declared = declared("flake.lock#/nodes/sluice", pin, "sluice", None);
+    reading(
+        vec![dependency("boomdrivedev", "sluice", vec![declared])],
+        "",
+    )
+}
+
+/// timber's one release of sluice, `version`, beside the versions that it
+/// says hold a breaking change, each with its notes, and those of which it
+/// could not read it, each with why.
+fn timbers(
+    version: &str,
+    breaking: &[(&str, NotesAnswer)],
+    unread: &[(&str, &str)],
+) -> BTreeMap<Identity, Vec<Answered>> {
+    let listed = Listed {
+        prerelease: None,
+        notes: Some(("timber".into(), naming_no_step())),
+        breaking: breaking
+            .iter()
+            .map(|(version, notes)| BreakingVersion {
+                version: version.to_string(),
+                notes: Some(notes.clone()),
+            })
+            .collect(),
+        breaking_unread: unread
+            .iter()
+            .map(|(version, reason)| UnreadVersion {
+                version: version.to_string(),
+                reason: reason.to_string(),
+            })
+            .collect(),
+        ..sluice_release(version, NotesAnswer::WroteNothing)
+    };
+    let answered = Answered {
+        lookup: "timber".into(),
+        notes_lookup: Some("timber".into()),
+        listing: Listing::Listed(vec![listed]),
+        asked_at: "2026-10-17T08:00:00Z".into(),
+        held: None,
+    };
+    [(Identity::github("boomdrivedev", "sluice"), vec![answered])].into()
+}
+
+/// The report of `reading`, from `answers` as a run hands them on.
+fn run_of(
+    reading: &Reading,
+    mut answers: BTreeMap<Identity, Vec<Answered>>,
+    notes: Option<usize>,
+) -> headwater_core::report::DependencyReport {
+    let held_back = hold_back(reading, &mut answers);
+    let run = RunAccount {
+        held_back,
+        ..RunAccount::default()
+    };
+    let report = derive(reading, &answers, &BTreeMap::new(), &run, &options(notes));
+    find(&report, "pkg:github/boomdrivedev/sluice").clone()
+}
+
+/// The one release newer than sluice's pin at `pin`, where timber lists
+/// `version`, and each of `breaking` holds a breaking change.
+fn newer_sluice(
+    pin: &str,
+    version: &str,
+    breaking: &[(&str, NotesAnswer)],
+) -> headwater_core::report::ReleaseReport {
+    let sluice = run_of(&sluice_at(pin), timbers(version, breaking, &[]), None);
+    let [release] = sluice.newer.as_deref().unwrap() else {
+        panic!("{:?}", sluice.newer)
+    };
+    release.clone()
+}
+
+/// The breaking change of `version`, with its lines.
+fn change(version: &str, lines: &[&str]) -> BreakingChange {
+    BreakingChange {
+        version: version.into(),
+        lookup: "timber".into(),
+        lines: lines.iter().map(|l| l.to_string()).collect(),
+        unread: None,
+    }
+}
+
+#[test]
+fn breaking_report_under_a_minor_number() {
+    let release = newer_sluice("0.97.2", "0.98.0", &[("0.98.0", notes_breaking(RENAMED))]);
+    assert_eq!(release.level, Level::Major);
+    assert_eq!(release.facts["level"], "major");
+    assert_eq!(release.breaking_changes, [change("0.98.0", &[RENAMED])]);
+}
+
+#[test]
+fn breaking_report_in_a_version_between() {
+    let release = newer_sluice("0.97.2", "0.97.6", &[("0.97.5", notes_breaking(RENAMED))]);
+    assert_eq!(release.level, Level::Major);
+    assert_eq!(release.breaking_changes, [change("0.97.5", &[RENAMED])]);
+}
+
+#[test]
+fn breaking_report_the_pin_is_past() {
+    let release = newer_sluice("0.97.5", "0.97.6", &[("0.97.5", notes_breaking(RENAMED))]);
+    assert_eq!(release.level, Level::Patch);
+    assert_eq!(release.breaking_changes, []);
+}
+
+#[test]
+fn breaking_report_no_version_says() {
+    let release = newer_sluice("0.97.2", "0.98.0", &[]);
+    assert_eq!(release.level, Level::Minor);
+    let json = serde_json::to_value(&release).unwrap();
+    assert_eq!(json["breaking_changes"], serde_json::json!([]));
+}
+
+#[test]
+fn breaking_report_a_major_number_with_no_break() {
+    assert_eq!(newer_sluice("1.4.2", "2.0.0", &[]).level, Level::Major);
+}
+
+#[test]
+fn breaking_report_a_prerelease() {
+    let release = newer_sluice(
+        "0.98.0-pre.1",
+        "0.98.0-pre.2",
+        &[("0.98.0-pre.2", notes_breaking(RENAMED))],
+    );
+    assert_eq!((release.level, release.prerelease), (Level::Major, true));
+}
+
+/// Each version since the pin, oldest first whatever the order given, and
+/// apart from the release's facts.
+#[test]
+fn breaking_report_two_since_the_pin() {
+    let dropped = "**cli**: Drop --all";
+    let release = newer_sluice(
+        "0.97.2",
+        "0.98.0",
+        &[
+            ("0.98.0", notes_breaking(dropped)),
+            ("0.90.0", notes_breaking("**cli**: Drop --none")),
+            ("0.97.5", notes_breaking(RENAMED)),
+        ],
+    );
+    assert_eq!(
+        release.breaking_changes,
+        [change("0.97.5", &[RENAMED]), change("0.98.0", &[dropped])]
+    );
+    let facts = serde_json::to_string(&(&release.facts, &release.upstream_facts)).unwrap();
+    assert!(!facts.contains("queue.toml"), "{facts}");
+}
+
+#[test]
+fn breaking_report_a_portion_never_hides_a_line() {
+    let long = text(&format!(
+        "{}### Breaking changes\n\n- {RENAMED}\n",
+        "a line of prose\n".repeat(100)
+    ));
+    let mut answers = timbers("0.98.0", &[("0.98.0", long.clone())], &[]);
+    let answered = &mut answers.values_mut().next().unwrap()[0];
+    let Listing::Listed(listed) = &mut answered.listing else {
+        panic!("not listed")
+    };
+    listed[0].notes = Some(("timber".into(), long));
+    let sluice = run_of(&sluice_at("0.97.2"), answers, Some(1000));
+    let release = &sluice.newer.unwrap()[0];
+    assert_eq!(release.notes[0].whole, Some(false));
+    assert_eq!(release.breaking_changes, [change("0.98.0", &[RENAMED])]);
+}
+
+#[test]
+fn breaking_report_notes_unread() {
+    let why = "no checkout on this host has named boomdrivedev/sluice";
+    let unread = NotesAnswer::Unread(why.into());
+    let release = newer_sluice("0.97.2", "0.98.0", &[("0.97.5", unread)]);
+    assert_eq!(release.level, Level::Major);
+    let unread = BreakingChange {
+        unread: Some(why.into()),
+        ..change("0.97.5", &[])
+    };
+    assert_eq!(release.breaking_changes, [unread]);
+}
+
+#[test]
+fn breaking_report_notes_that_name_none() {
+    for notes in [
+        text("### Features\n\n- A pool\n"),
+        NotesAnswer::WroteNothing,
+    ] {
+        let release = newer_sluice("0.97.2", "0.98.0", &[("0.98.0", notes)]);
+        assert_eq!(release.level, Level::Major);
+        assert_eq!(release.breaking_changes, [change("0.98.0", &[])]);
+    }
+}
+
+/// Why sluice at 0.97.2 is unread where timber lists 0.98.0 and could not
+/// read `unread`.
+fn unread_sluice(unread: &[(&str, &str)]) -> String {
+    let answers = timbers("0.98.0", &[], unread);
+    let sluice = run_of(&sluice_at("0.97.2"), answers, None);
+    assert_eq!(sluice.newer, None);
+    let Status::Unread { reason } = sluice.status else {
+        panic!("{:?}", sluice.status)
+    };
+    reason
+}
+
+#[test]
+fn breaking_unread_between_leaves_the_package_unread() {
+    assert_eq!(
+        unread_sluice(&[("0.97.5", "the store did not answer")]),
+        "timber: 0.98.0 is not offered: timber could not say whether 0.97.5 holds a breaking \
+         change: the store did not answer. You can also read what changed and move the pin by hand"
+    );
+}
+
+/// One lost version at or before the pin, or after the release, holds
+/// nothing back.
+#[test]
+fn breaking_unread_outside_the_span_changes_nothing() {
+    let lost = "the store did not answer";
+    let unread = [("0.90.0", lost), ("0.97.2", lost), ("0.99.0", lost)];
+    let sluice = run_of(&sluice_at("0.97.2"), timbers("0.98.0", &[], &unread), None);
+    assert_eq!(sluice.status, Status::Read);
+    assert_eq!(sluice.newer.unwrap()[0].level, Level::Minor);
+}
+
+/// Reasons that differ in the version alone are given once; another is
+/// given beside them.
+#[test]
+fn breaking_unread_gives_one_reason_for_many_versions() {
+    let no_checkout = |v: &str| format!("the index of {v}: no checkout has named it");
+    let why = unread_sluice(&[
+        ("0.98.0", &no_checkout("0.98.0")),
+        ("0.97.6", "the store did not answer"),
+        ("0.97.5", &no_checkout("0.97.5")),
+    ]);
+    assert!(why.contains("0.97.5, 0.97.6 and 0.98.0 hold a"), "{why}");
+    assert_eq!(why.matches("no checkout has named it").count(), 1, "{why}");
+    assert_eq!(why.matches("the store did not answer").count(), 1, "{why}");
+}
+
+fn a_version() -> impl Strategy<Value = (u64, u64, u64)> {
+    (0u64..3, 0u64..4, 0u64..4)
+}
+
+proptest! {
+    /// Whatever the pin, the release and the versions said to hold a
+    /// breaking change, the level is major where one of them is after the
+    /// pin and up to the release, and the version rules' own otherwise.
+    #[test]
+    fn breaking_report_level_is_major_or_the_rules(
+        pin in a_version(),
+        release in a_version(),
+        breaking in proptest::collection::vec(a_version(), 0..5),
+    ) {
+        prop_assume!(release > pin);
+        let spelled = |(major, minor, patch): (u64, u64, u64)| format!("{major}.{minor}.{patch}");
+        let named: Vec<String> = breaking.iter().map(|b| spelled(*b)).collect();
+        let said: Vec<(&str, NotesAnswer)> = named
+            .iter()
+            .map(|v| (v.as_str(), NotesAnswer::WroteNothing))
+            .collect();
+        let given = newer_sluice(&spelled(pin), &spelled(release), &said);
+        let reading = sluice_at(&spelled(pin));
+        let rules = reading.rules(&reading.deps.dependencies[0]);
+        let expected = if breaking.iter().any(|b| *b > pin && *b <= release) {
+            Level::Major
+        } else {
+            rules.level(&spelled(pin), &spelled(release), false)
+        };
+        prop_assert_eq!(given.level, expected);
+    }
+}
+
+/// Why timber could not read a version, in the cases below.
+const LOST: &str = "the store did not answer";
+
+/// sluice at 0.97.2, where timber lists 0.98.0, says that `breaking` hold a
+/// breaking change, and could not read 0.97.5.
+fn held_back_sluice(breaking: &[(&str, NotesAnswer)]) -> headwater_core::report::DependencyReport {
+    let answers = timbers("0.98.0", breaking, &[("0.97.5", LOST)]);
+    run_of(&sluice_at("0.97.2"), answers, None)
+}
+
+/// A version between that could not be read: the release stands apart from
+/// the newer ones, at level undecided, with the version and why.
+#[test]
+fn held_back_report_gives_the_release_apart() {
+    let sluice = held_back_sluice(&[]);
+    assert!(matches!(sluice.status, Status::Unread { .. }));
+    assert_eq!(sluice.newer, None);
+    let json = serde_json::to_value(&sluice).unwrap();
+    let held = &json["held_back"];
+    assert_eq!(held["release"]["version"], "0.98.0");
+    assert_eq!(held["release"]["level"], "undecided");
+    assert_eq!(held["release"]["facts"]["level"], "undecided");
+    assert_eq!(held["lookup"], "timber");
+    assert_eq!(
+        held["unread"],
+        serde_json::json!([{"version": "0.97.5", "reason": LOST}])
+    );
+    assert_eq!(held["first_unread_at"], "2026-10-17T08:00:00Z");
+}
+
+/// Another version is known to break something: the level stays undecided,
+/// and the change is given.
+#[test]
+fn held_back_report_is_undecided_beside_a_known_break() {
+    let held = held_back_sluice(&[("0.97.6", notes_breaking(RENAMED))])
+        .held_back
+        .unwrap();
+    assert_eq!(held.release.level, Level::Undecided);
+    assert_eq!(held.release.facts["level"], "undecided");
+    assert_eq!(
+        held.release.breaking_changes,
+        [change("0.97.6", &[RENAMED])]
+    );
+}
+
+/// The last answer gave 0.98.0 as a minor, and timber cannot read of it
+/// now: it stands among the newer ones alone.
+#[test]
+fn held_back_report_none_where_the_last_answer_gave_it() {
+    let reading = sluice_at("0.97.2");
+    let mut answers = timbers("0.98.0", &[], &[("0.98.0", LOST)]);
+    let answered = &mut answers.values_mut().next().unwrap()[0];
+    answered.held = Some(HeldAnswer {
+        asked_at: "2026-10-17T07:00:00Z".into(),
+        pin: Some("0.97.2".into()),
+        notes_lookup: Some("timber".into()),
+        releases: vec![sluice_release("0.98.0", NotesAnswer::WroteNothing)],
+    });
+    let sluice = run_of(&reading, answers, None);
+    assert!(matches!(sluice.status, Status::Unread { .. }));
+    assert_eq!(sluice.newer.unwrap()[0].level, Level::Minor);
+    assert_eq!(sluice.held_back, None);
+}
+
+#[test]
+fn held_back_report_none_where_every_version_is_read() {
+    let sluice = run_of(&sluice_at("0.97.2"), timbers("0.98.0", &[], &[]), None);
+    let json = serde_json::to_value(&sluice).unwrap();
+    assert_eq!(json.get("held_back"), Some(&serde_json::Value::Null));
+}
+
+/// A person dismissed 0.98.0: the package is unread with the reason, and
+/// the release is left out as any other dismissed one, unless the report
+/// disregards every acknowledgement.
+#[test]
+fn held_back_report_none_for_a_dismissed_release() {
+    let reading = sluice_at("0.97.2");
+    let mut answers = timbers("0.98.0", &[], &[("0.97.5", LOST)]);
+    let dismissal = Acknowledgement {
+        identity: "pkg:github/boomdrivedev/sluice".into(),
+        ..ack("0.98.0", Word::Dismissed, "Ada", "2026-10-17T07:00:00Z")
+    };
+    let run = RunAccount {
+        held_back: hold_back(&reading, &mut answers),
+        acknowledgements: vec![dismissal],
+        ..RunAccount::default()
+    };
+    for (disregard, left_out) in [(false, 1), (true, 0)] {
+        let options = Options {
+            disregard_acknowledgements: disregard,
+            ..options(None)
+        };
+        let report = derive(&reading, &answers, &BTreeMap::new(), &run, &options);
+        let sluice = find(&report, "pkg:github/boomdrivedev/sluice");
+        assert!(matches!(sluice.status, Status::Unread { .. }));
+        assert_eq!(sluice.held_back.is_none(), !disregard);
+        assert_eq!(sluice.left_out_by_acknowledgements, left_out);
+    }
+}
+
+#[test]
+fn held_back_report_none_for_a_prerelease_not_asked_for() {
+    let listed = || timbers("0.98.0-pre.1", &[], &[("0.98.0-pre.1", LOST)]);
+    let sluice = run_of(&sluice_at("0.97.2"), listed(), None);
+    assert_eq!(sluice.held_back, None);
+    assert_eq!(sluice.prereleases_left_out, 1);
+    let asked = run_of(&sluice_at("0.98.0-pre.0"), listed(), None);
+    assert!(asked.held_back.unwrap().release.prerelease);
 }

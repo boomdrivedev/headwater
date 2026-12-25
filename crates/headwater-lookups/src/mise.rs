@@ -104,6 +104,8 @@ impl<R: Run> Mise<'_, R> {
                         withdrawn: false,
                         notes: None,
                         upstream_facts: Default::default(),
+                        breaking: vec![],
+                        breaking_unread: vec![],
                     })
                 })
                 .collect(),

@@ -3,26 +3,26 @@
 # with its own repository in place of `<repository>`. To send a major to an
 # agent's kind in place of a person, it changes `release-to-a-person`'s
 # `person` to a `kind` and a `repository`.
+#
+# Each condition is under `match`, a fact as the key and its test as the
+# value, and every key of one table must hold. A policy that writes `when`
+# is refused, so a drive that copied the older rules copies these again once
+# its millpond reads `match`.
 
 # A patch or a minor that an advisory names launches the bump at once. The
 # words left out are each word that a capture gives where no advisory names
 # the release.
 [[rules]]
 name = "release-advisory-bump"
-when = { all = [
-  { fact = "source", is = "release" },
-  { fact = "advisories", exists = true },
-  { not = { fact = "advisories", in = [
-    "none",
-    "unread",
-    "known to no lookup",
-    "pin unknown",
-  ] } },
-  { fact = "level", in = [
-    "patch",
-    "minor",
-  ] },
-] }
+match = { source = "release", level = [
+  "patch",
+  "minor",
+], advisories = { exists = true }, not = { advisories = [
+  "none",
+  "unread",
+  "known to no lookup",
+  "pin unknown",
+] } }
 kind = "headwater/bump"
 repository = "<repository>"
 priority = "high"
@@ -30,16 +30,12 @@ priority = "high"
 # Any other release that an advisory names goes to a person at once.
 [[rules]]
 name = "release-advisory"
-when = { all = [
-  { fact = "source", is = "release" },
-  { fact = "advisories", exists = true },
-  { not = { fact = "advisories", in = [
-    "none",
-    "unread",
-    "known to no lookup",
-    "pin unknown",
-  ] } },
-] }
+match = { source = "release", advisories = { exists = true }, not = { advisories = [
+  "none",
+  "unread",
+  "known to no lookup",
+  "pin unknown",
+] } }
 person = "a release that an advisory names, past a minor"
 priority = "high"
 
@@ -50,27 +46,14 @@ priority = "high"
 # in each one that the capture's `offered_to` names.
 [[rules]]
 name = "release-channel-bump"
-when = { all = [
-  { fact = "source", is = "release" },
-  { fact = "level", in = [
-    "patch",
-    "minor",
-  ] },
-  { fact = "lookup", is = "timber" },
-] }
+match = { source = "release", level = ["patch", "minor"], lookup = "timber" }
 kind = "headwater/bump"
 priority = "normal"
 
 # Any other patch or minor launches the bump, its items gathered once a day.
 [[rules]]
 name = "release-bump"
-when = { all = [
-  { fact = "source", is = "release" },
-  { fact = "level", in = [
-    "patch",
-    "minor",
-  ] },
-] }
+match = { source = "release", level = ["patch", "minor"] }
 kind = "headwater/bump"
 repository = "<repository>"
 priority = "low"
@@ -79,6 +62,6 @@ window = "0 6 * * *"
 # A major, a prerelease or an undecided release goes to a person.
 [[rules]]
 name = "release-to-a-person"
-when = { fact = "source", is = "release" }
+match = { source = "release" }
 person = "a major, a prerelease or an undecided release"
 priority = "normal"

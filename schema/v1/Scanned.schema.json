@@ -30,7 +30,7 @@
       "type": "boolean"
     },
     "headwater": {
-      "description": "The revision of headwater that made the findings: the commit that its binary names.",
+      "description": "The tree of the headwater that made the findings: the tree id that its program names.",
       "type": "string",
       "minLength": 1
     },

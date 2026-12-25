@@ -1,0 +1,33 @@
+$schema: 'https://moonrepo.dev/schemas/project.json'
+
+language: 'rust'
+dependsOn: [core, lookups, store, plugin-boomdrive]
+
+tasks:
+  format:
+    command: 'cargo fmt -p headwater-command --check'
+    inputs: ['/crates/headwater-command/**/*', '/crates/headwater-core/**/*', '/crates/headwater-lookups/**/*', '/crates/headwater-store/**/*', '/schema/**/*', '/plugins/boomdrive/**/*', '/Cargo.toml', '/rust-toolchain.toml', '/.prototools']
+    tags: [check-fast, check-static]
+    options: {runFromWorkspaceRoot: true}
+  lint:
+    command: 'cargo clippy -p headwater-command --all-targets -- -D warnings'
+    inputs: ['/crates/headwater-command/**/*', '/crates/headwater-core/**/*', '/crates/headwater-lookups/**/*', '/crates/headwater-store/**/*', '/schema/**/*', '/plugins/boomdrive/**/*', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.prototools', '/devenv.nix', '/devenv.lock']
+    tags: [check-fast, check-static]
+    options: {runFromWorkspaceRoot: true}
+  # A script, since moon passes a script no argument after `--`: it always runs
+  # the whole suite.
+  test:
+    script: 'cargo test -p headwater-command'
+    inputs: ['/crates/headwater-command/**/*', '/crates/headwater-core/**/*', '/crates/headwater-lookups/**/*', '/crates/headwater-store/**/*', '/schema/**/*', '/plugins/boomdrive/**/*', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.prototools', '/devenv.nix', '/devenv.lock']
+    tags: [check-fast]
+    options: {runFromWorkspaceRoot: true}
+  # The program that the tests start, which cargo builds for the whole suite and
+  # not for a run narrowed to one of its files. In no layer.
+  examples:
+    command: 'cargo build -p headwater-command --examples'
+    options: {runFromWorkspaceRoot: true, cache: false, runInCI: false}
+  # Some of the tests, named after `--`. No gate runs it.
+  test-files:
+    command: 'cargo test -p headwater-command'
+    deps: ['~:examples']
+    options: {runFromWorkspaceRoot: true, cache: false, runInCI: false}

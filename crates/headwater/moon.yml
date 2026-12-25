@@ -1,27 +1,57 @@
 $schema: 'https://moonrepo.dev/schemas/project.json'
 
 language: 'rust'
-dependsOn: [core, lookups, store, plugin-boomdrive]
+dependsOn: [command]
 
 tasks:
   format:
     command: 'cargo fmt -p headwater --check'
-    inputs: ['/crates/headwater/**/*', '/crates/headwater-core/**/*', '/crates/headwater-lookups/**/*', '/crates/headwater-store/**/*', '/schema/**/*', '/plugins/boomdrive/**/*', '/Cargo.toml', '/rust-toolchain.toml', '/.prototools']
+    inputs: ['/crates/headwater/**/*', '!/crates/headwater/dist/**/*', '/crates/headwater-command/**/*', '/crates/headwater-core/**/*', '/crates/headwater-lookups/**/*', '/crates/headwater-store/**/*', '/schema/**/*', '/plugins/boomdrive/**/*', '/Cargo.toml', '/rust-toolchain.toml', '/.prototools']
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
   lint:
     command: 'cargo clippy -p headwater --all-targets -- -D warnings'
-    inputs: ['/crates/headwater/**/*', '/crates/headwater-core/**/*', '/crates/headwater-lookups/**/*', '/crates/headwater-store/**/*', '/schema/**/*', '/plugins/boomdrive/**/*', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.prototools', '/devenv.nix', '/devenv.lock']
+    inputs: ['/crates/headwater/**/*', '!/crates/headwater/dist/**/*', '/crates/headwater-command/**/*', '/crates/headwater-core/**/*', '/crates/headwater-lookups/**/*', '/crates/headwater-store/**/*', '/schema/**/*', '/plugins/boomdrive/**/*', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.prototools', '/devenv.nix', '/devenv.lock']
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
   # A script, since moon passes a script no argument after `--`: it always runs
   # the whole suite.
   test:
     script: 'cargo test -p headwater'
-    inputs: ['/crates/headwater/**/*', '/crates/headwater-core/**/*', '/crates/headwater-lookups/**/*', '/crates/headwater-store/**/*', '/schema/**/*', '/plugins/boomdrive/**/*', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.prototools', '/devenv.nix', '/devenv.lock']
+    inputs: ['/crates/headwater/**/*', '!/crates/headwater/dist/**/*', '/crates/headwater-command/**/*', '/crates/headwater-core/**/*', '/crates/headwater-lookups/**/*', '/crates/headwater-store/**/*', '/schema/**/*', '/plugins/boomdrive/**/*', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.prototools', '/devenv.nix', '/devenv.lock']
     tags: [check-fast]
     options: {runFromWorkspaceRoot: true}
   # Some of the tests, named after `--`. No gate runs it.
   test-files:
     command: 'cargo test -p headwater'
     options: {runFromWorkspaceRoot: true, cache: false, runInCI: false}
+  # Each case runs a copy of dist.sh with stand-ins for the tools it calls.
+  dist-cases:
+    command: 'sh crates/headwater/check-dist-cases.sh'
+    inputs: ['dist.sh', 'check-dist-cases.sh', 'dist-cases/**/*', '/devenv.nix', '/devenv.lock']
+    tags: [check-fast]
+    options: {runFromWorkspaceRoot: true}
+  # No layer: every branch's gate requires each by name and sends it to the pool
+  # on its own system, and dist.sh refuses any other host. The inputs are the
+  # paths of headwater's component in .config/timber.toml, all of them, so each
+  # version's archives are built from its own files and name its own tree: the
+  # flake's two as well, which cargo does not read, but whose change makes a
+  # version.
+  dist-x86_64-linux:
+    command: 'sh crates/headwater/dist.sh x86_64-linux'
+    inputs: &dist ['/crates/**/*', '!/crates/headwater/dist/**/*', '/plugins/**/*', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.prototools', '/flake.nix', '/flake.lock']
+    outputs: ['dist/headwater-x86_64-linux.tar.gz']
+    env: {CARGO_TARGET_DIR: 'target/dist'}
+    options: {runFromWorkspaceRoot: true}
+  dist-aarch64-linux:
+    command: 'sh crates/headwater/dist.sh aarch64-linux'
+    inputs: *dist
+    outputs: ['dist/headwater-aarch64-linux.tar.gz']
+    env: {CARGO_TARGET_DIR: 'target/dist'}
+    options: {runFromWorkspaceRoot: true}
+  dist-aarch64-darwin:
+    command: 'sh crates/headwater/dist.sh aarch64-darwin'
+    inputs: *dist
+    outputs: ['dist/headwater-aarch64-darwin.tar.gz']
+    env: {CARGO_TARGET_DIR: 'target/dist'}
+    options: {runFromWorkspaceRoot: true}

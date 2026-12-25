@@ -1,0 +1,1 @@
+refused: .config/headwater.toml: [tiers.slow] cadence: `1d12h` has more than one part: write `36h`

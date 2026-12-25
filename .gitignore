@@ -11,3 +11,4 @@ devenv.local.nix
 /site/.astro/
 /site/headwater-site.tar.gz
 /target/
+/crates/headwater/dist/

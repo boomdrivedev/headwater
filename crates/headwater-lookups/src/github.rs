@@ -248,6 +248,8 @@ fn read_page(paging: &mut Paging, response: &Value, alias: usize) {
             withdrawn: false,
             notes: Some((NOTES.to_string(), notes)),
             upstream_facts: Default::default(),
+            breaking: vec![],
+            breaking_unread: vec![],
         });
     }
     paging.pages += 1;

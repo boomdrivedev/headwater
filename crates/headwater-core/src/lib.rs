@@ -11,6 +11,7 @@
 //! `.config/headwater.toml`, binds tiers and lookups.
 
 pub mod actions;
+pub mod breaking_changes;
 pub mod cargo;
 pub mod check;
 pub mod config;

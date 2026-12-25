@@ -118,6 +118,8 @@ impl<R: Run> Go<'_, R> {
                     notes: None,
                     upstream_facts: Default::default(),
                     tag,
+                    breaking: vec![],
+                    breaking_unread: vec![],
                 })
             })
             .collect();

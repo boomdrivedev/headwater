@@ -85,15 +85,22 @@ rule alone.
 ### Requirement: Every capture of headwater's matches one rule
 
 For every level a capture can hold, `patch`, `minor`, `major`,
-`prerelease` or `undecided`, every form of its advisories, a list,
-`none`, `unread`, `known to no lookup` or `pin unknown`, and a lookup that is timber or another, one of the
-plugin's rules SHALL match, as one test over every such case shows
+`prerelease` or `undecided`, every form of its advisories, a list or each
+word that headwater gives where no advisory names the release, and a
+lookup that is timber or another, one of the plugin's rules SHALL match,
+as one test over every such case shows. The test SHALL take the words
+from the code that gives them
 (`a-rule-over-every-input-is-one-property-test`).
 
 #### Scenario: Every level and every advisories form
 
 - **WHEN** a capture of source `release` holds each level with each form of advisories, from timber and from npm
 - **THEN** a rule matches each one, and the rule that matches first launches `headwater/bump` only for a patch or a minor
+
+#### Scenario: A new word
+
+- **WHEN** headwater gives a new word where no advisory names a release, and the rules do not leave it out
+- **THEN** the test fails until they do
 
 ### Requirement: A patch or a minor from a timber channel starts its bump at once
 
@@ -117,3 +124,19 @@ each repository its capture is offered to
 
 - **WHEN** a capture of source `release` holds the level `patch`, the advisories `["GHSA-35jh-r3h4-6jhm"]` and the lookup `timber`
 - **THEN** the rule that matches first is `release-advisory-bump`
+
+### Requirement: Each rule's condition is under match
+
+Each rule of the plugin SHALL hold its condition under the key `match`,
+in the one form that weir's reader takes, and no rule SHALL hold `when`
+(`every-condition-is-a-match-in-one-form`).
+
+#### Scenario: The keys of each rule
+
+- **WHEN** `plugins/boomdrive/rules.toml` is read as TOML
+- **THEN** each of its five rules holds a table under `match`, and none holds a key `when`
+
+#### Scenario: Several facts in one table
+
+- **WHEN** `release-channel-bump` holds `match = { source = "release", level = ["patch", "minor"], lookup = "timber" }`, and a capture of source `release` holds the level `minor` and the lookup `npm`
+- **THEN** the rule does not match it
