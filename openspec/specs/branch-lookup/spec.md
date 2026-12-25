@@ -70,7 +70,7 @@ each identity whose dependency channel is a branch: the branch's head.
 Its version and its tag SHALL be the head's commit in full, its date the
 commit's committer date, and its link the commit's page on GitHub. It
 SHALL never be marked a prerelease or withdrawn
-(`headwater-offers-and-moves-a-pin-only-to-its-channels-head`).
+(`dependency-channels-are-named-in-headwater-and-checked-in-the-merge-gate`).
 
 #### Scenario: The head of stable as a release
 
