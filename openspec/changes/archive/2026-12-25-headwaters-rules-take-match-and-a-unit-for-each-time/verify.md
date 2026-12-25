@@ -3,8 +3,58 @@
 The report on this change as the branch
 `change/headwaters-rules-take-match-and-a-unit-for-each-time` holds it at
 2364fa8f, cut from `bolt/headwaters-rules-have-their-lasting-form`. The
-checks pass, every task is done, the change validates strictly, and each
-requirement and scenario of its six specs is met. The change holds.
+checks pass, every task is done and the change validates strictly. A later
+reading of what changed since 48eb0f70 found two points open, so the change
+does not hold yet, though it is archived.
+
+## What is open
+
+1. **A binding that is a link to nothing is read as missing.** `bump::read`
+   (`plugins/boomdrive/src/bump.rs`) takes `NotFound` as no binding, and a
+   link to nothing gives `NotFound`, for `.config/headwater.toml` and for
+   `.config` itself. The bump goes on with no channel. A file with no rights,
+   a folder and a link to itself are refused.
+2. **A declaration that the new requirement names is passed over, and the
+   bump says nothing of it.** Each was run through `bump::read`:
+   - A whole file with no rights, a folder in its place or a link to nothing,
+     for `mise.toml` and `package.json`. `Files::text` gives none, so the file
+     is not even listed as unread.
+   - An address that names the repository: `"f": "github:acme/forge#v1"`
+     beside a lockfile that does not parse. The unread entry carries no
+     address.
+   - An entry of the dependency's name: `react` at
+     `https://registry.npmjs.org/react/-/react-18.0.0.tgz`, and `requests` at
+     `https://example.com/a/requests-2.whl`, since any two segments of a path
+     are taken for a repository; `foo__bar` for `pkg:pypi/foo-bar`; and
+     `requests[socks]` in a `requirements.txt` beside a lock that does not
+     parse, whose place is a line and gives no name.
+   - A watch-list entry with a mistyped key, whose `purl` names the dependency
+     and whose `name` is another.
+
+## What that reading found beside them
+
+- **Each repository's main.** `bump::read` ran over a copy of 22, with each
+  dependency declared. 21 refuse nothing. One refuses 33 of its 56, each for a
+  `package.json` of its product that declares the package at `catalog:`, which
+  truly pins it. No broken file, template or fixture stops a bump. The script
+  moved none of the 33 before either, by the code: their readable pins lie in
+  nested folders, and the move runs at the root. But exit 1 let an agent move
+  them by hand, and exit 2 sends the whole bump to ops, with every other
+  dependency that the day's bump gathers.
+- **Other names.** An aliased npm package, a Cargo dependency with `package =`
+  and a flake input of another name whose address names no repository are left
+  behind in silence where they are unread, as on main. The requirement does
+  not name these. The first two are read where their lock parses. A Python
+  name with extras in a `pyproject.toml` is refused.
+- **`moment`.** It takes a fraction of a second, `z` in lower case and a leap
+  second at a month's end, and takes a number with a fraction and a number as
+  text for none. A head with a fraction and its move in whole seconds are two
+  moves. timber's plan gives whole seconds in both, `YYYY-MM-DDTHH:MM:SSZ`, and
+  one form in one answer, so that does not come about.
+- **Writes.** The one commit outside the tests takes its event from `input`.
+- **The texts.** The requirements on a write and on a moment, and D6 of record
+  0025, say what the code does. The two on a bump, and record 0031, say more
+  than it does, by the two points above.
 
 ## The checks
 
@@ -108,7 +158,7 @@ That the binding is read after the base's revision is taken in was read in
 ## The points that a second reading found
 
 That reading, of 71f53373, found three points and timber's moments as text.
-Each is met at 2364fa8f:
+Each is met at 2364fa8f, but for what is open above:
 
 | point | what meets it |
 |---|---|
