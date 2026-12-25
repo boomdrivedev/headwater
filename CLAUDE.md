@@ -49,10 +49,13 @@ v0.66.1 or later (record 0026). A bump in conflict is made again by its own
 script: it merges the revision that `FLUME_CONFLICT_REVISION` names, with the
 base's copy of each file that its moves changed, and moves each dependency
 again, and it leaves any other conflict to the agent of `fix`, at exit 5
-(record 0027). The
+(record 0027). A bump is refused whole, at exit 2, where the binding or a
+declaration that may be one of a dependency it moves cannot be read
+(record 0031). The
 timber lookup asks the host's timber its question `versions`, on its
 socket, about the checkout's drive, and reads an error of timber's in the
-tools' one form and in timber's form of before (record 0025). timber says of each
+tools' one form and in timber's form of before, and the moment of a move as
+text in UTC and as a number of seconds (record 0025). timber says of each
 version whether it holds a breaking change, and one after the pin, up to
 the release, makes the release a major one, for the report, the store's
 event and the capture alike (`breaking_changes.rs` in the core); one of
