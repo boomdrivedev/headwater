@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 75,
+  "branch": "bolt/headwater-moves-a-pin-to-a-file-of-a-release",
+  "head": "6c8d43961385e93fa14418c53eab18364665f4d6",
+  "from": {
+    "agent": "change/headwater-reads-a-tools-file-by-its-address",
+    "worktree": "change/headwater-reads-a-tools-file-by-its-address",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/change--headwater-reads-a-tools-file-by-its-address",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-25T12:59:23Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "5966844916f1db7c262e9f146b901e29ece958b3",
+    "on": "09d07ba3a96555aeac833a586b49b22f16e839b6",
+    "submissions": [
+      75
+    ]
+  },
+  "result": "passed",
+  "landed_as": "b42927cf544837416fa98133b36ae65e48aff664",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 125000,
+  "span": "00-f2d558ab08246ec1378a33993d5cf43d-83f2080169d0b18a-01"
+}

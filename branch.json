@@ -1,0 +1,32 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/headwater-moves-a-pin-to-a-file-of-a-release",
+  "log": "sluice/log@1",
+  "base": "cdfc060b81534de17aa1da2f0fe567b59d903e65",
+  "verified": true,
+  "covered_by": {
+    "at": "cdfc060b81534de17aa1da2f0fe567b59d903e65",
+    "result": "passed",
+    "ran": 15,
+    "replayed": 17
+  },
+  "window": 4,
+  "next_place": 7,
+  "next_candidate": 3,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "cdfc060b81534de17aa1da2f0fe567b59d903e65",
+  "made_from": "main",
+  "kept": "2026-12-25T17:25:45Z",
+  "pool_starts": {
+    "forge": [
+      3,
+      6,
+      4,
+      4
+    ]
+  }
+}

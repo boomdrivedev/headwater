@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 79,
+  "branch": "bolt/headwater-moves-a-pin-to-a-file-of-a-release",
+  "head": "686cadb120b7d929d6cb3abb98c3f1660cbf8c04",
+  "from": {
+    "agent": "main",
+    "worktree": "main",
+    "head": "main",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-25T17:19:03Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "7de4f0dcdab571d8b7768a2971f291218c968a28",
+    "on": "b42927cf544837416fa98133b36ae65e48aff664",
+    "submissions": [
+      79
+    ]
+  },
+  "result": "passed",
+  "landed_as": "cdfc060b81534de17aa1da2f0fe567b59d903e65",
+  "under_test_ms": 383000,
+  "span": "00-7fa8282b123f606a352304d7eae94d15-80fbbe6c63452734-01"
+}
