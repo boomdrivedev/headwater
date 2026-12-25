@@ -621,6 +621,20 @@ React alone.
 Where timber or the branch cannot be asked, a dependency that is not at the
 version named is not moved. The bump says why and exits 1.
 
+A bump goes by `.config/headwater.toml`, which names the channel that a
+dependency follows, and by each place that declares the dependency. Where it
+cannot read one of them, it moves nothing, asks nothing and exits 2. Say the
+file gives a tier the cadence `30m`:
+
+```text
+refused .config/headwater.toml: [tiers.favorites] cadence: `30m` is under the least time, `1h`: write `1h` or more
+headwater bump: 0 moved, 0 met, 0 not moved, 0 with a step by hand
+```
+
+It does the same where a `mise.toml` that does not parse may pin forge too, or
+where an entry named `react` in one `package.json` cannot be read. A file that
+cannot declare the dependency stops nothing.
+
 Two bumps can change the same lines. Say acme/infra pins forge at 1.4.0 and
 anvil at 2.0.0 in one `flake.nix` and one `flake.lock`, and both publish at
 one moment. The bump of anvil to 2.1.0 lands first, and the bump of forge
