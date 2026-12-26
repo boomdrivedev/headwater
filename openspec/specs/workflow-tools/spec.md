@@ -100,18 +100,19 @@ the family's
 - **WHEN** sluice gates a candidate onto main or onto a bolt
 - **THEN** each of the three tasks runs in a job of `sluice.yml` on its own system's runner, the job's push step puts the archive's cache entry in timber's store, and `macos-arm64` runs none of them
 
-### Requirement: The flake's package builds in main's gate on a host
+### Requirement: The flake's package builds by hand on a host
 
 The task `nix:build` SHALL build the flake's package `.#default` and
 fail where its `headwater --version` does not name the tree of the commit
-that the gate's checkout is at. It SHALL be in no layer, and main's gate SHALL
-require it by name on main's system, `macos-arm64`, which deneb's
-signer claims, where Nix is. It SHALL never replay a cached run.
+that the checkout is at. It SHALL be in no layer, and no gate SHALL
+require it: it runs by hand, on a host with Nix
+(`nix-users-take-each-tool-from-the-boomdrive-flake`). It SHALL never
+replay a cached run.
 
-#### Scenario: main's gate
+#### Scenario: A run by hand
 
-- **WHEN** sluice gates a candidate onto main
-- **THEN** it runs `nix:build` on deneb, which builds the flake's package and passes where `headwater --version` names the tree of the candidate's commit
+- **WHEN** `nix:build` runs on a checkout with no uncommitted change
+- **THEN** it builds the flake's package and passes where `headwater --version` names the tree of the checkout's commit
 
 ### Requirement: The gate runs the static checks and the specs' check on a host
 

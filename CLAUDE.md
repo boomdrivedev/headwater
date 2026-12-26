@@ -183,10 +183,10 @@ and each bolt's require what sluice's pool builds on GitHub's runners:
 archives, `cli:dist-x86_64-linux`, `cli:dist-aarch64-linux` and
 `cli:dist-aarch64-darwin`, each on its own system, the Mac's on
 `macos-15` as `pool-macos-arm64` and never on deneb, `macos-arm64`
-(`a-bolts-merge-builds-the-same-files-as-a-merge-into-main`). Main's gate
+(`a-bolts-merge-builds-the-same-files-as-a-merge-into-main`). No gate
 requires `nix:build`, the build of the flake's package with its
-`--version` held to the tree, on deneb, since no GitHub-hosted runner
-installs Nix (`.config/sluice.toml`).
+`--version` held to the tree: it runs by hand, on a host with Nix
+(`nix-users-take-each-tool-from-the-boomdrive-flake`).
 
 `sluice exec main` runs what the gate requires, and so no test, once your
 work is committed, under the host's bound,

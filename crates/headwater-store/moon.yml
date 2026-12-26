@@ -15,11 +15,9 @@ tasks:
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
   # Fails where src/events/ is not what weir's generator writes from schema/.
-  # It has a target folder of its own.
   schema-generated:
     command: 'cargo run --quiet --locked -p headwater-store --example schema-generated'
     inputs: ['/schema/**/*', '/crates/headwater-store/src/events/**/*', '/crates/headwater-store/examples/**/*', '/Cargo.toml', '/Cargo.lock', '/devenv.nix', '/devenv.lock', '/.prototools', '/rust-toolchain.toml']
-    env: {CARGO_TARGET_DIR: 'target/schema-generated'}
     tags: [check-fast]
     options: {runFromWorkspaceRoot: true}
   # A script, since moon passes a script no argument after `--`: it always runs
