@@ -73,7 +73,6 @@ require = [
   "cli:dist-x86_64-linux",
   "cli:dist-aarch64-linux",
   "cli:dist-aarch64-darwin",
-  "nix:build",
 ]
 systems = ["macos-arm64"]
 trust = ["sessions", "forge"]
