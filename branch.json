@@ -1,0 +1,32 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/headwaters-rules-have-their-lasting-form",
+  "log": "sluice/log@1",
+  "base": "c262961564b14425ef9740825fdc52f0dd02cdec",
+  "verified": true,
+  "covered_by": {
+    "at": "c262961564b14425ef9740825fdc52f0dd02cdec",
+    "result": "passed",
+    "ran": 17,
+    "replayed": 15
+  },
+  "window": 4,
+  "next_place": 7,
+  "next_candidate": 3,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "c262961564b14425ef9740825fdc52f0dd02cdec",
+  "made_from": "main",
+  "kept": "2026-12-26T01:41:36Z",
+  "pool_starts": {
+    "forge": [
+      4,
+      6,
+      4,
+      5
+    ]
+  }
+}

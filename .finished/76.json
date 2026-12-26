@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 76,
+  "branch": "bolt/headwaters-rules-have-their-lasting-form",
+  "head": "35372bdc0871d016b5baed40f49aa4798bc4c363",
+  "from": {
+    "agent": "change/headwaters-rules-take-match-and-a-unit-for-each-time",
+    "worktree": "change/headwaters-rules-take-match-and-a-unit-for-each-time",
+    "path": "/Users/chuck/.local/share/flume/places/7d24da545582/change--headwaters-rules-take-match-and-a-unit-for-each-time",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-25T15:08:28Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "6eb99f679199a3f70b8f5757f9bb3f175269f3ab",
+    "on": "53b672178ea70ade509545ac09386d27f3588caa",
+    "submissions": [
+      76
+    ]
+  },
+  "result": "passed",
+  "landed_as": "5a35d89d1ec99ca8cf80d33eb5285a4863a95df2",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 134000,
+  "span": "00-f7ec0f358d1551105e280bca14cada86-680026ae77722fd1-01"
+}

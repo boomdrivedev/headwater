@@ -1,0 +1,33 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 83,
+  "branch": "bolt/headwaters-rules-have-their-lasting-form",
+  "head": "4984294bdfe98236bd2186fbf08fc8f0126caa55",
+  "from": {
+    "agent": "main",
+    "worktree": "main",
+    "head": "main",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-25T19:41:38Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 2,
+  "state": "conflict",
+  "conflict": {
+    "paths": [
+      "crates/headwater-command/src/command.rs",
+      "crates/headwater-lookups/src/timber.rs",
+      "openspec/specs/release-bumps/spec.md",
+      "openspec/specs/scan-report/spec.md",
+      "plugins/boomdrive/src/bump.rs",
+      "plugins/boomdrive/tests/bump_run.rs"
+    ],
+    "with": []
+  },
+  "span": "00-a95f544029a98559ed99302dde291769-13be79a045fc5c4c-01",
+  "sent_back": {
+    "name": "conflicting",
+    "at": "2026-12-25T19:41:57Z"
+  }
+}
