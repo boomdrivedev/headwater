@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 21,
+  "branch": "main",
+  "head": "90e225e5c7605171536baa52d21c57359f23899a",
+  "from": {
+    "agent": "bolt/headwater-is-released-by-timbers-publish",
+    "worktree": "pull/17",
+    "head": "bolt/headwater-is-released-by-timbers-publish"
+  },
+  "submitted": "2026-12-13T18:59:45Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "8ea6c4cd1ec39b4bfe66ea3cf124e1dbb94eaba9",
+    "on": "f0a71f4cb8bc2e559d7d7bda9467fe97b2f8a4ae",
+    "submissions": [
+      21
+    ]
+  },
+  "result": "passed",
+  "landed_as": "2f930420d2de3bf06b830e92e948ce6d2d1bbb33",
+  "subject": "bolt/headwater-is-released-by-timbers-publish",
+  "under_test_ms": 354000,
+  "span": "00-d8c0aa107a6f3a914d85acacb42d4882-dd37a8b6ec84fe2d-01"
+}

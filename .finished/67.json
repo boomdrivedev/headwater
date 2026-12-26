@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 67,
+  "branch": "main",
+  "head": "11b245efeac73767746eee917753ffbba1809f59",
+  "from": {
+    "agent": "bolt/bumps-never-go-in-circles",
+    "worktree": "pull/38",
+    "head": "bolt/bumps-never-go-in-circles"
+  },
+  "submitted": "2026-12-24T12:11:06Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "3f9effafd49a9bfa7617814a5cb54d5b1c80dc05",
+    "on": "53b672178ea70ade509545ac09386d27f3588caa",
+    "submissions": [
+      67
+    ]
+  },
+  "result": "passed",
+  "landed_as": "f1499782d50dfdf046f5e2811186cee3ca5599ad",
+  "subject": "bolt/bumps-never-go-in-circles",
+  "under_test_ms": 1272000,
+  "span": "00-07e440e6f42a78b06387a6f5dd40ea67-32354eb5d4121db8-01"
+}

@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 53,
+  "branch": "main",
+  "head": "89d5b7c69e37952c9e819d230192c812a2a0f4ff",
+  "from": {
+    "agent": "bolt/headwaters-runs-on-github-use-sluices-own-action",
+    "worktree": "pull/33",
+    "head": "bolt/headwaters-runs-on-github-use-sluices-own-action"
+  },
+  "submitted": "2026-12-22T21:30:28Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "8c56476fca05a4293fff716c47cad8109362384c",
+    "on": "33a74a4e1c2391ff6e0c027bcdf81b8e07d953ac",
+    "submissions": [
+      53
+    ]
+  },
+  "result": "passed",
+  "landed_as": "93a58e9d8a26848bbe78f1ca2b44c801204dcc30",
+  "subject": "bolt/headwaters-runs-on-github-use-sluices-own-action",
+  "under_test_ms": 472000,
+  "span": "00-99ab4d948a34700966ab437b8f97b8f5-a98b5fdc8377308e-01"
+}

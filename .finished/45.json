@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 45,
+  "branch": "main",
+  "head": "c7aa4861e452e4f5dd8882b7175c8fc3bbce3daf",
+  "from": {
+    "agent": "fix/main--the-pool-names-the-setup-of-its-machines",
+    "worktree": "pull/27",
+    "head": "fix/main--the-pool-names-the-setup-of-its-machines"
+  },
+  "submitted": "2026-12-20T13:09:24Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "c5e2150869f264fcdde0ec1c62b2cbac7f721ba5",
+    "on": "06fd50a43b053952f09d48b59abef92e99c25c1c",
+    "submissions": [
+      45
+    ]
+  },
+  "result": "passed",
+  "landed_as": "0ce8b48fe07982bda46125fcb9e0458378313b50",
+  "subject": "fix/main--the-pool-names-the-setup-of-its-machines",
+  "under_test_ms": 2236000,
+  "span": "00-87215dc1b6920b61a6f7cfc5f72e35b1-f7c5ea1adde669f2-01"
+}

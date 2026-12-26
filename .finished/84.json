@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 84,
+  "branch": "main",
+  "head": "a903f556833253bcc46c5b7215e6e5f02c355746",
+  "from": {
+    "agent": "boomdrive-ops",
+    "worktree": "pull/45",
+    "head": "docs/claude-md-and-no-tests-at-a-merge"
+  },
+  "submitted": "2026-12-26T00:41:33Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "aa4c47f61a6433bc5cde657f2fb09a3c365dd87c",
+    "on": "4984294bdfe98236bd2186fbf08fc8f0126caa55",
+    "submissions": [
+      84
+    ]
+  },
+  "result": "passed",
+  "landed_as": "9268fc31bf72887b283ff4987cd8f38fcb95d69c",
+  "subject": "Merges check the shape and run no tests while nobody uses Headwater",
+  "under_test_ms": 489000,
+  "span": "00-936789241e0e588d6b501d47d784a007-b4391eebded9eb7b-01"
+}

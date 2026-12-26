@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 20,
+  "branch": "main",
+  "head": "43ce8afc3b35fd8d6f5eae7ad533ca7324fc103c",
+  "from": {
+    "agent": "bolt/headwater-holds-each-pin-to-its-channel",
+    "worktree": "pull/16",
+    "head": "bolt/headwater-holds-each-pin-to-its-channel"
+  },
+  "submitted": "2026-12-13T18:59:37Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "cf51be22a62aeb7c6181621a1703bb1d9609843d",
+    "on": "eefe92e970fc87459b9a3acc393198d074788ddf",
+    "submissions": [
+      20
+    ]
+  },
+  "result": "passed",
+  "landed_as": "f0a71f4cb8bc2e559d7d7bda9467fe97b2f8a4ae",
+  "subject": "bolt/headwater-holds-each-pin-to-its-channel",
+  "under_test_ms": 243000,
+  "span": "00-ea0f4e4f6e1e10075062477a11a270ea-ecf5f19f555b2645-01"
+}

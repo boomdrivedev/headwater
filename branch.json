@@ -1,0 +1,41 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "main",
+  "log": "sluice/log@1",
+  "base": "32f601f8e922334425115da3d5571ae2d85ccea1",
+  "verified": false,
+  "window": 2,
+  "next_place": 75,
+  "next_candidate": 40,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "32f601f8e922334425115da3d5571ae2d85ccea1",
+  "kept": "2026-12-26T01:41:30Z",
+  "pool_starts": {
+    "forge": [
+      4,
+      3,
+      3,
+      3,
+      4,
+      6,
+      4,
+      4,
+      6,
+      3,
+      4,
+      6,
+      3,
+      4,
+      5,
+      3,
+      6,
+      3,
+      632,
+      611
+    ]
+  }
+}

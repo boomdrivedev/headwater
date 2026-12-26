@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 60,
+  "branch": "main",
+  "head": "4b27be06a07e1b80e1e97238bd781bcc039525a9",
+  "from": {
+    "agent": "bolt/headwater-starts-a-bump-at-once",
+    "worktree": "pull/37",
+    "head": "bolt/headwater-starts-a-bump-at-once"
+  },
+  "submitted": "2026-12-23T18:07:28Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "cdac21d09f16d115a132b8d39bc52800bf9bba23",
+    "on": "eae738464b5bf229afd9454f70411ab99a7a1c71",
+    "submissions": [
+      60
+    ]
+  },
+  "result": "passed",
+  "landed_as": "53b672178ea70ade509545ac09386d27f3588caa",
+  "subject": "bolt/headwater-starts-a-bump-at-once",
+  "under_test_ms": 2494000,
+  "span": "00-afe5bf4dd0faa425d911c0846d69462c-fb2a09958dbdbf95-01"
+}

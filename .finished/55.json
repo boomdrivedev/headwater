@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 55,
+  "branch": "main",
+  "head": "18b56adb2559021a21b9a37b2309a880cc881575",
+  "from": {
+    "agent": "bolt/headwaters-checks-of-specs-and-format",
+    "worktree": "pull/34",
+    "head": "bolt/headwaters-checks-of-specs-and-format"
+  },
+  "submitted": "2026-12-22T21:57:19Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "7ee3dd5d1eb929fca3488384eb59d3c05000de9b",
+    "on": "93a58e9d8a26848bbe78f1ca2b44c801204dcc30",
+    "submissions": [
+      55
+    ]
+  },
+  "result": "passed",
+  "landed_as": "559bb8fa74d525d053e03460cdcadae5ad0b9c89",
+  "subject": "bolt/headwaters-checks-of-specs-and-format",
+  "under_test_ms": 606000,
+  "span": "00-680bfd8627626059be48c2dc87afc360-bb32f5f6afc42f1b-01"
+}

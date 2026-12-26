@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 87,
+  "branch": "main",
+  "head": "ad04b4e803c209082ad3bd7fcd121d808470820b",
+  "from": {
+    "agent": "boomdrive-ops",
+    "worktree": "pull/47",
+    "head": "docs/claude-md-says-an-edit-runs-its-own-checks-alone"
+  },
+  "submitted": "2026-12-26T01:23:23Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "96bfb4b0490ad5932c4bccb842a9e7c4237f94e5",
+    "on": "30c4c8ec3d499a39246735b1a470294521784557",
+    "submissions": [
+      87
+    ]
+  },
+  "result": "passed",
+  "landed_as": "32f601f8e922334425115da3d5571ae2d85ccea1",
+  "subject": "No merge compiles Headwater with Nix",
+  "under_test_ms": 1066000,
+  "span": "00-a8eaef7ca6c3ec946dad193590162856-effe2e53a4d33d27-01"
+}

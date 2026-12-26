@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 50,
+  "branch": "main",
+  "head": "3560728d5978ffcd158c9df7c719d54d9b91d597",
+  "from": {
+    "agent": "bolt/headwaters-tree-holds-no-dead-tooling",
+    "worktree": "pull/31",
+    "head": "bolt/headwaters-tree-holds-no-dead-tooling"
+  },
+  "submitted": "2026-12-22T08:36:31Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "a23f5bb41a90fe3f5285c1cb70c3dfb5a7fc1b49",
+    "on": "ce57bd3ad291c398c7c295f710f2c2017b05c5fc",
+    "submissions": [
+      50
+    ]
+  },
+  "result": "passed",
+  "landed_as": "6e6914eff0cc34e66a1199e37542d668354312f8",
+  "subject": "bolt/headwaters-tree-holds-no-dead-tooling",
+  "under_test_ms": 486000,
+  "span": "00-1e3f9f55b0460c4df261fa00c0dc7c77-5b3bdd37ae8984ce-01"
+}

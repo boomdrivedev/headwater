@@ -1,0 +1,46 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 82,
+  "branch": "main",
+  "head": "c262961564b14425ef9740825fdc52f0dd02cdec",
+  "from": {
+    "agent": "bolt/headwaters-rules-have-their-lasting-form",
+    "worktree": "pull/44",
+    "head": "bolt/headwaters-rules-have-their-lasting-form"
+  },
+  "submitted": "2026-12-25T19:33:51Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "conflict",
+  "conflict": {
+    "paths": [
+      "crates/headwater-command/src/command.rs",
+      "crates/headwater-lookups/src/timber.rs",
+      "openspec/specs/release-bumps/spec.md",
+      "openspec/specs/scan-report/spec.md",
+      "plugins/boomdrive/src/bump.rs",
+      "plugins/boomdrive/tests/bump_run.rs"
+    ],
+    "with": [
+      {
+        "id": 81,
+        "from": {
+          "agent": "bolt/headwater-moves-a-pin-to-a-file-of-a-release",
+          "worktree": "pull/43",
+          "head": "bolt/headwater-moves-a-pin-to-a-file-of-a-release"
+        }
+      }
+    ]
+  },
+  "subject": "bolt/headwaters-rules-have-their-lasting-form",
+  "beside": {
+    "behind": 81,
+    "why": "conflict"
+  },
+  "span": "00-f4552322352cc5a6255a36c67e6f5433-8601863b9c17e009-01",
+  "sent_back": {
+    "name": "conflicting",
+    "at": "2026-12-25T19:33:54Z"
+  }
+}

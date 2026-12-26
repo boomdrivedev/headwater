@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 74,
+  "branch": "main",
+  "head": "e8d086ef935b94a4252dec9ffd311200d3fc8485",
+  "from": {
+    "agent": "bolt/each-version-of-headwater-carries-its-program",
+    "worktree": "pull/41",
+    "head": "bolt/each-version-of-headwater-carries-its-program"
+  },
+  "submitted": "2026-12-25T10:11:10Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "0ed1e954afd283988b1128ccd66f9b64b409a567",
+    "on": "b08ce81a368acb306d2889ca5d53ce7b28d96745",
+    "submissions": [
+      74
+    ]
+  },
+  "result": "passed",
+  "landed_as": "bb8544dc378936ea845e049858fd8222d40eb4ef",
+  "subject": "bolt/each-version-of-headwater-carries-its-program",
+  "under_test_ms": 276000,
+  "span": "00-9db86b18007d14a857faae52ab4b9278-0454421aca0c7d32-01"
+}

@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 59,
+  "branch": "main",
+  "head": "0ee3185ce6b7b77ea2e7c59932cfb6ab83488f18",
+  "from": {
+    "agent": "bolt/headwater-checks-its-types-once",
+    "worktree": "pull/36",
+    "head": "bolt/headwater-checks-its-types-once"
+  },
+  "submitted": "2026-12-23T18:07:20Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "1434e0dd8fed8b95f871bbf3a2578c0922378f05",
+    "on": "72fb76f2e9faf467558ea5f24e4f2c7c920d79d6",
+    "submissions": [
+      59
+    ]
+  },
+  "result": "passed",
+  "landed_as": "eae738464b5bf229afd9454f70411ab99a7a1c71",
+  "subject": "bolt/headwater-checks-its-types-once",
+  "under_test_ms": 1323000,
+  "span": "00-616b9371a2b6ffff66ec48d5e6111395-86483371c577a00e-01"
+}

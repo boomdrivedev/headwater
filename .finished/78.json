@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 78,
+  "branch": "main",
+  "head": "e2e08688d58483d5bb3d1930edf307eccb55d1a3",
+  "from": {
+    "agent": "bolt/headwaters-texts-name-the-rules-that-stand",
+    "worktree": "pull/42",
+    "head": "bolt/headwaters-texts-name-the-rules-that-stand"
+  },
+  "submitted": "2026-12-25T17:10:52Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "79e73f18a1bd2267306db447fe2a76d9bd844d48",
+    "on": "bb8544dc378936ea845e049858fd8222d40eb4ef",
+    "submissions": [
+      78
+    ]
+  },
+  "result": "passed",
+  "landed_as": "686cadb120b7d929d6cb3abb98c3f1660cbf8c04",
+  "subject": "bolt/headwaters-texts-name-the-rules-that-stand",
+  "under_test_ms": 479000,
+  "span": "00-6d0ad4d4f3302dee752aa8eb6f326e38-d6507d23c7e10b2a-01"
+}

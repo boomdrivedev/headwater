@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 71,
+  "branch": "main",
+  "head": "93a07f021f240c1154e1571fbca8b24c972b31e6",
+  "from": {
+    "agent": "bolt/headwater-is-built-once-for-the-same-files",
+    "worktree": "pull/40",
+    "head": "bolt/headwater-is-built-once-for-the-same-files"
+  },
+  "submitted": "2026-12-25T03:08:52Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "61e47128b5c9bb58b5a364f59629cd1b0e3ff392",
+    "on": "09d07ba3a96555aeac833a586b49b22f16e839b6",
+    "submissions": [
+      71
+    ]
+  },
+  "result": "passed",
+  "landed_as": "b08ce81a368acb306d2889ca5d53ce7b28d96745",
+  "subject": "bolt/headwater-is-built-once-for-the-same-files",
+  "under_test_ms": 212000,
+  "span": "00-97e5d9443e329d46bae843c193a41502-f6299eb679e8b118-01"
+}

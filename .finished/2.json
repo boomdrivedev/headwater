@@ -1,0 +1,27 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 2,
+  "branch": "main",
+  "head": "c3acff82bde4f27e99fd737e13420c1316c51e71",
+  "from": {
+    "agent": "bolt/headwaters-comments-say-their-point-plainly",
+    "worktree": "pull/10",
+    "head": "bolt/headwaters-comments-say-their-point-plainly"
+  },
+  "submitted": "2026-12-07T01:24:03Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "80d9694f871ff785b4f3ca50b79c1968163cad96",
+    "on": "3147dc9841cff1e2680ced275c28d67542000c8f",
+    "submissions": [
+      2
+    ]
+  },
+  "result": "passed",
+  "landed_as": "0dc7dedf6000a1965104e8309a09146857987bd9",
+  "subject": "bolt/headwaters-comments-say-their-point-plainly",
+  "under_test_ms": 23000
+}

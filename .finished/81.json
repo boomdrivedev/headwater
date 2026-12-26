@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 81,
+  "branch": "main",
+  "head": "cdfc060b81534de17aa1da2f0fe567b59d903e65",
+  "from": {
+    "agent": "bolt/headwater-moves-a-pin-to-a-file-of-a-release",
+    "worktree": "pull/43",
+    "head": "bolt/headwater-moves-a-pin-to-a-file-of-a-release"
+  },
+  "submitted": "2026-12-25T19:33:43Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "737697d2ce9e5a0d1d26f45698c8767eab96d36a",
+    "on": "686cadb120b7d929d6cb3abb98c3f1660cbf8c04",
+    "submissions": [
+      81
+    ]
+  },
+  "result": "passed",
+  "landed_as": "4984294bdfe98236bd2186fbf08fc8f0126caa55",
+  "subject": "bolt/headwater-moves-a-pin-to-a-file-of-a-release",
+  "under_test_ms": 427000,
+  "span": "00-f8216cbe9b1cc0350fee310fea0fbf53-967818619246f230-01"
+}

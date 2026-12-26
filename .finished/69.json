@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 69,
+  "branch": "main",
+  "head": "d7dab5b66fdccfdbfb3ba90e5f03b46fe3574fe8",
+  "from": {
+    "agent": "bolt/an-update-that-timber-cannot-read-reaches-a-person",
+    "worktree": "pull/39",
+    "head": "bolt/an-update-that-timber-cannot-read-reaches-a-person"
+  },
+  "submitted": "2026-12-24T23:33:46Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "d2aecacf92f0a2d1818bd9d4c1ef629a533cb36b",
+    "on": "f1499782d50dfdf046f5e2811186cee3ca5599ad",
+    "submissions": [
+      69
+    ]
+  },
+  "result": "passed",
+  "landed_as": "09d07ba3a96555aeac833a586b49b22f16e839b6",
+  "subject": "bolt/an-update-that-timber-cannot-read-reaches-a-person",
+  "under_test_ms": 259000,
+  "span": "00-a57777e528c11812544f598885e17f29-9f2a3f0fe8e48785-01"
+}

@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 44,
+  "branch": "main",
+  "head": "df369f84a4d924ed4201678e27b0fb8cc5bb3e8e",
+  "from": {
+    "agent": "bolt/headwater-holds-only-the-pool-and-timber-workflows",
+    "worktree": "pull/26",
+    "head": "bolt/headwater-holds-only-the-pool-and-timber-workflows"
+  },
+  "submitted": "2026-12-18T23:54:44Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "62d2340da373e5d349971d5145c087adf800cbed",
+    "on": "0e4f0244fca60e6490d5a798f8fa08edb52c9e00",
+    "submissions": [
+      44
+    ]
+  },
+  "result": "passed",
+  "landed_as": "06fd50a43b053952f09d48b59abef92e99c25c1c",
+  "subject": "bolt/headwater-holds-only-the-pool-and-timber-workflows",
+  "under_test_ms": 20000,
+  "span": "00-f33aa6fe399b3bacf8447e5038f9e04a-45e87abd73ddf49a-01"
+}
