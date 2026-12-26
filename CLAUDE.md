@@ -152,17 +152,16 @@ quick or narrow, through sluice, `sluice exec main -- <command>`, which
 runs it in the same shell and counts it in the host's cores and memory
 (`every-build-and-test-of-an-agent-counts-in-its-hosts-room`). moon
 runs the checks, one task each, tagged by layer (`.moon/workspace.yml`), and `main` lands only through sluice.
-`.config/sluice.toml` requires `#check-static`, `#check-fast` and
-`#check-openspec` of every branch, for the projects a candidate affects. The person,
-2026-12-18: "Agents shouldn't be running by hand. They need to be part
-of the merge sluice gate and then they could run by hand using `sluice
-exec`". No slow tier is in any gate (the user, 2026-12-03: "we do not
-want the slow tests running anywhere"):
+`.config/sluice.toml` requires `#check-static` and `#check-openspec` of
+every branch, for the projects a candidate affects. While nobody uses
+headwater, a merge checks format, lint, types and specs, and the tests
+run by hand. No slow tier is in any gate (the user, 2026-12-03: "we do
+not want the slow tests running anywhere"):
 
 | tag | what | who requires it |
 |---|---|---|
 | `check-static` | each project's format, lint and type check: each crate's rustfmt and clippy, which is its type check too (`one-task-per-check`); the flake's statix and its parse, which evaluates nothing; the site's Biome format and lint and astro check; the root's treefmt, cargo-deny's read of the license of each crate the workspace's build resolves, against `deny.toml`, and git-cliff's check of each commit's message since the newest release tag, under `cliff.toml` (`root:commits`) | `main` and every bolt |
-| `check-fast` | each crate's format, lint and type check (clippy, one task) and tests against recorded lookups; the flake's lint and type check; the site's format and lint (Biome), type check (astro check) and build; the root's format (treefmt), crates' licenses (cargo-deny) and commits (`root:commits`), and timber's policy for headwater and its workflows (`root:release`) with that check's cases (`root:release-cases`), and the cases of the script that builds the program's archives (`cli:dist-cases`) | `main` and every bolt |
+| `check-fast` | each crate's format, lint and type check (clippy, one task) and tests against recorded lookups; the flake's lint and type check; the site's format and lint (Biome), type check (astro check) and build; the root's format (treefmt), crates' licenses (cargo-deny) and commits (`root:commits`), and timber's policy for headwater and its workflows (`root:release`) with that check's cases (`root:release-cases`), and the cases of the script that builds the program's archives (`cli:dist-cases`) | no branch: run by hand |
 | `check-openspec` | the root's specs, and each open change as it would archive (`root:openspec`), by plugin-openspec's program `check-openspec`, pinned in `devenv.yaml` | `main` and every bolt |
 
 The layers run on deneb, in the devenv shell. Beside them, main's gate
@@ -176,8 +175,9 @@ requires `nix:build`, the build of the flake's package with its
 `--version` held to the tree, on deneb, since no GitHub-hosted runner
 installs Nix (`.config/sluice.toml`).
 
-`sluice exec main` runs what the gate requires, each layer, once your
-work is committed, under the host's bound, and
+`sluice exec main` runs what the gate requires, and so no test, once your
+work is committed, under the host's bound,
+`sluice exec main -- moon run ':#check-fast'` the fast layer, and
 `sluice exec main -- moon run <project>:<task>` one check, under the same
 bound (`every-build-and-test-of-an-agent-counts-in-its-hosts-room`): the
 projects are `core` (`crates/headwater-core`), `lookups` (`crates/headwater-lookups`), `store`

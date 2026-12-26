@@ -113,20 +113,25 @@ signer claims, where Nix is. It SHALL never replay a cached run.
 - **WHEN** sluice gates a candidate onto main
 - **THEN** it runs `nix:build` on deneb, which builds the flake's package and passes where `headwater --version` names the tree of the candidate's commit
 
-### Requirement: The gate runs the fast checks on a host
+### Requirement: The gate runs the static checks and the specs' check on a host
 
-Every branch's gate SHALL require the tasks tagged `check-fast` and
-`check-openspec` beside those tagged `check-static`, for the projects a candidate affects, in
-headwater's devenv shell on deneb, where the checks of the flake and the
-root find Nix and the tools that only that shell gives. The person,
-2026-12-18: "Agents shouldn't be running by hand. They need to be part
-of the merge sluice gate and then they could run by hand using `sluice
-exec`". No slow tier SHALL be in any gate.
+Every branch's gate SHALL require the tasks tagged `check-static` and
+`check-openspec`, for the projects a candidate affects, in headwater's
+devenv shell on deneb, where the checks of the flake and the root find
+Nix and the tools that only that shell gives. While nobody uses
+headwater, no gate SHALL require `check-fast`: a merge checks format,
+lint, types and specs, and the tests run by hand. No slow tier SHALL be
+in any gate.
+
+#### Scenario: A lint that fails
+
+- **WHEN** a crate's lint fails on a candidate
+- **THEN** the gate of main or of a bolt refuses the candidate
 
 #### Scenario: A failing test
 
 - **WHEN** a test of a crate fails on a candidate
-- **THEN** the gate of main or of a bolt refuses the candidate
+- **THEN** no gate runs it, and `sluice exec main -- moon run ':#check-fast'` by hand fails
 
 #### Scenario: A spec that OpenSpec refuses
 

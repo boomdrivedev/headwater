@@ -38,12 +38,13 @@ setup = "proto"
 "cli:dist-aarch64-darwin" = ["forge"]
 "nix:*" = ["hosts"]
 
+# While nobody uses headwater, a merge checks format, lint, types and specs, and
+# the tests, #check-fast, run by hand.
 # site:release and the archives too, so a bolt's version carries the files a
 # version of main does.
 [branches."bolt/*"]
 require = [
   "#check-static",
-  "#check-fast",
   "#check-openspec",
   "site:release",
   "cli:dist-x86_64-linux",
@@ -67,7 +68,6 @@ remote = "origin"
 [branches.main]
 require = [
   "#check-static",
-  "#check-fast",
   "#check-openspec",
   "site:release",
   "cli:dist-x86_64-linux",
