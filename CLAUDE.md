@@ -183,8 +183,11 @@ not want the slow tests running anywhere"):
 | `check-fast` | each crate's format, lint and type check (clippy, one task) and tests against recorded lookups; the flake's lint and type check; the site's format and lint (Biome), type check (astro check) and build; the root's format (treefmt), crates' licenses (cargo-deny) and commits (`root:commits`), and timber's policy for headwater and its workflows (`root:release`) with that check's cases (`root:release-cases`), and the cases of the script that builds the program's archives (`cli:dist-cases`) | no branch: run by hand |
 | `check-openspec` | the root's specs, and each open change as it would archive (`root:openspec`), by plugin-openspec's program `check-openspec`, pinned in `devenv.yaml` | `main` and every bolt |
 
-The layers run on deneb, in the devenv shell. Beside them, main's gate
-and each bolt's require what sluice's pool builds on GitHub's runners:
+The layers run on deneb, in the devenv shell. The tasks that sluice's
+pool builds on GitHub's runners are off in every gate since 28 December
+2026, until a Sluice that gives the new address of moon's plugins runs in
+GitHub's jobs. Then main's gate and each bolt's require them again, all
+together:
 `site:release`, the site's archive, on linux-x64, and the program's three
 archives, `cli:dist-x86_64-linux`, `cli:dist-aarch64-linux` and
 `cli:dist-aarch64-darwin`, each on its own system, the Mac's on
@@ -213,8 +216,9 @@ reads a Markdown file for its words (principle 16; record 0001).
 
 `site/` is the Starlight site at https://headwater.boomdrive.dev, the
 component `site` of timber's policy: each gate builds its archive,
-`site:release`, on sluice's pool, and timber deploys each version that
-beta takes to its Worker, `headwater-site`, through `cloudflare_workers`
+`site:release`, on sluice's pool, off since 28 December 2026 (Checks),
+and timber deploys each version that beta takes to its Worker,
+`headwater-site`, through `cloudflare_workers`
 (`site/wrangler.jsonc`). `site/README.md` says where its pages and
 diagrams live.
 

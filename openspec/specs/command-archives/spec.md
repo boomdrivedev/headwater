@@ -70,7 +70,7 @@ It SHALL refuse any other system with its usage and exit 2.
 
 #### Scenario: A landing that changes flake.lock alone
 
-- **WHEN** a landing changes `flake.lock` and no other file, which makes a version
+- **WHEN** the gates require the three tasks, off since 28 December 2026, and a landing changes `flake.lock` and no other file, which makes a version
 - **THEN** the pool builds the three archives again, and each program names the tree of that landing
 
 #### Scenario: A landing of the site alone

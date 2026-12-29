@@ -3,7 +3,9 @@
 headwater's site at https://headwater.boomdrive.dev, an
 [Astro](https://astro.build) site with [Starlight](https://starlight.astro.build).
 It is the component `site` of timber's policy: each gate builds its
-archive, `moon run site:release`, on sluice's pool, and timber deploys
+archive, `moon run site:release`, on sluice's pool, off since 28 December
+2026 until a Sluice that gives the new address of moon's plugins runs in
+GitHub's jobs, and timber deploys
 each version that beta takes to its Worker, `headwater-site`, which
 `wrangler.jsonc` names (`.config/timber.toml`).
 

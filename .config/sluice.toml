@@ -40,16 +40,19 @@ setup = "proto"
 
 # While nobody uses headwater, a merge checks format, lint, types and specs, and
 # the tests, #check-fast, run by hand.
-# site:release and the archives too, so a bolt's version carries the files a
-# version of main does.
+# With site:release and the archives back, a bolt requires them too, so its
+# version carries the files a version of main does.
 [branches."bolt/*"]
 require = [
   "#check-static",
   "#check-openspec",
-  "site:release",
-  "cli:dist-x86_64-linux",
-  "cli:dist-aarch64-linux",
-  "cli:dist-aarch64-darwin",
+  # Off since 28 December 2026: GitHub's jobs can't fetch moon's plugins at their old
+  # address. They come back, all together, once a Sluice that gives the new address
+  # runs in those jobs.
+  # "site:release",
+  # "cli:dist-x86_64-linux",
+  # "cli:dist-aarch64-linux",
+  # "cli:dist-aarch64-darwin",
 ]
 systems = ["macos-arm64"]
 trust = ["sessions", "forge"]
@@ -69,10 +72,13 @@ remote = "origin"
 require = [
   "#check-static",
   "#check-openspec",
-  "site:release",
-  "cli:dist-x86_64-linux",
-  "cli:dist-aarch64-linux",
-  "cli:dist-aarch64-darwin",
+  # Off since 28 December 2026: GitHub's jobs can't fetch moon's plugins at their old
+  # address. They come back, all together, once a Sluice that gives the new address
+  # runs in those jobs.
+  # "site:release",
+  # "cli:dist-x86_64-linux",
+  # "cli:dist-aarch64-linux",
+  # "cli:dist-aarch64-darwin",
 ]
 systems = ["macos-arm64"]
 trust = ["sessions", "forge"]
