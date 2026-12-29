@@ -13,16 +13,17 @@ store for each drive (`crates/headwater-store`), the command line
 build (`crates/headwater`) and the Boomdrive plugin's adapter
 (`plugins/boomdrive`). It reads every dependency description of C.2,
 and `devenv.lock` with its claims in `devenv.yaml` (`devenv.rs`, over
-`flake.rs`'s reading of a Nix lock; record 0014); the flake description
-reads a tool's archive input on timber's registry as a pin of the tool,
+`flake.rs`'s reading of a Nix lock; record 0014); both descriptions
+read a tool's archive input as a pin of the tool,
 `pkg:github/<owner>/<repo>` at the tag its address names, one dependency
-with the tool's input on GitHub, its file named for the repository or
-for the component that the binding's `[[timber]]` entry names for it
-(record 0022). It asks
+with the tool's input on GitHub: on timber's registry, its file named for
+the repository or for the component that the binding's `[[timber]]` entry
+names for it (record 0022), and on a GitHub release, its file of any name
+(record 0030). It asks
 each ecosystem's package manager, or deps.dev where none runs, beside
 GitHub's releases and timber, asks only the tiers that are due by their
-cadence, a whole number and one unit of an hour or more (record 0030), and timber at each run about each dependency on a timber
-channel, which has no cadence and makes no tier due
+cadence, a whole number and one unit of an hour or more (record 0031),
+and timber at each run about each dependency on a timber channel, which has no cadence and makes no tier due
 (`headwater-scans-a-tier-only-once-its-cadence-has-passed`), writing such
 an ask only where its answer changed, and keeps its held state in its store for the drive
 (`stores/headwater_<drive>/` of `$XDG_STATE_HOME/headwater`, else
@@ -38,8 +39,14 @@ channel to the newest version that the parameters name of those the
 channel holds, whatever its head is, and never back, with the steps by
 hand from timber's notes of each version published since the pin and up to
 that one (record 0024). It moves a flake input pinned at a tag to the tag
-of that version, and a tool's archive inputs with it, in one commit
-(record 0023). A move that ends at any other version is not committed, and
+of that version, and a tool's archive inputs with it, by one command and in
+one commit (record 0023), a version in a file's name with its tag. In the
+first hour after a timber channel moved to a version, a capture and a bump
+ask for each file that a move would name (`release_files.rs` in the core and
+in the lookups): the capture offers no release of which one is not shown to
+be there, and fails its package, so that it is run again, and the bump moves
+none of the tool's inputs where one answers 404, with nothing left to do
+(record 0030). A move that ends at any other version is not committed, and
 where a git hook of the repository changed a commit the bump says so. A
 dependency has nothing left to do where the checkout pins its version or a
 newer one, where its channel moved back from the version, or where its
@@ -52,7 +59,7 @@ again, and it leaves any other conflict to the agent of `fix`, at exit 5
 (record 0027). A bump is refused whole, at exit 2, where the binding cannot be
 read; a dependency that another unread declaration may declare is alone not
 moved, at exit 1, and the bump names each other unread declaration of a type
-it was asked to move (record 0031). The
+it was asked to move (record 0032). The
 timber lookup asks the host's timber its question `versions`, on its
 socket, about the checkout's drive, and reads an error of timber's in the
 tools' one form and in timber's form of before, and the moment of a move as
@@ -124,6 +131,38 @@ and commands under `.claude/` are tracked as the family's pinned
 OpenSpec writes them (`openspec init --tools claude --profile custom`),
 as timber's are.
 
+## Builds are the scarce thing
+
+An edit runs only the checks of its own part. That is a goal of this
+repository, as much as a passing gate.
+
+- Moon reuses a result when no input of the task changed, and every
+  worktree of a clone shares those results. So a task names as inputs
+  only the files that it reads, and a slow test or lint that names
+  nearly every crate is a fault to mend, not a fact to live with. Here
+  `command:lint` and `command:test` name every crate but `headwater`.
+- Before you add a crate, a dependency between crates, or an input: ask
+  which slow checks each later edit will then run. Put logic where few
+  others depend on it, but none in `headwater`.
+- See what an edit costs: `sluice exec main -- moon run <project>:<task>
+  --summary`. A check of more than 30 seconds that ran though your edit
+  can't change its answer goes into your report, with its input that is
+  too wide.
+- Run a build in the background and go on working.
+
+When to run tests:
+
+- Not after each edit. Finish a piece that can work, then test it once.
+- Before you commit the piece: `sluice exec main -- moon run :test :lint
+  --affected`. It runs only what your uncommitted edits touch. After a
+  commit it finds nothing, so then add `--base origin/main`.
+- After a failure, run the failed test alone until it passes.
+- Then submit. The merge runs no tests here while the tool is being
+  shaped.
+- Don't write tests to hold a shape that may still change.
+- Start tests through Moon, not `cargo test`: a run past Moon reuses
+  nothing and saves nothing. One test while you debug is the exception.
+
 ## Checks
 
 Run a repository tool through the shell per command,
@@ -132,17 +171,16 @@ quick or narrow, through sluice, `sluice exec main -- <command>`, which
 runs it in the same shell and counts it in the host's cores and memory
 (`every-build-and-test-of-an-agent-counts-in-its-hosts-room`). moon
 runs the checks, one task each, tagged by layer (`.moon/workspace.yml`), and `main` lands only through sluice.
-`.config/sluice.toml` requires `#check-static`, `#check-fast` and
-`#check-openspec` of every branch, for the projects a candidate affects. The person,
-2026-12-18: "Agents shouldn't be running by hand. They need to be part
-of the merge sluice gate and then they could run by hand using `sluice
-exec`". No slow tier is in any gate (the user, 2026-12-03: "we do not
-want the slow tests running anywhere"):
+`.config/sluice.toml` requires `#check-static` and `#check-openspec` of
+every branch, for the projects a candidate affects. While nobody uses
+headwater, a merge checks format, lint, types and specs, and the tests
+run by hand. No slow tier is in any gate (the user, 2026-12-03: "we do
+not want the slow tests running anywhere"):
 
 | tag | what | who requires it |
 |---|---|---|
 | `check-static` | each project's format, lint and type check: each crate's rustfmt and clippy, which is its type check too (`one-task-per-check`); the flake's statix and its parse, which evaluates nothing; the site's Biome format and lint and astro check; the root's treefmt, cargo-deny's read of the license of each crate the workspace's build resolves, against `deny.toml`, and git-cliff's check of each commit's message since the newest release tag, under `cliff.toml` (`root:commits`) | `main` and every bolt |
-| `check-fast` | each crate's format, lint and type check (clippy, one task) and tests against recorded lookups; the flake's lint and type check; the site's format and lint (Biome), type check (astro check) and build; the root's format (treefmt), crates' licenses (cargo-deny) and commits (`root:commits`), and timber's policy for headwater and its workflows (`root:release`) with that check's cases (`root:release-cases`), and the cases of the script that builds the program's archives (`cli:dist-cases`) | `main` and every bolt |
+| `check-fast` | each crate's format, lint and type check (clippy, one task) and tests against recorded lookups; the flake's lint and type check; the site's format and lint (Biome), type check (astro check) and build; the root's format (treefmt), crates' licenses (cargo-deny) and commits (`root:commits`), and timber's policy for headwater and its workflows (`root:release`) with that check's cases (`root:release-cases`), and the cases of the script that builds the program's archives (`cli:dist-cases`) | no branch: run by hand |
 | `check-openspec` | the root's specs, and each open change as it would archive (`root:openspec`), by plugin-openspec's program `check-openspec`, pinned in `devenv.yaml` | `main` and every bolt |
 
 The layers run on deneb, in the devenv shell. Beside them, main's gate
@@ -151,13 +189,14 @@ and each bolt's require what sluice's pool builds on GitHub's runners:
 archives, `cli:dist-x86_64-linux`, `cli:dist-aarch64-linux` and
 `cli:dist-aarch64-darwin`, each on its own system, the Mac's on
 `macos-15` as `pool-macos-arm64` and never on deneb, `macos-arm64`
-(`a-bolts-merge-builds-the-same-files-as-a-merge-into-main`). Main's gate
+(`a-bolts-merge-builds-the-same-files-as-a-merge-into-main`). No gate
 requires `nix:build`, the build of the flake's package with its
-`--version` held to the tree, on deneb, since no GitHub-hosted runner
-installs Nix (`.config/sluice.toml`).
+`--version` held to the tree: it runs by hand, on a host with Nix
+(`nix-users-take-each-tool-from-the-boomdrive-flake`).
 
-`sluice exec main` runs what the gate requires, each layer, once your
-work is committed, under the host's bound, and
+`sluice exec main` runs what the gate requires, and so no test, once your
+work is committed, under the host's bound,
+`sluice exec main -- moon run ':#check-fast'` the fast layer, and
 `sluice exec main -- moon run <project>:<task>` one check, under the same
 bound (`every-build-and-test-of-an-agent-counts-in-its-hosts-room`): the
 projects are `core` (`crates/headwater-core`), `lookups` (`crates/headwater-lookups`), `store`

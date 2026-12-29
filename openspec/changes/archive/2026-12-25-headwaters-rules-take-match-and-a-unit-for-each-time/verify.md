@@ -68,7 +68,7 @@ as the prompt says. They follow a `took in` line and the output of the moves.
   is exit 2, which the older words send to the drive's ops.
 
 **The texts.** The requirement "A move that leaves a file unread is no move",
-design 8, record 0031's D4 and the site's page say this comparison as the
+design 8, record 0032's D4 and the site's page say this comparison as the
 code makes it.
 
 ## OpenSpec
@@ -184,7 +184,7 @@ design leaves it out of this change.
 
 ## Beside the change
 
-- Records 0030 and 0031 are `proposed`, until the person has seen them.
+- Records 0031 and 0032 are `proposed`, until the person has seen them.
 - Two matters under "Left for the planner" in the design stay open:
   headwater's own errors with `--json`, which are still text, and that
   `cadence_seconds` goes past the unit's words.

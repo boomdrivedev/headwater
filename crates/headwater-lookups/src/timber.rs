@@ -44,6 +44,7 @@
 //! unread with those words, and the next run asks again.
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -485,7 +486,7 @@ impl<'a> Asked<'a> {
                     && (head.index.is_none() || v["index"].as_str() == head.index)
             })
             .map_or_else(none_carried, |v| notes_of(v));
-        let date = head.moved_at.format(&Rfc3339).ok();
+        let date = rfc3339(head.moved_at);
         let tag = query.tag_scheme.tag_of(head.version);
         let (breaking, breaking_unread) = self.breaking(&versions)?;
         Ok(Listed {
@@ -571,6 +572,11 @@ impl<'a> Asked<'a> {
         if !moves.iter().any(|(_, heads, _)| *heads) {
             moves.push((head.moved_at, true, head.version));
         }
+        // In the moves' order, so the last to a version stands.
+        let moved_at: BTreeMap<String, String> = moves
+            .iter()
+            .filter_map(|(at, _, version)| Some((version.to_string(), rfc3339(*at)?)))
+            .collect();
         let moves: Vec<String> = moves.into_iter().map(|(_, _, v)| v.to_string()).collect();
         let mut versions: Vec<String> = Vec::new();
         for version in &moves {
@@ -590,9 +596,15 @@ impl<'a> Asked<'a> {
             versions,
             breaking_unread,
             moves,
+            moved_at,
             notes,
         })
     }
+}
+
+/// `moment` in RFC 3339, in UTC, whichever form timber gave it in.
+fn rfc3339(moment: OffsetDateTime) -> Option<String> {
+    moment.format(&Rfc3339).ok()
 }
 
 /// An answer of timber's that is no value: which of its kinds it is, and

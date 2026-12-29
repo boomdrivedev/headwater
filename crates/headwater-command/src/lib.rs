@@ -14,6 +14,7 @@
 //! each pin to its dependency channel.
 
 pub mod ack;
+mod bump;
 pub mod capture;
 pub mod check;
 mod command;

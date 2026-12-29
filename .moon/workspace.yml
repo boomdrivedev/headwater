@@ -1,5 +1,6 @@
-# The layers, one tag on each check. .config/sluice.toml requires each of every
-# branch.
+# The layers, one tag on each check. .config/sluice.toml requires check-static
+# and check-openspec of every branch. check-fast runs by hand while nobody uses
+# headwater.
 #   check-static    each project's format, lint and type check, and the commits'
 #                   messages; no test and no build. A crate's lint, clippy, is
 #                   its type check

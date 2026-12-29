@@ -1,5 +1,5 @@
 ---
-number: 30
+number: 31
 title: A cadence is read by weir's one reader and is at least an hour
 status: proposed
 date: 2026-12-25

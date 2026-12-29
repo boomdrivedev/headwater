@@ -1,5 +1,5 @@
 ---
-number: 31
+number: 32
 title: An unread binding refuses a bump, and an unread declaration keeps its dependency
 status: proposed
 date: 2026-12-25

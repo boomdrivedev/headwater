@@ -130,6 +130,11 @@ in
 
   env.PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers-chromium}";
 
+  # The registry namespace that moon and proto take their built-in plugins from,
+  # as in sluice's and weir's shells.
+  env.MOON_BUILTIN_REGISTRY_NAMESPACE = "titon";
+  env.PROTO_BUILTIN_REGISTRY_NAMESPACE = "titon";
+
   # Every worktree shares moon's task archives; the rest of .moon/cache records
   # the checkout's absolute paths and stays its own. MOON_HOME is the
   # repository's, so no moon of the user's runs in a task.

@@ -90,6 +90,16 @@ impl<'a> DriveRelease<'a> {
             .iter()
             .filter(|u| self.stated_for.iter().any(|r| r == u.repository))
     }
+
+    /// The use of each repository that takes the release and names a file of
+    /// it that is not there yet. While there is any, the release is offered
+    /// to no repository: it lands once by its key, so one offered to the
+    /// others would never come to this one.
+    pub fn waiting(&self) -> impl Iterator<Item = &Use<'a>> {
+        self.uses
+            .iter()
+            .filter(|u| u.offered && !u.release.missing_files.is_empty())
+    }
 }
 
 /// How long a release is held back before it is offered to a person, where

@@ -72,7 +72,7 @@ version and no commit
 #### Scenario: A build of the flake
 
 - **WHEN** the flake's package is built from a commit
-- **THEN** its `bin/headwater --version` names the tree of that commit, and `nix:build`, which main's gate requires, fails where it does not
+- **THEN** its `bin/headwater --version` names the tree of that commit, and `nix:build`, run by hand, fails where it does not
 
 ### Requirement: The headwater program alone holds its build's id
 

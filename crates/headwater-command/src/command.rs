@@ -11,12 +11,13 @@ use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use headwater_boomdrive::bump::{self, Ended, Params};
 use headwater_core::reading::repository;
 use headwater_core::Options;
-use headwater_lookups::HostTimber;
+use headwater_lookups::{HostHttp, HostTimber};
 use headwater_store::open::command_drive;
 use headwater_store::{DriveStore, NotesFolder};
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
+use crate::bump::planned;
 use crate::version::{self, Build};
 use crate::{ack, capture, check, render, scan};
 
@@ -140,8 +141,8 @@ enum Command {
     /// the parameters or the checkout were refused, a binding that cannot be
     /// read among them, 3 where a step by hand is named or notes are unread, 4
     /// where nothing is left to do, each version named being in the checkout
-    /// already or left by its channel, and 5 where a conflict is left to an
-    /// agent.
+    /// already or left by its channel, or a file of it being not there yet,
+    /// and 5 where a conflict is left to an agent.
     ///
     /// Where FLUME_CONFLICT_REVISION names a revision, the base's that the
     /// place's submission is in conflict with, the bump first merges it into
@@ -194,34 +195,6 @@ fn ack(
     let given = ack::acknowledgement(repo, &named, request, ack::asker(repo).as_deref(), &now())?;
     ack::record(&DriveStore::of_host(drive, build.of_store()), &given)?;
     Ok(given)
-}
-
-/// The plan of the bump that `params` ask of the checkout `repo`: each
-/// dependency channel it turns on asked first, once, then each dependency's
-/// move spelled to where it may go. Nothing is asked
-/// where no dependency named has a channel.
-fn planned(
-    params: &Params,
-    reading: &headwater_core::Reading,
-    repo: &std::path::Path,
-    drive: Option<String>,
-) -> bump::Plan {
-    let asked = bump::asks(params, reading);
-    if asked.is_empty() {
-        return bump::plan(params, reading, &[]);
-    }
-    let answers = check::ask(repo, check::Lookups::of_host(drive), &asked);
-    let heads: Vec<bump::Head> = asked
-        .into_iter()
-        .map(|asked| bump::Head {
-            head: answers.head(&asked.identity, &asked.channel),
-            moves: answers.moves(&asked.identity, &asked.channel),
-            notes: answers.notes(&asked.identity, &asked.channel),
-            identity: asked.identity,
-            channel: asked.channel,
-        })
-        .collect();
-    bump::plan(params, reading, &heads)
 }
 
 /// Takes the revision that Flume says the place is in conflict with into the
@@ -410,7 +383,14 @@ pub fn main(build: Build) -> ExitCode {
                             Err(unread) => Ended::Refused(unread),
                             Ok(reading) => {
                                 beside = bump::unread_beside(&params, &reading);
-                                let plan = planned(&params, &reading, &repo, drive);
+                                let plan = planned(
+                                    &params,
+                                    &reading,
+                                    &repo,
+                                    check::Lookups::of_host(drive),
+                                    &HostHttp::default(),
+                                    &now(),
+                                );
                                 bump::run(&plan, &repo, &mut out)
                             }
                         },

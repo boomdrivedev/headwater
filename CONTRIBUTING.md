@@ -8,6 +8,9 @@ checks are moon tasks, run in its devenv shell:
 devenv shell -- moon run ':#check-fast' ':#check-openspec'
 ```
 
+While nobody uses headwater, a merge checks format, lint, types and
+specs, and the tests, in `#check-fast`, run by hand.
+
 ## License
 
 headwater is licensed under either of the Apache License, Version 2.0

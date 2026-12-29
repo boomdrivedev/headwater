@@ -6,7 +6,9 @@
 //! the lookups read kept on the host; the run's findings recorded as one
 //! event; and the report derived from the answers held, so a tier not due
 //! is reported from its lookups' last answers, each release's notes as
-//! this host keeps them.
+//! this host keeps them. In the first hour after a timber channel moved to a
+//! version, it asks whether each file that a move there would name is there
+//! yet.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -16,13 +18,15 @@ use headwater_core::config::{Config, DependencyChannel, Placed};
 use headwater_core::declaration::{Deps, Pin};
 use headwater_core::held::{self, Findings, Held, Recorded};
 use headwater_core::notes::{Notes, NONE_KEPT};
+use headwater_core::release_files::{self, MissingFile};
 use headwater_core::report::{AdvisoryAnswered, Answered, HeldReport};
 use headwater_core::seams::{
     AdvisoryLookup, AdvisoryQuery, Listed, Listing, NotesAnswer, Query, ReleaseLookup,
 };
 use headwater_core::store::{Store, Version, WriteError};
 use headwater_core::{
-    derive, mise, read_repository, Dependency, Identity, Options, Reading, Report, RunAccount,
+    derive, mise, read_repository, Dependency, Identity, Options, Order, Reading, Report,
+    RunAccount,
 };
 use headwater_lookups::cargo_index::{self, CargoIndex};
 use headwater_lookups::deps_dev::{self, DepsDev};
@@ -31,6 +35,7 @@ use headwater_lookups::golang::{self, Go};
 use headwater_lookups::mise::{self as mise_lookup, Mise};
 use headwater_lookups::npm::{self, Npm};
 use headwater_lookups::python_index::{self, PythonIndex};
+use headwater_lookups::release_files::ask as ask_files;
 use headwater_lookups::seams::{HostHttp, HostRun, Http, Run};
 use headwater_lookups::timber::Bound;
 use headwater_lookups::{
@@ -387,8 +392,62 @@ pub fn report<G: github::GraphQl, S: timber::VersionsSource, R: Run, H: Http, O:
         held: account,
         acknowledgements: held.acknowledgements.clone(),
         held_back,
+        missing_files: missing_files(reading, &given, &http, &options.asked_at),
     };
     derive(reading, &given, &advisories, &run, options)
+}
+
+/// The files that are not shown to be there of each version that timber
+/// lists in `given` as newer than its dependency's pin, asked of `http` at
+/// `now`: the version of its last answer held where it gave none in this
+/// run, since the report offers that one.
+fn missing_files(
+    reading: &Reading,
+    given: &BTreeMap<Identity, Vec<Answered>>,
+    http: &impl Http,
+    now: &str,
+) -> BTreeMap<(Identity, String), Vec<MissingFile>> {
+    let mut wanted: Vec<((Identity, String), Vec<String>)> = Vec::new();
+    for dependency in &reading.deps.dependencies {
+        let identity = &dependency.identity;
+        let (Some(_), Pin::Known(pin)) =
+            (reading.config.timber_for(identity), reading.pin(dependency))
+        else {
+            continue;
+        };
+        let rules = reading.rules(dependency);
+        let listed = given
+            .get(identity)
+            .into_iter()
+            .flatten()
+            .filter(|answered| answered.lookup == timber::LOOKUP)
+            .flat_map(|answered| match (&answered.listing, &answered.held) {
+                (Listing::Listed(listed), _) => listed.as_slice(),
+                (Listing::Unreached(_), Some(held)) => held.releases.as_slice(),
+                (Listing::Unreached(_), None) => &[],
+            });
+        for release in listed.filter(|l| rules.order(&l.version, &pin) == Order::Newer) {
+            // timber dates its channel's head by the move that brought it
+            // there.
+            let files = release_files::to_ask(
+                &dependency.declarations,
+                &release.version,
+                std::slice::from_ref(&release.tag),
+                release.date.as_deref(),
+                now,
+            );
+            wanted.push(((identity.clone(), release.version.clone()), files));
+        }
+    }
+    let mut files: Vec<String> = wanted.iter().flat_map(|(_, files)| files.clone()).collect();
+    files.sort();
+    files.dedup();
+    let answers = ask_files(http, &files);
+    wanted
+        .into_iter()
+        .map(|(of, files)| (of, release_files::missing(&files, &answers)))
+        .filter(|(_, missing)| !missing.is_empty())
+        .collect()
 }
 
 /// Each release of `given` with its notes, and each version that it says
