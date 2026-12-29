@@ -21,7 +21,7 @@ install a family tool
 #### Scenario: The checks jobs
 
 - **WHEN** the jobs `timber` and `checks` are read
-- **THEN** each runs its tool by one step of the tool's own action, sluice's as `boomdrivedev/sluice-action@75d2ebbfb17e05ddce3367d74c13dc93c9114bbe`, and the other step of `sluice.yml`'s job `checks`, between its two `# sluice:` lines, is timber-action's push
+- **THEN** each runs its tool by one step of the tool's own action, sluice's as `boomdrivedev/sluice-action@b82aaa5baf80ff032b1fff0ff209e8b90b35089d`, and the other step of `sluice.yml`'s job `checks`, between its two `# sluice:` lines, is timber-action's push
 
 ### Requirement: sluice writes the pool's two workflows from headwater's settings
 
@@ -59,7 +59,7 @@ the host that leads the branch reads the signed result and records it
 #### Scenario: The job sign
 
 - **WHEN** the job `sign` is read
-- **THEN** its one step is `boomdrivedev/sluice-action/sign@75d2ebbfb17e05ddce3367d74c13dc93c9114bbe`, and the job has no `environment` and no `secrets`
+- **THEN** its one step is `boomdrivedev/sluice-action/sign@b82aaa5baf80ff032b1fff0ff209e8b90b35089d`, and the job has no `environment` and no `secrets`
 
 #### Scenario: The workflows as they land
 
