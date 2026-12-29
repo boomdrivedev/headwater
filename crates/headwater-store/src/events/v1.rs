@@ -9,7 +9,6 @@
     Debug
 )]
 #[event(name = "v1.Acknowledged")]
-#[serde(deny_unknown_fields)]
 pub struct Acknowledged {
     ///When it was given.
     pub at: Time,
@@ -101,7 +100,6 @@ impl ::std::convert::From<::std::string::String> for Repository {
     Debug
 )]
 #[event(name = "v1.Scanned")]
-#[serde(deny_unknown_fields)]
 pub struct Scanned {
     ///When the run began: the time each of its lookups was asked.
     pub began: Time,
@@ -120,7 +118,6 @@ pub struct Scanned {
 }
 ///`ScannedDependenciesItem`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
 pub struct ScannedDependenciesItem {
     ///Each advisory lookup's answer of its pins; none where no advisory lookup knows it or its pin is unknown.
     pub advisories: ::std::vec::Vec<ScannedDependenciesItemAdvisoriesItem>,
@@ -142,7 +139,6 @@ pub struct ScannedDependenciesItem {
 }
 ///`ScannedDependenciesItemAdvisoriesItem`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
 pub struct ScannedDependenciesItemAdvisoriesItem {
     pub lookup: Lookup,
     ///Each advisory naming one of its pins, as the lookup gave it.
@@ -153,7 +149,6 @@ pub struct ScannedDependenciesItemAdvisoriesItem {
 }
 ///`ScannedDependenciesItemAdvisoriesItemNamedItem`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
 pub struct ScannedDependenciesItemAdvisoriesItemNamedItem {
     ///The advisory's identity in its database.
     pub advisory: ::std::string::String,
@@ -172,7 +167,6 @@ pub struct ScannedDependenciesItemAdvisoriesItemNamedItem {
 }
 ///`ScannedDependenciesItemLookupsItem`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
 pub struct ScannedDependenciesItemLookupsItem {
     ///When the lookup was asked.
     pub asked_at: Time,
@@ -192,7 +186,6 @@ pub struct ScannedDependenciesItemLookupsItem {
 }
 ///`ScannedDependenciesItemLookupsItemReleasesItem`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
 pub struct ScannedDependenciesItemLookupsItemReleasesItem {
     ///When it was published, as the lookup spells it, or null where it does not say.
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
@@ -234,7 +227,6 @@ pub enum ScannedDependenciesItemLookupsItemReleasesItemLevel {
 }
 ///Its pin: the version it is pinned at, or why its pin is unknown.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
 pub struct ScannedDependenciesItemPin {
     ///Why its pin is unknown.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -244,14 +236,12 @@ pub struct ScannedDependenciesItemPin {
 }
 ///Its scan in this run, or null where the run did not ask its release lookups.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
 pub struct ScannedDependenciesItemScanned {
     ///Whether every release lookup and every advisory lookup asked about it answered.
     pub complete: bool,
 }
 ///`ScannedTiersItem`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
 pub struct ScannedTiersItem {
     ///Whether the tier's scan is complete.
     pub complete: bool,

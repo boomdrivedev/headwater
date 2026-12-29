@@ -40,59 +40,63 @@ ureq = { version = "3", default-features = false, features = [
   "rustls",
   "gzip",
 ] }
-# The family's shared crates, at one revision of weir's main, 9485643a,
-# weir v0.2.2 with the mend of how weir-resident reads a process's start
-# time, whose weir-attach reads the `stores` of each drive of a host.toml. It holds weir-resident's opening
-# of a tool's store, the check of each event of a commit as the cloud
-# speaks the store, and the store's sync health: the family's limit for a
-# try of a call to a remote and a command run to it, the capture contract an
-# adapter prints for millpond, the conformance pack its lines are held to,
-# and the readers of a kind's package and of a policy's rules, as Flume and
-# millpond read them. It reads a package whose one kind is a statechart
-# kind, as the plugin's kind `headwater/bump` is.
-weir-bounded = { git = "https://github.com/boomdrivedev/weir", rev = "9485643a3366cf0215df4f05cbd8b484aa65cbf6" }
-weir-capture = { git = "https://github.com/boomdrivedev/weir", rev = "9485643a3366cf0215df4f05cbd8b484aa65cbf6" }
-weir-pack = { git = "https://github.com/boomdrivedev/weir", rev = "9485643a3366cf0215df4f05cbd8b484aa65cbf6" }
-weir-kinds = { git = "https://github.com/boomdrivedev/weir", rev = "9485643a3366cf0215df4f05cbd8b484aa65cbf6" }
-weir-policy = { git = "https://github.com/boomdrivedev/weir", rev = "9485643a3366cf0215df4f05cbd8b484aa65cbf6" }
+# The family's shared crates, at one revision of weir's main, 36a474cb,
+# weir v0.11.0, the first that holds both the reader of a policy's `match`
+# and weir-duration. A later one moves the host's calls to the cloud to
+# another version. It holds weir-resident's opening of a tool's store, the
+# check of each event of a commit as the cloud speaks the store, and the
+# store's sync health: the family's limit for a try of a call to a remote
+# and a command run to it, the capture contract an adapter prints for
+# millpond, the conformance pack its lines are held to, and the readers of a
+# kind's package and of a policy's rules, as Flume and millpond read them.
+# It reads a package whose one kind is a statechart kind, as the plugin's
+# kind `headwater/bump` is.
+weir-bounded = { git = "https://github.com/boomdrivedev/weir", rev = "36a474cbd6cbcf46b3993d53e1991354dab8124c" }
+weir-capture = { git = "https://github.com/boomdrivedev/weir", rev = "36a474cbd6cbcf46b3993d53e1991354dab8124c" }
+weir-pack = { git = "https://github.com/boomdrivedev/weir", rev = "36a474cbd6cbcf46b3993d53e1991354dab8124c" }
+weir-kinds = { git = "https://github.com/boomdrivedev/weir", rev = "36a474cbd6cbcf46b3993d53e1991354dab8124c" }
+weir-policy = { git = "https://github.com/boomdrivedev/weir", rev = "36a474cbd6cbcf46b3993d53e1991354dab8124c" }
+# weir's one reader of a length of time, a whole number and one unit
+# (a-length-of-time-is-a-whole-number-and-one-unit).
+weir-duration = { git = "https://github.com/boomdrivedev/weir", rev = "36a474cbd6cbcf46b3993d53e1991354dab8124c" }
 # The name of a build by its files, which the program's build script gives
 # it (a-build-names-its-revision-and-takes-nothing-from-outside-its-tree).
-# It alone is at a second revision of weir's main, b3a12ed0, weir v0.13.0: the
-# revision above holds no such crate, and this one's others refuse the form of
-# the policy's rules that headwater has and speak a newer version of the
-# host's calls, each a change of its own. The crate needs no other package,
-# so a build holds one copy of each crate all the same.
+# It alone is at a second revision of weir's main, b3a12ed0, weir v0.13.0:
+# the revision above holds no such crate, and this one's others speak a newer
+# version of the host's calls to the cloud, a change of its own. The crate
+# needs no other package, so a build holds one copy of each crate all the
+# same.
 weir-git-tree = { git = "https://github.com/boomdrivedev/weir", rev = "b3a12ed09e39a29def2a326c390894f74bc5ea65" }
 # headwater's store for each drive, opened through weir's one way for a
 # tool to open its store for a drive
 # (a-tool-opens-its-store-for-a-drive-through-weir-resident), at the
 # revision of weir's other crates.
-weir-resident = { git = "https://github.com/boomdrivedev/weir", rev = "9485643a3366cf0215df4f05cbd8b484aa65cbf6" }
+weir-resident = { git = "https://github.com/boomdrivedev/weir", rev = "36a474cbd6cbcf46b3993d53e1991354dab8124c" }
 # The check that the store's committed Rust is what weir's generator
 # writes from `schema/`, with no weir binary and no Node
 # (each-stores-events-have-one-schema-and-one-generator).
-weir-schema = { git = "https://github.com/boomdrivedev/weir", rev = "9485643a3366cf0215df4f05cbd8b484aa65cbf6" }
+weir-schema = { git = "https://github.com/boomdrivedev/weir", rev = "36a474cbd6cbcf46b3993d53e1991354dab8124c" }
 # The one check of each event against its version, which the generated
 # events call.
-weir-instance = { git = "https://github.com/boomdrivedev/weir", rev = "9485643a3366cf0215df4f05cbd8b484aa65cbf6" }
+weir-instance = { git = "https://github.com/boomdrivedev/weir", rev = "36a474cbd6cbcf46b3993d53e1991354dab8124c" }
 # A host's attachment to the cloud: the accounts' host.toml, which names
 # the drives and, for each, the stores that sync, and the host's key the
 # sync's tokens are asked with
 # (a-hosts-attachment-lies-in-flumes-configuration-folder).
-weir-attach = { git = "https://github.com/boomdrivedev/weir", rev = "9485643a3366cf0215df4f05cbd8b484aa65cbf6" }
+weir-attach = { git = "https://github.com/boomdrivedev/weir", rev = "36a474cbd6cbcf46b3993d53e1991354dab8124c" }
 # LiveStore's Rust client, its core, its schema, its sync and the sync's
 # backend in the cloud, at the source and revision that weir's workspace
 # names at the revision headwater takes weir at, afterthought's
-# livestore-contrib at fc59ceea, so that a build holds one copy of each
+# livestore-contrib at edeedc8a, so that a build holds one copy of each
 # (each-tool-takes-livestores-rust-crates-at-weirs-source-and-revision).
-livestore = { git = "https://github.com/afterthought/livestore-contrib", rev = "fc59ceea48433714d97ba23bd27273d40aac11a2" }
-livestore-core = { git = "https://github.com/afterthought/livestore-contrib", rev = "fc59ceea48433714d97ba23bd27273d40aac11a2" }
-livestore-schema = { git = "https://github.com/afterthought/livestore-contrib", rev = "fc59ceea48433714d97ba23bd27273d40aac11a2" }
-livestore-sync = { git = "https://github.com/afterthought/livestore-contrib", rev = "fc59ceea48433714d97ba23bd27273d40aac11a2" }
-livestore-sync-cf = { git = "https://github.com/afterthought/livestore-contrib", rev = "fc59ceea48433714d97ba23bd27273d40aac11a2" }
+livestore = { git = "https://github.com/afterthought/livestore-contrib", rev = "edeedc8a6522c08229500c429f71e0ccf4d11b4f" }
+livestore-core = { git = "https://github.com/afterthought/livestore-contrib", rev = "edeedc8a6522c08229500c429f71e0ccf4d11b4f" }
+livestore-schema = { git = "https://github.com/afterthought/livestore-contrib", rev = "edeedc8a6522c08229500c429f71e0ccf4d11b4f" }
+livestore-sync = { git = "https://github.com/afterthought/livestore-contrib", rev = "edeedc8a6522c08229500c429f71e0ccf4d11b4f" }
+livestore-sync-cf = { git = "https://github.com/afterthought/livestore-contrib", rev = "edeedc8a6522c08229500c429f71e0ccf4d11b4f" }
 # The runtime each read and each write of the store runs on, one
 # current-thread runtime a call, at the version weir takes.
-tokio = { version = "1", features = ["rt", "time"] }
+tokio = { version = "1", features = ["rt", "sync", "time"] }
 # The tasks a store's opening runs on and their stop, at the version
 # weir-resident takes.
 tokio-util = { version = "0.7", features = ["rt"] }

@@ -1,0 +1,1 @@
+refused: .config/headwater.toml: [tiers.favorites] cadence: `30m` is under the least time, `1h`: write `1h` or more

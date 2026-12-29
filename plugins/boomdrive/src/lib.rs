@@ -87,6 +87,7 @@ impl Run {
             .chain(std::iter::once(Line::Done(Completion {
                 listed: (self.captures.len() + self.failed.len()) as u64,
                 failed: self.failed.clone(),
+                not_taken: vec![],
             })))
             .collect()
     }

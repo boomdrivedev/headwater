@@ -87,7 +87,8 @@ comment, that installs Nix or takes a Nix cache.
 
 ### Requirement: The pool builds each archive of the program on its own system
 
-main's gate and each bolt's SHALL require `cli:dist-x86_64-linux`,
+While the archives' tasks are on, main's gate and each bolt's SHALL
+require `cli:dist-x86_64-linux`,
 `cli:dist-aarch64-linux` and `cli:dist-aarch64-darwin`, on the pool
 `forge` alone, whose setup is `proto`, on its systems `linux-x64`,
 `linux-arm64` and `pool-macos-arm64`, GitHub's `macos-15`. deneb's signer
@@ -97,8 +98,21 @@ the family's
 
 #### Scenario: A candidate that changes the program
 
-- **WHEN** sluice gates a candidate onto main or onto a bolt
+- **WHEN** the tasks are on, and sluice gates a candidate onto main or onto a bolt
 - **THEN** each of the three tasks runs in a job of `sluice.yml` on its own system's runner, the job's push step puts the archive's cache entry in timber's store, and `macos-arm64` runs none of them
+
+### Requirement: The archives' tasks are off until GitHub's jobs can start
+
+`site:release` and the three `cli:dist-<system>` tasks are off since 28
+December 2026: GitHub's jobs can't fetch moon's plugins at their old
+address. Until a Sluice that gives the new address runs in those jobs,
+no gate SHALL require them, and their systems, pool and signer SHALL stay
+declared. They come back all together.
+
+#### Scenario: The gates while the tasks are off
+
+- **WHEN** the tasks are off, and sluice gates a candidate onto main or onto a bolt
+- **THEN** the gate requires `check-static` and `check-openspec` alone, and no job of `sluice.yml` builds an archive
 
 ### Requirement: The flake's package builds by hand on a host
 

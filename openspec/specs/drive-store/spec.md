@@ -38,11 +38,11 @@ nothing in the tree (`each-stores-events-have-one-schema-and-one-generator`).
 
 ### Requirement: The store opens as the cloud speaks it
 
-headwater SHALL open each store with the versions it lists as spoken and
-the generated check, so a commit of an event of a version not listed, or
+headwater SHALL open each store with the names of the events it lists as
+spoken and the generated check, so a commit of an event not listed, or
 that fails its check, is refused whole on the host before the store
 takes it (`weir-residents-commit-checks-each-event-as-the-cloud-speaks-its-store`).
-Each listed version SHALL be one the schema holds.
+Each listed event SHALL be one the schema holds.
 
 #### Scenario: An event its check refuses
 
@@ -51,8 +51,8 @@ Each listed version SHALL be one the schema holds.
 
 #### Scenario: The spoken versions
 
-- **WHEN** the versions headwater lists as spoken are read beside the versions of the generated Rust
-- **THEN** each spoken version is one of them
+- **WHEN** the events headwater lists as spoken are read beside the events of the generated Rust
+- **THEN** they are `v1.Scanned` and `v1.Acknowledged`, and each is one of them
 
 ### Requirement: A command's drive is the one it names, else local
 
@@ -230,3 +230,21 @@ came, and SHALL add no event and no property to its schema (30, 64).
 
 - **WHEN** a store holds a `Scanned` event of an older headwater whose lookup failed with `0.98.0 is not offered: timber could not say whether 0.97.5 holds a breaking change: the store did not answer. You can also read what changed and move the pin by hand`
 - **THEN** the store gives 0.97.5 at that lookup's time
+
+### Requirement: A write is held whole to its version
+
+headwater SHALL hold the JSON of each event that it writes to the event's
+version, as the schema gives it, before it reads the JSON as that event.
+It SHALL refuse a property that the version lacks, at any depth, naming
+the event and the reason, and SHALL write nothing. A read of an event
+that a store gave SHALL leave such a property out.
+
+#### Scenario: A property that the version lacks
+
+- **WHEN** a `v1.Scanned` that its version takes is to be written with one property more, `mood`
+- **THEN** the write is refused, saying that `v1.Scanned` is refused and why
+
+#### Scenario: The same property in a read
+
+- **WHEN** a store gives that `v1.Scanned`
+- **THEN** it is read, without `mood`

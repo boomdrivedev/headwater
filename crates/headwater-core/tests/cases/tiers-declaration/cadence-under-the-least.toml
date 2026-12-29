@@ -1,0 +1,3 @@
+[tiers.favorites]
+cadence = "30m"
+identities = ["pkg:npm/react"]

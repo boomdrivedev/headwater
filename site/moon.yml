@@ -33,6 +33,7 @@ tasks:
     options: {mutex: 'astro'}
   # In no layer: the gates require it by name, on the pool, whose proto installs
   # bun alone. --production leaves out Wrangler, which timber's apply installs.
+  # The gates' requirement is off since 28 December 2026 (.config/sluice.toml).
   release:
     script: |
       bun install --frozen-lockfile --production

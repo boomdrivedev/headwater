@@ -14,15 +14,21 @@ pub mod drive_store;
 pub mod notes_folder;
 pub mod open;
 
+use livestore_schema::Event as _;
+
+use events::v1;
+
 pub use drive_store::DriveStore;
 pub use notes_folder::NotesFolder;
 
-/// The versions of headwater's store that the cloud speaks, each one of
-/// [`events::VERSIONS`], listed apart from the versions the schema holds:
-/// a version the tree holds is listed here only once the cloud's pin of the
-/// store marks it, so headwater commits no event the cloud would refuse
-/// (each-tool-offers-only-schema-versions-the-cloud-speaks).
-pub const SPOKEN: &[u32] = &[1];
+/// The events of headwater's store that headwater commits and the cloud
+/// speaks, each by the name its generated type carries, listed apart from
+/// the events the schema holds: an event the tree holds is listed here only
+/// once the cloud's pin of the store marks its version, so headwater commits
+/// no event the cloud would refuse
+/// (each-tool-offers-only-schema-versions-the-cloud-speaks,
+/// a-reader-names-each-event-by-its-stores-generated-definition).
+pub const SPEAKS: &[&str] = &[v1::Scanned::NAME, v1::Acknowledged::NAME];
 
 /// Each event that names its maker, `v<N>.<Name>`, with the field that
 /// names it: none, since an acknowledgement's `by` names a person as the
@@ -39,16 +45,16 @@ mod check;
 mod tests {
     use super::*;
 
-    /// Each version headwater lists as spoken is one the generated Rust
+    /// Each event headwater lists as spoken is one the generated Rust
     /// holds, and no event names its maker.
     #[test]
-    fn c6_each_spoken_version_is_generated() {
-        assert_eq!(SPOKEN, [1]);
-        for spoken in SPOKEN {
+    fn c6_each_spoken_event_is_generated() {
+        assert_eq!(SPEAKS, ["v1.Scanned", "v1.Acknowledged"]);
+        for spoken in SPEAKS {
             assert!(
-                events::VERSIONS.contains(spoken),
-                "version {spoken} is spoken but the schema holds {:?}",
-                events::VERSIONS
+                events::NAMES.contains(spoken),
+                "{spoken} is spoken but the schema holds {:?}",
+                events::NAMES
             );
         }
         assert!(MAKERS.is_empty());

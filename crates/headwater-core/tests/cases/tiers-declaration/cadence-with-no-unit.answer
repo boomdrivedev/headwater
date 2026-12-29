@@ -1,0 +1,1 @@
+refused: .config/headwater.toml: [default] cadence: `7` has no unit: write `7h`, `7d` or `7w`, in quotes

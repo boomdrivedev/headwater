@@ -1,1 +1,1 @@
-refused: .config/headwater.toml: the cadence of the tier favorites, weekly, is not a whole number of hours, days or weeks, as 12h, 1d or 2w
+refused: .config/headwater.toml: [tiers.favorites] cadence: `weekly` is not a whole number and one unit, `s`, `m`, `h`, `d` or `w`: write one such as `90m`
