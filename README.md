@@ -26,15 +26,15 @@ change is theirs.
 > `headwater bump` moves each release a launch names, as the checkout
 > spells its move, and commits it, or, with nothing left to do, ends with
 > nothing submitted and no agent, and the default rules a drive's policy
-> takes, by which a patch or a minor from a timber channel, or one that an
-> advisory names, starts its bump at once, any other patch or minor is
+> takes, by which a patch or a minor from a timber channel, or one that
+> fixes an advisory, starts its bump at once, any other patch or minor is
 > gathered once a day, and every other release goes to a person. A release
 > on a timber channel is a major one where timber says that a version since
 > the pin holds a breaking change, and its report and its capture give the
 > line that says what broke; one that says nothing is judged by its number.
 > A release past a version that timber could not read is held back: no bump
 > starts for it, and it goes to a person with the reason and two ways out,
-> at once where an advisory names the pin, else after a day, once for each
+> at once where it fixes an advisory, else after a day, once for each
 > version. In the first hour after a channel moved to a version, a release
 > of which a file that a move would name is not there yet is not offered,
 > and its package fails, so that the run is made again.
@@ -43,7 +43,9 @@ change is theirs.
 > schedule elsewhere; the run waits for that move, and one that timber could
 > not answer in time is run again. OSV is its advisory lookup: it is asked about every pin of each
 > npm, PyPI, Cargo, Go, Maven, NuGet and RubyGems identity, and reports
-> each dependency an advisory names as affected. Every
+> each dependency an advisory names as affected. It is asked about each newer
+> release of such a dependency too, so a release names only the advisories
+> that it fixes. Every
 > other identity, each flake input among them, is known to no advisory
 > lookup, and advisories OSV could not give are unread, never not affected.
 > A run asks only the tiers that are due by their cadence, and timber about

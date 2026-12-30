@@ -71,7 +71,7 @@ which timber could not read holds the release back, its package unread with
 the reason, and one that says nothing is judged by its number (record
 0028). A release held back is in the report as `held_back`, and
 `headwater capture` offers it to a person at level `undecided`, under its
-key and then `held-back`: at once where an advisory names a pin, else a day
+key and then `held-back`: at once where it fixes an advisory, else a day
 after a run of the drive first could not read the version, which the store's
 table `unread_versions` keeps (record 0029). A dependency on a branch is
 pinned at the commit its locks record; a scan asks the branch lookup,
@@ -95,7 +95,7 @@ that timber did not answer in 120 seconds, or whose event it does not hold,
 fails each such package, so that it is run again.
 The plugin's default rules (`plugins/boomdrive/rules.toml`), each condition
 under `match`, start a bump
-at once for a patch or a minor that an advisory names or that a timber
+at once for a patch or a minor that fixes an advisory or that a timber
 channel lists, the second in each repository of `offered_to`, gather any
 other patch or minor once a day, and send every other release to a
 person. The store's events are

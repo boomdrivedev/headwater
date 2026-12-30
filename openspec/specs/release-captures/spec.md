@@ -132,7 +132,7 @@ weir C.9).
 
 #### Scenario: Advisories in the facts
 
-- **WHEN** lodash 4.17.21 is captured against a pin of 4.17.20 that GHSA-35jh-r3h4-6jhm names
+- **WHEN** lodash 4.17.21 is captured against a pin of 4.17.20 that GHSA-35jh-r3h4-6jhm names, and it does not name 4.17.21
 - **THEN** its facts hold the advisories `["GHSA-35jh-r3h4-6jhm"]`, and the pack finds no breach
 
 #### Scenario: No advisory names the pin
@@ -299,8 +299,8 @@ no `offered_to`, since weir refuses a fact of no values (section 9;
 A capture's facts SHALL be stated for the repositories it is offered
 to, else for every one that uses an older version: the facts, move and
 steps by hand of the one whose pin is oldest, the first read where two
-are alike or undecided, with `advisories` the advisories naming the pin
-of any of them, else `unread` where any of theirs are unread, else that
+are alike or undecided, with `advisories` the advisories it fixes for
+any of them, else `unread` where any of theirs are unread, else that
 one's word (4, 70, 71; section 9;
 `a-releases-capture-names-each-repository-that-takes-it`).
 
@@ -313,6 +313,11 @@ one's word (4, 70, 71; section 9;
 
 - **WHEN** `acme/web-app` pins tokio at `1.40.0`, `acme/infra` at `1.43.0`, both take it, `1.43.1` is newer, and `GHSA-rr8g-9fpq-6wmg` names `1.43.0` alone
 - **THEN** the capture of `1.43.1` states the advisories `["GHSA-rr8g-9fpq-6wmg"]`
+
+#### Scenario: An advisory the release leaves open
+
+- **WHEN** in the same case `GHSA-rr8g-9fpq-6wmg` names `1.43.1` as well
+- **THEN** the capture of `1.43.1` states the advisories `none`
 
 #### Scenario: An older pin in a repository that ignores the package
 
@@ -493,15 +498,15 @@ change, with the reason the report gives, at each run while that lasts.
 
 ### Requirement: A security fix held back is offered at once
 
-A run SHALL offer a held-back release at once where an advisory names the
-pin of any repository that takes it. Advisories that could not be read
+A run SHALL offer a held-back release at once where it fixes an advisory
+that names the pin of any repository that takes it. Advisories that could not be read
 SHALL NOT count as one, nor as none: the offer then waits as any other, and
 states them `unread` (43;
 `a-version-that-timber-calls-breaking-is-offered-as-a-major-one`).
 
 #### Scenario: An advisory names the pin
 
-- **WHEN** `acme/web-app` pins app at 0.97.2, which GHSA-35jh-r3h4-6jhm names, and the first run that cannot read 0.98.0 captures
+- **WHEN** `acme/web-app` pins app at 0.97.2, which GHSA-35jh-r3h4-6jhm names, as it does not 0.98.0, and the first run that cannot read 0.98.0 captures
 - **THEN** it offers 0.98.0 with the level `undecided` and the advisories `["GHSA-35jh-r3h4-6jhm"]`, and the default rule that matches it first is `release-advisory`, a person's turn at the priority `high`
 
 #### Scenario: Advisories unread

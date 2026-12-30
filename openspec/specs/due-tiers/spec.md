@@ -62,8 +62,8 @@ channel, and SHALL reach no release lookup of any other dependency (15).
 ### Requirement: An incomplete scan leaves its tier due
 
 A tier's scan SHALL be incomplete, and the tier SHALL stay due, where a
-release lookup or an advisory lookup asked about one of its dependencies
-not asked at each run did not answer; every other dependency SHALL be
+release lookup, or an advisory lookup asked about a pin, did not answer of
+one of its dependencies not asked at each run; every other dependency SHALL be
 reported as usual (16, S3, S15).
 
 #### Scenario: A favorite's lookup unreached
