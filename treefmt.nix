@@ -45,6 +45,9 @@
     # The answers of cli:dist-cases, which it compares byte for byte with
     # what crates/headwater/dist.sh answers over each case.
     "crates/headwater/dist-cases/*/said.txt"
+    # The drawing of the structure: root:lint-structure checks its format with
+    # LikeC4's own formatter.
+    "*.c4"
     # Build outputs and caches.
     "target/**"
     "crates/headwater/dist/**"
@@ -101,6 +104,8 @@
       # headwater's store's schema, each version's events and their shared
       # definitions.
       "schema/**/*.json"
+      # The settings of the drawing of the structure.
+      "structure/*.json"
     ];
   };
 

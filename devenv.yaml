@@ -6,6 +6,11 @@ inputs:
     inputs:
       nixpkgs:
         follows: nixpkgs
+  # Gives LikeC4 and the shared part of the drawing, which root:lint-structure
+  # reads.
+  boomdrive:
+    url: github:boomdrivedev/boomdrive/7bdc5b963397d8820f6787f9a7c42f3317fdaa3d
+    flake: false
   # Gives check-openspec, which root:openspec runs.
   plugin-openspec:
     url: github:boomdrivedev/plugin-openspec/v0.1.0
