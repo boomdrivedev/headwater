@@ -2282,6 +2282,114 @@ fn sixteen_an_unreached_lookup_leaves_its_tier_due() {
     assert!(tier(&later, "favorites").asked);
 }
 
+/// OSV naming GHSA-35jh-r3h4-6jhm of each version of `named`, unreached
+/// with `HTTP 503` for a request that asks about `failing`, and keeping
+/// each version asked, by request.
+struct OsvByVersion {
+    named: &'static [&'static str],
+    failing: Option<&'static str>,
+    asked: RefCell<Vec<Vec<String>>>,
+}
+
+impl OsvByVersion {
+    fn naming(named: &'static [&'static str], failing: Option<&'static str>) -> OsvByVersion {
+        OsvByVersion {
+            named,
+            failing,
+            asked: RefCell::new(vec![]),
+        }
+    }
+}
+
+impl OsvApi for &OsvByVersion {
+    fn post(&self, _: &str, body: &Value) -> Result<Value, String> {
+        let versions: Vec<String> = body["queries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|q| q["version"].as_str().unwrap().to_string())
+            .collect();
+        self.asked.borrow_mut().push(versions.clone());
+        if versions.iter().any(|v| self.failing == Some(v.as_str())) {
+            return Err("HTTP 503".into());
+        }
+        let results: Vec<Value> = versions
+            .iter()
+            .map(|v| match self.named.contains(&v.as_str()) {
+                true => json!({"vulns": [{"id": "GHSA-35jh-r3h4-6jhm"}]}),
+                false => json!({}),
+            })
+            .collect();
+        Ok(json!({ "results": results }))
+    }
+    fn get(&self, path: &str) -> Result<Value, String> {
+        assert_eq!(path, "/v1/vulns/GHSA-35jh-r3h4-6jhm");
+        Ok(json!({"id": "GHSA-35jh-r3h4-6jhm"}))
+    }
+}
+
+/// The report of `npm_favorites` with `osv`, and the `advisories` fact of
+/// each newer release of lodash, by its version.
+fn lodash_fixes(osv: &OsvByVersion) -> (Report, BTreeMap<String, Value>) {
+    let report = report(
+        &npm_favorites(),
+        Ok(REPOSITORY),
+        npm_alone(&NpmHost::failing(None), osv),
+        &Memory::default(),
+        &MemoryNotes::default(),
+        &at("2026-12-08T09:00:00Z"),
+    );
+    let facts = dependency(&report, "pkg:npm/lodash")
+        .newer
+        .iter()
+        .flatten()
+        .map(|r| (r.version.clone(), r.facts["advisories"].clone()))
+        .collect();
+    (report, facts)
+}
+
+/// An advisory names lodash's pin 4.17.20 and 4.17.21 too: 4.17.21 fixes
+/// nothing, and 19.0.0 fixes it. OSV is asked about the releases of lodash
+/// alone, since no advisory names react's pin.
+#[test]
+fn seventy_one_a_release_names_only_the_advisories_it_fixes() {
+    let osv = OsvByVersion::naming(&["4.17.20", "4.17.21"], None);
+    let (report, facts) = lodash_fixes(&osv);
+    assert_eq!(facts["4.17.21"], "none");
+    assert_eq!(facts["19.0.0"], json!(["GHSA-35jh-r3h4-6jhm"]));
+    let lodash = dependency(&report, "pkg:npm/lodash");
+    assert_eq!(lodash.status, Status::Read);
+    assert_eq!(lodash.advisories.named[0].pins, vec!["4.17.20"]);
+
+    let mut asked = osv.asked.borrow().clone();
+    assert_eq!(asked.len(), 2);
+    assert_eq!(asked[0], vec!["4.17.20", "18.3.1"]);
+    asked[1].sort();
+    assert!(asked[1].contains(&"4.17.21".to_string()));
+    assert_eq!(asked[1].len(), facts.len());
+}
+
+/// OSV answers of the pins, and is unreached for the releases: lodash is
+/// still affected, what its releases fix is unread, and it says why.
+#[test]
+fn eighteen_a_release_osv_did_not_answer_of_fixes_nothing_known() {
+    let osv = OsvByVersion::naming(&["4.17.20"], Some("4.17.21"));
+    let (report, facts) = lodash_fixes(&osv);
+    assert!(facts.values().all(|f| f == "unread"), "{facts:?}");
+    let lodash = dependency(&report, "pkg:npm/lodash");
+    assert_eq!(
+        lodash.advisories.status,
+        AdvisoriesStatus::Read { affected: true }
+    );
+    assert_eq!(
+        lodash.status,
+        Status::Unread {
+            reason: "osv: HTTP 503".into()
+        }
+    );
+    assert_eq!(dependency(&report, "pkg:npm/react").status, Status::Read);
+}
+
 /// `twin` and `other-twin` both name worktrunk outright: a run an hour
 /// after one that asked them asks worktrunk's release lookups again.
 #[test]
