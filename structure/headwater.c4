@@ -1,0 +1,47 @@
+// Inside Headwater. A box names the paths of its code.
+model {
+  extend boomdrive.headwater {
+    command = container 'headwater' {
+      description 'Finds newer releases, moves pins'
+      metadata {
+        paths ['crates/headwater/**', 'crates/headwater-command/**', 'crates/headwater-core/**', 'crates/headwater-lookups/**', 'plugins/boomdrive/**']
+      }
+    }
+    held = store 'Its store' {
+      description 'Scans, and what you dismissed'
+      metadata {
+        paths ['crates/headwater-store/**', 'schema/**']
+      }
+    }
+    release-notes = store 'Release notes' {
+      description 'A file for each release it read'
+      metadata {
+        paths ['crates/headwater-store/src/notes_folder.rs']
+      }
+    }
+    site = container 'headwater.boomdrive.dev' {
+      description 'Explains how it works'
+      metadata {
+        paths ['site/**']
+      }
+    }
+    command -[calls]-> held 'reads and writes'
+    command -[calls]-> release-notes 'reads and writes'
+    command -[calls]-> github 'asks for releases'
+    command -[calls]-> registries 'asks for versions and faults'
+    command -[calls]-> boomdrive.timber 'asks for versions'
+    command -[calls]-> boomdrive.cloud 'syncs its store with'
+    site -[calls]-> cloudflare 'is served by'
+  }
+  // From what has no code.
+  you -[calls]-> boomdrive.headwater.command 'runs'
+  you -[calls]-> boomdrive.headwater.site 'reads'
+}
+
+views {
+  view headwater of boomdrive.headwater {
+    title 'Inside Headwater'
+    include *, -> boomdrive.headwater ->
+    autoLayout LeftRight 90 50
+  }
+}

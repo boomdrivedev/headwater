@@ -28,6 +28,7 @@ tasks:
       - '!/devenv.local.nix'
       - '!/.pre-commit-config.yaml'
       - '!/.moon/cache/**/*'
+      - '!/.structure/**/*'
       - '!/result'
       - '!/result/**/*'
       - '!/site/node_modules/**/*'
@@ -57,6 +58,13 @@ tasks:
     inputs: ['/cliff.toml']
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true, cache: false}
+  # The drawing of the structure: its references, its layout and its format. In
+  # check-static alone, since GitHub's machines have no LikeC4.
+  lint-structure:
+    script: 'check-structure'
+    inputs: ['/structure/**/*', '/devenv.nix', '/devenv.lock']
+    tags: [check-static]
+    options: {runFromWorkspaceRoot: true}
   release:
     command: 'sh check-release.sh'
     inputs: ['/.config/timber.toml', '/Cargo.toml', '/cliff.toml', '/flake.nix', '/.github/workflows/**/*', '/check-release.sh', '/devenv.nix', '/devenv.lock']

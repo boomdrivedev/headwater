@@ -212,6 +212,11 @@ suite and takes no argument after `--`; some of its tests run by its
 name (`every-build-and-test-of-an-agent-counts-in-its-hosts-room`). No task
 reads a Markdown file for its words (principle 16; record 0001).
 
+## Structure
+
+The drawing of the structure, in C4, is `structure/headwater.c4`, over the shared part that the shell lays in `.structure/`.
+A box or an arrow changes in the commit that changes its code, and `root:lint-structure` checks the drawing.
+
 ## The site
 
 `site/` is the Starlight site at https://headwater.boomdrive.dev, the

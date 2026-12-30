@@ -4,6 +4,7 @@ devenv.local.nix
 .pre-commit-config.yaml
 .moon/cache/
 /result
+/.structure/
 
 # The site (site/README.md)
 /site/node_modules/
