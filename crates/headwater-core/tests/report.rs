@@ -1812,6 +1812,7 @@ fn seventeen_each_tier_says_how_it_was_scanned() {
         acknowledgements: vec![],
         held_back: BTreeMap::new(),
         missing_files: BTreeMap::new(),
+        release_advisories: BTreeMap::new(),
     };
     let options = Options {
         asked_at: "2026-12-08T10:00:00Z".into(),

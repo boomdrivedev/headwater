@@ -3160,6 +3160,7 @@ fn thirty_five_the_text_gives_each_tiers_scans() {
         acknowledgements: vec![],
         held_back: BTreeMap::new(),
         missing_files: BTreeMap::new(),
+        release_advisories: BTreeMap::new(),
     };
     let text = render::text(&derive(
         &reading,
