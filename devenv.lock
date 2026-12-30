@@ -3,17 +3,17 @@
     "boomdrive": {
       "flake": false,
       "locked": {
-        "lastModified": 1798616110,
-        "narHash": "sha256-6l0a6agGa1PAV6fs9Oi1RcIl86KGHOeVjgOFSS9gVrk=",
+        "lastModified": 1798624229,
+        "narHash": "sha256-aUssqj1243bWH0p+5fRxbGxwDZi36emUz3fylW6Eda8=",
         "owner": "boomdrivedev",
         "repo": "boomdrive",
-        "rev": "7bdc5b963397d8820f6787f9a7c42f3317fdaa3d",
+        "rev": "6d7b63177c1cd181f57fc34b15ac670f33e0b374",
         "type": "github"
       },
       "original": {
         "owner": "boomdrivedev",
         "repo": "boomdrive",
-        "rev": "7bdc5b963397d8820f6787f9a7c42f3317fdaa3d",
+        "rev": "6d7b63177c1cd181f57fc34b15ac670f33e0b374",
         "type": "github"
       }
     },

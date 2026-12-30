@@ -8,7 +8,7 @@ model {
       }
     }
     held = store 'Its store' {
-      description 'What each scan found, for each drive'
+      description 'Scans, and what you dismissed'
       metadata {
         paths ['crates/headwater-store/**', 'schema/**']
       }
