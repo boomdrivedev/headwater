@@ -19,7 +19,7 @@ use time::OffsetDateTime;
 
 use crate::bump::planned;
 use crate::version::{self, Build};
-use crate::{ack, capture, check, render, scan};
+use crate::{ack, adapter, capture, check, render, scan};
 
 #[derive(Parser)]
 #[command(
@@ -115,6 +115,17 @@ enum Command {
         /// each checkout's repository, else the host's default
         #[arg(long)]
         drive: Option<String>,
+    },
+    /// Write the Boomdrive plugin's adapter onto this computer, as millpond
+    /// reads one: `adapter.toml`, which names this program by the full path
+    /// it was started by, and its configuration's schema beside it; and print
+    /// the full path of `adapter.toml`, for `declarations` of millpond's own
+    /// configuration. Run it by the path that an update keeps, such as the
+    /// link in a profile's `bin`
+    Adapter {
+        /// The folder to write the two files into, made where there is none
+        #[arg(long)]
+        into: PathBuf,
     },
     /// Hold each pin of each dependency that has a dependency channel to
     /// that channel; the exit is 0 where every pin is held, 1 where one is
@@ -291,6 +302,16 @@ pub fn main(build: Build) -> ExitCode {
                 }
             }
         }
+        Command::Adapter { into } => match adapter::install(&into) {
+            Ok(declaration) => match writeln!(out, "{}", declaration.display()) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(_) => ExitCode::FAILURE,
+            },
+            Err(why) => {
+                eprintln!("headwater adapter: {why}");
+                ExitCode::FAILURE
+            }
+        },
         Command::Ack {
             release,
             dismiss,
