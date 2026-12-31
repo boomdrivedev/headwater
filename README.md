@@ -65,6 +65,7 @@ headwater scan --disregard-acknowledgements    # the report the pins alone decid
 headwater capture --raw-dir "$(mktemp -d)"     # millpond's adapter: a capture per release, offered to each repository of the drive that takes it
 headwater bump params.json                     # the kind headwater/bump's move: a commit per dependency
 headwater check                                # each pin held to its dependency channel: exit 0, 1, or 2 on a refused input
+headwater check --base origin/main             # the same, where a pin that the revision holds already fails nothing
 ```
 
 ## What it does
@@ -107,7 +108,12 @@ headwater check                                # each pin held to its dependency
   pin its channel never held. A declaration it cannot read fails the
   check where its address names a repository the binding names, or where
   it gives no address the check can parse; any other, as a third party's
-  tarball, is listed outside the check's scope and fails nothing. A
+  tarball, is listed outside the check's scope and fails nothing. With
+  `--base <revision>`, the head that a change is merged into, a refused or
+  unreached pin that the revision holds at the same version is named and
+  fails nothing, so a repository whose main holds such a pin can require the
+  check. A change of the settings that moves a pin's channel, or takes the
+  pin's producer out, makes the pin a new one, and the check names it. A
   dependency on a branch is pinned at the commit its locks record; a scan
   offers it the branch's head, and `headwater bump` moves it there. Where
   the channel is a timber channel, the bump moves the pin to the version its

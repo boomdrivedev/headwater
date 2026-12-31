@@ -33,7 +33,11 @@ and nothing in the clone's git directory. `headwater check` holds each
 pin of each dependency that has a dependency channel, a `[[timber]]`
 entry's channel or a `[[git]]` entry's branch, to that channel, through
 the timber lookup and the branch lookup (`crates/headwater-lookups`,
-`git.rs` and `channels.rs`), and writes nothing; `headwater bump` moves
+`git.rs` and `channels.rs`), and writes nothing; with `--base <revision>`,
+read from git's objects alone, a pin that the revision holds at the same
+version is named and fails nothing, save where the change moves its channel
+or takes its producer out of the settings: both sides are read under the
+checkout's settings with the base's as their fallback (record 0034); `headwater bump` moves
 a dependency on a branch only to the branch's head, and one on a timber
 channel to the newest version that the parameters name of those the
 channel holds, whatever its head is, and never back, with the steps by
