@@ -8,15 +8,15 @@
 //! the run read them. Its facts are stated for the repositories it is
 //! offered to, else for every one that uses it: the facts of the one whose
 //! pin is oldest, which gives the greatest level and every step by hand
-//! since any of their pins, with the advisories naming the pin of any of
+//! since any of their pins, with the advisories that it fixes for any of
 //! them and each lookup that lists the release for any of them, so a
 //! version that one of them takes from its timber channel says so whichever
 //! pin is oldest. So it is with the breaking changes since the pin of any of
 //! them, any of which makes the level major.
 //!
 //! A release that a repository's report holds back is given apart, by
-//! [`held_back`], and only once it is due: at once where an advisory names
-//! the pin of a repository that takes it, and a day after a run first could
+//! [`held_back`], and only once it is due: at once where it fixes an
+//! advisory for a repository that takes it, and a day after a run first could
 //! not read the version otherwise.
 
 use serde_json::{json, Map, Value};
@@ -72,7 +72,7 @@ pub struct DriveRelease<'a> {
     /// stated for, each version once, oldest first.
     pub breaking_changes: Vec<BreakingChange>,
     /// The stated release's facts, with `level` major where there is any
-    /// such change, `advisories` those naming the pin of any repository they
+    /// such change, `advisories` those that it fixes for any repository they
     /// are stated for, and `lookup` each release lookup that lists the
     /// release for any of them.
     pub facts: Map<String, Value>,
@@ -103,7 +103,7 @@ impl<'a> DriveRelease<'a> {
 }
 
 /// How long a release is held back before it is offered to a person, where
-/// no advisory names a pin: 24 hours, so a read that failed once says
+/// it fixes no advisory: 24 hours, so a read that failed once says
 /// nothing.
 const HELD_FOR: Duration = Duration::DAY;
 
@@ -124,7 +124,7 @@ pub struct HeldBackRelease<'a> {
 }
 
 /// Each release that `reports` hold back and that is due, once, over the
-/// repositories that take its package: where an advisory names the pin of
+/// repositories that take its package: where it fixes an advisory for
 /// any of them, or where a day has passed since a run first could not read
 /// a version since the pin of any of them. Advisories that could not be
 /// read are neither one nor none, so such a release waits its day.

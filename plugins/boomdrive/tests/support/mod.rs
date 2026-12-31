@@ -61,7 +61,7 @@ pub struct Repo {
     pub first_unread_at: &'static str,
     pub unread: Vec<UnreadVersion>,
     /// What an advisory lookup answered of each pin, none where none knows
-    /// the package.
+    /// the package; it names no release.
     pub advised: Option<Advisories>,
     pub notes: NotesAnswer,
 }
@@ -139,6 +139,14 @@ impl Repo {
                 held: None,
             }],
         )]);
+        let release_advisories = BTreeMap::from([(
+            identity.clone(),
+            vec![AdvisoryAnswered {
+                lookup: "advisories".into(),
+                version: self.version.into(),
+                answer: Advisories::Read(vec![]),
+            }],
+        )]);
         let mut held_back = hold_back(&reading, &mut answers);
         for withheld in held_back.values_mut() {
             withheld.first_unread_at = self.first_unread_at.into();
@@ -155,6 +163,7 @@ impl Repo {
                 &advisories,
                 &RunAccount {
                     held_back,
+                    release_advisories,
                     ..RunAccount::default()
                 },
                 &Options {
@@ -168,7 +177,7 @@ impl Repo {
     }
 }
 
-/// An advisory that names app's pin.
+/// An advisory that names app's pin and not its newer release.
 pub fn advisory() -> Advisory {
     Advisory {
         id: "GHSA-35jh-r3h4-6jhm".into(),

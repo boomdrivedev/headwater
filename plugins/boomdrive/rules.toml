@@ -9,9 +9,9 @@
 # is refused, so a drive that copied the older rules copies these again once
 # its millpond reads `match`.
 
-# A patch or a minor that an advisory names launches the bump at once. The
-# words left out are each word that a capture gives where no advisory names
-# the release.
+# A patch or a minor that fixes an advisory launches the bump at once. The
+# words left out are each word that a capture gives where the release fixes
+# none.
 [[rules]]
 name = "release-advisory-bump"
 match = { source = "release", level = [
@@ -27,7 +27,7 @@ kind = "headwater/bump"
 repository = "<repository>"
 priority = "high"
 
-# Any other release that an advisory names goes to a person at once.
+# Any other release that fixes an advisory goes to a person at once.
 [[rules]]
 name = "release-advisory"
 match = { source = "release", advisories = { exists = true }, not = { advisories = [
@@ -36,7 +36,7 @@ match = { source = "release", advisories = { exists = true }, not = { advisories
   "known to no lookup",
   "pin unknown",
 ] } }
-person = "a release that an advisory names, past a minor"
+person = "a release that fixes an advisory, past a minor"
 priority = "high"
 
 # A patch or a minor from a timber channel launches the bump at once. It

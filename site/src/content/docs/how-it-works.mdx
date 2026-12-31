@@ -236,8 +236,8 @@ the pin and still passes. You have two ways out:
   before the pin holds nothing back.
 
 A person hears of such a release through a [capture of its
-own](/how-it-fits/#a-release-that-is-held-back): at once where an advisory
-names the pin, else once a day has passed since a run of any of the drive's
+own](/how-it-fits/#a-release-that-is-held-back): at once where it fixes an
+advisory, else once a day has passed since a run of any of the drive's
 repositories first could not read the version. It comes once for each
 version of a package, and a read that failed once says nothing.
 
@@ -279,6 +279,11 @@ newer one is published, and the release leaves the report (21). A
 dismissal never touches an advisory: a dependency whose pin an advisory
 names stays marked affected (22). When a bump moves the pin out of the
 advisory's range, the advisory no longer names it.
+
+A newer release does not always fix the weakness. So where an advisory
+names a pin, headwater asks OSV about each newer release as well, and a
+release's fact `advisories` names only those that no longer name it. A
+release that leaves the weakness open says `none`, and waits as any other.
 
 OSV matches versions for the Package URL types `npm`, `pypi`, `cargo`,
 `golang`, `maven`, `nuget` and `gem`, so headwater asks it about those

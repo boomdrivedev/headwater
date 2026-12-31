@@ -6,8 +6,11 @@ use std::collections::BTreeMap;
 use headwater_core::config::Config;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
 use headwater_core::drive::RepositoryReport;
-use headwater_core::report::{AdvisoriesReport, AdvisoriesStatus, Answered, NamedAdvisory};
+use headwater_core::report::{
+    AdvisoriesReport, AdvisoriesStatus, AdvisoryAnswered, Answered, NamedAdvisory,
+};
 use headwater_core::seams::{Advisories, BreakingVersion, Listed, Listing, NotesAnswer};
+use headwater_core::version::Rules;
 use headwater_core::{derive, Identity, Options, Reading, RepositoryState, RunAccount, TagScheme};
 use serde_json::{json, Value};
 use weir_policy::{Answer, Facts, Outcome, People, Policy, Priority, Rule, Soaks, Stated};
@@ -152,7 +155,7 @@ fn each_status() -> Vec<AdvisoriesReport> {
 }
 
 /// The `advisories` fact of each capture headwater can make: a list where
-/// an advisory names the release, and the word of each status where none
+/// the release fixes an advisory, and the word of each status where none
 /// does.
 fn each_advisories_fact() -> Vec<Value> {
     let named = AdvisoriesReport {
@@ -166,13 +169,18 @@ fn each_advisories_fact() -> Vec<Value> {
             database_severity: None,
             withdrawn: None,
             link: Default::default(),
-            lookup: Default::default(),
-            pins: vec![],
+            lookup: "osv".into(),
+            pins: vec!["1.0.0".into()],
         }],
     };
+    let released = [AdvisoryAnswered {
+        lookup: "osv".into(),
+        version: "1.0.1".into(),
+        answer: Advisories::Read(vec![]),
+    }];
     let facts: Vec<Value> = std::iter::once(named)
         .chain(each_status())
-        .map(|report| report.fact())
+        .map(|report| report.fact("1.0.1", Rules::Semver, &released))
         .collect();
     assert!(facts[0].is_array());
     assert!(facts[1..].iter().all(Value::is_string), "{facts:?}");

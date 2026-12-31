@@ -74,6 +74,18 @@ unknown pin (18, 59).
 - **WHEN** two tiers name `pkg:npm/lodash` outright and it is declared at 4.17.20
 - **THEN** OSV is asked about lodash at 4.17.20, and the unplaced dependency carries its advisories
 
+### Requirement: The scan asks about each release an affected dependency could take
+
+`headwater scan` SHALL ask each bound advisory lookup that knows it about
+each release its report holds of a dependency an advisory not withdrawn
+names, in one round after the pins', and about no release of any other
+dependency. Its answers SHALL be kept in no store (18, 71).
+
+#### Scenario: One affected dependency of two
+
+- **WHEN** lodash is pinned at 4.17.20, which an advisory names, with 4.17.21 newer, and react's pin is named by none
+- **THEN** OSV is asked about both pins, then about lodash at 4.17.21, and about no release of react
+
 ### Requirement: Advisories in the text for a person
 
 Without `--json`, the text SHALL give, under each affected dependency,
