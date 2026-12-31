@@ -681,6 +681,11 @@ from what the command prints.
 - **WHEN** a run's completion fails a checkout, an unread declaration, a package whose version could not be judged, one that waits for a file and one whose advisories were unread
 - **THEN** `answers/capture/incomplete.json` holds that completion
 
+#### Scenario: What a release fixes
+
+- **WHEN** one release fixes one of the two advisories that name its pin, one leaves its pin's advisory open, and OSV gave no answer of a third
+- **THEN** `advisory.json` names the one fixed alone, `advisory-left-open.json` states `none`, and `release-advisories-unread.json` states `unread`
+
 #### Scenario: A refused run
 
 - **WHEN** `CAPTURE_TRIGGER` is `soon`

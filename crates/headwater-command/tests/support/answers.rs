@@ -40,13 +40,15 @@ const DAY_AGO: &str = "2026-12-08T09:00:00Z";
 
 /// The file of each capture that the run of [`incomplete`] offers, by its
 /// key.
-const OFFERS: [(&str, &str); 8] = [
+const OFFERS: [(&str, &str); 10] = [
     ("release/github/acme/app/0.97.5", "release"),
     ("release/github/acme/queue/1.5.0", "breaking"),
     ("release/github/acme/mail/1.1.0", "notes-unread"),
     ("release/github/acme/vault/2.4.0/held-back", "held-back"),
     ("release/npm/acme-csv/2.0.1", "advisory"),
+    ("release/npm/acme-html/1.2.1", "advisory-left-open"),
     ("release/npm/acme-xml/3.1.1", "advisories-unread"),
+    ("release/npm/acme-toml/0.4.1", "release-advisories-unread"),
     ("release/npm/acme-yaml/5.0.0", "no-notes"),
     ("release/npm/acme-logo/1.0.1", "offered-to-none"),
 ];
@@ -236,11 +238,14 @@ const INFRA_LOCK: &str = r#"{"nodes": {
   "root": {"inputs": {"app": "app", "vault": "vault"}}}, "root": "root", "version": 7}"#;
 
 const PACKAGE_JSON: &str = r#"{"dependencies": {
-  "acme-csv": "^2.0.0", "acme-logo": "^1.0.0", "acme-xml": "^3.1.0", "acme-yaml": "^4.1.0"}}"#;
+  "acme-csv": "^2.0.0", "acme-html": "^1.2.0", "acme-logo": "^1.0.0", "acme-toml": "^0.4.0",
+  "acme-xml": "^3.1.0", "acme-yaml": "^4.1.0"}}"#;
 
 const PACKAGE_LOCK: &str = r#"{"lockfileVersion": 3, "packages": {
   "node_modules/acme-csv": {"version": "2.0.0"},
+  "node_modules/acme-html": {"version": "1.2.0"},
   "node_modules/acme-logo": {"version": "1.0.0"},
+  "node_modules/acme-toml": {"version": "0.4.0"},
   "node_modules/acme-xml": {"version": "3.1.0"},
   "node_modules/acme-yaml": {"version": "4.1.0"}}}"#;
 
@@ -308,7 +313,9 @@ impl Run for Upstreams {
             ("npm", ["view", package, "time", "versions", "--json"]) => {
                 let version = match *package {
                     "acme-csv" => "2.0.1",
+                    "acme-html" => "1.2.1",
                     "acme-logo" => "1.0.1",
+                    "acme-toml" => "0.4.1",
                     "acme-xml" => "3.1.1",
                     "acme-yaml" => "5.0.0",
                     _ => return Ran::NotFound,
@@ -335,8 +342,9 @@ impl Http for Upstreams {
     }
 }
 
-/// OSV: one advisory names acme-csv's pin and no later version, and one that
-/// names acme-xml's cannot be read.
+/// OSV: two advisories name acme-csv's pin and one of them its release too, as
+/// it does acme-html's pin and its release; one that names acme-xml's pin, and
+/// acme-toml's release but not its pin, cannot be read.
 impl OsvApi for &Upstreams {
     fn post(&self, _: &str, body: &Value) -> Result<Value, String> {
         let results: Vec<Value> = body["queries"]
@@ -346,8 +354,16 @@ impl OsvApi for &Upstreams {
             .map(|query| {
                 let package = query["package"]["purl"].as_str().unwrap();
                 match (package, query["version"].as_str().unwrap()) {
-                    ("pkg:npm/acme-csv", "2.0.0") => json!({"vulns": [{"id": FIXED}]}),
-                    ("pkg:npm/acme-xml", "3.1.0") => json!({"vulns": [{"id": UNREAD}]}),
+                    ("pkg:npm/acme-csv", "2.0.0") => {
+                        json!({"vulns": [{"id": FIXED}, {"id": OPEN}]})
+                    }
+                    ("pkg:npm/acme-csv", "2.0.1") | ("pkg:npm/acme-html", _) => {
+                        json!({"vulns": [{"id": OPEN}]})
+                    }
+                    ("pkg:npm/acme-toml", "0.4.0") => json!({"vulns": [{"id": FIXED}]}),
+                    ("pkg:npm/acme-xml", "3.1.0") | ("pkg:npm/acme-toml", "0.4.1") => {
+                        json!({"vulns": [{"id": UNREAD}]})
+                    }
                     _ => json!({}),
                 }
             })
@@ -355,14 +371,15 @@ impl OsvApi for &Upstreams {
         Ok(json!({ "results": results }))
     }
     fn get(&self, path: &str) -> Result<Value, String> {
-        if path == format!("/v1/vulns/{FIXED}") {
-            return Ok(json!({"id": FIXED, "summary": "A made-up weakness of acme-csv"}));
+        match path.strip_prefix("/v1/vulns/") {
+            Some(id @ (FIXED | OPEN)) => Ok(json!({"id": id, "summary": "A made-up weakness"})),
+            _ => Err("HTTP 503".into()),
         }
-        Err("HTTP 503".into())
     }
 }
 
 const FIXED: &str = "GHSA-2222-3333-4444";
+const OPEN: &str = "GHSA-3333-4444-5555";
 const UNREAD: &str = "GHSA-5555-6666-7777";
 
 /// GitHub, which no package here is asked of.
