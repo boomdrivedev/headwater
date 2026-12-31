@@ -4,7 +4,9 @@
 use std::path::Path;
 use std::process::Command;
 
-use headwater_core::{read_repository, Files, Pin};
+use headwater_core::{
+    read_repository, read_with_base, BaseSettings, DependencyChannel, Files, Identity, Pin,
+};
 
 fn git(dir: &Path, args: &[&str]) {
     let status = Command::new("git")
@@ -396,5 +398,117 @@ fn component_archive_a_checkouts_reading_takes_its_binding() {
     assert_eq!(
         closed.declarations[0].claims,
         vec!["flake.nix:3".to_string()]
+    );
+}
+
+/// Writes each file of `files` in the checkout `repo`, and has git track it.
+fn write_tracked(repo: &Path, files: &[(&str, &str)]) {
+    for (name, text) in files {
+        let file = repo.join(name);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+        git(repo, &["add", name]);
+    }
+}
+
+/// A checkout whose one commit, on `main`, holds `files`.
+fn committed(files: &[(&str, &str)]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    git(dir.path(), &["init", "-q", "-b", "main"]);
+    write_tracked(dir.path(), files);
+    git(dir.path(), &["commit", "-q", "-m", "fixture"]);
+    dir
+}
+
+const SETTINGS: &str = ".config/headwater.toml";
+
+/// cli's archive, a file of the component `cli` of acme's tools.
+const COMPONENTS_ARCHIVE: &str = r#"{"nodes": {
+  "cli": {"flake": false, "original": {"type": "tarball",
+    "url": "https://registry.timber.dev/acme/acme/acme/tools/v1.3.0/cli-x86_64-linux.tar.gz"}},
+  "root": {"inputs": {"cli": "cli"}}}, "root": "root", "version": 7}"#;
+
+const COMPONENT: &str = "[[timber]]\nidentities = [\"pkg:github/acme/tools\"]\nchannel = \"stable\"\ncomponent = \"cli\"\n";
+
+/// The change adds the entry that names the archive's component, and moves
+/// nothing: the base's archive is read as a pin of the tool too.
+#[test]
+fn base_reading_reads_both_sides_under_one_binding() {
+    let dir = committed(&[("flake.lock", COMPONENTS_ARCHIVE), (SETTINGS, "")]);
+    write_tracked(dir.path(), &[(SETTINGS, COMPONENT)]);
+    let (reading, base) = read_with_base(dir.path(), "main").unwrap();
+    assert_eq!(base.revision, "main");
+    assert_eq!(Some(&base.commit), reading.state.commit.as_ref());
+    assert_eq!(reading.deps.dependencies.len(), 1);
+    assert_eq!(base.deps, reading.deps);
+    assert_eq!(reading.deps, read_repository(dir.path()).deps);
+}
+
+#[test]
+fn base_reading_with_no_settings_binds_what_the_checkout_binds() {
+    let dir = committed(&[
+        ("flake.lock", LOCK),
+        (
+            "go.mod",
+            "module m\n\nrequire github.com/spf13/cobra v1.8.0\n",
+        ),
+    ]);
+    write_tracked(
+        dir.path(),
+        &[(
+            SETTINGS,
+            "[binding]\ndependency_descriptions = [\"nix-flake\"]\n",
+        )],
+    );
+    let (reading, base) = read_with_base(dir.path(), "main").unwrap();
+    assert_eq!(base.settings, BaseSettings::None);
+    assert_eq!(reading, read_repository(dir.path()));
+    assert_eq!(base.descriptions, vec!["nix-flake".to_string()]);
+    assert_eq!(base.deps, reading.deps);
+}
+
+#[test]
+fn base_reading_with_refused_settings_says_why() {
+    let dir = committed(&[("flake.lock", LOCK), (SETTINGS, "[[git]]\n")]);
+    write_tracked(dir.path(), &[(SETTINGS, "")]);
+    let (reading, base) = read_with_base(dir.path(), "main").unwrap();
+    let BaseSettings::Refused(why) = &base.settings else {
+        panic!("not refused: {:?}", base.settings)
+    };
+    assert!(why.contains("gives no branch"), "{why}");
+    assert_eq!(reading, read_repository(dir.path()));
+}
+
+#[test]
+fn base_reading_keeps_a_component_taken_out() {
+    let dir = committed(&[("flake.lock", COMPONENTS_ARCHIVE), (SETTINGS, COMPONENT)]);
+    write_tracked(dir.path(), &[(SETTINGS, "")]);
+    assert!(read_repository(dir.path()).deps.dependencies.is_empty());
+    let (reading, base) = read_with_base(dir.path(), "main").unwrap();
+    let tools = Identity::github("acme", "tools");
+    assert_eq!(reading.deps.dependencies[0].identity, tools);
+    assert_eq!(base.deps, reading.deps);
+    assert_eq!(
+        reading.config.dependency_channel(&tools),
+        Some(DependencyChannel::Timber {
+            channel: "stable".into(),
+            component: Some("cli".into())
+        })
+    );
+    assert_eq!(reading.config.own_dependency_channel(&tools), None);
+}
+
+/// git gives a link in the place of `.config` as a link, and not the
+/// settings behind it.
+#[test]
+fn base_reading_with_a_link_for_the_settings_folder_refuses_them() {
+    let dir = committed(&[("flake.lock", LOCK), ("shared/headwater.toml", "")]);
+    std::os::unix::fs::symlink("shared", dir.path().join(".config")).unwrap();
+    git(dir.path(), &["add", ".config"]);
+    git(dir.path(), &["commit", "-q", "-m", "link"]);
+    let (_, base) = read_with_base(dir.path(), "main").unwrap();
+    assert_eq!(
+        base.settings,
+        BaseSettings::Refused(".config is not a folder".into())
     );
 }

@@ -9,12 +9,15 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use headwater_core::check::{asks, judge, Asked, Check, Scope, UnreadCheck, Verdict};
+use headwater_core::check::{
+    asks, judge, judge_with_base, Asked, BaseUnread, ChannelChange, Check, PinBase, PinFrom,
+    PinState, Scope, SettingsChange, UnreadCheck, Verdict,
+};
 use headwater_core::config::DependencyChannel;
 use headwater_core::declaration::{Declaration, Dependency, Deps, Input, Pin, Unread};
 use headwater_core::reading::DESCRIPTIONS;
 use headwater_core::seams::{BranchAnswer, ChannelAnswered, ChannelAnswers, ChannelHeld};
-use headwater_core::{Config, Identity, Reading, RepositoryState, TagScheme};
+use headwater_core::{Base, BaseSettings, Config, Identity, Reading, RepositoryState, TagScheme};
 
 const BINDING: &str = r#"
 [[timber]]
@@ -804,4 +807,397 @@ fn release_file_with_no_channel_is_not_asked_about() {
     assert!(check.pins.is_empty() && check.unread.is_empty());
     assert_eq!(check.counts.no_channel, 1);
     assert!(check.passed());
+}
+
+/// What the base held: `dependencies` and `unread`, under no settings.
+fn base(dependencies: Vec<Dependency>, unread: Vec<Unread>) -> Base {
+    Base {
+        revision: "main".into(),
+        commit: "7c1d0aa".into(),
+        settings: BaseSettings::None,
+        deps: Deps {
+            dependencies,
+            unread,
+        },
+        descriptions: vec!["nix-flake".into()],
+    }
+}
+
+/// flume's input of `flake.lock` at `version`.
+fn flume_at(version: &str) -> Dependency {
+    on_github(
+        "flume",
+        vec![declared(
+            "flake.lock#/nodes/flume",
+            "flume",
+            known(version),
+            None,
+        )],
+    )
+}
+
+/// The check of a checkout that holds `now`, against a base that held
+/// `then`, both under `BINDING`.
+fn against(then: Vec<Dependency>, now: Vec<Dependency>) -> Check {
+    judge_with_base(
+        &reading(BINDING, now, vec![]),
+        &base(then, vec![]),
+        &answers(),
+    )
+}
+
+/// How each pin of `check` stands to its base, in the reading's order.
+fn stands(check: &Check) -> Vec<&PinBase> {
+    check
+        .pins
+        .iter()
+        .map(|pin| pin.base.as_ref().unwrap())
+        .collect()
+}
+
+fn states(check: &Check) -> Vec<PinState> {
+    stands(check).iter().map(|base| base.state).collect()
+}
+
+fn refused(verdict: &Verdict) -> bool {
+    matches!(verdict, Verdict::Refused(_))
+}
+
+#[test]
+fn base_same_refused_pin_passes_and_is_named() {
+    let check = against(vec![flume_at("0.32.0")], vec![flume_at("0.32.0")]);
+    assert!(refused(only(&check)));
+    assert_eq!(states(&check), vec![PinState::HeldByBase]);
+    assert!(!check.pins[0].fails());
+    assert!(check.passed());
+    assert_eq!(check.counts.refused, 1);
+    assert_eq!(check.counts.held_by_base, Some(1));
+}
+
+#[test]
+fn base_unreached_pin_on_both_sides_passes() {
+    let check = judge_with_base(
+        &reading(BINDING, vec![flume_at("0.31.2")], vec![]),
+        &base(vec![flume_at("0.31.2")], vec![]),
+        &ChannelAnswers::default(),
+    );
+    assert!(matches!(only(&check), Verdict::Unreached(_)));
+    assert_eq!(states(&check), vec![PinState::HeldByBase]);
+    assert!(check.passed());
+    assert_eq!(check.counts.held_by_base, Some(1));
+}
+
+#[test]
+fn base_pin_moved_to_another_refused_version_fails() {
+    let check = against(vec![flume_at("0.32.0")], vec![flume_at("0.33.0")]);
+    assert_eq!(
+        stands(&check),
+        vec![&PinBase {
+            state: PinState::Moved,
+            from: Some(PinFrom {
+                pin: known("0.32.0"),
+                revision: None
+            }),
+            settings: None,
+            fails: true,
+        }]
+    );
+    assert!(!check.passed());
+    assert_eq!(check.counts.held_by_base, Some(0));
+}
+
+/// sluice at the ref `main`, whose pin is unknown, locked at `commit`.
+fn sluice_at(commit: &str) -> Dependency {
+    on_github(
+        "sluice",
+        vec![declared(
+            "flake.lock#/nodes/sluice",
+            "sluice",
+            Pin::Unknown("the ref main spells no version".into()),
+            Some(commit),
+        )],
+    )
+}
+
+#[test]
+fn base_new_refused_pin_fails_beside_a_standing_one() {
+    let check = against(
+        vec![flume_at("0.32.0")],
+        vec![flume_at("0.32.0"), sluice_at(BEHIND)],
+    );
+    assert_eq!(states(&check), vec![PinState::HeldByBase, PinState::New]);
+    assert!(check.pins.iter().all(|pin| refused(&pin.verdict)));
+    assert_eq!(
+        check.pins.iter().map(|p| p.fails()).collect::<Vec<_>>(),
+        vec![false, true]
+    );
+    assert!(!check.passed());
+    assert_eq!(check.counts.held_by_base, Some(1));
+}
+
+/// schemas at the ref `stable`, locked at `commit`.
+fn schemas_at(commit: &str) -> Dependency {
+    on_github(
+        "schemas",
+        vec![declared(
+            "flake.lock#/nodes/schemas",
+            "schemas",
+            Pin::Unknown("the ref stable spells no version".into()),
+            Some(commit),
+        )],
+    )
+}
+
+#[test]
+fn base_commit_moved_behind_the_same_ref_fails() {
+    let elsewhere = "0d0c0b0a09080706050403020100ffeeddccbbaa";
+    let check = against(vec![schemas_at(elsewhere)], vec![schemas_at(DIVERGED)]);
+    assert!(refused(only(&check)));
+    let stand = stands(&check)[0];
+    assert_eq!(stand.state, PinState::Moved);
+    let from = stand.from.as_ref().unwrap();
+    assert_eq!(from.revision.as_deref(), Some(elsewhere));
+    assert!(!check.passed());
+}
+
+#[test]
+fn base_unknown_pin_stands_by_its_commit() {
+    let check = against(vec![sluice_at(BEHIND)], vec![sluice_at(BEHIND)]);
+    assert!(refused(only(&check)));
+    assert_eq!(states(&check), vec![PinState::HeldByBase]);
+    assert!(check.passed());
+
+    let check = against(vec![sluice_at(BEHIND)], vec![sluice_at(DIVERGED)]);
+    assert_eq!(states(&check), vec![PinState::Moved]);
+    assert!(!check.passed());
+}
+
+/// flume at each location and version given.
+fn flume_in(places: &[(&str, &str)]) -> Dependency {
+    on_github(
+        "flume",
+        places
+            .iter()
+            .map(|(location, version)| declared(location, "flume", known(version), None))
+            .collect(),
+    )
+}
+
+#[test]
+fn base_line_that_shifts_makes_no_pin_new() {
+    let ci = ".github/workflows/ci.yml";
+    let (nine, twelve) = (format!("{ci}:9"), format!("{ci}:12"));
+    let check = against(
+        vec![flume_in(&[(&nine, "0.32.0")])],
+        vec![flume_in(&[(&twelve, "0.32.0")])],
+    );
+    assert_eq!(states(&check), vec![PinState::HeldByBase]);
+    assert!(check.passed());
+}
+
+/// The one that stands is the one at its own location, whichever is read
+/// first.
+#[test]
+fn base_second_declaration_is_new() {
+    let then = [("flake.lock#/nodes/flume", "0.32.0")];
+    let now = [
+        ("devenv.lock#/nodes/flume", "0.32.0"),
+        ("flake.lock#/nodes/flume", "0.32.0"),
+    ];
+    let check = against(vec![flume_in(&then)], vec![flume_in(&now)]);
+    assert_eq!(states(&check), vec![PinState::New, PinState::HeldByBase]);
+    assert!(!check.passed());
+    assert_eq!(check.counts.held_by_base, Some(1));
+}
+
+#[test]
+fn base_unread_on_both_sides_fails() {
+    let check = judge_with_base(
+        &reading(BINDING, vec![], vec![serde_unread()]),
+        &base(vec![], vec![serde_unread()]),
+        &ChannelAnswers::default(),
+    );
+    assert!(check.unread[0].fails);
+    assert!(!check.passed());
+    assert_eq!(
+        check.base.unwrap().unread,
+        vec![BaseUnread {
+            location: serde_unread().location,
+            reason: serde_unread().reason,
+        }]
+    );
+}
+
+/// The settings that name flume for timber's `channel`.
+fn flume_on(channel: &str) -> String {
+    format!(
+        "[[timber]]\nidentities = [\"pkg:github/boomdrivedev/flume\"]\nchannel = \"{channel}\"\n"
+    )
+}
+
+fn timber(channel: &str) -> DependencyChannel {
+    DependencyChannel::Timber {
+        channel: channel.into(),
+        component: None,
+    }
+}
+
+/// The base and the checkout as they are read where the base's settings are
+/// `then` and the checkout's are `now`, with `deps` and `unread` on both
+/// sides.
+fn resettled(then: &str, now: &str, deps: Vec<Dependency>, unread: Vec<Unread>) -> (Reading, Base) {
+    let settings = Config::parse(then).unwrap();
+    let mut reading = reading(now, deps.clone(), unread.clone());
+    reading.config = reading.config.with_fallback(settings.clone());
+    let base = Base {
+        settings: BaseSettings::Read(Box::new(settings)),
+        ..base(deps, unread)
+    };
+    (reading, base)
+}
+
+/// The check of flume at `version` on both sides, where the settings change
+/// from `then` to `now`.
+fn flume_resettled(version: &str, then: &str, now: &str) -> Check {
+    let (reading, base) = resettled(then, now, vec![flume_at(version)], vec![]);
+    judge_with_base(&reading, &base, &answers())
+}
+
+fn moved_channel(from: &str, to: Option<&str>) -> SettingsChange {
+    SettingsChange {
+        from: timber(from),
+        to: to.map(timber),
+    }
+}
+
+/// `check` gives flume's one pin as new for `change`, and names the change.
+fn new_for(check: &Check, change: &SettingsChange) {
+    assert_eq!(states(check), vec![PinState::New]);
+    assert_eq!(stands(check)[0].settings.as_ref(), Some(change));
+    assert_eq!(
+        check.base.as_ref().unwrap().channels,
+        vec![ChannelChange {
+            identity: Identity::github("boomdrivedev", "flume"),
+            change: change.clone(),
+        }]
+    );
+}
+
+#[test]
+fn settings_channel_moved_makes_a_standing_pin_new() {
+    let check = flume_resettled("0.32.0", &flume_on("beta"), &flume_on("stable"));
+    assert!(refused(only(&check)));
+    new_for(&check, &moved_channel("beta", Some("stable")));
+    assert!(!check.passed());
+    assert_eq!(check.counts.held_by_base, Some(0));
+}
+
+#[test]
+fn settings_closer_entry_taken_out_moves_the_channel() {
+    let then = format!("{}{BOOMDRIVEDEV}", flume_on("beta"));
+    let check = flume_resettled("0.32.0", &then, BOOMDRIVEDEV);
+    new_for(&check, &moved_channel("beta", Some("stable")));
+    assert!(!check.passed());
+}
+
+#[test]
+fn settings_channel_moved_to_one_that_holds_the_pin_passes_and_is_named() {
+    let (reading, base) = resettled(
+        &flume_on("stable"),
+        &flume_on("alpha/x"),
+        vec![flume_at("0.33.0")],
+        vec![],
+    );
+    let answers = ChannelAnswers {
+        channels: BTreeMap::from([(
+            (Identity::github("boomdrivedev", "flume"), timber("alpha/x")),
+            Ok(ChannelAnswered::Timber(ChannelHeld {
+                head: Some("0.33.0".into()),
+                versions: vec!["0.33.0".into()],
+                ..ChannelHeld::default()
+            })),
+        )]),
+    };
+    let check = judge_with_base(&reading, &base, &answers);
+    assert_eq!(only(&check), &Verdict::Held);
+    new_for(&check, &moved_channel("stable", Some("alpha/x")));
+    assert!(check.passed());
+}
+
+#[test]
+fn settings_producer_taken_out_is_held_to_the_bases_channel() {
+    let (reading, base) = resettled(&flume_on("stable"), "", vec![flume_at("0.32.0")], vec![]);
+    assert_eq!(asks(&reading)[0].channel, stable());
+    let check = judge_with_base(&reading, &base, &answers());
+    assert!(refused(only(&check)));
+    new_for(&check, &moved_channel("stable", None));
+    assert!(!check.passed());
+    assert_eq!(check.counts.no_channel, 0);
+}
+
+#[test]
+fn settings_producer_taken_out_with_a_held_pin_passes() {
+    let check = flume_resettled("0.31.2", &flume_on("stable"), "");
+    assert_eq!(only(&check), &Verdict::Held);
+    new_for(&check, &moved_channel("stable", None));
+    assert!(check.passed());
+}
+
+#[test]
+fn settings_unread_of_a_producer_taken_out_fails() {
+    let archive = tarball("boomdrive-aarch64-darwin", BOOMDRIVE_ARCHIVE);
+    let (reading, base) = resettled(BOOMDRIVEDEV, "", vec![], vec![archive]);
+    let check = judge_with_base(&reading, &base, &answers());
+    assert_eq!(check.unread[0].scope, bound("boomdrivedev/boomdrive-cloud"));
+    assert!(!check.passed());
+}
+
+#[test]
+fn settings_first_file_leaves_standing_pins() {
+    let check = against(vec![flume_at("0.32.0")], vec![flume_at("0.32.0")]);
+    assert_eq!(stands(&check)[0].settings, None);
+    assert!(check.passed());
+
+    // Nor does an entry for a producer that the base's settings name nowhere.
+    let check = flume_resettled("0.32.0", "", &flume_on("stable"));
+    assert_eq!(states(&check), vec![PinState::HeldByBase]);
+    assert!(check.base.as_ref().unwrap().channels.is_empty());
+    assert!(check.passed());
+}
+
+#[test]
+fn settings_refused_in_the_base_make_every_pin_new() {
+    let base = |version| Base {
+        settings: BaseSettings::Refused("expected `=`".into()),
+        ..base(vec![flume_at(version)], vec![])
+    };
+    let check = |version| {
+        let reading = reading(BINDING, vec![flume_at(version)], vec![]);
+        judge_with_base(&reading, &base(version), &answers())
+    };
+    let held = check("0.31.2");
+    assert_eq!(states(&held), vec![PinState::New]);
+    assert!(held.passed());
+    assert_eq!(
+        held.base.unwrap().settings_unread.as_deref(),
+        Some("expected `=`")
+    );
+    assert!(!check("0.32.0").passed());
+}
+
+#[test]
+fn settings_description_taken_out_is_named() {
+    let binds = |names: &str| format!("[binding]\ndependency_descriptions = [{names}]\n");
+    let out = |then: &str, now: &str| {
+        let (reading, base) = resettled(then, now, vec![], vec![]);
+        let check = judge_with_base(&reading, &base, &answers());
+        assert!(check.passed());
+        check.base.unwrap().descriptions
+    };
+    let (both, cargo) = (binds("\"nix-flake\", \"cargo\""), binds("\"cargo\""));
+    assert_eq!(out(&both, &cargo), vec!["nix-flake".to_string()]);
+    assert!(out(&cargo, &both).is_empty());
+    // A base that names none binds each that recognises a file.
+    assert_eq!(out("", &cargo), vec!["nix-flake".to_string()]);
+    assert!(out(&cargo, "").is_empty());
 }

@@ -13,7 +13,7 @@ use serde::Serialize;
 
 use crate::config::{self, Config, DependencyChannel};
 use crate::declaration::{Dependency, Deps, Pin, Unread};
-use crate::files::Files;
+use crate::files::{parent, Files};
 use crate::version::Rules;
 use crate::{actions, cargo, container, devenv, flake, golang, mise, npm, python, watch};
 
@@ -113,6 +113,70 @@ impl Reading {
 
 /// The reading of the checkout at `path`.
 pub fn read_repository(path: &Path) -> Reading {
+    read_checkout(path, None)
+}
+
+/// The settings of a base, its own `.config/headwater.toml`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BaseSettings {
+    /// The base holds no such file.
+    None,
+    /// The file is refused, with why.
+    Refused(String),
+    Read(Box<Config>),
+}
+
+/// What the base of a check held: the revision named, the commit it is, and
+/// what the descriptions read of that commit's files under the binding that
+/// the checkout is read under too.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Base {
+    pub revision: String,
+    pub commit: String,
+    pub settings: BaseSettings,
+    pub deps: Deps,
+    /// The dependency descriptions bound, as a [`Reading`]'s.
+    pub descriptions: Vec<String>,
+}
+
+/// The reading of the checkout at `path` and that of the commit `revision`
+/// names, both under the checkout's settings with the base's as their
+/// fallback; or why git cannot give the base's files.
+pub fn read_with_base(path: &Path, revision: &str) -> Result<(Reading, Base), String> {
+    let (files, commit) = Files::at(path, revision)?;
+    let settings = match files.text(config::PATH).map(|text| Config::parse(&text)) {
+        // A link in the folder's place hides what the file says.
+        None if files.holds(parent(config::PATH)) => {
+            BaseSettings::Refused(format!("{} is not a folder", parent(config::PATH)))
+        }
+        None => BaseSettings::None,
+        Some(Ok(config)) => BaseSettings::Read(Box::new(config)),
+        Some(Err(refused)) => BaseSettings::Refused(refused.0),
+    };
+    let reading = read_checkout(
+        path,
+        match &settings {
+            BaseSettings::Read(config) => Some(config.as_ref()),
+            BaseSettings::None | BaseSettings::Refused(_) => None,
+        },
+    );
+    let (parts, descriptions) = read_files(&files, &reading.config);
+    if let Some(why) = files.failed() {
+        return Err(why.to_string());
+    }
+    let base = Base {
+        revision: revision.to_string(),
+        commit,
+        settings,
+        deps: Deps::merge(parts),
+        descriptions,
+    };
+    Ok((reading, base))
+}
+
+/// The reading of the checkout at `path`, its settings with `fallback` as
+/// their fallback.
+fn read_checkout(path: &Path, fallback: Option<&Config>) -> Reading {
     let file = |name: &str| std::fs::read_to_string(path.join(name)).ok();
     let state = RepositoryState {
         path: path.to_path_buf(),
@@ -134,23 +198,11 @@ pub fn read_repository(path: &Path) -> Reading {
             Config::default()
         }
     };
-    let named = config.binding.dependency_descriptions.as_ref();
-    let mut descriptions = Vec::new();
-    let mut parts = Vec::new();
-    let files = Files::tracked(path);
-    for (profile, read) in DESCRIPTIONS {
-        if named.is_some_and(|named| !named.iter().any(|n| n == profile)) {
-            continue;
-        }
-        let deps = read(&files, &config);
-        // A description the binding names reads the checkout whether or
-        // not it finds a file; with none named, one that recognises none
-        // is not bound.
-        if named.is_some() || deps.is_some() {
-            descriptions.push(profile.to_string());
-        }
-        parts.extend(deps);
-    }
+    let config = match fallback {
+        Some(base) => config.with_fallback(base.clone()),
+        None => config,
+    };
+    let (mut parts, descriptions) = read_files(&Files::tracked(path), &config);
     parts.push(Deps {
         dependencies: vec![],
         unread: unread_config,
@@ -161,6 +213,28 @@ pub fn read_repository(path: &Path) -> Reading {
         config,
         descriptions,
     }
+}
+
+/// What each dependency description that `config` binds reads of `files`,
+/// and the names of those bound.
+fn read_files(files: &Files, config: &Config) -> (Vec<Deps>, Vec<String>) {
+    let named = config.binding.dependency_descriptions.as_ref();
+    let mut descriptions = Vec::new();
+    let mut parts = Vec::new();
+    for (profile, read) in DESCRIPTIONS {
+        if named.is_some_and(|named| !named.iter().any(|n| n == profile)) {
+            continue;
+        }
+        let deps = read(files, config);
+        // A description the binding names reads the checkout whether or
+        // not it finds a file; with none named, one that recognises none
+        // is not bound.
+        if named.is_some() || deps.is_some() {
+            descriptions.push(profile.to_string());
+        }
+        parts.extend(deps);
+    }
+    (parts, descriptions)
 }
 
 /// Why a checkout in no git repository has no held state.

@@ -118,7 +118,9 @@ enum Command {
     },
     /// Hold each pin of each dependency that has a dependency channel to
     /// that channel; the exit is 0 where every pin is held, 1 where one is
-    /// refused or unreached, and 2 where the input is refused
+    /// refused or unreached or a declaration in the check's scope is unread,
+    /// and 2 where the input is refused. With --base, a pin that the base
+    /// holds at the same version is named and fails nothing
     Check {
         /// The checkout to read; the current directory by default
         #[arg(long, default_value = ".")]
@@ -131,6 +133,13 @@ enum Command {
         /// by default
         #[arg(long)]
         drive: Option<String>,
+        /// The revision the change is merged into, read from the clone alone:
+        /// a refused or unreached pin that it holds at the same version does
+        /// not make the exit 1, save where the change moves the pin's
+        /// channel or takes it out of the settings; the exit is 2 where git
+        /// cannot read the revision
+        #[arg(long, value_name = "REVISION", allow_hyphen_values = true)]
+        base: Option<String>,
     },
     /// The kind headwater/bump's one script: move each dependency the
     /// parameters name to the newest version they name of it, on a timber
@@ -340,8 +349,18 @@ pub fn main(build: Build) -> ExitCode {
                 }
             }
         }
-        Command::Check { repo, json, drive } => {
-            let checked = match check::check(&repo, check::Lookups::of_host(drive)) {
+        Command::Check {
+            repo,
+            json,
+            drive,
+            base,
+        } => {
+            let lookups = check::Lookups::of_host(drive);
+            let checked = match &base {
+                None => check::check(&repo, lookups),
+                Some(revision) => check::check_with_base(&repo, revision, lookups),
+            };
+            let checked = match checked {
                 Ok(checked) => checked,
                 Err(refused) => {
                     eprintln!("headwater check: {refused}");
