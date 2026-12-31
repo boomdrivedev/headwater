@@ -10,10 +10,12 @@
 //! prints one capture per newer release, offered to each repository that
 //! takes it, in the capture contract millpond reads, and `headwater bump`, the one script of its kind
 //! `headwater/bump`, moves each release a launch names and commits it.
+//! `headwater adapter` writes that adapter onto a computer.
 //! `headwater check`, a required check of a consumer's main gate, holds
 //! each pin to its dependency channel.
 
 pub mod ack;
+mod adapter;
 mod bump;
 pub mod capture;
 pub mod check;

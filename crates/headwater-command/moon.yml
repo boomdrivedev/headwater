@@ -18,7 +18,7 @@ tasks:
   # the whole suite.
   test:
     script: 'cargo test -p headwater-command'
-    inputs: ['/crates/headwater-command/**/*', '/crates/headwater-core/**/*', '/crates/headwater-lookups/**/*', '/crates/headwater-store/**/*', '/schema/**/*', '/plugins/boomdrive/**/*', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.prototools', '/devenv.nix', '/devenv.lock']
+    inputs: ['/answers/**/*', '/crates/headwater-command/**/*', '/crates/headwater-core/**/*', '/crates/headwater-lookups/**/*', '/crates/headwater-store/**/*', '/schema/**/*', '/plugins/boomdrive/**/*', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.prototools', '/devenv.nix', '/devenv.lock']
     tags: [check-fast]
     options: {runFromWorkspaceRoot: true}
   # The program that the tests start, which cargo builds for the whole suite and
@@ -29,5 +29,11 @@ tasks:
   # Some of the tests, named after `--`. No gate runs it.
   test-files:
     command: 'cargo test -p headwater-command'
+    deps: ['~:examples']
+    options: {runFromWorkspaceRoot: true, cache: false, runInCI: false}
+  # Makes the files of answers/ anew, what `headwater capture` prints, which
+  # `test` holds to the code. No gate runs it.
+  answers:
+    command: 'cargo run -p headwater-command --example answers'
     deps: ['~:examples']
     options: {runFromWorkspaceRoot: true, cache: false, runInCI: false}

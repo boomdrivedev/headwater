@@ -23,7 +23,7 @@ use serde_json::json;
 const TOKIO: &str = "pkg:cargo/tokio";
 
 /// One repository of the drive for a case: what it pins, what it ignores,
-/// what OSV names at each of its pins, and the words given of its
+/// what OSV names at each version, a pin or a release, and the words given of its
 /// releases.
 struct Repo<'a> {
     name: &'a str,
@@ -149,23 +149,23 @@ fn reports(identity: &str, versions: &[&str], repos: Vec<Repo<'_>>) -> Vec<Repos
                 )],
             };
             let answers = BTreeMap::from([(id.clone(), answered("cargo-index", versions))]);
-            let advisories = BTreeMap::from([(
-                id.clone(),
-                std::iter::once(repo.pin)
-                    .map(|pin| AdvisoryAnswered {
-                        lookup: "osv".into(),
-                        version: pin.into(),
-                        answer: Advisories::Read(
-                            repo.advised
-                                .iter()
-                                .filter(|(at, _)| *at == pin)
-                                .flat_map(|(_, named)| named.clone())
-                                .collect(),
-                        ),
-                    })
-                    .collect(),
-            )]);
+            let osv = |version: &str| AdvisoryAnswered {
+                lookup: "osv".into(),
+                version: version.into(),
+                answer: Advisories::Read(
+                    repo.advised
+                        .iter()
+                        .filter(|(at, _)| *at == version)
+                        .flat_map(|(_, named)| named.clone())
+                        .collect(),
+                ),
+            };
+            let advisories = BTreeMap::from([(id.clone(), vec![osv(repo.pin)])]);
             let run = RunAccount {
+                release_advisories: BTreeMap::from([(
+                    id.clone(),
+                    versions.iter().map(|v| osv(v)).collect(),
+                )]),
                 acknowledgements: repo
                     .acknowledged
                     .iter()
@@ -412,6 +412,25 @@ fn takes_drive_an_advisory_naming_the_newer_pin_alone() {
         "the oldest pin's own word"
     );
     assert_eq!(release.facts["advisories"], json!(["GHSA-rr8g-9fpq-6wmg"]));
+}
+
+/// GHSA-rr8g-9fpq-6wmg names 1.43.0, `acme/infra`'s pin, and 1.43.1 too:
+/// the capture of 1.43.1 names no advisory, and that of 1.43.2 names it.
+#[test]
+fn takes_drive_a_release_names_no_advisory_it_leaves_open() {
+    let mut advised = Repo::new("acme/infra", "1.43.0");
+    advised.advised = vec![("1.43.0", vec![ghsa_rr8g()]), ("1.43.1", vec![ghsa_rr8g()])];
+    let read = reports(
+        TOKIO,
+        &["1.43.0", "1.43.1", "1.43.2"],
+        vec![Repo::new("acme/web-app", "1.40.0"), advised],
+    );
+    let given = releases(&read);
+    assert_eq!(release(&given, "1.43.1").facts["advisories"], "none");
+    assert_eq!(
+        release(&given, "1.43.2").facts["advisories"],
+        json!(["GHSA-rr8g-9fpq-6wmg"])
+    );
 }
 
 /// An older pin in a repository that ignores the package: `acme/web-app`
@@ -679,6 +698,8 @@ struct HeldRepo<'a> {
     config: &'a str,
     /// What the advisory lookup answered of the pin.
     advised: Advisories,
+    /// What it answered of 0.98.0.
+    released: Advisories,
     /// When a run of the drive first could not read 0.98.0.
     first_unread_at: &'a str,
     breaking: &'a [&'a str],
@@ -691,6 +712,7 @@ impl<'a> HeldRepo<'a> {
             pin,
             config: "",
             advised: Advisories::Read(vec![]),
+            released: Advisories::Read(vec![]),
             first_unread_at,
             breaking: &[],
         }
@@ -737,6 +759,14 @@ impl<'a> HeldRepo<'a> {
         };
         let run = RunAccount {
             held_back: withheld,
+            release_advisories: BTreeMap::from([(
+                id.clone(),
+                vec![AdvisoryAnswered {
+                    lookup: "advisories".into(),
+                    version: "0.98.0".into(),
+                    answer: self.released,
+                }],
+            )]),
             ..RunAccount::default()
         };
         assert_eq!(options().asked_at, NOW);
@@ -787,6 +817,24 @@ fn held_back_drive_unread_advisories_wait() {
     }
     .report()];
     assert_eq!(held_back(&read)[0].release.facts["advisories"], "unread");
+}
+
+/// An advisory that names the pin and 0.98.0 too is not fixed by it, so the
+/// release waits its day as any other.
+#[test]
+fn held_back_drive_an_advisory_it_leaves_open_waits() {
+    let open = |first_unread_at| {
+        let named = || Advisories::Read(vec![ghsa_rr8g()]);
+        HeldRepo {
+            advised: named(),
+            released: named(),
+            ..HeldRepo::new("acme/web-app", "0.97.2", first_unread_at)
+        }
+        .report()
+    };
+    assert!(held_back(&[open(NOW)]).is_empty());
+    let read = [open(DAY_AGO)];
+    assert_eq!(held_back(&read)[0].release.facts["advisories"], "none");
 }
 
 #[test]

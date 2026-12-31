@@ -3,8 +3,8 @@
 ## Purpose
 The default rules of headwater's Boomdrive plugin: the rules, in weir's
 policy format, that a drive's policy takes to send each release headwater
-captures to the bump, to a person, or first of all where an advisory
-names it (`headwaters-plugin-carries-the-whole-update-path-as-one-package`).
+captures to the bump, to a person, or first of all where it fixes an
+advisory (`headwaters-plugin-carries-the-whole-update-path-as-one-package`).
 
 ## Requirements
 
@@ -31,7 +31,7 @@ drive's other adapters' captures pass the rules by.
 - **WHEN** a capture of source `meeting` holds the level `patch`
 - **THEN** no rule of the plugin's matches it
 
-### Requirement: A release an advisory names comes first
+### Requirement: A release that fixes an advisory comes first
 
 A release whose `advisories` names an advisory, and is none of the words
 `none`, `unread`, `known to no lookup` and `pin unknown`, SHALL match one
@@ -39,12 +39,12 @@ of the first two rules, at the priority `high`, with no window: a patch
 or a minor SHALL launch `headwater/bump`, and every other level SHALL go
 to a person.
 
-#### Scenario: A patch an advisory names
+#### Scenario: A patch that fixes an advisory
 
 - **WHEN** a capture of source `release` holds the level `patch` and the advisories `["GHSA-35jh-r3h4-6jhm"]`
 - **THEN** the rule that matches first is `release-advisory-bump`, which launches `headwater/bump` at the priority `high`, with no window
 
-#### Scenario: A major an advisory names
+#### Scenario: A major that fixes an advisory
 
 - **WHEN** a capture of source `release` holds the level `major` and the advisories `["GHSA-35jh-r3h4-6jhm"]`
 - **THEN** the rule that matches first is `release-advisory`, a person's turn at the priority `high`
@@ -56,7 +56,7 @@ to a person.
 
 ### Requirement: A patch or a minor goes to the bump, gathered once a day
 
-A patch or a minor release that no advisory names, and that comes from
+A patch or a minor release that fixes no advisory, and that comes from
 no timber channel, SHALL launch `headwater/bump` at the priority `low`,
 its items gathered by the window `0 6 * * *`, once a day.
 
@@ -72,7 +72,7 @@ its items gathered by the window `0 6 * * *`, once a day.
 
 ### Requirement: Every other release goes to a person
 
-A major, a prerelease or an undecided release that no advisory names
+A major, a prerelease or an undecided release that fixes no advisory
 SHALL go to a person at the priority `normal`. A drive's policy SHALL be
 able to send it to an agent's kind in place of a person by changing that
 rule alone.
@@ -86,7 +86,7 @@ rule alone.
 
 For every level a capture can hold, `patch`, `minor`, `major`,
 `prerelease` or `undecided`, every form of its advisories, a list or each
-word that headwater gives where no advisory names the release, and a
+word that headwater gives where the release fixes none, and a
 lookup that is timber or another, one of the plugin's rules SHALL match,
 as one test over every such case shows. The test SHALL take the words
 from the code that gives them
@@ -99,13 +99,13 @@ from the code that gives them
 
 #### Scenario: A new word
 
-- **WHEN** headwater gives a new word where no advisory names a release, and the rules do not leave it out
+- **WHEN** headwater gives a new word where a release fixes no advisory, and the rules do not leave it out
 - **THEN** the test fails until they do
 
 ### Requirement: A patch or a minor from a timber channel starts its bump at once
 
-A patch or a minor release whose `lookup` names `timber`, and that no
-advisory names, SHALL launch `headwater/bump` at the priority `normal`,
+A patch or a minor release whose `lookup` names `timber`, and that fixes
+no advisory, SHALL launch `headwater/bump` at the priority `normal`,
 with no window and in no named repository, so its bump starts at once in
 each repository its capture is offered to
 (`headwaters-plugin-carries-the-whole-update-path-as-one-package`).
@@ -120,7 +120,7 @@ each repository its capture is offered to
 - **WHEN** a capture of source `release` holds the level `major`, the advisories `none` and the lookup `timber`
 - **THEN** the rule that matches first is `release-to-a-person`
 
-#### Scenario: A patch from timber that an advisory names
+#### Scenario: A patch from timber that fixes an advisory
 
 - **WHEN** a capture of source `release` holds the level `patch`, the advisories `["GHSA-35jh-r3h4-6jhm"]` and the lookup `timber`
 - **THEN** the rule that matches first is `release-advisory-bump`

@@ -2,7 +2,8 @@
 //! state read from the drive's store and the tiers due found by it; each
 //! dependency of a due tier, each one two tiers name alike and each one on
 //! a timber channel asked of the release lookups the binding gives it; each known pin asked of every
-//! advisory lookup the binding binds that knows its identity; the notes
+//! advisory lookup the binding binds that knows its identity, and, where an
+//! advisory names one, each newer release beside them; the notes
 //! the lookups read kept on the host; the run's findings recorded as one
 //! event; and the report derived from the answers held, so a tier not due
 //! is reported from its lookups' last answers, each release's notes as
@@ -19,7 +20,9 @@ use headwater_core::declaration::{Deps, Pin};
 use headwater_core::held::{self, Findings, Held, Recorded};
 use headwater_core::notes::{Notes, NONE_KEPT};
 use headwater_core::release_files::{self, MissingFile};
-use headwater_core::report::{AdvisoryAnswered, Answered, HeldReport};
+use headwater_core::report::{
+    AdvisoriesStatus, AdvisoryAnswered, Answered, DependencyReport, HeldReport,
+};
 use headwater_core::seams::{
     AdvisoryLookup, AdvisoryQuery, Listed, Listing, NotesAnswer, Query, ReleaseLookup,
 };
@@ -236,7 +239,8 @@ const TIMBER_AS_HELD: &str =
 /// held back where a lookup could not read whether a version since the pin
 /// holds a breaking change, with when a run of the drive first could not,
 /// every known pin asked of the advisory
-/// lookups, the notes the lookups read kept, the run's findings recorded
+/// lookups, and each release the report holds of a dependency that an
+/// advisory names, the notes the lookups read kept, the run's findings recorded
 /// as one event where a tier was scanned by its cadence or timber answered
 /// otherwise than is held, and the report derived from the answers held
 /// with this run's. A held state that cannot be read leaves every tier due,
@@ -287,7 +291,9 @@ pub fn report<G: github::GraphQl, S: timber::VersionsSource, R: Run, H: Http, O:
         },
         ..reading.clone()
     };
-    let advisories = ask_advisories(reading, &[&Osv::new(osv)]);
+    let osv = Osv::new(osv);
+    let advisory_lookups: [&dyn AdvisoryLookup; 1] = [&osv];
+    let advisories = ask_advisories(reading, &advisory_lookups);
     let mut answers = ask(
         &due,
         github,
@@ -386,14 +392,22 @@ pub fn report<G: github::GraphQl, S: timber::VersionsSource, R: Run, H: Http, O:
         }
     }
     with_notes(&mut given, &answers, notes);
-    let run = RunAccount {
+    let mut run = RunAccount {
         tiers: held::tiers(reading, &held, &options.asked_at),
         asked,
         held: account,
         acknowledgements: held.acknowledgements.clone(),
         held_back,
         missing_files: missing_files(reading, &given, &http, &options.asked_at),
+        release_advisories: BTreeMap::new(),
     };
+    let report = derive(reading, &given, &advisories, &run, options);
+    // The releases to ask about are those that the report itself holds, so
+    // it is derived again with what they fix, where any was asked about.
+    run.release_advisories = ask_release_advisories(reading, &report, &advisory_lookups);
+    if run.release_advisories.is_empty() {
+        return report;
+    }
     derive(reading, &given, &advisories, &run, options)
 }
 
@@ -596,18 +610,67 @@ pub fn ask_advisories(
         if queries.is_empty() {
             continue;
         }
-        for (query, answer) in lookup.read_advisories(&queries) {
-            answers
-                .entry(query.identity)
-                .or_default()
-                .push(AdvisoryAnswered {
-                    lookup: lookup.name().to_string(),
-                    version: query.version,
-                    answer,
-                });
+        read_into(&mut answers, *lookup, &queries);
+    }
+    answers
+}
+
+/// Each advisory lookup of `lookups` the binding binds asked about each
+/// release that `report` holds of every affected dependency it knows, so
+/// that a release is said to fix an advisory only where the lookup no longer
+/// names it; and about no release of any other dependency.
+pub fn ask_release_advisories(
+    reading: &Reading,
+    report: &Report,
+    lookups: &[&dyn AdvisoryLookup],
+) -> BTreeMap<Identity, Vec<AdvisoryAnswered>> {
+    let affected: Vec<&DependencyReport> = report
+        .tiers
+        .iter()
+        .flat_map(|tier| &tier.dependencies)
+        .chain(&report.unplaced)
+        .filter(|d| d.advisories.status == AdvisoriesStatus::Read { affected: true })
+        .collect();
+    let mut answers = BTreeMap::new();
+    for lookup in lookups {
+        if !reading.config.binds_advisory_lookup(lookup.name()) {
+            continue;
+        }
+        let queries: Vec<AdvisoryQuery> = affected
+            .iter()
+            .filter(|d| lookup.knows(&d.identity))
+            .flat_map(|d| {
+                let held_back = d.held_back.iter().map(|held| &held.release);
+                let releases = d.newer.iter().flatten().chain(&d.undecided);
+                releases.chain(held_back).map(|release| AdvisoryQuery {
+                    identity: d.identity.clone(),
+                    version: release.version.clone(),
+                })
+            })
+            .collect();
+        if !queries.is_empty() {
+            read_into(&mut answers, *lookup, &queries);
         }
     }
     answers
+}
+
+/// What `lookup` answers of `queries`, added to `answers` by identity.
+fn read_into(
+    answers: &mut BTreeMap<Identity, Vec<AdvisoryAnswered>>,
+    lookup: &dyn AdvisoryLookup,
+    queries: &[AdvisoryQuery],
+) {
+    for (query, answer) in lookup.read_advisories(queries) {
+        answers
+            .entry(query.identity)
+            .or_default()
+            .push(AdvisoryAnswered {
+                lookup: lookup.name().to_string(),
+                version: query.version,
+                answer,
+            });
+    }
 }
 
 /// Whether a dependency of the reading would be asked of `lookup` were

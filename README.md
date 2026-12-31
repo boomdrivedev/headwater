@@ -26,15 +26,15 @@ change is theirs.
 > `headwater bump` moves each release a launch names, as the checkout
 > spells its move, and commits it, or, with nothing left to do, ends with
 > nothing submitted and no agent, and the default rules a drive's policy
-> takes, by which a patch or a minor from a timber channel, or one that an
-> advisory names, starts its bump at once, any other patch or minor is
+> takes, by which a patch or a minor from a timber channel, or one that
+> fixes an advisory, starts its bump at once, any other patch or minor is
 > gathered once a day, and every other release goes to a person. A release
 > on a timber channel is a major one where timber says that a version since
 > the pin holds a breaking change, and its report and its capture give the
 > line that says what broke; one that says nothing is judged by its number.
 > A release past a version that timber could not read is held back: no bump
 > starts for it, and it goes to a person with the reason and two ways out,
-> at once where an advisory names the pin, else after a day, once for each
+> at once where it fixes an advisory, else after a day, once for each
 > version. In the first hour after a channel moved to a version, a release
 > of which a file that a move would name is not there yet is not offered,
 > and its package fails, so that the run is made again.
@@ -43,7 +43,9 @@ change is theirs.
 > schedule elsewhere; the run waits for that move, and one that timber could
 > not answer in time is run again. OSV is its advisory lookup: it is asked about every pin of each
 > npm, PyPI, Cargo, Go, Maven, NuGet and RubyGems identity, and reports
-> each dependency an advisory names as affected. Every
+> each dependency an advisory names as affected. It is asked about each newer
+> release of such a dependency too, so a release names only the advisories
+> that it fixes. Every
 > other identity, each flake input among them, is known to no advisory
 > lookup, and advisories OSV could not give are unread, never not affected.
 > A run asks only the tiers that are due by their cadence, and timber about
@@ -63,8 +65,10 @@ headwater scan --json                          # the one form a program reads
 headwater ack pkg:npm/lodash@4.17.21 --dismiss # a person's word on one release: --dismiss, --skip or --withdraw
 headwater scan --disregard-acknowledgements    # the report the pins alone decide
 headwater capture --raw-dir "$(mktemp -d)"     # millpond's adapter: a capture per release, offered to each repository of the drive that takes it
+headwater adapter --into ~/.config/millpond/headwater # that adapter written onto this computer, naming this program by its full path
 headwater bump params.json                     # the kind headwater/bump's move: a commit per dependency
 headwater check                                # each pin held to its dependency channel: exit 0, 1, or 2 on a refused input
+headwater check --base origin/main             # the same, where a pin that the revision holds already fails nothing
 ```
 
 ## What it does
@@ -107,7 +111,14 @@ headwater check                                # each pin held to its dependency
   pin its channel never held. A declaration it cannot read fails the
   check where its address names a repository the binding names, or where
   it gives no address the check can parse; any other, as a third party's
-  tarball, is listed outside the check's scope and fails nothing. A
+  tarball, is listed outside the check's scope and fails nothing. With
+  `--base <revision>`, the head that a change is merged into, a refused or
+  unreached pin that the revision holds at the same version is named and
+  fails nothing, so a repository whose main holds such a pin can require the
+  check. A change of the settings that moves a pin's channel, or takes the
+  pin's producer out, makes the pin a new one, and the check names it. With
+  `--onto <branch>`, the branch that the change lands on, a bolt's channel in
+  the settings is refused where that is the default branch. A
   dependency on a branch is pinned at the commit its locks record; a scan
   offers it the branch's head, and `headwater bump` moves it there. Where
   the channel is a timber channel, the bump moves the pin to the version its

@@ -210,6 +210,29 @@ moved that channel yet, or that the policy declares none of that name.
 - **WHEN** the binding names sluice for the channel `stabel`, and timber's answer gives `beta` and `stable`
 - **THEN** sluice is unreached, saying that nothing has moved `stabel` or that no channel has that name, and naming `beta` and `stable`
 
+### Requirement: The producer's policy says whether an unmoved channel is declared
+
+For a check or a bump, where timber's answer has no place for the channel,
+headwater SHALL read `.config/timber.toml` on the producer's default
+branch, through `gh` signed in as the asker, sending the repository and
+that path alone. Where the policy declares the channel for the component,
+the channel SHALL be one that held no version; else unreached, saying why.
+
+#### Scenario: What a policy declares
+
+- **WHEN** a policy that names no component has the table `[channels."alpha/*"]` and an installation `prod` whose policy is `manual`
+- **THEN** it declares `beta` and `stable`, which timber gives each component, `alpha/x` and `prod`, and not `stabel`
+
+#### Scenario: A component the policy does not name
+
+- **WHEN** the binding names the component `stie`, and the policy names `flume` and `site`
+- **THEN** the channel is unreached, saying that the policy declares no component `stie`, and naming the two
+
+#### Scenario: A policy that cannot be read
+
+- **WHEN** `gh` is not signed in
+- **THEN** the channel is unreached, saying that nothing has moved it or that the policy declares none of that name, and that the policy could not be read, with the words of `gh`
+
 ### Requirement: The lookup gives each version that breaks something
 
 Beside the release it lists, the lookup SHALL give each version of the

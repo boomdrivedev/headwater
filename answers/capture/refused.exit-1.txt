@@ -1,0 +1,1 @@
+headwater capture: CAPTURE_TRIGGER is "soon", which is no number of an event, a whole number from 1 to 9007199254740991

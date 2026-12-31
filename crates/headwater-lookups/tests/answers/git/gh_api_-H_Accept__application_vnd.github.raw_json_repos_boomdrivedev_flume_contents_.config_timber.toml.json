@@ -1,0 +1,5 @@
+{
+ "exit": 0,
+ "stdout": "[channels.nightly]\npolicy = \"auto\"\n\n[installations.site]\nchannel = \"beta\"\n",
+ "stderr": ""
+}

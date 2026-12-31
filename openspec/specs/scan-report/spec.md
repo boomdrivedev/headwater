@@ -167,8 +167,8 @@ declaration's ecosystem, and the marks SHALL never leave a release out
 
 Each release SHALL carry its identity, its dependency's Package URL with
 its version, and its facts: the identity, its labels, its tier, the pin,
-the version, the level, its date's day, the advisories naming its
-dependency's pins, and the lookups that list it. Facts its upstream
+the version, the level, its date's day, the advisories it fixes, and the
+lookups that list it. Facts its upstream
 states SHALL be given apart, by lookup (10, 53, 71, 72).
 
 #### Scenario: The facts of one release
@@ -271,15 +271,30 @@ read from notes, nor folded into them (11, 19).
 ### Requirement: The advisories fact
 
 Each release's facts SHALL give `advisories` as the identities of the
-advisories, not withdrawn, naming its dependency's pins; `none` where its
-advisories were read and none names them; and `unread`, `known to no
-lookup` or `pin unknown` where they could not be read, never a list of
-no values (71).
+advisories it fixes: those not withdrawn that name a pin of its dependency
+that it would replace, and name the release neither themselves nor by an
+alias; `none` where it fixes none; and `unread`, `known to no lookup` or
+`pin unknown` where that could not be read, never a list of no values (71).
 
 #### Scenario: An affected dependency's release
 
-- **WHEN** lodash is affected by GHSA-35jh-r3h4-6jhm and 4.17.21 is newer than its pin
+- **WHEN** lodash is affected by GHSA-35jh-r3h4-6jhm, and 4.17.21, which that advisory does not name, is newer than its pin
 - **THEN** 4.17.21's facts give the advisories `["GHSA-35jh-r3h4-6jhm"]`
+
+#### Scenario: A release the advisory still names
+
+- **WHEN** GHSA-35jh-r3h4-6jhm names lodash's pin 4.17.20 and the newer 4.17.21, and does not name 4.17.22
+- **THEN** 4.17.21's facts give the advisories `none`, and 4.17.22's `["GHSA-35jh-r3h4-6jhm"]`
+
+#### Scenario: A release named by another database's advisory
+
+- **WHEN** GHSA-35jh-r3h4-6jhm names lodash's pin, and an advisory with the same alias, CVE-2021-23337, names 4.17.21
+- **THEN** 4.17.21's facts give the advisories `none`
+
+#### Scenario: The release's advisories unread
+
+- **WHEN** GHSA-35jh-r3h4-6jhm names lodash's pin, and OSV is unreached about 4.17.21 with `HTTP 503`
+- **THEN** 4.17.21's facts give the advisories `unread`, and lodash is affected and is unread naming `osv: HTTP 503`
 
 #### Scenario: Advisories read, none naming the pin
 
