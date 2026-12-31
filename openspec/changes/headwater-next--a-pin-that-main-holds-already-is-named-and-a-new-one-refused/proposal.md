@@ -10,7 +10,7 @@
 - The base is read from git's objects alone: no checkout, no fetch. A revision that git cannot read ends the check at exit 2, naming it.
 - The JSON says of each pin whether it is new, moved (and from what) or held by the base, and whether it fails the check.
 - The text gives the pins that fail the check first, with and without `--base`.
-- A change of `.config/headwater.toml` lets no pin through unnamed. Where the change moves a producer to another channel, each pin of it counts as new. Where it takes a producer out, each pin of it counts as new and is held to the channel that the base names. Where it takes a dependency description out, the check still reads what that description reads. Each such change of the settings is named.
+- A change of `.config/headwater.toml` lets no pin through unnamed. Where the change moves a producer to another channel, each pin of it counts as new. Where it takes a producer out, each pin of it is held to the channel that the base names, and one that stood counts as new. Where it takes a dependency description out, the check still reads what that description reads. Each such change of the settings is named.
 - A first settings file, or an entry for a producer that the base names nowhere, makes no standing pin new, so a repository can require the check from its first day.
 
 Out of scope, each unchanged here:

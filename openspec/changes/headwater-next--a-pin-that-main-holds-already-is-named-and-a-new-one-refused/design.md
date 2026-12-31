@@ -28,7 +28,7 @@ The checkout's `Config` gets the base's as its fallback, a field that no file se
 
 So a producer that the change takes out keeps the base's channel and its `component`, its archives are still read as pins, and `scope` finds its unread declarations, all without a second path through the judgement. And a component that the change adds reads the same archive on both sides, so a standing archive is no new pin.
 
-A base with no settings file gives no fallback and no union, since it named nothing: the repository's first settings file reads what that file binds. Settings of the base that are refused give no fallback either, and every pin is new. Not taken for that case: exit 2, which would stop the very change that mends the file.
+A base with no settings file gives no fallback and no union, since it named nothing: the repository's first settings file reads what that file binds. Settings of the base that are refused give no fallback either, and every pin is new. The same holds where the base's `.config` is a link, which hides what the file says. Not taken for that case: exit 2, which would stop the very change that mends the file.
 
 Without `--base` there is no fallback, and nothing of a reading changes. `scan`, `capture` and `bump` never set one.
 

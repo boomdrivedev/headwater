@@ -113,12 +113,18 @@ standard error which revision could not be read and why, and exit 2.
 Where a file of the base is there and does not parse, the check SHALL
 compare no pin with it, so that the pins it may hold count as new, and
 SHALL name it with why. Where that file is the base's
-`.config/headwater.toml`, every pin SHALL count as new.
+`.config/headwater.toml`, or where the base's `.config` is no folder that
+git holds, a link among them, every pin SHALL count as new.
 
 #### Scenario: A lock of the base that does not parse
 
 - **WHEN** the base's `flake.lock` does not parse, and the checkout's pins flume at the refused `0.32.0`
 - **THEN** the pin is new and refused, the check names the base's `flake.lock` and why, and it exits 1
+
+#### Scenario: A link in the place of the settings' folder
+
+- **WHEN** the base commits `.config` as a symbolic link, and the base and the checkout pin flume at the refused `0.32.0`
+- **THEN** the check names the base's `.config/headwater.toml` and that `.config` is not a folder, gives flume's pin as new, and exits 1
 
 #### Scenario: Settings of the base that are refused
 
@@ -130,7 +136,8 @@ SHALL name it with why. Where that file is the base's
 Where the base's settings and the checkout's name different dependency
 channels for a dependency, each pin of it that the base holds at the same
 version SHALL count as new, naming both channels, and SHALL be held to
-the checkout's. A dependency for which the base names no channel SHALL be
+the checkout's. A pin of it that moved SHALL stay moved, naming both
+channels too. A dependency for which the base names no channel SHALL be
 no such case.
 
 #### Scenario: The channel moved beside a standing pin
@@ -151,9 +158,9 @@ no such case.
 ### Requirement: A producer taken out is held to the base's channel
 
 With `--base`, each pin of a dependency for which the base's settings
-name a dependency channel and the checkout's name none SHALL count as new
-and SHALL be held to the base's channel, naming that the change takes the
-producer out. An unread declaration SHALL be in the check's scope where
+name a dependency channel and the checkout's name none SHALL be held to
+the base's channel, naming that the change takes the producer out, and
+SHALL count as new where the base holds it at the same version. An unread declaration SHALL be in the check's scope where
 an entry of the base's settings, too, would put it there.
 
 #### Scenario: A refused pin whose producer is taken out
