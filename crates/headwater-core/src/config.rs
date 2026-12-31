@@ -97,6 +97,14 @@ pub struct Config {
     pub git: Vec<GitBinding>,
     #[serde(default)]
     pub updates: Updates,
+    /// The settings that are asked for the dependency channel of an
+    /// identity that no entry here names; no file sets it.
+    #[serde(skip)]
+    fallback: Option<Box<Config>>,
+    /// The dependency descriptions that the file itself names, where a
+    /// fallback joined its own to them.
+    #[serde(skip)]
+    own_descriptions: Option<Vec<String>>,
 }
 
 /// The identities the repository takes no update of, each a Package URL
@@ -637,9 +645,57 @@ impl Config {
             .map(|(_, entry)| entry)
     }
 
+    /// These settings with `base` as their fallback, for a check with
+    /// `--base`: `base` names the dependency channel, and the component, of
+    /// each identity that no entry here names, and each dependency
+    /// description that either binds is bound.
+    #[must_use]
+    pub fn with_fallback(mut self, base: Config) -> Config {
+        let own = self.binding.dependency_descriptions.take();
+        // One that names none binds each that recognises a file, so the two
+        // together do.
+        self.binding.dependency_descriptions = own
+            .clone()
+            .zip(base.binding.dependency_descriptions.clone())
+            .map(|(mut named, bases)| {
+                for name in bases {
+                    if !named.contains(&name) {
+                        named.push(name);
+                    }
+                }
+                named
+            });
+        self.own_descriptions = own;
+        self.fallback = Some(Box::new(base));
+        self
+    }
+
+    /// The dependency descriptions that these settings themselves name,
+    /// whatever their fallback binds; none where they leave them out, which
+    /// binds each that recognises a file.
+    pub fn own_descriptions(&self) -> Option<&[String]> {
+        match self.fallback {
+            Some(_) => self.own_descriptions.as_deref(),
+            None => self.binding.dependency_descriptions.as_deref(),
+        }
+    }
+
+    /// The entry that names `identity` closest, else its fallback's.
+    fn effective(&self, identity: &Identity) -> Option<Entry<'_>> {
+        self.closest(identity)
+            .or_else(|| self.fallback.as_ref()?.effective(identity))
+    }
+
     /// The dependency channel of `identity`: the channel or branch of the
-    /// entry that names it closest, and none where no entry names it.
+    /// entry that names it closest, else the fallback's, and none where no
+    /// entry names it.
     pub fn dependency_channel(&self, identity: &Identity) -> Option<DependencyChannel> {
+        self.effective(identity).map(|entry| entry.channel())
+    }
+
+    /// The dependency channel that an entry of these settings themselves
+    /// names for `identity`, whatever their fallback names.
+    pub fn own_dependency_channel(&self, identity: &Identity) -> Option<DependencyChannel> {
         self.closest(identity).map(|entry| entry.channel())
     }
 
@@ -654,9 +710,10 @@ impl Config {
     }
 
     /// The timber binding that answers for `identity`, where its dependency
-    /// channel is a `[[timber]]` entry.
+    /// channel is a `[[timber]]` entry, the fallback's where no entry of
+    /// either kind here names it.
     pub fn timber_for(&self, identity: &Identity) -> Option<&TimberBinding> {
-        match self.closest(identity)? {
+        match self.effective(identity)? {
             Entry::Timber(binding) => Some(binding),
             Entry::Git(_) => None,
         }
@@ -908,5 +965,83 @@ channel = "stable"
         ] {
             assert!(!config.ignores(&Identity::parse(id).unwrap()), "{id}");
         }
+    }
+
+    /// The settings `own` with `base` as their fallback.
+    fn falling_back(own: &str, base: &str) -> Config {
+        Config::parse(own)
+            .unwrap()
+            .with_fallback(Config::parse(base).unwrap())
+    }
+
+    fn on_timber(channel: &str) -> Option<DependencyChannel> {
+        Some(DependencyChannel::Timber {
+            channel: channel.into(),
+            component: None,
+        })
+    }
+
+    const FLUME_ON_BETA: &str =
+        "[[timber]]\nidentities = [\"pkg:github/boomdrivedev/flume\"]\nchannel = \"beta\"\n";
+
+    #[test]
+    fn fallback_names_only_what_the_file_does_not() {
+        let config = falling_back(
+            "[[timber]]\nidentities = [\"pkg:github/boomdrivedev/sluice\"]\nchannel = \"stable\"\n",
+            "[[timber]]\nprefixes = [\"pkg:github/boomdrivedev/\"]\nchannel = \"beta\"\n",
+        );
+        let sluice = Identity::github("boomdrivedev", "sluice");
+        let flume = Identity::github("boomdrivedev", "flume");
+        assert_eq!(config.dependency_channel(&sluice), on_timber("stable"));
+        assert_eq!(config.dependency_channel(&flume), on_timber("beta"));
+        assert_eq!(config.own_dependency_channel(&flume), None);
+        assert_eq!(
+            config.dependency_channel(&Identity::github("acme", "ui")),
+            None
+        );
+    }
+
+    /// The base names flume outright, and the file by a prefix of either
+    /// kind, which is less close and still the file's own.
+    #[test]
+    fn fallback_is_not_asked_where_a_prefix_names_it() {
+        let flume = Identity::github("boomdrivedev", "flume");
+        let config = falling_back(TEXT, FLUME_ON_BETA);
+        assert_eq!(config.dependency_channel(&flume), on_timber("stable"));
+        let config = falling_back(
+            "[[git]]\nprefixes = [\"pkg:github/boomdrivedev/\"]\nbranch = \"main\"\n",
+            FLUME_ON_BETA,
+        );
+        assert_eq!(
+            config.dependency_channel(&flume),
+            Some(DependencyChannel::Git {
+                branch: "main".into()
+            })
+        );
+        assert!(config.timber_for(&flume).is_none());
+    }
+
+    #[test]
+    fn fallback_gives_the_component() {
+        let config = falling_back(
+            "",
+            "[[timber]]\nidentities = [\"pkg:github/acme/tools\"]\nchannel = \"stable\"\ncomponent = \"cli\"\n",
+        );
+        let binding = config.timber_for(&Identity::github("acme", "tools"));
+        assert_eq!(binding.unwrap().component.as_deref(), Some("cli"));
+    }
+
+    #[test]
+    fn fallback_joins_the_descriptions() {
+        let cargo = "[binding]\ndependency_descriptions = [\"cargo\"]\n";
+        let both = "[binding]\ndependency_descriptions = [\"nix-flake\", \"cargo\"]\n";
+        let joined = |own, base| falling_back(own, base).binding.dependency_descriptions;
+        assert_eq!(
+            joined(cargo, both),
+            Some(vec!["cargo".to_string(), "nix-flake".to_string()])
+        );
+        // One that names none binds each that recognises a file.
+        assert_eq!(joined(cargo, ""), None);
+        assert_eq!(joined("", cargo), None);
     }
 }

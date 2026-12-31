@@ -858,12 +858,44 @@ $ echo $?
 1
 ```
 
-It exits 0 where every pin is held and every declaration in its scope
-was read, 1 where a pin is refused or unreached or a declaration in its
+A repository whose main holds a refused pin already can still require the
+check. `--base` names the revision that a change is merged into, and a pin
+that this revision holds at the same version is given with its verdict and
+fails nothing. A pin that is new, or that moved, is held to its channel as
+ever. The pins that fail the check come first:
+
+```text
+$ headwater check --base origin/main
+sluice 0.99.0 at flake.lock#/nodes/sluice, timber stable: moved from 0.98.0: refused: sluice's stable never held 0.99.0; its head is 0.98.0
+flume 0.32.0 at flake.lock#/nodes/flume, timber stable: held by the base: refused: flume's stable never held 0.32.0; its head is 0.31.2
+schemas commit 3713d3138a934704e357f70c646e2c693f96c8ba at flake.lock#/nodes/schemas, branch stable: held by the base: held
+1 held, 2 refused, 0 unreached, 0 unread; 41 dependencies with no dependency channel; 1 refused or unreached pin is held by the base and fails nothing
+$ echo $?
+1
+```
+
+A change of `.config/headwater.toml` lets no pin through unnamed. Where it
+moves a producer to another channel, each pin of it that stood counts as new
+and is held to the new channel. Where it takes a producer out, its pins are
+held to the channel that the base names, and where it takes a dependency
+description out, the check still reads what that description reads. The text
+names each such change after the pins. A repository's first settings file,
+or a first entry for a producer, makes no standing pin new.
+
+The base is read from what the clone holds: the check fetches nothing and
+checks out nothing. So a gate names the head that it merges into, and has it
+in the clone; an older revision gives an answer about that older one. A
+revision that git cannot read ends the check at exit 2, with nothing asked.
+A declaration that cannot be read fails the check though it is unread in the
+base too, since the check cannot show that it did not move.
+
+It exits 0 where every pin is held, by its channel or by the base, and every
+declaration in its scope was read, 1 where any other pin is refused or unreached or a declaration in its
 scope is unread, and 2 where it refuses its input, a binding it cannot
 read among them; `--json` gives the same as one document, giving each
 unread declaration's type, address, scope (`bound`, `outside` or
-`unparsed`) and whether it fails the check. It is a required
+`unparsed`) and whether it fails the check, and with `--base` whether each
+pin is `new`, `moved` or `held_by_base`. It is a required
 check of the consumer's main gate alone, a moon task `headwater:check`
 that runs `headwater check`, so a bolt may pin a beta artifact to test
 against staging, and main takes only what each channel held:

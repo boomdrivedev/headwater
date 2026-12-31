@@ -7,8 +7,9 @@
 use std::path::Path;
 use std::process::Command;
 
-use headwater_command::check::{check, json, text, Lookups};
+use headwater_command::check::{check, check_with_base, json, text, Lookups};
 use headwater_command::scan::TimberDrive;
+use headwater_core::check::Check;
 use headwater_lookups::seams::Recorded;
 use headwater_lookups::timber::VersionsSource;
 use serde_json::Value;
@@ -732,4 +733,435 @@ fn breaking_unread_check_says_nothing_at_the_head() {
     assert_eq!(text(&checked).lines().count(), 2, "{}", text(&checked));
     let document: Value = serde_json::from_str(&json(&checked)).unwrap();
     assert_eq!(document["pins"][0].get("not_offered"), None);
+}
+
+/// Runs git in `dir`, as an identity of the test's own, and gives what it
+/// prints.
+fn git(dir: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+        .args(["-c", "commit.gpgsign=false"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?}");
+    String::from_utf8(out.stdout).unwrap()
+}
+
+/// A checkout whose branch `main` commits the files and the binding given.
+fn committed(files: &[(&str, &str)], binding: &str) -> tempfile::TempDir {
+    let dir = checkout_of(files, binding);
+    git(dir.path(), &["commit", "-q", "-m", "base"]);
+    git(dir.path(), &["branch", "-M", "main"]);
+    dir
+}
+
+/// Changes the tracked file `name` of the checkout, uncommitted.
+fn change(dir: &tempfile::TempDir, name: &str, text: &str) {
+    std::fs::write(dir.path().join(name), text).unwrap();
+}
+
+const SETTINGS: &str = ".config/headwater.toml";
+
+/// A `flake.lock` with an input of each of boomdrivedev's repositories
+/// given, at the ref given and locked at `BEHIND`.
+fn inputs(refs: &[(&str, &str)]) -> String {
+    let mut nodes = serde_json::Map::new();
+    let mut root = serde_json::Map::new();
+    for (name, at) in refs {
+        nodes.insert(
+            name.to_string(),
+            serde_json::json!({
+                "locked": {"type": "github", "owner": "boomdrivedev", "repo": name, "rev": BEHIND},
+                "original": {"type": "github", "owner": "boomdrivedev", "repo": name, "ref": at}
+            }),
+        );
+        root.insert(name.to_string(), Value::String(name.to_string()));
+    }
+    nodes.insert("root".into(), serde_json::json!({"inputs": root}));
+    serde_json::json!({"nodes": nodes, "root": "root", "version": 7}).to_string()
+}
+
+/// timber's `stable` for each of boomdrivedev's repositories, and schemas'
+/// branch `stable`.
+fn family() -> String {
+    format!("{BOOMDRIVEDEV_ON_TIMBER}\n[[git]]\nidentities = [\"pkg:github/boomdrivedev/schemas\"]\nbranch = \"stable\"\n")
+}
+
+/// The settings that name flume for timber's `channel`.
+fn flume_on(channel: &str) -> String {
+    format!(
+        "[[timber]]\nidentities = [\"pkg:github/boomdrivedev/flume\"]\nchannel = \"{channel}\"\n"
+    )
+}
+
+/// timber, whose `stable` of each repository held 0.31.0 and is at 0.31.2,
+/// for the component given.
+struct Stable(&'static str);
+
+impl VersionsSource for Stable {
+    fn versions(&self, _: &str, _: &str, name: &str) -> Result<Value, String> {
+        let versions = [("0.31.0", ""), ("0.31.2", "")];
+        let answer = support::stable_of(name, &["0.31.0", "0.31.2"], &versions).to_string();
+        let component = format!("\"component\":\"{}\"", self.0);
+        let answer = answer.replace("\"component\":\"repository\"", &component);
+        Ok(serde_json::from_str(&answer).unwrap())
+    }
+}
+
+/// The check of the checkout in `dir` against `main`, with timber's `stable`
+/// for `component`.
+fn against_main_of(dir: &tempfile::TempDir, component: &'static str) -> Check {
+    let recorded = answers();
+    let lookups = Lookups {
+        timber: Stable(component),
+        drive: on_d1(),
+        run: &recorded,
+    };
+    check_with_base(dir.path(), "main", lookups).unwrap()
+}
+
+fn against_main(dir: &tempfile::TempDir) -> Check {
+    against_main_of(dir, "repository")
+}
+
+/// The check's JSON, as a program reads it.
+fn document(checked: &Check) -> Value {
+    serde_json::from_str(&json(checked)).unwrap()
+}
+
+/// The binary's exit and its text for the checkout in `dir` against `main`,
+/// where nothing answers on timber's socket.
+fn binary_against_main(dir: &tempfile::TempDir) -> (Option<i32>, String) {
+    let home = tempfile::tempdir().unwrap();
+    let out = binary_in(home.path(), dir.path(), &["--base", "main"]);
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+    (
+        out.status.code(),
+        format!("{}{}", text(&out.stdout), text(&out.stderr)),
+    )
+}
+
+#[test]
+fn base_check_binary_exits_0_on_a_pin_both_sides_hold() {
+    let lock = inputs(&[("flume", "v0.31.2")]);
+    let dir = committed(&[("flake.lock", &lock)], BOOMDRIVEDEV_ON_TIMBER);
+    let (exit, said) = binary_against_main(&dir);
+    assert_eq!(exit, Some(0), "{said}");
+    assert!(said.contains(": held by the base: unreached: "), "{said}");
+}
+
+#[test]
+fn base_check_binary_exits_1_on_a_pin_that_moved() {
+    let lock = inputs(&[("flume", "v0.31.0")]);
+    let dir = committed(&[("flake.lock", &lock)], BOOMDRIVEDEV_ON_TIMBER);
+    change(&dir, "flake.lock", &inputs(&[("flume", "v0.31.2")]));
+    let (exit, said) = binary_against_main(&dir);
+    assert_eq!(exit, Some(1), "{said}");
+    assert!(said.contains(": moved from 0.31.0: unreached: "), "{said}");
+}
+
+#[test]
+fn base_check_binary_exits_1_where_the_change_moves_the_channel() {
+    let lock = inputs(&[("flume", "v0.31.2")]);
+    let dir = committed(&[("flake.lock", &lock)], &flume_on("beta"));
+    change(&dir, SETTINGS, &flume_on("stable"));
+    let (exit, said) = binary_against_main(&dir);
+    assert_eq!(exit, Some(1), "{said}");
+    assert!(
+        said.contains("from timber beta to timber stable: unreached: "),
+        "{said}"
+    );
+}
+
+#[test]
+fn base_check_asks_nothing_where_the_base_cannot_be_read() {
+    let dir = committed(&[("flake.lock", &lock())], BINDING);
+    let blob = git(dir.path(), &["rev-parse", "HEAD:flake.lock"]);
+    let recorded = answers();
+    let refused = |revision: &str| {
+        let lookups = Lookups {
+            timber: NoTimber,
+            drive: no_drive(),
+            run: &recorded,
+        };
+        check_with_base(dir.path(), revision, lookups).unwrap_err()
+    };
+    let why = refused("no-such-branch");
+    assert!(
+        why.starts_with("the base no-such-branch cannot be read: "),
+        "{why}"
+    );
+    let loose = format!(".git/objects/{}/{}", &blob[..2], blob[2..].trim());
+    std::fs::remove_file(dir.path().join(loose)).unwrap();
+    let why = refused("main");
+    assert!(
+        why.starts_with("the base main cannot be read: flake.lock: "),
+        "{why}"
+    );
+    assert!(recorded.ran().is_empty());
+
+    let home = tempfile::tempdir().unwrap();
+    let out = binary_in(home.path(), dir.path(), &["--base", "no-such-branch"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(out.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("no-such-branch"));
+}
+
+#[test]
+fn base_check_same_refused_pin_on_both_sides_passes() {
+    let lock = inputs(&[("flume", "v0.32.0")]);
+    let dir = committed(&[("flake.lock", &lock)], BOOMDRIVEDEV_ON_TIMBER);
+    let checked = against_main(&dir);
+    assert!(checked.passed());
+    let pin = &document(&checked)["pins"][0];
+    assert_eq!(pin["verdict"], "refused");
+    assert_eq!(pin["base"]["state"], "held_by_base");
+}
+
+#[test]
+fn base_check_moved_to_another_refused_version_fails() {
+    let lock = inputs(&[("flume", "v0.32.0")]);
+    let dir = committed(&[("flake.lock", &lock)], BOOMDRIVEDEV_ON_TIMBER);
+    change(&dir, "flake.lock", &inputs(&[("flume", "v0.33.0")]));
+    let checked = against_main(&dir);
+    assert!(!checked.passed());
+    let pin = &document(&checked)["pins"][0];
+    assert_eq!(pin["base"]["state"], "moved");
+    assert_eq!(pin["base"]["from"]["pin"]["known"], "0.32.0");
+}
+
+#[test]
+fn base_check_settings_changed_beside_the_pin_fails() {
+    let lock = inputs(&[("flume", "v0.32.0")]);
+    let dir = committed(&[("flake.lock", &lock)], &flume_on("beta"));
+    change(&dir, SETTINGS, &flume_on("stable"));
+    assert!(!against_main(&dir).passed());
+    change(&dir, SETTINGS, "");
+    let checked = against_main(&dir);
+    assert_eq!(
+        document(&checked)["base"]["channels"],
+        serde_json::json!([{"identity": "pkg:github/boomdrivedev/flume",
+            "from": {"kind": "timber", "channel": "beta"}, "to": null}])
+    );
+    assert!(!checked.passed());
+}
+
+#[test]
+fn base_check_component_taken_out_still_refuses_its_archive() {
+    let lock = tarballs(&[("boomdrive-aarch64-darwin", BOOMDRIVE_ARCHIVE)]);
+    let dir = committed(
+        &[("flake.lock", &lock)],
+        "[[timber]]\nidentities = [\"pkg:github/boomdrivedev/boomdrive-cloud\"]\nchannel = \"stable\"\ncomponent = \"boomdrive\"\n",
+    );
+    change(&dir, SETTINGS, "");
+    let checked = against_main_of(&dir, "boomdrive");
+    assert!(!checked.passed());
+    let pin = &document(&checked)["pins"][0];
+    assert_eq!(pin["identity"], "pkg:github/boomdrivedev/boomdrive-cloud");
+    assert_eq!(pin["verdict"], "refused", "{pin}");
+    assert_eq!(pin["base"]["settings"]["to"], Value::Null);
+}
+
+#[test]
+fn base_check_description_taken_out_is_still_read() {
+    let binds = |names: &str| {
+        format!("[binding]\ndependency_descriptions = [{names}]\n\n{BOOMDRIVEDEV_ON_TIMBER}")
+    };
+    let lock = inputs(&[("flume", "v0.31.2")]);
+    let dir = committed(&[("flake.lock", &lock)], &binds("\"nix-flake\", \"cargo\""));
+    change(&dir, SETTINGS, &binds("\"cargo\""));
+    change(&dir, "flake.lock", &inputs(&[("flume", "v0.32.0")]));
+    let checked = against_main(&dir);
+    assert!(!checked.passed());
+    let document = document(&checked);
+    assert_eq!(
+        document["base"]["descriptions"],
+        serde_json::json!(["nix-flake"])
+    );
+    assert_eq!(document["pins"][0]["base"]["state"], "moved");
+    assert_eq!(document["pins"][0]["verdict"], "refused");
+}
+
+#[test]
+fn base_check_lock_of_the_base_that_does_not_parse_makes_pins_new() {
+    let dir = committed(&[("flake.lock", "{ not json")], BOOMDRIVEDEV_ON_TIMBER);
+    change(&dir, "flake.lock", &inputs(&[("flume", "v0.32.0")]));
+    let checked = against_main(&dir);
+    assert!(!checked.passed());
+    let document = document(&checked);
+    assert_eq!(document["pins"][0]["base"]["state"], "new");
+    assert_eq!(document["base"]["unread"][0]["location"], "flake.lock");
+}
+
+#[test]
+fn base_check_writes_nothing() {
+    let dir = committed(
+        &[("flake.lock", &inputs(&[("flume", "v0.32.0")]))],
+        BOOMDRIVEDEV_ON_TIMBER,
+    );
+    change(&dir, "flake.lock", &inputs(&[("flume", "v0.33.0")]));
+    change(&dir, "untracked", "");
+    let stands = || {
+        (
+            std::fs::read(dir.path().join(".git/index")).unwrap(),
+            git(dir.path(), &["for-each-ref"]),
+            git(
+                dir.path(),
+                &["--no-optional-locks", "status", "--porcelain"],
+            ),
+        )
+    };
+    let before = stands();
+    let checked = against_main(&dir);
+    assert_eq!(document(&checked)["pins"][0]["base"]["state"], "moved");
+    assert_eq!(stands(), before);
+}
+
+/// flume's refused pin on both sides, sluice's moved to one its `stable`
+/// never held, and schemas' new and held.
+fn one_of_each_kind() -> tempfile::TempDir {
+    let then = inputs(&[("flume", "v0.32.0"), ("sluice", "v0.31.2")]);
+    let dir = committed(&[("flake.lock", &then)], &family());
+    let now = [
+        ("flume", "v0.32.0"),
+        ("schemas", "stable"),
+        ("sluice", "v0.33.0"),
+    ];
+    change(&dir, "flake.lock", &inputs(&now));
+    dir
+}
+
+#[test]
+fn base_json_gives_one_pin_of_each_kind() {
+    let dir = one_of_each_kind();
+    let document = document(&against_main(&dir));
+    let commit = git(dir.path(), &["rev-parse", "main"]);
+    assert_eq!(
+        document["base"],
+        serde_json::json!({"revision": "main", "commit": commit.trim(),
+            "channels": [], "descriptions": [], "unread": []})
+    );
+    let stands: Vec<&Value> = (0..3).map(|n| &document["pins"][n]["base"]).collect();
+    assert_eq!(
+        stands,
+        vec![
+            &serde_json::json!({"state": "held_by_base", "fails": false}),
+            &serde_json::json!({"state": "new", "fails": false}),
+            &serde_json::json!({"state": "moved", "fails": true,
+                "from": {"pin": {"known": "0.31.2"}, "revision": BEHIND}}),
+        ]
+    );
+    assert_eq!(
+        document["counts"],
+        serde_json::json!({"held": 1, "refused": 2, "unreached": 0, "unread": 0,
+            "no_channel": 0, "held_by_base": 1})
+    );
+}
+
+#[test]
+fn base_json_has_no_field_without_a_base() {
+    let dir = one_of_each_kind();
+    let recorded = answers();
+    let lookups = Lookups {
+        timber: Stable("repository"),
+        drive: on_d1(),
+        run: &recorded,
+    };
+    let document = document(&check(dir.path(), lookups).unwrap());
+    assert!(document.get("base").is_none());
+    for pin in document["pins"].as_array().unwrap() {
+        assert!(pin.get("base").is_none(), "{pin}");
+    }
+    assert!(document["counts"].get("held_by_base").is_none());
+}
+
+#[test]
+fn base_text_gives_the_three_parts_in_order() {
+    let text = text(&against_main(&one_of_each_kind()));
+    assert_eq!(
+        text,
+        format!(
+            "sluice 0.33.0 at flake.lock#/nodes/sluice, timber stable: moved from 0.31.2: refused: sluice's stable never held 0.33.0; its head is 0.31.2\n\
+             flume 0.32.0 at flake.lock#/nodes/flume, timber stable: held by the base: refused: flume's stable never held 0.32.0; its head is 0.31.2\n\
+             schemas commit {BEHIND} at flake.lock#/nodes/schemas, branch stable: new: held\n\
+             1 held, 2 refused, 0 unreached, 0 unread; 0 dependencies with no dependency channel; 1 refused or unreached pin is held by the base and fails nothing\n"
+        )
+    );
+}
+
+#[test]
+fn base_text_names_each_change_of_the_settings() {
+    let binds = |names: &str| format!("[binding]\ndependency_descriptions = [{names}]\n\n");
+    let lock = inputs(&[("flume", "v0.32.0"), ("sluice", "v0.31.2")]);
+    let sluice =
+        "[[timber]]\nidentities = [\"pkg:github/boomdrivedev/sluice\"]\nchannel = \"stable\"\n";
+    let dir = committed(
+        &[("flake.lock", &lock)],
+        &format!(
+            "{}{}{sluice}",
+            binds("\"nix-flake\", \"cargo\""),
+            flume_on("beta")
+        ),
+    );
+    change(
+        &dir,
+        SETTINGS,
+        &format!("{}{}", binds("\"cargo\""), flume_on("stable")),
+    );
+    let text = text(&against_main(&dir));
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(
+        lines[..5],
+        [
+            "flume 0.32.0 at flake.lock#/nodes/flume, timber stable: new, since the change moves its channel from timber beta to timber stable: refused: flume's stable never held 0.32.0; its head is 0.31.2",
+            "sluice 0.31.2 at flake.lock#/nodes/sluice, timber stable: new, since the change takes it out of .config/headwater.toml: held",
+            ".config/headwater.toml: the change moves flume from timber beta to timber stable",
+            ".config/headwater.toml: the change takes sluice out, which the base names for timber stable",
+            ".config/headwater.toml: the change takes the dependency description nix-flake out, and the check still reads it",
+        ]
+    );
+}
+
+#[test]
+fn base_text_names_a_lock_of_the_base_that_does_not_parse() {
+    let dir = committed(&[("flake.lock", "{ not json")], "[[git]]\n");
+    change(&dir, SETTINGS, BOOMDRIVEDEV_ON_TIMBER);
+    change(&dir, "flake.lock", &inputs(&[("flume", "v0.31.2")]));
+    let checked = against_main(&dir);
+    assert!(checked.passed());
+    let text = text(&checked);
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(lines[0].ends_with(": new: held"), "{text}");
+    assert!(
+        lines[1].starts_with(
+            ".config/headwater.toml of the base: unread, so every pin counts as new: "
+        ),
+        "{text}"
+    );
+    assert!(
+        lines[2].starts_with(
+            "flake.lock of the base: unread, so a pin it may hold counts as new: the lock does not parse: "
+        ),
+        "{text}"
+    );
+}
+
+/// schemas' held pin is read before sluice's refused one.
+#[test]
+fn base_text_gives_a_refused_pin_first_without_a_base() {
+    let lock = inputs(&[("schemas", "stable"), ("sluice", "v0.33.0")]);
+    let dir = checkout_of(&[("flake.lock", &lock)], &family());
+    let recorded = answers();
+    let lookups = Lookups {
+        timber: Stable("repository"),
+        drive: on_d1(),
+        run: &recorded,
+    };
+    let text = text(&check(dir.path(), lookups).unwrap());
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(lines[0].starts_with("sluice 0.33.0 at "), "{text}");
+    assert!(lines[1].starts_with("schemas commit "), "{text}");
 }
