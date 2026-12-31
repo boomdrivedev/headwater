@@ -1,10 +1,10 @@
 ---
-number: 34
+number: 36
 title: The check holds what a change brings, and names what stood
 status: proposed
 date: 2026-12-30
 decision-makers:
-- design, in its rulings of 30 December 2026 (D8 and D9)
+- design, in its rulings of 30 December 2026 (D8 to D10)
 - the change a-pin-that-main-holds-already-is-named-and-a-new-one-refused's design (D1 to D4 and D7)
 - its apply stage, which wrote it into `headwater_core::reading`, `headwater_core::check` and `headwater check`
 ---
@@ -116,11 +116,26 @@ read, leaves the pin unreached, which is red too.
 - Not taken: a repository that timber's drive holds nothing of. It stays
   unreached with timber's words, since another drive may hold its releases.
 
+### D10. The default branch takes no bolt's channel, and the gate names the branch
+
+Design's ruling of 30 December 2026. A settings file that names `alpha/<name>`
+is refused on the repository's default branch, and is named and passes on any
+other. A revision does not say which branch it stands for, so the gate gives
+the branch that the change lands on, by `--onto`. The default branch is the one
+that the clone's HEAD names, as Sluice reads it. A HEAD that names no branch,
+or a branch that the clone does not hold, is an error, at exit 2. Without the
+flag the check says that it did not judge such a channel, and nothing else of
+its answer changes. If Sluice one day hands a check both names, the flag goes
+away.
+
+- Not taken: a settings key for the default branch, which could differ from the
+  repository's.
+- Not taken: the branch's name read from `--base`, which may be a commit.
+
 ### Left to design
 
-Two questions that no code here settles: how the check learns that its base is
-the default branch, on which a file may name no bolt's channel, and whether a
-producer may leave the settings in a second step.
+One question that no code here settles: whether a producer may leave the
+settings in a second step.
 
 ### Consequences
 

@@ -34,5 +34,5 @@ None.
 
 - `crates/headwater-core`: `files.rs` (a view of a revision's files), `reading.rs`, `config.rs`, `check.rs`.
 - `crates/headwater-command`: `check.rs`, `command.rs`.
-- README, CLAUDE.md, the site's page "How it works", and record 0034.
+- README, CLAUDE.md, the site's page "How it works", and record 0036.
 - `headwater check --json` gains fields, all of them only with `--base`. No stored event and no published schema changes. `scan`, `capture` and `bump` behave as before.

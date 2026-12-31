@@ -70,6 +70,52 @@ policy cannot be read, SHALL be unreached, saying which.
 - **WHEN** the binding names flume for `stabel`, which flume's policy does not declare
 - **THEN** the pin is unreached, saying that the policy declares no channel `stabel` and naming the channels that have moved, and the check exits 1
 
+### Requirement: The default branch takes no bolt's channel
+
+With `--onto <branch>`, each `[[timber]]` entry of the checkout's settings
+that names a bolt's channel, `alpha/<name>`, SHALL fail the check where
+the branch is the repository's default one, saying what to do, and SHALL be
+named and fail nothing on another. Without the flag the check SHALL say of
+each such entry that it was not judged, and fail nothing for it.
+
+#### Scenario: Onto the default branch
+
+- **WHEN** the clone's HEAD names `trunk`, the settings name flume for `alpha/x`, and the check runs with `--onto trunk`
+- **THEN** the text names `alpha/x`, flume and `trunk`, says to name a channel that `trunk` may follow and to move each pin, and the check exits 1
+
+#### Scenario: Onto a bolt
+
+- **WHEN** the same check runs with `--onto bolt/x`, and every pin is held
+- **THEN** the text names `alpha/x` as one that `bolt/x` may take and `trunk` may not, and the check exits 0
+
+#### Scenario: No branch given
+
+- **WHEN** the same check runs without `--onto`, and every pin is held
+- **THEN** one line says that `alpha/x` was not judged and to give the branch by `--onto`, and the check exits 0
+
+#### Scenario: No bolt's channel
+
+- **WHEN** the settings name no channel that begins with `alpha/`
+- **THEN** the text says nothing of one, with or without `--onto`, and the JSON has no `bolt_channels`
+
+### Requirement: The default branch is the one that the clone's HEAD names
+
+With `--onto`, the check SHALL take as the default branch the one that the
+HEAD of the clone names, a bare repository's or the main checkout's,
+fetching nothing. Where that HEAD names no branch, or the clone holds no
+branch of the name given, the check SHALL ask nothing, say so on standard
+error, and exit 2.
+
+#### Scenario: A HEAD that names no branch
+
+- **WHEN** the clone's HEAD is detached, and the check runs with `--onto trunk`
+- **THEN** it says that the default branch cannot be read, since the clone's HEAD names no branch, and exits 2
+
+#### Scenario: A branch that the clone does not hold
+
+- **WHEN** the check runs with `--onto origin/trunk`, and the clone holds no branch of that name
+- **THEN** it says that the clone holds no branch `origin/trunk`, and exits 2
+
 ### Requirement: A branch held a commit on its line
 
 A pin of a dependency whose dependency channel is a `[[git]]` entry
@@ -194,10 +240,10 @@ among them.
 ### Requirement: The exit says whether every pin is held
 
 The check SHALL exit 0 where every pin it holds to a channel is held by
-it or, with `--base`, by the base, none among them included, and no
-declaration in its scope is unread; 1 where any other pin is refused or
-unreached, or any declaration in its scope is unread; and 2 where it
-refused its input.
+it or, with `--base`, by the base, none among them included, no
+declaration in its scope is unread, and no bolt's channel lands on the
+default branch; 1 where any of these is not so; and 2 where it refused
+its input.
 
 #### Scenario: Every pin held
 

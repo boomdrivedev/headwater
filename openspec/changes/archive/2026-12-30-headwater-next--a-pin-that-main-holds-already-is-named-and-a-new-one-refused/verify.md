@@ -60,7 +60,7 @@ new and a refused one fail. No one test runs it from end to end.
 
 ## The record and the pages
 
-Record 0034 is `proposed` and holds D1 to D4 and D7 with the paths not taken.
+Record 0036 is `proposed` and holds D1 to D4 and D7 with the paths not taken.
 The README, `CLAUDE.md` and the site's page say what the code does, and name
 no computer, person or private repository.
 

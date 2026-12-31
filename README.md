@@ -116,7 +116,9 @@ headwater check --base origin/main             # the same, where a pin that the 
   unreached pin that the revision holds at the same version is named and
   fails nothing, so a repository whose main holds such a pin can require the
   check. A change of the settings that moves a pin's channel, or takes the
-  pin's producer out, makes the pin a new one, and the check names it. A
+  pin's producer out, makes the pin a new one, and the check names it. With
+  `--onto <branch>`, the branch that the change lands on, a bolt's channel in
+  the settings is refused where that is the default branch. A
   dependency on a branch is pinned at the commit its locks record; a scan
   offers it the branch's head, and `headwater bump` moves it there. Where
   the channel is a timber channel, the bump moves the pin to the version its

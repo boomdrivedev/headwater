@@ -719,6 +719,20 @@ impl Config {
         }
     }
 
+    /// Each bolt's channel that a `[[timber]]` entry of the file itself
+    /// names, one whose name begins with `alpha/`, with what it is named
+    /// for: the entry's identities, then its prefixes.
+    pub fn bolt_channels(&self) -> Vec<(&str, Vec<&str>)> {
+        self.timber
+            .iter()
+            .filter(|entry| entry.channel.starts_with("alpha/"))
+            .map(|entry| {
+                let of = entry.identities.iter().chain(&entry.prefixes);
+                (entry.channel.as_str(), of.map(String::as_str).collect())
+            })
+            .collect()
+    }
+
     /// Whether `[updates] ignore` names `identity`, outright or by a prefix
     /// it begins with, so that the repository takes no update of it.
     pub fn ignores(&self, identity: &Identity) -> bool {

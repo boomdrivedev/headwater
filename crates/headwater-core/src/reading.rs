@@ -237,6 +237,56 @@ fn read_files(files: &Files, config: &Config) -> (Vec<Deps>, Vec<String>) {
     (parts, descriptions)
 }
 
+/// The branch that a change lands on, and the default branch of its
+/// repository.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Onto {
+    pub branch: String,
+    pub default_branch: String,
+}
+
+impl Onto {
+    /// The branch `branch` of the clone of the checkout at `path`, and the
+    /// default branch, the one that the clone's own HEAD names, a bare
+    /// repository's or the main checkout's, as sluice reads it; or why
+    /// either cannot be told. Nothing is fetched. A name that no branch of
+    /// the clone has is refused, so that a misspelt one never passes for
+    /// another branch than the default.
+    pub fn read(path: &Path, branch: &str) -> Result<Onto, String> {
+        const HEADS: &str = "refs/heads/";
+        let head = git(path, &["symbolic-ref", "-q", "main-worktree/HEAD"]);
+        let default_branch = head
+            .as_deref()
+            .and_then(|head| head.strip_prefix(HEADS))
+            .ok_or("the default branch cannot be read: the clone's HEAD names no branch")?;
+        let branch = branch.strip_prefix(HEADS).unwrap_or(branch);
+        let refs = git(
+            path,
+            &[
+                "for-each-ref",
+                "--format=%(refname)",
+                HEADS,
+                "refs/remotes/",
+            ],
+        )
+        .unwrap_or_default();
+        let held = refs.lines().any(|name| {
+            let remotes = || name.strip_prefix("refs/remotes/")?.split_once('/');
+            name.strip_prefix(HEADS) == Some(branch)
+                || remotes().is_some_and(|(_, name)| name == branch)
+        });
+        if branch != default_branch && !held {
+            return Err(format!(
+                "the clone holds no branch {branch}, so whether a change onto it is one onto {default_branch}, the default branch, cannot be told"
+            ));
+        }
+        Ok(Onto {
+            branch: branch.to_string(),
+            default_branch: default_branch.to_string(),
+        })
+    }
+}
+
 /// Why a checkout in no git repository has no held state.
 pub const NO_GIT_DIRECTORY: &str = "the checkout has no git directory";
 

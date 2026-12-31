@@ -19,6 +19,10 @@
 //! save where the change moves its dependency to another channel or takes
 //! it out of the settings; one that is new or that moved is held as ever.
 //!
+//! A bolt's channel, `alpha/<name>`, that the settings name fails the check
+//! of a change that lands on the default branch, and is named in any other;
+//! where the branch is not given, the check says that it did not judge it.
+//!
 //! The judgement reaches no lookup and writes nothing: it reads one
 //! reading and the answers its channels gave.
 
@@ -28,7 +32,7 @@ use crate::breaking_changes::not_offered;
 use crate::config::{self, Config, DependencyChannel};
 use crate::declaration::{Declaration, Dependency, Input, Pin, Unread};
 use crate::identity::Identity;
-use crate::reading::{Base, BaseSettings, Reading, RepositoryState, DESCRIPTIONS, TIMBER};
+use crate::reading::{Base, BaseSettings, Onto, Reading, RepositoryState, DESCRIPTIONS, TIMBER};
 use crate::seams::{ChannelAnswer, ChannelAnswers};
 use crate::version::Order;
 
@@ -161,6 +165,24 @@ pub struct BaseCheck {
     pub unread: Vec<BaseUnread>,
 }
 
+/// A bolt's channel that the checkout's settings name, and the identities
+/// and prefixes that they name it for.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct BoltChannel {
+    pub channel: String,
+    pub of: Vec<String>,
+}
+
+/// The bolts' channels that the settings name, and the branch that the
+/// change lands on, none where the check was not given it and judged
+/// nothing; and whether they fail the check, landing on the default branch.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct BoltChannels {
+    pub named: Vec<BoltChannel>,
+    pub onto: Option<Onto>,
+    pub fails: bool,
+}
+
 /// Whether a declaration that could not be read is in the check's scope.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "scope", rename_all = "snake_case")]
@@ -213,6 +235,9 @@ pub struct Check {
     pub state: RepositoryState,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub base: Option<BaseCheck>,
+    /// The bolts' channels that the settings name, where they name any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bolt_channels: Option<BoltChannels>,
     pub pins: Vec<PinCheck>,
     pub unread: Vec<UnreadCheck>,
     pub counts: Counts,
@@ -220,10 +245,21 @@ pub struct Check {
 
 impl Check {
     /// Whether every pin held to a channel is held by it or by the base,
-    /// none among them included, and no declaration in the check's scope is
-    /// unread.
+    /// none among them included, no declaration in the check's scope is
+    /// unread, and no bolt's channel is on its way to the default branch.
     pub fn passed(&self) -> bool {
-        self.counts.unread == 0 && !self.pins.iter().any(PinCheck::fails)
+        self.counts.unread == 0
+            && !self.pins.iter().any(PinCheck::fails)
+            && !self.bolt_channels.as_ref().is_some_and(|bolts| bolts.fails)
+    }
+
+    /// The check of a change that lands on the branch that `onto` gives.
+    pub fn landing(mut self, onto: Onto) -> Check {
+        if let Some(bolts) = &mut self.bolt_channels {
+            bolts.fails = onto.branch == onto.default_branch;
+            bolts.onto = Some(onto);
+        }
+        self
     }
 }
 
@@ -373,10 +409,29 @@ fn judged(reading: &Reading, base: Option<&Base>, answers: &ChannelAnswers) -> C
     Check {
         state: reading.state.clone(),
         base: base.map(|base| base_check(reading, base, channels)),
+        bolt_channels: bolt_channels(&reading.config),
         pins,
         unread,
         counts,
     }
+}
+
+/// The bolts' channels that `config` names, none where it names none, not
+/// judged.
+fn bolt_channels(config: &Config) -> Option<BoltChannels> {
+    let named: Vec<BoltChannel> = config
+        .bolt_channels()
+        .into_iter()
+        .map(|(channel, of)| BoltChannel {
+            channel: channel.to_string(),
+            of: of.into_iter().map(str::to_string).collect(),
+        })
+        .collect();
+    (!named.is_empty()).then_some(BoltChannels {
+        named,
+        onto: None,
+        fails: false,
+    })
 }
 
 /// The change of the channel of `identity` from the base's settings to the

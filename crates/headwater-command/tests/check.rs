@@ -1193,3 +1193,97 @@ fn leaving_check_with_every_pin_asks_nobody_and_passes() {
     assert!(checked.pins.is_empty());
     assert!(recorded.ran().is_empty());
 }
+
+/// A checkout whose clone's default branch is `trunk`, with a branch
+/// `bolt/x` beside it, whose settings name flume for timber's `channel` and
+/// which pins nothing.
+fn on_trunk(channel: &str) -> tempfile::TempDir {
+    let dir = committed(&[("flake.lock", &inputs(&[]))], &flume_on(channel));
+    git(dir.path(), &["branch", "-M", "trunk"]);
+    git(dir.path(), &["branch", "bolt/x"]);
+    dir
+}
+
+/// The binary's exit for the checkout in `dir` with `args`, and all it says.
+fn landing(dir: &tempfile::TempDir, args: &[&str]) -> (Option<i32>, String) {
+    let home = tempfile::tempdir().unwrap();
+    let out = binary_in(home.path(), dir.path(), args);
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+    (
+        out.status.code(),
+        format!("{}{}", text(&out.stdout), text(&out.stderr)),
+    )
+}
+
+#[test]
+fn onto_check_refuses_a_bolts_channel_on_the_default_branch() {
+    let dir = on_trunk("alpha/x");
+    let refused = ".config/headwater.toml: refused: it names alpha/x, a bolt's channel, for pkg:github/boomdrivedev/flume, and trunk, the default branch, takes none: name a channel that trunk may follow, such as stable, and move each pin to a version that it held\n";
+    for args in [
+        &["--onto", "trunk"][..],
+        &["--onto", "refs/heads/trunk"],
+        &["--base", "trunk", "--onto", "trunk"],
+    ] {
+        let (exit, said) = landing(&dir, args);
+        assert_eq!(exit, Some(1), "{said}");
+        assert!(said.contains(refused), "{said}");
+    }
+    let (exit, said) = landing(&on_trunk("stable"), &["--onto", "trunk"]);
+    assert_eq!(exit, Some(0), "{said}");
+    assert!(!said.contains("bolt's channel"), "{said}");
+}
+
+#[test]
+fn onto_check_names_a_bolts_channel_on_another_branch() {
+    let (exit, said) = landing(&on_trunk("alpha/x"), &["--onto", "bolt/x"]);
+    assert_eq!(exit, Some(0), "{said}");
+    let named = ".config/headwater.toml: it names alpha/x, a bolt's channel, for pkg:github/boomdrivedev/flume, which bolt/x may take, and trunk, the default branch, may not\n";
+    assert!(said.contains(named), "{said}");
+}
+
+/// Without the flag nothing is judged of a bolt's channel, and the check
+/// says so; a file that names none has nothing to judge.
+#[test]
+fn onto_check_without_the_flag_says_that_it_did_not_judge() {
+    let (exit, said) = landing(&on_trunk("alpha/x"), &[]);
+    assert_eq!(exit, Some(0), "{said}");
+    let not_judged = ".config/headwater.toml: not judged: it names alpha/x, a bolt's channel, for pkg:github/boomdrivedev/flume, which the default branch may not take; give the branch that the change lands on by --onto\n";
+    assert!(said.contains(not_judged), "{said}");
+    let (_, said) = landing(&on_trunk("stable"), &[]);
+    assert!(!said.contains("not judged"), "{said}");
+}
+
+#[test]
+fn onto_check_a_branch_that_cannot_be_told_is_an_error() {
+    let dir = on_trunk("alpha/x");
+    let (exit, said) = landing(&dir, &["--onto", "origin/trunk"]);
+    assert_eq!(exit, Some(2), "{said}");
+    let none = "the clone holds no branch origin/trunk";
+    assert!(said.contains(none), "{said}");
+    git(dir.path(), &["checkout", "-q", "--detach"]);
+    let (exit, said) = landing(&dir, &["--onto", "trunk"]);
+    assert_eq!(exit, Some(2), "{said}");
+    let unread = "the default branch cannot be read: the clone's HEAD names no branch";
+    assert!(said.contains(unread), "{said}");
+}
+
+#[test]
+fn onto_check_json_says_what_was_judged() {
+    let of = |channel: &str, args: &[&str]| {
+        let (_, said) = landing(&on_trunk(channel), &[&["--json"], args].concat());
+        serde_json::from_str::<Value>(&said).unwrap()["bolt_channels"].take()
+    };
+    let named =
+        serde_json::json!([{"channel": "alpha/x", "of": ["pkg:github/boomdrivedev/flume"]}]);
+    for (args, judged, fails) in [
+        (&["--onto", "trunk"][..], "trunk", true),
+        (&["--onto", "bolt/x"], "bolt/x", false),
+    ] {
+        let onto = serde_json::json!({"branch": judged, "default_branch": "trunk"});
+        let expected = serde_json::json!({"named": named, "onto": onto, "fails": fails});
+        assert_eq!(of("alpha/x", args), expected);
+    }
+    let expected = serde_json::json!({"named": named, "onto": null, "fails": false});
+    assert_eq!(of("alpha/x", &[]), expected);
+    assert_eq!(of("stable", &["--onto", "trunk"]), Value::Null);
+}

@@ -47,7 +47,9 @@ pub use drive::{releases, DriveRelease, RepositoryReport, Use};
 pub use files::Files;
 pub use identity::Identity;
 pub use moves::{describe_move, describe_moves};
-pub use reading::{read_repository, read_with_base, Base, BaseSettings, Reading, RepositoryState};
+pub use reading::{
+    read_repository, read_with_base, Base, BaseSettings, Onto, Reading, RepositoryState,
+};
 pub use report::{derive, Options, Report, RunAccount};
 pub use seams::{
     Advisories, Advisory, AdvisoryLookup, AdvisoryQuery, Listed, Listing, NotesAnswer, Query,

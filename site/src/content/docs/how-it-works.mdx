@@ -897,6 +897,20 @@ headwater tells that from a misspelt channel by the producer's own
 `.config/timber.toml`, which it reads on GitHub with your `gh` sign-in. A
 channel that this file does not declare is unreached, with the name to check.
 
+A bolt may take a producer from another bolt's channel, `alpha/<name>`, and
+the default branch may not. `--onto` names the branch that the change lands on.
+Where that is the default branch, the one that your clone's HEAD names, the
+check refuses the settings:
+
+```text
+$ headwater check --base origin/main --onto main
+.config/headwater.toml: refused: it names alpha/forge-next, a bolt's channel, for pkg:github/acme/forge, and main, the default branch, takes none: name a channel that main may follow, such as stable, and move each pin to a version that it held
+```
+
+On another branch the check names the channel and passes. Without `--onto` it
+says that it did not judge it. A branch that the clone does not hold, or a HEAD
+that names none, ends the check at exit 2.
+
 The base is read from what the clone holds: the check fetches nothing and
 checks out nothing. So a gate names the head that it merges into, and has it
 in the clone; an older revision gives an answer about that older one. A
@@ -905,14 +919,15 @@ A declaration that cannot be read fails the check though it is unread in the
 base too, since the check cannot show that it did not move.
 
 It exits 0 where every pin is held, by its channel or by the base, and every
-declaration in its scope was read, 1 where any other pin is refused or unreached or a declaration in its
-scope is unread, and 2 where it refuses its input, a binding it cannot
+declaration in its scope was read, 1 where any other pin is refused or
+unreached, a declaration in its scope is unread or a bolt's channel lands on
+the default branch, and 2 where it refuses its input, a binding it cannot
 read among them; `--json` gives the same as one document, giving each
 unread declaration's type, address, scope (`bound`, `outside` or
 `unparsed`) and whether it fails the check, and with `--base` whether each
 pin is `new`, `moved` or `held_by_base`. It is a required
-check of the consumer's main gate alone, a moon task `headwater:check`
-that runs `headwater check`, so a bolt may pin a beta artifact to test
+check of the consumer's main gate alone, a moon task `root:pins` that runs
+`headwater check --base origin/main --onto main`, so a bolt may pin a beta artifact to test
 against staging, and main takes only what each channel held:
 
 ```toml
@@ -921,7 +936,7 @@ against staging, and main takes only what each channel held:
 required = ["#check-static"]
 
 [branches.main]
-required = ["#check-static", "headwater:check"]
+required = ["#check-static", "root:pins"]
 ```
 
 The check asks timber on your own computer, about the drive that keeps the

@@ -10,7 +10,7 @@ use std::process::ExitCode;
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use headwater_boomdrive::bump::{self, Ended, Params};
 use headwater_core::reading::repository;
-use headwater_core::Options;
+use headwater_core::{Onto, Options};
 use headwater_lookups::{HostHttp, HostTimber};
 use headwater_store::open::command_drive;
 use headwater_store::{DriveStore, NotesFolder};
@@ -151,6 +151,12 @@ enum Command {
         /// cannot read the revision
         #[arg(long, value_name = "REVISION", allow_hyphen_values = true)]
         base: Option<String>,
+        /// The branch that the change lands on: where it is the default
+        /// branch, the one that the clone's HEAD names, a bolt's channel,
+        /// alpha/<name>, in the settings makes the exit 1; the exit is 2
+        /// where the clone has no such branch or its HEAD names none
+        #[arg(long, value_name = "BRANCH")]
+        onto: Option<String>,
     },
     /// The kind headwater/bump's one script: move each dependency the
     /// parameters name to the newest version they name of it, on a timber
@@ -375,12 +381,22 @@ pub fn main(build: Build) -> ExitCode {
             json,
             drive,
             base,
+            onto,
         } => {
-            let lookups = check::Lookups::of_host(drive);
-            let checked = match &base {
-                None => check::check(&repo, lookups),
-                Some(revision) => check::check_with_base(&repo, revision, lookups),
-            };
+            // The branch is read first, so that one that cannot be told
+            // asks nothing.
+            let onto = onto.map(|branch| Onto::read(&repo, &branch)).transpose();
+            let checked = onto.and_then(|onto| {
+                let lookups = check::Lookups::of_host(drive);
+                let checked = match &base {
+                    None => check::check(&repo, lookups),
+                    Some(revision) => check::check_with_base(&repo, revision, lookups),
+                }?;
+                Ok(match onto {
+                    Some(onto) => checked.landing(onto),
+                    None => checked,
+                })
+            });
             let checked = match checked {
                 Ok(checked) => checked,
                 Err(refused) => {

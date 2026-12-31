@@ -9,14 +9,15 @@
 //! store, keeps no notes and changes no file, and asks every channel on
 //! every run, whatever a scan holds. With `--base`, a pin that the revision
 //! named holds at the same version fails nothing; where git cannot read
-//! that revision, nothing is asked.
+//! that revision, nothing is asked. With `--onto`, a bolt's channel that the
+//! binding names is refused on the default branch.
 
 use std::fmt::Write;
 use std::path::Path;
 
 use headwater_core::check::{
-    self, BaseCheck, Check, PinBase, PinCheck, PinState, Scope, SettingsChange, UnreadCheck,
-    Verdict,
+    self, BaseCheck, BoltChannels, Check, PinBase, PinCheck, PinState, Scope, SettingsChange,
+    UnreadCheck, Verdict,
 };
 use headwater_core::config::DependencyChannel;
 use headwater_core::config::{self, Config};
@@ -172,6 +173,39 @@ fn stand_of(base: &PinBase, channel: &DependencyChannel) -> String {
     }
 }
 
+/// The line of each bolt's channel that the settings name: refused on the
+/// default branch, named on another, and not judged where the branch was not
+/// given.
+fn bolt_lines(bolts: &BoltChannels) -> Vec<String> {
+    let path = config::PATH;
+    bolts
+        .named
+        .iter()
+        .map(|bolt| {
+            let named = format!(
+                "it names {}, a bolt's channel, for {}",
+                bolt.channel,
+                bolt.of.join(", ")
+            );
+            match &bolts.onto {
+                None => format!(
+                    "{path}: not judged: {named}, which the default branch may not take; give the branch that the change lands on by --onto"
+                ),
+                Some(onto) if bolts.fails => {
+                    let default = &onto.default_branch;
+                    format!(
+                        "{path}: refused: {named}, and {default}, the default branch, takes none: name a channel that {default} may follow, such as stable, and move each pin to a version that it held"
+                    )
+                }
+                Some(onto) => format!(
+                    "{path}: {named}, which {} may take, and {}, the default branch, may not",
+                    onto.branch, onto.default_branch
+                ),
+            }
+        })
+        .collect()
+}
+
 /// The name a pin's lines give its dependency.
 fn name_of(pin: &PinCheck) -> String {
     pin.label
@@ -219,8 +253,8 @@ fn base_lines(check: &Check, base: &BaseCheck) -> Vec<String> {
 /// under it where its channel's newer version is not offered, a line
 /// for each declaration that could not be read with its scope, and a last
 /// line of the counts. The pins that fail the check come first, then those
-/// refused or unreached that the base holds, then the others; and with a
-/// base, its lines follow the pins.
+/// refused or unreached that the base holds, then the others. Each bolt's
+/// channel that the settings name follows them, and then the base's lines.
 pub fn text(check: &Check) -> String {
     let mut out = String::new();
     let mut pins: Vec<&PinCheck> = check.pins.iter().collect();
@@ -245,6 +279,9 @@ pub fn text(check: &Check) -> String {
         if let Some(why) = &pin.not_offered {
             let _ = writeln!(out, "  {why}");
         }
+    }
+    for line in check.bolt_channels.iter().flat_map(bolt_lines) {
+        let _ = writeln!(out, "{line}");
     }
     if let Some(base) = &check.base {
         for line in base_lines(check, base) {
