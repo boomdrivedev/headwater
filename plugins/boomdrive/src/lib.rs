@@ -50,6 +50,7 @@
 //! computes nothing of a release itself.
 
 pub mod bump;
+pub mod declaration;
 mod held_back;
 
 use std::path::Path;

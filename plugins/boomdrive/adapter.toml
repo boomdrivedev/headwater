@@ -7,6 +7,11 @@
 # once: the run is handed the event's number in CAPTURE_TRIGGER, and names
 # it in each question it asks timber. A millpond that does not know the
 # field runs the adapter on its schedule alone.
+#
+# millpond trusts an adapter only where its command names the program by its
+# full path, which differs from computer to computer. So `headwater adapter
+# --into <folder>` writes this file onto a computer, with that path in the
+# place of the bare name that the repository's copy holds.
 [adapter.headwater]
 command = ["headwater", "capture"]
 config = "config.schema.json"

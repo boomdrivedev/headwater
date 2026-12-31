@@ -27,6 +27,36 @@ millpond C.1, C.12).
 - **WHEN** `config.schema.json` is read
 - **THEN** it admits an object naming `repository`, or `repositories` as a list of one or more checkouts, with or without `drive`, and refuses one naming both, an empty `repositories`, or any other member
 
+### Requirement: The installed declaration names the program by its full path
+
+`headwater adapter --into <folder>` SHALL write `adapter.toml` and
+`config.schema.json` into the folder, the declaration as the plugin holds it
+but for its program, named by the full path that the command was started by,
+no link followed. It SHALL print the declaration's full path. The plugin's own
+file SHALL name no path of one computer.
+
+#### Scenario: The adapter as installed
+
+- **WHEN** `headwater adapter --into <folder>` runs as a bare name, found on `PATH`, or by a relative path
+- **THEN** the declaration's program is an absolute path that starts headwater from any folder with an empty `PATH`, and its other fields are those of `plugins/boomdrive/adapter.toml`
+
+#### Scenario: An update of headwater
+
+- **WHEN** the command was started by a link, and an update leads the link to another headwater
+- **THEN** the declaration's program is the link, so it starts the new headwater
+
+### Requirement: The installed declaration replaces no other adapter's
+
+`headwater adapter` SHALL replace a declaration of headwater's adapter alone.
+Where the folder's `adapter.toml` declares another adapter or cannot be read,
+or where the name that the command was started by leads to another program, it
+SHALL write nothing, say why on standard error and exit 1.
+
+#### Scenario: A file that declares another adapter
+
+- **WHEN** the folder's `adapter.toml` declares the adapter `feeds` beside headwater's
+- **THEN** the command exits 1, naming `feeds`, and the file is as it was
+
 ### Requirement: A run reads each checkout its configuration names
 
 `headwater capture --raw-dir <dir>` SHALL scan each checkout `--repo`

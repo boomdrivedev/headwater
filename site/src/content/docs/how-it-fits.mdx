@@ -31,6 +31,22 @@ the excerpt, under a key made from the release's Package URL,
 once, so a release headwater reports every day lands once. There the fix key hands the release to millpond as well, and
 no agent starts outside the plan.
 
+millpond trusts an adapter only where its declaration names the program by
+its full path. That path is another on each computer, so headwater writes
+the declaration itself:
+
+```sh
+$ headwater adapter --into ~/.config/millpond/headwater
+/home/ada/.config/millpond/headwater/adapter.toml
+```
+
+The printed file goes into `declarations` of millpond's own configuration.
+It names the path you started headwater by, and follows no link. So where
+that path is a link that an update moves, as in a Nix profile or in
+Homebrew's `bin`, the declaration starts the new headwater after the
+update. Where each version lies at a path of its own, as in the Nix store,
+what installs headwater runs the command again for each version.
+
 The inbox's settings for the adapter name every checkout of the drive
 under `repositories`, each read as the repository its clone's `origin`
 names, and the drive whose store keeps their held state:

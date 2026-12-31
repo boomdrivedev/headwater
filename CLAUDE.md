@@ -93,6 +93,10 @@ their schedule: `CAPTURE_TRIGGER` hands the run the event's number, which
 each question to timber names, so that the answer holds that move, and a run
 that timber did not answer in 120 seconds, or whose event it does not hold,
 fails each such package, so that it is run again.
+`headwater adapter --into <folder>` writes the adapter's declaration onto a
+computer, naming the program by the full path it was started by, since
+millpond trusts no other; the plugin's own `adapter.toml` keeps the bare name
+(`declaration.rs` in the plugin; record 0033).
 The plugin's default rules (`plugins/boomdrive/rules.toml`), each condition
 under `match`, start a bump
 at once for a patch or a minor that an advisory names or that a timber
