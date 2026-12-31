@@ -217,6 +217,14 @@ reads a Markdown file for its words (principle 16; record 0001).
 The drawing of the structure, in C4, is `structure/headwater.c4`, over the shared part that the shell lays in `.structure/`.
 A box or an arrow changes in the commit that changes its code, and `root:lint-structure` checks the drawing.
 
+## What other tools read
+
+`answers/capture/` holds one file for each sort of line that `headwater
+capture` prints, and one for a refusal, for the tests of the tools that read
+them (record 0035). A change of what it prints makes them anew in its commit,
+by `sluice exec main -- moon run command:answers`; `command:test` fails while
+one differs.
+
 ## The site
 
 `site/` is the Starlight site at https://headwater.boomdrive.dev, the

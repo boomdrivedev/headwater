@@ -626,3 +626,32 @@ version, the file and the reason, so that the source is run again
 
 - **WHEN** `stable` moved to 1.3.0 an hour ago, and the file for `x86_64-linux` is still not there
 - **THEN** the run offers 1.3.0 as any other release
+
+### Requirement: The repository keeps each sort of line that a capture prints
+
+The repository SHALL keep, in `answers/capture/`, one file for each sort of
+line that `headwater capture` prints, holding the line's bytes alone, and one
+for a refused run, holding its words on standard error, its name giving the
+exit status. headwater's own code SHALL make each file from made-up upstreams,
+with no network, by one command, and a test SHALL fail where a file differs
+from what the command prints.
+
+#### Scenario: A field takes another name
+
+- **WHEN** the capture's fact `level` is printed under another name, and the files are as before
+- **THEN** the test fails, naming the file, what it holds and what is printed
+
+#### Scenario: A run that could not list everything
+
+- **WHEN** a run's completion fails a checkout, an unread declaration, a package whose version could not be judged, one that waits for a file and one whose advisories were unread
+- **THEN** `answers/capture/incomplete.json` holds that completion
+
+#### Scenario: A refused run
+
+- **WHEN** `CAPTURE_TRIGGER` is `soon`
+- **THEN** the run exits 1 with no line, and `answers/capture/refused.exit-1.txt` holds its words
+
+#### Scenario: The files made anew
+
+- **WHEN** `moon run command:answers` runs
+- **THEN** it writes each file, and removes one that no line is printed for
