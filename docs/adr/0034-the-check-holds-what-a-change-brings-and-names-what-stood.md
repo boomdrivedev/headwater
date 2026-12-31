@@ -4,6 +4,7 @@ title: The check holds what a change brings, and names what stood
 status: proposed
 date: 2026-12-30
 decision-makers:
+- design, in its rulings of 30 December 2026 (D8 and D9)
 - the change a-pin-that-main-holds-already-is-named-and-a-new-one-refused's design (D1 to D4 and D7)
 - its apply stage, which wrote it into `headwater_core::reading`, `headwater_core::check` and `headwater check`
 ---
@@ -90,12 +91,36 @@ The check cannot show that it stands as it did, and
 - Not taken: comparing its text on both sides, which would be a rule of its
   own.
 
+### D8. A producer leaves the settings with its pins
+
+Design's ruling of 30 December 2026. A pin that fails under a producer that the
+change takes out stays red, also where its channel cannot be asked, and says to
+move or take out the pin first, then the entry. One change that takes out the
+entry and every pin of the producer passes and asks nobody, since nothing is
+left to judge.
+
+- Not taken: letting a pin pass because its channel cannot be asked.
+
+### D9. A producer that has released nothing on its channel is red
+
+Design's ruling of 30 December 2026. The check refuses the pin, saying that the
+repository has not yet released anything on the channel. timber leaves out a
+channel that nothing has moved, whether or not it is declared, so the producer's
+policy tells it from a misspelt one. headwater reads that policy from the
+producer's default branch by `gh api`, only where timber's answer has no place
+for the channel. A policy that does not declare the channel, or that cannot be
+read, leaves the pin unreached, which is red too.
+
+- Not taken: `not yet` for each channel with no place. A misspelt name would
+  read as one to wait for.
+- Not taken: a repository that timber's drive holds nothing of. It stays
+  unreached with timber's words, since another drive may hold its releases.
+
 ### Left to design
 
-The design's section "What design must rule" holds four questions that no code
-here settles: whether main may name a bolt's channel, whether a producer may
-leave the settings in a second step, how one leaves a channel that cannot be
-asked, and what the check says of a producer that never released on its channel.
+Two questions that no code here settles: how the check learns that its base is
+the default branch, on which a file may name no bolt's channel, and whether a
+producer may leave the settings in a second step.
 
 ### Consequences
 
@@ -106,5 +131,8 @@ asked, and what the check says of a producer that never released on its channel.
 - Bad: a pin moved to a refused version in one place, while the same version
   left another, reads as held by the base. It cannot be told from a renamed
   file, and the count of such pins did not grow.
+- Bad: headwater reads the part of timber's policy that makes a channel, so a
+  new way to make one there reads as undeclared here, which is red, until
+  headwater knows it.
 - Bad: a tracked symbolic link, and a file that a git filter changes, reads
   differently from the base, so its pin counts as new.

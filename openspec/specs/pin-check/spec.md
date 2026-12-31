@@ -52,6 +52,24 @@ and naming the channel's head (`each-pin-on-main-is-on-its-dependency-channel`).
 - **WHEN** flume is pinned at `0.31.0`, and `stable` was promoted to `0.31.0` and then `0.31.2`
 - **THEN** the pin is held by `stable`
 
+### Requirement: A producer that has released nothing on its channel is red
+
+Where nothing has moved a timber channel that the producer's policy
+declares, each known pin held to it SHALL be refused, saying `not yet:
+<repository> has released nothing on <channel>; the pin <version> cannot
+have come from it`. A channel that the policy does not declare, or whose
+policy cannot be read, SHALL be unreached, saying which.
+
+#### Scenario: A declared channel with no release
+
+- **WHEN** the binding names flume for `nightly`, flume's policy declares `nightly`, nothing has moved it, and flume is pinned at `0.32.0`
+- **THEN** the pin is refused with `not yet: boomdrivedev/flume has released nothing on nightly; the pin 0.32.0 cannot have come from it`, and the check exits 1
+
+#### Scenario: A misspelt channel
+
+- **WHEN** the binding names flume for `stabel`, which flume's policy does not declare
+- **THEN** the pin is unreached, saying that the policy declares no channel `stabel` and naming the channels that have moved, and the check exits 1
+
 ### Requirement: A branch held a commit on its line
 
 A pin of a dependency whose dependency channel is a `[[git]]` entry
@@ -549,6 +567,24 @@ an entry of the base's settings, too, would put it there.
 
 - **WHEN** the base names a tool with its `component` for `stable`, `flake.lock` takes the component's archive at a version that `stable` never held, and the checkout drops the entry
 - **THEN** the archive is still read as a pin of the tool, and is refused by `stable`
+
+### Requirement: A producer leaves the settings with its pins
+
+A pin that fails under a producer that the change takes out SHALL say to
+move or take out the pin first, then the entry, whether it is refused or
+its channel cannot be asked. Where the change takes out the entry and
+every pin of the producer, the check SHALL ask nothing about it and SHALL
+not fail for it.
+
+#### Scenario: The channel cannot be asked
+
+- **WHEN** the base names flume for `stable`, the checkout's settings name it nowhere and pin it at `0.31.2`, and nothing answers at timber's address
+- **THEN** the pin is unreached, saying to move or take out the pin first, then its entry in `.config/headwater.toml`, and the check exits 1
+
+#### Scenario: The entry and every pin at once
+
+- **WHEN** the change takes out flume's entry and each of its pins, and nothing answers at timber's address
+- **THEN** no channel is asked about flume, and the check exits 0
 
 ### Requirement: A dependency description taken out is still read
 

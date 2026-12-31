@@ -25,7 +25,7 @@
 use serde::Serialize;
 
 use crate::breaking_changes::not_offered;
-use crate::config::{Config, DependencyChannel};
+use crate::config::{self, Config, DependencyChannel};
 use crate::declaration::{Declaration, Dependency, Input, Pin, Unread};
 use crate::identity::Identity;
 use crate::reading::{Base, BaseSettings, Reading, RepositoryState, DESCRIPTIONS, TIMBER};
@@ -312,7 +312,18 @@ fn judged(reading: &Reading, base: Option<&Base>, answers: &ChannelAnswers) -> C
         let change = base.and_then(|base| settings_change(reading, base, &dependency.identity));
         let mut stands = base.map(|base| stand(dependency, &channel, base).into_iter());
         for declaration in &dependency.declarations {
-            let verdict = verdict(dependency, declaration, &channel, answers);
+            let mut verdict = verdict(dependency, declaration, &channel, answers);
+            // A producer that leaves the settings leaves with its pins.
+            if let (
+                Verdict::Refused(why) | Verdict::Unreached(why),
+                Some(SettingsChange { to: None, .. }),
+            ) = (&mut verdict, &change)
+            {
+                why.push_str(&format!(
+                    "; move or take out the pin first, then its entry in {}",
+                    config::PATH
+                ));
+            }
             match verdict {
                 Verdict::Held => counts.held += 1,
                 Verdict::Refused(_) => counts.refused += 1,
@@ -557,6 +568,14 @@ fn named(dependency: &Dependency, declaration: &Declaration) -> String {
         .unwrap_or_else(|| dependency.identity.to_string())
 }
 
+/// The repository on GitHub that `identity` names, else the identity.
+fn repository_of(identity: &Identity) -> String {
+    identity.github_repository().map_or_else(
+        || identity.to_string(),
+        |(owner, name)| format!("{owner}/{name}"),
+    )
+}
+
 fn verdict(
     dependency: &Dependency,
     declaration: &Declaration,
@@ -568,7 +587,7 @@ fn verdict(
     match channel {
         DependencyChannel::Timber {
             channel: channel_name,
-            ..
+            component,
         } => {
             let version = match &declaration.pin {
                 Pin::Known(version) => version,
@@ -592,13 +611,20 @@ fn verdict(
                     {
                         Verdict::Held
                     } else {
-                        let head = held.head.map_or_else(
-                            || "it is empty".to_string(),
-                            |head| format!("its head is {head}"),
-                        );
-                        Verdict::Refused(format!(
-                            "{name}'s {channel_name} never held {version}; {head}"
-                        ))
+                        Verdict::Refused(match held.head {
+                            Some(head) => format!(
+                                "{name}'s {channel_name} never held {version}; its head is {head}"
+                            ),
+                            None => {
+                                let of = component.as_ref().map_or_else(String::new, |component| {
+                                    format!(" of {component}")
+                                });
+                                format!(
+                                    "not yet: {} has released nothing on {channel_name}{of}; the pin {version} cannot have come from it",
+                                    repository_of(identity)
+                                )
+                            }
+                        })
                     }
                 }
             }
@@ -610,9 +636,7 @@ fn verdict(
                     declaration.location
                 ));
             };
-            let repository = identity
-                .github_repository()
-                .map_or_else(|| identity.to_string(), |(o, n)| format!("{o}/{n}"));
+            let repository = repository_of(identity);
             match answers.answer(identity, channel, Some(commit)) {
                 ChannelAnswer::Unreached(why) => Verdict::Unreached(why),
                 ChannelAnswer::Held(_) => Verdict::Unreached(format!(

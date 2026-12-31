@@ -1,6 +1,8 @@
 //! The dependency channels of a run, each asked once: a timber channel
 //! through the timber lookup, which answers its head, its moves, every
-//! version it held and the notes of its component's versions, and a branch through the branch lookup, which answers its head and
+//! version it held and the notes of its component's versions, or that it held
+//! none, where nothing has moved it and the producer's policy declares it;
+//! and a branch through the branch lookup, which answers its head and
 //! then each distinct commit asked of it. Two pins of one channel share
 //! its one answer.
 
@@ -8,12 +10,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use headwater_core::check::Asked;
 use headwater_core::config::DependencyChannel;
-use headwater_core::seams::{BranchAnswer, ChannelAnswered, ChannelAnswers};
+use headwater_core::seams::{BranchAnswer, ChannelAnswered, ChannelAnswers, ChannelHeld};
 use headwater_core::Identity;
 
 use crate::git::Branches;
+use crate::policy;
 use crate::seams::Run;
-use crate::timber::{ask_held, Bound, VersionsSource};
+use crate::timber::{ask_channel, Bound, Channel, VersionsSource};
 
 /// The lookups a dependency channel is asked through, and the drive that
 /// timber is asked about, or why none was taken, with which each timber
@@ -59,7 +62,18 @@ impl<S: VersionsSource, R: Run> Channels<S, R> {
                     channel: channel.clone(),
                     component: component.clone(),
                 };
-                ask_held(&self.timber, &self.drive, &bound).map(ChannelAnswered::Timber)
+                let held = match ask_channel(&self.timber, &self.drive, &bound)? {
+                    Channel::Held(held) => held,
+                    // One that the producer's policy declares has held
+                    // nothing yet; any other name is one to check.
+                    Channel::Unplaced(words) => {
+                        let Branches { run, dir } = &self.branches;
+                        policy::declares(run, dir, identity, component.as_deref(), channel)
+                            .map_err(|why| format!("{words}; {why}"))?;
+                        ChannelHeld::default()
+                    }
+                };
+                Ok(ChannelAnswered::Timber(held))
             }
             DependencyChannel::Git { branch } => {
                 let head = self.branches.head(identity, branch)?.commit;

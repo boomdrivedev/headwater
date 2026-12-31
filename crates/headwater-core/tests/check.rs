@@ -1201,3 +1201,64 @@ fn settings_description_taken_out_is_named() {
     assert_eq!(out("", &cargo), vec!["nix-flake".to_string()]);
     assert!(out(&cargo, "").is_empty());
 }
+
+/// The answers where flume's `channel` gave `answered`.
+fn flume_answers(
+    channel: DependencyChannel,
+    answered: Result<ChannelAnswered, String>,
+) -> ChannelAnswers {
+    let flume = Identity::github("boomdrivedev", "flume");
+    ChannelAnswers {
+        channels: BTreeMap::from([((flume, channel), answered)]),
+    }
+}
+
+/// A channel that the producer declares and nothing has moved is no
+/// misspelt one: the pin is red, in words that say so.
+#[test]
+fn not_yet_a_pin_of_a_channel_with_no_release_is_refused() {
+    let site = DependencyChannel::Timber {
+        channel: "stable".into(),
+        component: Some("site".into()),
+    };
+    let of_site = format!("{}component = \"site\"\n", flume_on("stable"));
+    for (binding, channel, named) in [
+        (flume_on("stable"), stable(), "stable"),
+        (of_site, site, "stable of site"),
+    ] {
+        let reading = reading(&binding, vec![flume_at("0.32.0")], vec![]);
+        let empty = Ok(ChannelAnswered::Timber(ChannelHeld::default()));
+        let check = judge(&reading, &flume_answers(channel, empty));
+        assert_eq!(
+            only(&check),
+            &Verdict::Refused(format!(
+                "not yet: boomdrivedev/flume has released nothing on {named}; the pin 0.32.0 cannot have come from it"
+            ))
+        );
+        assert!(!check.passed());
+    }
+}
+
+const PIN_FIRST: &str = "move or take out the pin first, then its entry in .config/headwater.toml";
+
+/// A producer taken out whose channel cannot be asked stays red, and the
+/// words say what to do; a pin of a producer that stays says no such thing.
+#[test]
+fn leaving_an_unreached_producer_fails_and_says_what_to_do() {
+    let down = || flume_answers(stable(), Err("connection refused".into()));
+    let pins = || vec![flume_at("0.31.2")];
+    let (reading, base) = resettled(&flume_on("stable"), "", pins(), vec![]);
+    let check = judge_with_base(&reading, &base, &down());
+    assert_eq!(
+        only(&check),
+        &Verdict::Unreached(format!("connection refused; {PIN_FIRST}"))
+    );
+    assert!(!check.passed());
+
+    let (reading, base) = resettled(&flume_on("beta"), &flume_on("stable"), pins(), vec![]);
+    let check = judge_with_base(&reading, &base, &down());
+    assert_eq!(
+        only(&check),
+        &Verdict::Unreached("connection refused".into())
+    );
+}

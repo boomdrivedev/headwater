@@ -217,7 +217,8 @@ mend:
 - timber has no channel of the name that `.config/headwater.toml` gives.
   Either the name is wrong, or the channel is new and nothing has moved it
   yet. headwater says both, with the channels that have moved, so check
-  the name, or wait for the channel's first version.
+  the name, or wait for the channel's first version. `headwater check` reads
+  the producer's policy too, and says which of the two it is.
 
 timber can also answer about the package and still fail to read whether one
 of its versions holds a breaking change. The usual cause is a package of
@@ -877,10 +878,24 @@ $ echo $?
 A change of `.config/headwater.toml` lets no pin through unnamed. Where it
 moves a producer to another channel, each pin of it that stood counts as new
 and is held to the new channel. Where it takes a producer out, its pins are
-held to the channel that the base names, and where it takes a dependency
-description out, the check still reads what that description reads. The text
+held to the channel that the base names, also where that channel cannot be
+asked: move or take out the pin first, then the entry. One change that takes
+out the entry and every pin of the producer passes, with nobody asked. Where
+it takes a dependency description out, the check still reads what that
+description reads. The text
 names each such change after the pins. A repository's first settings file,
 or a first entry for a producer, makes no standing pin new.
+
+A producer that has released nothing on its channel yet is refused, since the
+pin cannot have come from there:
+
+```text
+flume 0.32.0 at flake.lock#/nodes/flume, timber stable: refused: not yet: boomdrivedev/flume has released nothing on stable; the pin 0.32.0 cannot have come from it
+```
+
+headwater tells that from a misspelt channel by the producer's own
+`.config/timber.toml`, which it reads on GitHub with your `gh` sign-in. A
+channel that this file does not declare is unreached, with the name to check.
 
 The base is read from what the clone holds: the check fetches nothing and
 checks out nothing. So a gate names the head that it merges into, and has it

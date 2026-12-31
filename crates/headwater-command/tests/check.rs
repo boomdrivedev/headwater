@@ -1165,3 +1165,31 @@ fn base_text_gives_a_refused_pin_first_without_a_base() {
     assert!(lines[0].starts_with("sluice 0.33.0 at "), "{text}");
     assert!(lines[1].starts_with("schemas commit "), "{text}");
 }
+
+/// One change that takes out a producer's entry and every pin of it leaves
+/// nothing to judge: it passes, and neither timber, its drive nor GitHub is
+/// asked. With one pin left, the producer is still held to its channel.
+#[test]
+fn leaving_check_with_every_pin_asks_nobody_and_passes() {
+    let both = inputs(&[("flume", "v0.32.0")]);
+    let mise = "[tools]\n\"github:boomdrivedev/flume\" = \"0.32.0\"\n";
+    let files = [("flake.lock", both.as_str()), ("mise.toml", mise)];
+    let dir = committed(&files, &flume_on("stable"));
+    change(&dir, SETTINGS, "");
+    change(&dir, "flake.lock", &inputs(&[]));
+    let (exit, said) = binary_against_main(&dir);
+    assert_eq!(exit, Some(1), "{said}");
+    assert!(said.contains("move or take out the pin first"), "{said}");
+
+    change(&dir, "mise.toml", "[tools]\n");
+    let recorded = answers();
+    let lookups = Lookups {
+        timber: NoTimber,
+        drive: no_drive(),
+        run: &recorded,
+    };
+    let checked = check_with_base(dir.path(), "main", lookups).unwrap();
+    assert!(checked.passed(), "{}", text(&checked));
+    assert!(checked.pins.is_empty());
+    assert!(recorded.ran().is_empty());
+}
