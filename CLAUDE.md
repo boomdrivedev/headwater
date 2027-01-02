@@ -64,7 +64,10 @@ v0.66.1 or later (record 0026). A bump in conflict is made again by its own
 script: it merges the revision that `FLUME_CONFLICT_REVISION` names, with the
 base's copy of each file that its moves changed, and moves each dependency
 again, and it leaves any other conflict to the agent of `fix`, at exit 5
-(record 0027). A bump is refused whole, at exit 2, where the binding cannot be
+(record 0027). Where each release in the parameters names the same `folder`, a
+bump goes by that folder's pins and settings alone, undoes a move that changes a
+tracked file outside it, and names the folder in its output and in each commit's
+body (record 0037). A bump is refused whole, at exit 2, where the binding cannot be
 read; a dependency that another unread declaration may declare is alone not
 moved, at exit 1, and the bump names each other unread declaration of a type
 it was asked to move (record 0032). The

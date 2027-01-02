@@ -47,15 +47,22 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8(out.stdout).unwrap()
 }
 
-/// A scratch repository with a committer of its own, signing nothing,
-/// whose one commit holds the watch list.
-fn checkout() -> tempfile::TempDir {
+/// A scratch repository with a committer of its own, signing nothing, and
+/// no commit.
+fn repository() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path();
     git(path, &["init", "-q"]);
     git(path, &["config", "user.name", "headwater's tests"]);
     git(path, &["config", "user.email", "tests@headwater.invalid"]);
     git(path, &["config", "commit.gpgsign", "false"]);
+    dir
+}
+
+/// A scratch repository whose one commit holds the watch list.
+fn checkout() -> tempfile::TempDir {
+    let dir = repository();
+    let path = dir.path();
     std::fs::create_dir_all(path.join(".config")).unwrap();
     std::fs::write(path.join(WATCH), WATCH_LIST).unwrap();
     git(path, &["add", WATCH]);
@@ -1645,4 +1652,173 @@ fn not_yet_run_leaves_every_line_and_the_next_try_moves_it() {
     assert_eq!(parents(path, "HEAD"), [before.trim()]);
     assert_eq!(subject(path), "chore(deps): bump cli from 1.2.3 to 1.3.0");
     assert_eq!(tracked_changes(path), "");
+}
+
+/// The folder that the bumps here are for, beside another of its kind.
+const NEXT: &str = "playgrounds/next";
+
+/// A scratch repository whose one commit holds the watch list in
+/// `playgrounds/next`, and `versions.txt` at its root.
+fn playground() -> tempfile::TempDir {
+    let dir = repository();
+    let path = dir.path();
+    std::fs::create_dir_all(path.join(NEXT).join(".config")).unwrap();
+    std::fs::write(path.join(NEXT).join(WATCH), WATCH_LIST).unwrap();
+    std::fs::write(path.join("versions.txt"), "acme-cli 1.2.0\n").unwrap();
+    git(path, &["add", "."]);
+    git(path, &["commit", "-q", "-m", "chore: the playground"]);
+    dir
+}
+
+/// The parameters of a launch that moves forge to 1.5.0 in `folder`.
+fn launch_in(folder: &str) -> Params {
+    Params::read(&format!(
+        r#"[{{"identity": "pkg:github/acme/forge", "version": "1.5.0", "host-steps": "none", "folder": "{folder}"}}]"#
+    ))
+    .unwrap()
+}
+
+/// Each name that git tracks no file under is refused, a link to a folder
+/// that it tracks among them, and that folder itself is taken.
+#[test]
+fn folder_run_refuses_what_git_tracks_no_file_under() {
+    let dir = playground();
+    let path = dir.path();
+    std::os::unix::fs::symlink(NEXT, path.join("current")).unwrap();
+    git(path, &["add", "current"]);
+    git(path, &["commit", "-q", "-m", "chore: the current one"]);
+    std::fs::create_dir(path.join("scratch")).unwrap();
+    std::fs::write(path.join("scratch/notes.txt"), "acme\n").unwrap();
+    for folder in ["playgrounds/nxt", "versions.txt", "scratch", "current"] {
+        let refused = bump::folder(path, &launch_in(folder)).expect_err(folder);
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "params[0].folder: \"{folder}\" is no folder of the checkout that holds a file git tracks"
+            )
+        );
+    }
+    assert_eq!(bump::folder(path, &launch_in(NEXT)), Ok(path.join(NEXT)));
+}
+
+/// A move that reaches its release and also changes a file at the
+/// repository's root is not made: nothing is committed, and both files are as
+/// they were.
+#[test]
+fn folder_run_a_move_that_reaches_outside_is_not_moved() {
+    let dir = playground();
+    let path = dir.path();
+    let plan = Plan {
+        planned: vec![planned(
+            "pkg:npm/acme-cli",
+            "1.2.0",
+            "1.3.0",
+            vec![format!(
+                "{} && echo 'acme-cli 1.3.0' > ../../versions.txt",
+                pin_move("1.2.0", "1.3.0")
+            )],
+        )],
+    };
+    let ended = run(&plan, &path.join(NEXT), &mut Vec::new());
+    assert_eq!(
+        ends(&ended),
+        vec![&End::NotMoved(format!(
+            "its moves changed files outside {NEXT}: versions.txt"
+        ))]
+    );
+    assert_eq!(commits(path), "1");
+    assert_eq!(tracked_changes(path), "");
+}
+
+/// A move that fails after it changed a file at the repository's root has
+/// that change undone, so zod's commit after it holds the watch list alone.
+#[test]
+fn folder_run_a_failed_move_is_undone_outside_too() {
+    let dir = playground();
+    let path = dir.path();
+    let failing = "echo 'acme-cli 1.3.0' > ../../versions.txt && exit 1".to_string();
+    let zod = vec![pin_move("3.22.0", "3.23.8")];
+    let plan = Plan {
+        planned: vec![
+            planned("pkg:npm/acme-cli", "1.2.0", "1.3.0", vec![failing.clone()]),
+            planned("pkg:npm/zod", "3.22.0", "3.23.8", zod.clone()),
+        ],
+    };
+    let ended = run(&plan, &path.join(NEXT), &mut Vec::new());
+    assert_eq!(
+        ends(&ended),
+        vec![&End::NotMoved(format!("{failing} exited 1")), &moved(zod)]
+    );
+    assert_eq!(commits(path), "2");
+    assert_eq!(
+        git(path, &["show", "--name-only", "--format=", "HEAD"]),
+        format!("{NEXT}/{WATCH}\n")
+    );
+    assert_eq!(tracked_changes(path), "");
+}
+
+/// The commit of a move in a folder has the subject of any move, and its body
+/// begins with the folder.
+#[test]
+fn folder_run_commit_names_its_folder() {
+    let dir = playground();
+    let path = dir.path();
+    let moves = vec![pin_move("1.2.0", "1.3.0")];
+    let plan = Plan {
+        planned: vec![planned("pkg:npm/acme-cli", "1.2.0", "1.3.0", moves.clone())],
+    };
+    let ended = run(&plan, &path.join(NEXT), &mut Vec::new());
+    assert_eq!(ends(&ended), vec![&moved(moves.clone())]);
+    assert_eq!(
+        git(path, &["log", "-1", "--format=%B"]).trim_end(),
+        format!(
+            "chore(deps): bump acme-cli from 1.2.0 to 1.3.0\n\nIn the folder {NEXT}:\n\n{}",
+            moves[0]
+        )
+    );
+}
+
+/// Two folders pin forge and anvil alike, and the base took another bump of
+/// each: the bump made again keeps the merge, moves forge in its own folder
+/// from the base's copy, and leaves the other as the base holds it.
+#[test]
+fn folder_run_made_again_moves_its_folder_alone() {
+    let dir = repository();
+    let path = dir.path();
+    let (next, beta) = (path.join(NEXT), path.join("playgrounds/beta"));
+    let (watch, lock) = tools("1.4.0", "2.0.0");
+    for folder in [&next, &beta] {
+        std::fs::create_dir_all(folder.join(".config")).unwrap();
+        std::fs::write(folder.join(WATCH), &watch).unwrap();
+        std::fs::write(folder.join(LOCK), &lock).unwrap();
+    }
+    git(path, &["add", "."]);
+    git(path, &["commit", "-q", "-m", "chore: two playgrounds"]);
+    git(path, &["branch", "-M", "base"]);
+    git(path, &["switch", "-q", "-c", "bump"]);
+
+    let forge = [("forge", "1.5.0")];
+    assert_eq!(bump_tools(&next, &forge).exit(), 0);
+    let first = head(path).trim().to_string();
+    let base = on_base(path, || {
+        assert_eq!(bump_tools(&next, &[("anvil", "2.1.0")]).exit(), 0);
+        assert_eq!(bump_tools(&beta, &forge).exit(), 0);
+    });
+
+    assert_eq!(
+        taken(path, &base),
+        format!(
+            "took in {}: the base's copy of {NEXT}/{WATCH}, {NEXT}/{LOCK}\n",
+            &base[..12]
+        )
+    );
+    assert_eq!(held(&next), tools("1.4.0", "2.1.0"));
+    assert_eq!(bump_tools(&next, &forge).exit(), 0);
+    assert_eq!(held(&next), tools("1.5.0", "2.1.0"));
+    assert_eq!(held(&beta), tools("1.5.0", "2.0.0"));
+    assert_eq!(parents(path, "HEAD^"), vec![first, base.clone()]);
+    assert_eq!(
+        git(path, &["diff", "--name-only", &base, "HEAD"]),
+        format!("{NEXT}/{WATCH}\n{NEXT}/{LOCK}\n")
+    );
 }
