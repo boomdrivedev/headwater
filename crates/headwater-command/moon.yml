@@ -17,9 +17,9 @@ tasks:
   # A script, since moon passes a script no argument after `--`: it always runs
   # the whole suite.
   test:
-    script: 'cargo test -p headwater-command'
+    script: 'cargo test -p headwater-command --no-fail-fast 2>&1'
     inputs: ['/answers/**/*', '/crates/headwater-command/**/*', '/crates/headwater-core/**/*', '/crates/headwater-lookups/**/*', '/crates/headwater-store/**/*', '/schema/**/*', '/plugins/boomdrive/**/*', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.prototools', '/devenv.nix', '/devenv.lock']
-    tags: [check-unit, check-subcutaneous, check-e2e]
+    tags: [check-contract]
     options: {runFromWorkspaceRoot: true}
   # The program that the tests start, which cargo builds for the whole suite and
   # not for a run narrowed to one of its files. In no layer.

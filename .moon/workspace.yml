@@ -1,15 +1,13 @@
 # The layers, a tag for each on the task whose checks are of it, by what they
-# touch. A task whose suite holds tests of several layers carries each one's
-# tag. .config/sluice.toml requires check-static of every bolt, and of main
-# check-static, check-unit and check-subcutaneous, as the preset that
-# .config/policy.toml extends asks.
+# touch. .config/sluice.toml requires check-static of every bolt, and of main
+# check-static and check-contract. GitHub runs check-contract before a merge to
+# main and check-e2e after it.
 #   check-static        reads files alone and runs none of the program: format,
 #                       lint, type check, licenses, commits, specs, the site's
 #                       build and timber's policy
-#   check-unit          logic alone
-#   check-subcutaneous  headwater's own parts together over stand-ins
-#   check-contract      headwater's side against git, the system shell or a
-#                       service's recorded answer
+#   check-contract      each crate's tests, from logic alone to headwater's side
+#                       against git, the system shell or a service's recorded
+#                       answer
 #   check-e2e           the whole program, started from outside
 #   check-openspec      the specs' task alone, by its own name, beside
 #                       check-static

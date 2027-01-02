@@ -25,12 +25,14 @@ github = { workflow = ".github/workflows/sluice.yml", ref = "refs/heads/main" }
 github = { workflow = ".github/workflows/sluice.yml", action = "4e71149c7988746430c95e2d45870e3775527e7b" } # sluice-f06eab7
 signer = "forge"
 runners = { linux-x64 = "ubuntu-24.04", linux-arm64 = "ubuntu-24.04-arm" }
-setup = "proto"
+setup = ["devenv", "proto"]
 
 # A key names a check as a branch requires it, a tag or a task.
 [place]
 "#check-static" = ["hosts"]
 "#check-fast" = ["hosts"]
+"#check-contract" = ["forge"]
+"#check-e2e" = ["forge"]
 "#check-openspec" = ["hosts"]
 "site:release" = ["forge"]
 "cli:dist-x86_64-linux" = ["forge"]
@@ -69,26 +71,27 @@ remote = "origin"
 [branches.main]
 require = [
   "#check-static",
-  "#check-unit",
-  "#check-subcutaneous",
+  "#check-contract",
   # "site:release",
   # "cli:dist-aarch64-darwin",
 ]
 # After each merge GitHub builds the Linux archives, and no merge waits for
 # them. The Mac's archive is built on no machine of GitHub's.
-after_merge = ["cli:dist-x86_64-linux", "cli:dist-aarch64-linux"]
+after_merge = ["cli:dist-x86_64-linux", "cli:dist-aarch64-linux", "#check-e2e"]
 systems = ["macos-arm64"]
 trust = ["sessions", "forge"]
 parallel = 2
 batch = false
 flaky = "fail"
-timeout = "20m"
+timeout = "45m"
 remote = "origin"
 
 [branches.main.pull_requests]
 reviews = 0
 
 [branches.main.systems_for]
+"#check-contract" = ["linux-x64"]
+"#check-e2e" = ["linux-x64"]
 "site:release" = ["linux-x64"]
 "cli:dist-x86_64-linux" = ["linux-x64"]
 "cli:dist-aarch64-linux" = ["linux-arm64"]

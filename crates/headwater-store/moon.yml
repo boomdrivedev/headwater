@@ -23,9 +23,9 @@ tasks:
   # A script, since moon passes a script no argument after `--`: it always runs
   # the whole suite.
   test:
-    script: 'cargo test -p headwater-store'
+    script: 'cargo test -p headwater-store --no-fail-fast 2>&1'
     inputs: ['/crates/headwater-store/**/*', '/crates/headwater-core/**/*', '/schema/**/*', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.prototools', '/devenv.nix', '/devenv.lock']
-    tags: [check-unit, check-subcutaneous]
+    tags: [check-contract]
     options: {runFromWorkspaceRoot: true}
   # Some of the tests, named after `--`. No gate runs it.
   test-files:
