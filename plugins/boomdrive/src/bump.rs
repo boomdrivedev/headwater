@@ -279,10 +279,12 @@ pub struct Release {
     pub steps: Steps,
 }
 
-/// The releases of a launch's parameters, in their order.
+/// The releases of a launch's parameters, in their order, and the one folder
+/// of the checkout that they are for; none where they are for the checkout.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Params {
     pub releases: Vec<Release>,
+    pub folder: Option<String>,
 }
 
 /// Parameters out of their form: the field, by its place in the list, and
@@ -322,9 +324,9 @@ fn unfit(version: &str) -> Option<String> {
 
 impl Params {
     /// The parameters `text` spells: a JSON list of at least one fact
-    /// object per release, each naming its `identity` and `version`, and
-    /// its `host-steps` where the capture gives them. Every other fact is
-    /// read as nothing.
+    /// object per release, each naming its `identity` and `version`, its
+    /// `host-steps` where the capture gives them, and the `folder` that the
+    /// bump is for, where it is for one. Every other fact is read as nothing.
     pub fn read(text: &str) -> Result<Params, Refusal> {
         let json: Value =
             serde_json::from_str(text).map_err(|e| refuse("params", format!("not JSON: {e}")))?;
@@ -337,12 +339,50 @@ impl Params {
         if list.is_empty() {
             return Err(refuse("params", "a list of no releases"));
         }
-        let releases = list
-            .iter()
-            .enumerate()
-            .map(|(n, given)| release(n, given))
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(Params { releases })
+        let mut releases = Vec::with_capacity(list.len());
+        let mut folder = None;
+        for (n, given) in list.iter().enumerate() {
+            releases.push(release(n, given)?);
+            let named = folder_named(n, given)?;
+            if n == 0 {
+                folder = named;
+            } else if named != folder {
+                let quoted = |folder: Option<String>, none: &str| {
+                    folder.map_or(none.to_string(), |folder| format!("{folder:?}"))
+                };
+                return Err(refuse(
+                    format!("params[{n}].folder"),
+                    format!(
+                        "{}, and params[0] names {}: a bump is for one folder",
+                        quoted(named, "absent"),
+                        quoted(folder, "none")
+                    ),
+                ));
+            }
+        }
+        Ok(Params { releases, folder })
+    }
+}
+
+/// The folder that the release `given` names, a path that stays inside the
+/// checkout by its text alone; none where it names none.
+fn folder_named(n: usize, given: &Value) -> Result<Option<String>, Refusal> {
+    let at = format!("params[{n}].folder");
+    match given.get("folder") {
+        None => Ok(None),
+        Some(Value::String(folder)) => {
+            let leaves = folder
+                .split('/')
+                .any(|part| matches!(part, "" | "." | ".."));
+            if leaves || folder.contains(char::is_control) {
+                return Err(refuse(
+                    at,
+                    format!("{folder:?} is no path of a folder inside the checkout, such as playgrounds/next"),
+                ));
+            }
+            Ok(Some(folder.clone()))
+        }
+        Some(_) => Err(refuse(at, "not text")),
     }
 }
 
