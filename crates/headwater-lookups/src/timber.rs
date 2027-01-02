@@ -330,6 +330,27 @@ pub fn ask_held<S: VersionsSource>(
     Asked::of(source, drive, bound)?.held()
 }
 
+/// What timber answered of a channel: what it held, or that the answer has
+/// no place for it, in words that say so.
+pub enum Channel {
+    Held(ChannelHeld),
+    Unplaced(String),
+}
+
+/// As [`ask_held`], with a channel that the answer has no place for told
+/// apart from one that was not reached.
+pub fn ask_channel<S: VersionsSource>(
+    source: &S,
+    drive: &Result<String, String>,
+    bound: &Bound,
+) -> Result<Channel, String> {
+    let asked = Asked::of(source, drive, bound)?;
+    match asked.place()? {
+        Some(_) => asked.held().map(Channel::Held),
+        None => asked.unplaced().map(Channel::Unplaced),
+    }
+}
+
 /// timber's answer about one repository of a drive, and the binding it was
 /// asked for.
 struct Asked<'a> {
@@ -425,33 +446,47 @@ impl<'a> Asked<'a> {
             .collect())
     }
 
-    /// The head of the channel the binding names. timber gives no place to
-    /// a channel that nothing has moved, declared or not, so one with none
-    /// is why it is unread, whichever of the two it is.
-    fn head(&self) -> Result<Head<'_>, String> {
+    /// The place that the answer gives the channel the binding names.
+    /// timber gives none to a channel that nothing has moved, declared or
+    /// not.
+    fn place(&self) -> Result<Option<&Value>, String> {
+        let wanted = Some(self.bound.channel.as_str());
+        let channels = self.of_component("channels")?;
+        Ok(channels
+            .into_iter()
+            .find(|channel| channel["channel"].as_str() == wanted))
+    }
+
+    /// The words for a channel with no place in the answer.
+    fn unplaced(&self) -> Result<String, String> {
         let channels = self.of_component("channels")?;
         let wanted = &self.bound.channel;
-        let named = |channel: &&&Value| channel["channel"].as_str() == Some(wanted);
-        let Some(channel) = channels.iter().find(named) else {
-            let moved: Vec<&str> = channels
-                .iter()
-                .filter_map(|channel| channel["channel"].as_str())
-                .collect();
-            let moved = if moved.is_empty() {
-                "none has moved".to_string()
-            } else {
-                format!("those that have moved are {}", moved.join(" and "))
-            };
-            let component = match &self.bound.component {
-                Some(component) => format!("the component {component} of "),
-                None => String::new(),
-            };
-            return Err(format!(
-                "timber has no channel {wanted} of {component}{}/{} in the drive {}: nothing has moved {wanted} yet, or the policy declares no channel of that name; check the name, or wait for the channel's first version ({moved})",
-                self.owner, self.name, self.drive
-            ));
+        let moved: Vec<&str> = channels
+            .iter()
+            .filter_map(|channel| channel["channel"].as_str())
+            .collect();
+        let moved = if moved.is_empty() {
+            "none has moved".to_string()
+        } else {
+            format!("those that have moved are {}", moved.join(" and "))
         };
-        self.head_of(channel)
+        let component = match &self.bound.component {
+            Some(component) => format!("the component {component} of "),
+            None => String::new(),
+        };
+        Ok(format!(
+            "timber has no channel {wanted} of {component}{}/{} in the drive {}: nothing has moved {wanted} yet, or the policy declares no channel of that name; check the name, or wait for the channel's first version ({moved})",
+            self.owner, self.name, self.drive
+        ))
+    }
+
+    /// The head of the channel the binding names; one with no place is
+    /// unread, whether or not the policy declares it.
+    fn head(&self) -> Result<Head<'_>, String> {
+        match self.place()? {
+            Some(channel) => self.head_of(channel),
+            None => Err(self.unplaced()?),
+        }
     }
 
     /// The head that `channel`, one of the entry's, gives.

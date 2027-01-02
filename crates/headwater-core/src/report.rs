@@ -19,7 +19,7 @@ use crate::identity::Identity;
 use crate::reading::{Reading, RepositoryState};
 use crate::release_files::MissingFile;
 use crate::seams::{
-    Advisories, BreakingVersion, Listed, Listing, NotesAnswer, Severity, UnreadVersion,
+    Advisories, Advisory, BreakingVersion, Listed, Listing, NotesAnswer, Severity, UnreadVersion,
 };
 use crate::version::{Level, Order, Rules};
 
@@ -81,6 +81,9 @@ pub struct RunAccount {
     /// version as its lookup spells it, that were not shown to be there when
     /// the run asked.
     pub missing_files: BTreeMap<(Identity, String), Vec<MissingFile>>,
+    /// What each advisory lookup answered of each release of a dependency
+    /// whose pin an advisory names, by the dependency's identity.
+    pub release_advisories: BTreeMap<Identity, Vec<AdvisoryAnswered>>,
 }
 
 /// Where the held state is kept, the drive, the store and the repository
@@ -233,6 +236,15 @@ pub struct NamedAdvisory {
     pub pins: Vec<String>,
 }
 
+impl NamedAdvisory {
+    /// Whether `still`, which names a release, is this advisory or another
+    /// database's of the same weakness, by their aliases, and not withdrawn.
+    fn stands_in(&self, still: &Advisory) -> bool {
+        let is_named = |id: &String| *id == still.id || still.aliases.contains(id);
+        still.withdrawn.is_none() && (is_named(&self.advisory) || self.aliases.iter().any(is_named))
+    }
+}
+
 /// A dependency's advisories.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct AdvisoriesReport {
@@ -244,20 +256,35 @@ pub struct AdvisoriesReport {
 }
 
 impl AdvisoriesReport {
-    /// The `advisories` fact of a capture: the identities of the
-    /// advisories, not withdrawn, naming the dependency's pins; else a word
-    /// a recorder's rule can match, never a list of no values, which weir
-    /// refuses. The default rules leave each of these words out where a rule
-    /// is for a release that an advisory names.
-    pub fn fact(&self) -> Value {
+    /// The `advisories` fact of the release `version`: the identities of the
+    /// advisories that it fixes, those not withdrawn that name a pin it
+    /// would replace and, by `released`, the lookups' answers of the
+    /// dependency's releases, no longer name it; else a word a recorder's
+    /// rule can match, never a list of no values, which weir refuses. It is
+    /// `unread` where an advisory names such a pin and its lookup did not
+    /// answer of the release. The default rules leave each of these words
+    /// out where a rule is for a release that fixes an advisory.
+    pub fn fact(&self, version: &str, rules: Rules, released: &[AdvisoryAnswered]) -> Value {
         match &self.status {
             AdvisoriesStatus::Read { .. } => {
-                let mut ids: Vec<&str> = self
-                    .named
-                    .iter()
-                    .filter(|a| a.withdrawn.is_none())
-                    .map(|a| a.advisory.as_str())
-                    .collect();
+                let replaces =
+                    |pin: &String| !matches!(rules.order(version, pin), Order::Same | Order::Older);
+                let mut ids: Vec<&str> = Vec::new();
+                for advisory in &self.named {
+                    if advisory.withdrawn.is_some() || !advisory.pins.iter().any(replaces) {
+                        continue;
+                    }
+                    let answer = released
+                        .iter()
+                        .find(|a| a.lookup == advisory.lookup && a.version == version)
+                        .map(|a| &a.answer);
+                    let Some(Advisories::Read(naming)) = answer else {
+                        return json!("unread");
+                    };
+                    if !naming.iter().any(|still| advisory.stands_in(still)) {
+                        ids.push(&advisory.advisory);
+                    }
+                }
                 ids.dedup();
                 if ids.is_empty() {
                     json!("none")
@@ -425,6 +452,10 @@ pub fn derive(
             answered: answers.get(&dependency.identity).unwrap_or(&none),
             withheld: run.held_back.get(&dependency.identity),
             missing_files: &run.missing_files,
+            released: run
+                .release_advisories
+                .get(&dependency.identity)
+                .map_or(&[], Vec::as_slice),
         };
         let none = Vec::new();
         let advised = advisories.get(&dependency.identity).unwrap_or(&none);
@@ -539,12 +570,14 @@ struct Merged<'a> {
 }
 
 /// What the release lookups gave of one dependency: each one's answer, the
-/// release that the run held back, and the run's missing files.
+/// release that the run held back, the run's missing files, and what the
+/// advisory lookups answered of its releases.
 #[derive(Clone, Copy)]
 struct Lookups<'a> {
     answered: &'a [Answered],
     withheld: Option<&'a Withheld>,
     missing_files: &'a BTreeMap<(Identity, String), Vec<MissingFile>>,
+    released: &'a [AdvisoryAnswered],
 }
 
 fn dependency_report(
@@ -556,6 +589,7 @@ fn dependency_report(
         answered,
         withheld,
         missing_files,
+        released,
     }: Lookups<'_>,
     advisories: AdvisoriesReport,
     options: &Options,
@@ -594,6 +628,14 @@ fn dependency_report(
     if let AdvisoriesStatus::Unread { reason } = &advisories.status {
         unreached.push(reason.clone());
     }
+    for answered in released {
+        if let Advisories::Unreached(why) = &answered.answer {
+            let reason = format!("{}: {why}", answered.lookup);
+            if !unreached.contains(&reason) {
+                unreached.push(reason);
+            }
+        }
+    }
     let status = if !unreached.is_empty() {
         Status::Unread {
             reason: unreached.join("; "),
@@ -629,14 +671,14 @@ fn dependency_report(
     }
 
     let rules = reading.rules(dependency);
-    let advisories_fact = advisories.fact();
     let context = Context {
         rules,
         dependency,
         labels: &labels,
         tier,
         pin: pin.version(),
-        advisories: &advisories_fact,
+        advisories: &advisories,
+        released,
         options,
     };
     let mut newer = Vec::new();
@@ -1012,8 +1054,10 @@ struct Context<'a> {
     labels: &'a [String],
     tier: Option<&'a str>,
     pin: Option<&'a str>,
-    /// The `advisories` fact every release of the dependency carries.
-    advisories: &'a Value,
+    /// The dependency's advisories, and what their lookups answered of its
+    /// releases, which give each release's `advisories` fact.
+    advisories: &'a AdvisoriesReport,
+    released: &'a [AdvisoryAnswered],
     options: &'a Options,
 }
 
@@ -1104,7 +1148,10 @@ impl Context<'_> {
         if let Some(day) = date.as_deref().and_then(|d| d.get(..10)) {
             facts.insert("date".into(), json!(day));
         }
-        facts.insert("advisories".into(), self.advisories.clone());
+        facts.insert(
+            "advisories".into(),
+            self.advisories.fact(&version, self.rules, self.released),
+        );
         facts.insert("lookup".into(), json!(lookups));
         ReleaseReport {
             release: self.dependency.identity.release(&version),

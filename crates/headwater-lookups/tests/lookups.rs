@@ -9,8 +9,8 @@ use std::path::Path;
 use headwater_core::check::Asked;
 use headwater_core::config::DependencyChannel;
 use headwater_core::seams::{
-    Advisories, Advisory, AdvisoryLookup, AdvisoryQuery, ChannelAnswer, ChannelHeld, Listing,
-    NotesAnswer, OnLine, Query, ReleaseLookup, Severity,
+    Advisories, Advisory, AdvisoryLookup, AdvisoryQuery, ChannelAnswer, ChannelAnswered,
+    ChannelHeld, Listing, NotesAnswer, OnLine, Query, ReleaseLookup, Severity,
 };
 use headwater_core::{Identity, TagScheme};
 use headwater_lookups::cargo_index::CargoIndex;
@@ -472,6 +472,57 @@ fn dependency_channel_branch_asks_only_owner_name_branch_and_commit() {
         .unwrap()
         .iter()
         .all(|(_, added)| added.is_empty()));
+}
+
+/// What the channel `channel` of `repo` answers, timber's answer about it
+/// being the one recorded as `file`.
+fn asked_of(repo: &str, file: &str, channel: &str) -> Result<ChannelAnswered, String> {
+    let recorded = recorded();
+    let channels = Channels {
+        timber: Versions(Ok(answer(file))),
+        drive: on_d1(),
+        branches: branches(&recorded),
+    };
+    let asked = Asked {
+        identity: Identity::github("boomdrivedev", repo),
+        channel: DependencyChannel::Timber {
+            channel: channel.into(),
+            component: None,
+        },
+        commit: None,
+    };
+    let mut answers = channels.ask(&[asked]).channels;
+    answers.pop_first().expect("one channel was asked").1
+}
+
+/// A channel that nothing has moved is one that held nothing where the
+/// producer's policy declares it, and a name to check where it does not.
+#[test]
+fn not_yet_the_producers_policy_tells_a_new_channel_from_a_misspelt_one() {
+    let flume = |channel: &str| asked_of("flume", "timber-versions-chain.json", channel);
+    let nothing = Ok(ChannelAnswered::Timber(ChannelHeld::default()));
+    assert_eq!(flume("nightly"), nothing);
+    let why = flume("stabel").unwrap_err();
+    for word in [
+        "nothing has moved stabel yet",
+        "boomdrivedev/flume's .config/timber.toml declares no channel stabel",
+    ] {
+        assert!(why.contains(word), "{why}");
+    }
+}
+
+/// Where the policy cannot be read, the channel is unreached with both
+/// reasons, and never one that held nothing.
+#[test]
+fn not_yet_a_policy_that_cannot_be_read_leaves_the_channel_unreached() {
+    let why = asked_of("sluice", "timber-versions.json", "nightly").unwrap_err();
+    for word in [
+        "nothing has moved nightly yet",
+        "boomdrivedev/sluice's .config/timber.toml could not be read",
+        "gh auth login",
+    ] {
+        assert!(why.contains(word), "{why}");
+    }
 }
 
 /// timber's answer about flume, counting each time it is asked.

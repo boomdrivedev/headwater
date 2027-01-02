@@ -14,8 +14,9 @@
 //! HTTPS. Its branch lookup: a branch of a repository on GitHub as a
 //! dependency channel, its head and whether a commit is on its line,
 //! through `gh api` with the asker's own sign-in. `channels` asks each
-//! dependency channel of a run once, through either. `release_files` asks
-//! whether a release's files are there.
+//! dependency channel of a run once, through either, and `policy` whether a
+//! producer declares a timber channel that nothing has moved, through
+//! `gh api`. `release_files` asks whether a release's files are there.
 //!
 //! What any sends beyond the host is the identities and versions asked
 //! about and nothing else of the repository; a lookup is reached with the
@@ -30,6 +31,7 @@ pub mod golang;
 pub mod mise;
 pub mod npm;
 pub mod osv;
+pub mod policy;
 pub mod python_index;
 pub mod release_files;
 pub mod seams;

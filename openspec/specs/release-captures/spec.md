@@ -27,6 +27,36 @@ millpond C.1, C.12).
 - **WHEN** `config.schema.json` is read
 - **THEN** it admits an object naming `repository`, or `repositories` as a list of one or more checkouts, with or without `drive`, and refuses one naming both, an empty `repositories`, or any other member
 
+### Requirement: The installed declaration names the program by its full path
+
+`headwater adapter --into <folder>` SHALL write `adapter.toml` and
+`config.schema.json` into the folder, the declaration as the plugin holds it
+but for its program, named by the full path that the command was started by,
+no link followed. It SHALL print the declaration's full path. The plugin's own
+file SHALL name no path of one computer.
+
+#### Scenario: The adapter as installed
+
+- **WHEN** `headwater adapter --into <folder>` runs as a bare name, found on `PATH`, or by a relative path
+- **THEN** the declaration's program is an absolute path that starts headwater from any folder with an empty `PATH`, and its other fields are those of `plugins/boomdrive/adapter.toml`
+
+#### Scenario: An update of headwater
+
+- **WHEN** the command was started by a link, and an update leads the link to another headwater
+- **THEN** the declaration's program is the link, so it starts the new headwater
+
+### Requirement: The installed declaration replaces no other adapter's
+
+`headwater adapter` SHALL replace a declaration of headwater's adapter alone.
+Where the folder's `adapter.toml` declares another adapter or cannot be read,
+or where the name that the command was started by leads to another program, it
+SHALL write nothing, say why on standard error and exit 1.
+
+#### Scenario: A file that declares another adapter
+
+- **WHEN** the folder's `adapter.toml` declares the adapter `feeds` beside headwater's
+- **THEN** the command exits 1, naming `feeds`, and the file is as it was
+
 ### Requirement: A run reads each checkout its configuration names
 
 `headwater capture --raw-dir <dir>` SHALL scan each checkout `--repo`
@@ -132,7 +162,7 @@ weir C.9).
 
 #### Scenario: Advisories in the facts
 
-- **WHEN** lodash 4.17.21 is captured against a pin of 4.17.20 that GHSA-35jh-r3h4-6jhm names
+- **WHEN** lodash 4.17.21 is captured against a pin of 4.17.20 that GHSA-35jh-r3h4-6jhm names, and it does not name 4.17.21
 - **THEN** its facts hold the advisories `["GHSA-35jh-r3h4-6jhm"]`, and the pack finds no breach
 
 #### Scenario: No advisory names the pin
@@ -299,8 +329,8 @@ no `offered_to`, since weir refuses a fact of no values (section 9;
 A capture's facts SHALL be stated for the repositories it is offered
 to, else for every one that uses an older version: the facts, move and
 steps by hand of the one whose pin is oldest, the first read where two
-are alike or undecided, with `advisories` the advisories naming the pin
-of any of them, else `unread` where any of theirs are unread, else that
+are alike or undecided, with `advisories` the advisories it fixes for
+any of them, else `unread` where any of theirs are unread, else that
 one's word (4, 70, 71; section 9;
 `a-releases-capture-names-each-repository-that-takes-it`).
 
@@ -313,6 +343,11 @@ one's word (4, 70, 71; section 9;
 
 - **WHEN** `acme/web-app` pins tokio at `1.40.0`, `acme/infra` at `1.43.0`, both take it, `1.43.1` is newer, and `GHSA-rr8g-9fpq-6wmg` names `1.43.0` alone
 - **THEN** the capture of `1.43.1` states the advisories `["GHSA-rr8g-9fpq-6wmg"]`
+
+#### Scenario: An advisory the release leaves open
+
+- **WHEN** in the same case `GHSA-rr8g-9fpq-6wmg` names `1.43.1` as well
+- **THEN** the capture of `1.43.1` states the advisories `none`
 
 #### Scenario: An older pin in a repository that ignores the package
 
@@ -493,15 +528,15 @@ change, with the reason the report gives, at each run while that lasts.
 
 ### Requirement: A security fix held back is offered at once
 
-A run SHALL offer a held-back release at once where an advisory names the
-pin of any repository that takes it. Advisories that could not be read
+A run SHALL offer a held-back release at once where it fixes an advisory
+that names the pin of any repository that takes it. Advisories that could not be read
 SHALL NOT count as one, nor as none: the offer then waits as any other, and
 states them `unread` (43;
 `a-version-that-timber-calls-breaking-is-offered-as-a-major-one`).
 
 #### Scenario: An advisory names the pin
 
-- **WHEN** `acme/web-app` pins app at 0.97.2, which GHSA-35jh-r3h4-6jhm names, and the first run that cannot read 0.98.0 captures
+- **WHEN** `acme/web-app` pins app at 0.97.2, which GHSA-35jh-r3h4-6jhm names, as it does not 0.98.0, and the first run that cannot read 0.98.0 captures
 - **THEN** it offers 0.98.0 with the level `undecided` and the advisories `["GHSA-35jh-r3h4-6jhm"]`, and the default rule that matches it first is `release-advisory`, a person's turn at the priority `high`
 
 #### Scenario: Advisories unread
@@ -626,3 +661,37 @@ version, the file and the reason, so that the source is run again
 
 - **WHEN** `stable` moved to 1.3.0 an hour ago, and the file for `x86_64-linux` is still not there
 - **THEN** the run offers 1.3.0 as any other release
+
+### Requirement: The repository keeps each sort of line that a capture prints
+
+The repository SHALL keep, in `answers/capture/`, one file for each sort of
+line that `headwater capture` prints, holding the line's bytes alone, and one
+for a refused run, holding its words on standard error, its name giving the
+exit status. headwater's own code SHALL make each file from made-up upstreams,
+with no network, by one command, and a test SHALL fail where a file differs
+from what the command prints.
+
+#### Scenario: A field takes another name
+
+- **WHEN** the capture's fact `level` is printed under another name, and the files are as before
+- **THEN** the test fails, naming the file, what it holds and what is printed
+
+#### Scenario: A run that could not list everything
+
+- **WHEN** a run's completion fails a checkout, an unread declaration, a package whose version could not be judged, one that waits for a file and one whose advisories were unread
+- **THEN** `answers/capture/incomplete.json` holds that completion
+
+#### Scenario: What a release fixes
+
+- **WHEN** one release fixes one of the two advisories that name its pin, one leaves its pin's advisory open, and OSV gave no answer of a third
+- **THEN** `advisory.json` names the one fixed alone, `advisory-left-open.json` states `none`, and `release-advisories-unread.json` states `unread`
+
+#### Scenario: A refused run
+
+- **WHEN** `CAPTURE_TRIGGER` is `soon`
+- **THEN** the run exits 1 with no line, and `answers/capture/refused.exit-1.txt` holds its words
+
+#### Scenario: The files made anew
+
+- **WHEN** `moon run command:answers` runs
+- **THEN** it writes each file, and removes one that no line is printed for

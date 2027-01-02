@@ -9,6 +9,7 @@ headwater-core = { path = "../headwater-core" }
 serde_json.workspace = true
 sha2.workspace = true
 time.workspace = true
+toml.workspace = true
 ureq.workspace = true
 weir-bounded.workspace = true
 

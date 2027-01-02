@@ -1186,8 +1186,8 @@ fn nineteen_advisories_stand_apart_from_notes() {
     assert_eq!(release.notes[0].whole, Some(true));
 }
 
-/// Each release's facts name the advisories, not withdrawn, naming its
-/// dependency's pins; else `none` where they were read and none names them;
+/// Each release's facts name the advisories, not withdrawn, that name its
+/// dependency's pins and not the release; else `none` where they were read and none names them;
 /// never a list of no values, which weir refuses as a fact.
 #[test]
 fn seventy_one_facts_name_the_advisories() {
@@ -1231,7 +1231,13 @@ fn seventy_one_facts_name_the_advisories() {
         &r,
         &answers,
         &advisories,
-        &RunAccount::default(),
+        &RunAccount {
+            release_advisories: BTreeMap::from([(
+                Identity::parse("pkg:npm/lodash").unwrap(),
+                vec![osv("4.17.22", Advisories::Read(vec![]))],
+            )]),
+            ..RunAccount::default()
+        },
         &options(None),
     );
     let fact = |identity: &str| {
@@ -1242,6 +1248,101 @@ fn seventy_one_facts_name_the_advisories() {
         serde_json::json!(["GHSA-35jh-r3h4-6jhm"])
     );
     assert_eq!(fact("pkg:cargo/time"), serde_json::json!("none"));
+}
+
+/// The `advisories` fact of lodash 4.17.22, where OSV answered `pins` of
+/// its pins 4.17.20 and 4.17.21, and `released` of its releases.
+fn fact_of_4_17_22(pins: [Vec<Advisory>; 2], released: Vec<AdvisoryAnswered>) -> serde_json::Value {
+    let identity = Identity::parse("pkg:npm/lodash").unwrap();
+    let [older, newer] = pins.map(Advisories::Read);
+    let report = derive(
+        &reading(vec![lodash_at_both_pins()], ""),
+        &BTreeMap::from([(
+            identity.clone(),
+            listed(vec![release("4.17.22", false, text("x"))]),
+        )]),
+        &BTreeMap::from([(
+            identity.clone(),
+            vec![osv("4.17.20", older), osv("4.17.21", newer)],
+        )]),
+        &RunAccount {
+            release_advisories: BTreeMap::from([(identity, released)]),
+            ..RunAccount::default()
+        },
+        &options(None),
+    );
+    find(&report, "pkg:npm/lodash").newer.as_ref().unwrap()[0].facts["advisories"].clone()
+}
+
+/// An advisory that names the release too, by its own identity or as
+/// another database's by an alias, is not fixed by it; one that was
+/// withdrawn names it no longer; and one whose lookup did not answer of the
+/// release leaves the fact unread, where any names a pin.
+#[test]
+fn seventy_one_a_release_an_advisory_still_names_does_not_fix_it() {
+    let named = || [vec![ghsa_35jh(None)], vec![]];
+    let still = |advisory| vec![osv("4.17.22", Advisories::Read(vec![advisory]))];
+    let fixed = serde_json::json!(["GHSA-35jh-r3h4-6jhm"]);
+
+    assert_eq!(fact_of_4_17_22(named(), still(ghsa_35jh(None))), "none");
+    let mut alias = ghsa_35jh(None);
+    alias.id = "OTHER-2021-1".into();
+    assert_eq!(fact_of_4_17_22(named(), still(alias)), "none");
+    let mut unrelated = ghsa_35jh(None);
+    unrelated.id = "GHSA-0000-0000-0000".into();
+    unrelated.aliases = vec![];
+    assert_eq!(fact_of_4_17_22(named(), still(unrelated)), fixed);
+    let withdrawn = ghsa_35jh(Some("2026-09-01T00:00:00Z"));
+    assert_eq!(fact_of_4_17_22(named(), still(withdrawn)), fixed);
+
+    let unreached = Advisories::Unreached("HTTP 503".into());
+    assert_eq!(
+        fact_of_4_17_22(named(), vec![osv("4.17.22", unreached)]),
+        "unread"
+    );
+    assert_eq!(fact_of_4_17_22(named(), vec![]), "unread");
+    assert_eq!(fact_of_4_17_22([vec![], vec![]], vec![]), "none");
+}
+
+/// The advisory names the newer pin alone, 4.17.21: the release 4.17.21,
+/// newer than the older pin, is no update of it and fixes nothing.
+#[test]
+fn seventy_one_a_release_fixes_only_a_pin_it_would_replace() {
+    let identity = Identity::parse("pkg:npm/lodash").unwrap();
+    let versions = ["4.17.21", "4.17.22"];
+    let report = derive(
+        &reading(vec![lodash_at_both_pins()], ""),
+        &BTreeMap::from([(
+            identity.clone(),
+            listed(versions.map(|v| release(v, false, text("x"))).to_vec()),
+        )]),
+        &BTreeMap::from([(
+            identity.clone(),
+            vec![
+                osv("4.17.20", Advisories::Read(vec![])),
+                osv("4.17.21", Advisories::Read(vec![ghsa_35jh(None)])),
+            ],
+        )]),
+        &RunAccount {
+            release_advisories: BTreeMap::from([(
+                identity,
+                versions.map(|v| osv(v, Advisories::Read(vec![]))).to_vec(),
+            )]),
+            ..RunAccount::default()
+        },
+        &options(None),
+    );
+    let facts: BTreeMap<&str, &serde_json::Value> = find(&report, "pkg:npm/lodash")
+        .newer
+        .iter()
+        .flatten()
+        .map(|r| (r.version.as_str(), &r.facts["advisories"]))
+        .collect();
+    assert_eq!(*facts["4.17.21"], "none");
+    assert_eq!(
+        *facts["4.17.22"],
+        serde_json::json!(["GHSA-35jh-r3h4-6jhm"])
+    );
 }
 
 /// The step that sluice's notes name under `Moving a host`, as the
@@ -1711,6 +1812,7 @@ fn seventeen_each_tier_says_how_it_was_scanned() {
         acknowledgements: vec![],
         held_back: BTreeMap::new(),
         missing_files: BTreeMap::new(),
+        release_advisories: BTreeMap::new(),
     };
     let options = Options {
         asked_at: "2026-12-08T10:00:00Z".into(),

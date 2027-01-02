@@ -10,7 +10,7 @@ use std::process::ExitCode;
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use headwater_boomdrive::bump::{self, Ended, Params};
 use headwater_core::reading::repository;
-use headwater_core::Options;
+use headwater_core::{Onto, Options};
 use headwater_lookups::{HostHttp, HostTimber};
 use headwater_store::open::command_drive;
 use headwater_store::{DriveStore, NotesFolder};
@@ -19,7 +19,7 @@ use time::OffsetDateTime;
 
 use crate::bump::planned;
 use crate::version::{self, Build};
-use crate::{ack, capture, check, render, scan};
+use crate::{ack, adapter, capture, check, render, scan};
 
 #[derive(Parser)]
 #[command(
@@ -116,9 +116,22 @@ enum Command {
         #[arg(long)]
         drive: Option<String>,
     },
+    /// Write the Boomdrive plugin's adapter onto this computer, as millpond
+    /// reads one: `adapter.toml`, which names this program by the full path
+    /// it was started by, and its configuration's schema beside it; and print
+    /// the full path of `adapter.toml`, for `declarations` of millpond's own
+    /// configuration. Run it by the path that an update keeps, such as the
+    /// link in a profile's `bin`
+    Adapter {
+        /// The folder to write the two files into, made where there is none
+        #[arg(long)]
+        into: PathBuf,
+    },
     /// Hold each pin of each dependency that has a dependency channel to
     /// that channel; the exit is 0 where every pin is held, 1 where one is
-    /// refused or unreached, and 2 where the input is refused
+    /// refused or unreached or a declaration in the check's scope is unread,
+    /// and 2 where the input is refused. With --base, a pin that the base
+    /// holds at the same version is named and fails nothing
     Check {
         /// The checkout to read; the current directory by default
         #[arg(long, default_value = ".")]
@@ -131,6 +144,19 @@ enum Command {
         /// by default
         #[arg(long)]
         drive: Option<String>,
+        /// The revision the change is merged into, read from the clone alone:
+        /// a refused or unreached pin that it holds at the same version does
+        /// not make the exit 1, save where the change moves the pin's
+        /// channel or takes it out of the settings; the exit is 2 where git
+        /// cannot read the revision
+        #[arg(long, value_name = "REVISION", allow_hyphen_values = true)]
+        base: Option<String>,
+        /// The branch that the change lands on: where it is the default
+        /// branch, the one that the clone's HEAD names, a bolt's channel,
+        /// alpha/<name>, in the settings makes the exit 1; the exit is 2
+        /// where the clone has no such branch or its HEAD names none
+        #[arg(long, value_name = "BRANCH")]
+        onto: Option<String>,
     },
     /// The kind headwater/bump's one script: move each dependency the
     /// parameters name to the newest version they name of it, on a timber
@@ -291,6 +317,16 @@ pub fn main(build: Build) -> ExitCode {
                 }
             }
         }
+        Command::Adapter { into } => match adapter::install(&into) {
+            Ok(declaration) => match writeln!(out, "{}", declaration.display()) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(_) => ExitCode::FAILURE,
+            },
+            Err(why) => {
+                eprintln!("headwater adapter: {why}");
+                ExitCode::FAILURE
+            }
+        },
         Command::Ack {
             release,
             dismiss,
@@ -340,8 +376,28 @@ pub fn main(build: Build) -> ExitCode {
                 }
             }
         }
-        Command::Check { repo, json, drive } => {
-            let checked = match check::check(&repo, check::Lookups::of_host(drive)) {
+        Command::Check {
+            repo,
+            json,
+            drive,
+            base,
+            onto,
+        } => {
+            // The branch is read first, so that one that cannot be told
+            // asks nothing.
+            let onto = onto.map(|branch| Onto::read(&repo, &branch)).transpose();
+            let checked = onto.and_then(|onto| {
+                let lookups = check::Lookups::of_host(drive);
+                let checked = match &base {
+                    None => check::check(&repo, lookups),
+                    Some(revision) => check::check_with_base(&repo, revision, lookups),
+                }?;
+                Ok(match onto {
+                    Some(onto) => checked.landing(onto),
+                    None => checked,
+                })
+            });
+            let checked = match checked {
                 Ok(checked) => checked,
                 Err(refused) => {
                     eprintln!("headwater check: {refused}");

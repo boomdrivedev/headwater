@@ -217,7 +217,8 @@ mend:
 - timber has no channel of the name that `.config/headwater.toml` gives.
   Either the name is wrong, or the channel is new and nothing has moved it
   yet. headwater says both, with the channels that have moved, so check
-  the name, or wait for the channel's first version.
+  the name, or wait for the channel's first version. `headwater check` reads
+  the producer's policy too, and says which of the two it is.
 
 timber can also answer about the package and still fail to read whether one
 of its versions holds a breaking change. The usual cause is a package of
@@ -236,8 +237,8 @@ the pin and still passes. You have two ways out:
   before the pin holds nothing back.
 
 A person hears of such a release through a [capture of its
-own](/how-it-fits/#a-release-that-is-held-back): at once where an advisory
-names the pin, else once a day has passed since a run of any of the drive's
+own](/how-it-fits/#a-release-that-is-held-back): at once where it fixes an
+advisory, else once a day has passed since a run of any of the drive's
 repositories first could not read the version. It comes once for each
 version of a package, and a read that failed once says nothing.
 
@@ -279,6 +280,11 @@ newer one is published, and the release leaves the report (21). A
 dismissal never touches an advisory: a dependency whose pin an advisory
 names stays marked affected (22). When a bump moves the pin out of the
 advisory's range, the advisory no longer names it.
+
+A newer release does not always fix the weakness. So where an advisory
+names a pin, headwater asks OSV about each newer release as well, and a
+release's fact `advisories` names only those that no longer name it. A
+release that leaves the weakness open says `none`, and waits as any other.
 
 OSV matches versions for the Package URL types `npm`, `pypi`, `cargo`,
 `golang`, `maven`, `nuget` and `gem`, so headwater asks it about those
@@ -853,14 +859,75 @@ $ echo $?
 1
 ```
 
-It exits 0 where every pin is held and every declaration in its scope
-was read, 1 where a pin is refused or unreached or a declaration in its
-scope is unread, and 2 where it refuses its input, a binding it cannot
+A repository whose main holds a refused pin already can still require the
+check. `--base` names the revision that a change is merged into, and a pin
+that this revision holds at the same version is given with its verdict and
+fails nothing. A pin that is new, or that moved, is held to its channel as
+ever. The pins that fail the check come first:
+
+```text
+$ headwater check --base origin/main
+sluice 0.99.0 at flake.lock#/nodes/sluice, timber stable: moved from 0.98.0: refused: sluice's stable never held 0.99.0; its head is 0.98.0
+flume 0.32.0 at flake.lock#/nodes/flume, timber stable: held by the base: refused: flume's stable never held 0.32.0; its head is 0.31.2
+schemas commit 3713d3138a934704e357f70c646e2c693f96c8ba at flake.lock#/nodes/schemas, branch stable: held by the base: held
+1 held, 2 refused, 0 unreached, 0 unread; 41 dependencies with no dependency channel; 1 refused or unreached pin is held by the base and fails nothing
+$ echo $?
+1
+```
+
+A change of `.config/headwater.toml` lets no pin through unnamed. Where it
+moves a producer to another channel, each pin of it that stood counts as new
+and is held to the new channel. Where it takes a producer out, its pins are
+held to the channel that the base names, also where that channel cannot be
+asked: move or take out the pin first, then the entry. One change that takes
+out the entry and every pin of the producer passes, with nobody asked. Where
+it takes a dependency description out, the check still reads what that
+description reads. The text
+names each such change after the pins. A repository's first settings file,
+or a first entry for a producer, makes no standing pin new.
+
+A producer that has released nothing on its channel yet is refused, since the
+pin cannot have come from there:
+
+```text
+flume 0.32.0 at flake.lock#/nodes/flume, timber stable: refused: not yet: boomdrivedev/flume has released nothing on stable; the pin 0.32.0 cannot have come from it
+```
+
+headwater tells that from a misspelt channel by the producer's own
+`.config/timber.toml`, which it reads on GitHub with your `gh` sign-in. A
+channel that this file does not declare is unreached, with the name to check.
+
+A bolt may take a producer from another bolt's channel, `alpha/<name>`, and
+the default branch may not. `--onto` names the branch that the change lands on.
+Where that is the default branch, the one that your clone's HEAD names, the
+check refuses the settings:
+
+```text
+$ headwater check --base origin/main --onto main
+.config/headwater.toml: refused: it names alpha/forge-next, a bolt's channel, for pkg:github/acme/forge, and main, the default branch, takes none: name a channel that main may follow, such as stable, and move each pin to a version that it held
+```
+
+On another branch the check names the channel and passes. Without `--onto` it
+says that it did not judge it. A branch that the clone does not hold, or a HEAD
+that names none, ends the check at exit 2.
+
+The base is read from what the clone holds: the check fetches nothing and
+checks out nothing. So a gate names the head that it merges into, and has it
+in the clone; an older revision gives an answer about that older one. A
+revision that git cannot read ends the check at exit 2, with nothing asked.
+A declaration that cannot be read fails the check though it is unread in the
+base too, since the check cannot show that it did not move.
+
+It exits 0 where every pin is held, by its channel or by the base, and every
+declaration in its scope was read, 1 where any other pin is refused or
+unreached, a declaration in its scope is unread or a bolt's channel lands on
+the default branch, and 2 where it refuses its input, a binding it cannot
 read among them; `--json` gives the same as one document, giving each
 unread declaration's type, address, scope (`bound`, `outside` or
-`unparsed`) and whether it fails the check. It is a required
-check of the consumer's main gate alone, a moon task `headwater:check`
-that runs `headwater check`, so a bolt may pin a beta artifact to test
+`unparsed`) and whether it fails the check, and with `--base` whether each
+pin is `new`, `moved` or `held_by_base`. It is a required
+check of the consumer's main gate alone, a moon task `root:pins` that runs
+`headwater check --base origin/main --onto main`, so a bolt may pin a beta artifact to test
 against staging, and main takes only what each channel held:
 
 ```toml
@@ -869,7 +936,7 @@ against staging, and main takes only what each channel held:
 required = ["#check-static"]
 
 [branches.main]
-required = ["#check-static", "headwater:check"]
+required = ["#check-static", "root:pins"]
 ```
 
 The check asks timber on your own computer, about the drive that keeps the

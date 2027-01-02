@@ -17,7 +17,7 @@
 //!   steps and moves against that pin;
 //! - its facts are the release's own, stated for the repositories it is
 //!   offered to, else for every one that uses it, against the oldest of
-//!   their pins, with the advisories naming the pin of any of them and each
+//!   their pins, with the advisories that it fixes for any of them and each
 //!   lookup that lists the release for any of them as `lookup`; with
 //!   `offered_to`, each repository it is offered to, where any is; the
 //!   move to it that each declaration's ecosystem spells as `move` where
@@ -50,6 +50,7 @@
 //! computes nothing of a release itself.
 
 pub mod bump;
+pub mod declaration;
 mod held_back;
 
 use std::path::Path;

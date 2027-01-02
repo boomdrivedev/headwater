@@ -497,7 +497,17 @@ fn seventy_one_a_captures_facts_name_its_advisories() {
         &packages_reading(),
         &answers,
         &advisories,
-        &RunAccount::default(),
+        &RunAccount {
+            release_advisories: BTreeMap::from([(
+                Identity::parse("pkg:npm/lodash").unwrap(),
+                vec![AdvisoryAnswered {
+                    lookup: "osv".into(),
+                    version: "4.17.21".into(),
+                    answer: Advisories::Read(vec![]),
+                }],
+            )]),
+            ..RunAccount::default()
+        },
         &options(),
     );
     let raw = tempfile::tempdir().unwrap();

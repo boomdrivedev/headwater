@@ -29,6 +29,9 @@
     "site/**/*.astro"
     # A lookup's recorded answers, kept byte for byte as it gave them.
     "crates/headwater-lookups/tests/answers/**"
+    # What `headwater capture` prints, kept byte for byte as command:answers
+    # writes it, for the tools that read it.
+    "answers/**"
     # A refusal table's inputs and answers, kept as written: one is on
     # purpose not TOML, which taplo would refuse.
     "crates/*/tests/cases/**"

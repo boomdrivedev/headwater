@@ -33,7 +33,15 @@ and nothing in the clone's git directory. `headwater check` holds each
 pin of each dependency that has a dependency channel, a `[[timber]]`
 entry's channel or a `[[git]]` entry's branch, to that channel, through
 the timber lookup and the branch lookup (`crates/headwater-lookups`,
-`git.rs` and `channels.rs`), and writes nothing; `headwater bump` moves
+`git.rs` and `channels.rs`), and writes nothing; with `--base <revision>`,
+read from git's objects alone, a pin that the revision holds at the same
+version is named and fails nothing, save where the change moves its channel
+or takes its producer out of the settings: both sides are read under the
+checkout's settings with the base's as their fallback; a channel that
+nothing has moved is told from a misspelt one by the producer's policy, read
+through `gh api` (`policy.rs`; record 0036); with `--onto <branch>`, a bolt's
+channel, `alpha/<name>`, that the settings name is refused where the branch
+is the default one, which the clone's HEAD names; `headwater bump` moves
 a dependency on a branch only to the branch's head, and one on a timber
 channel to the newest version that the parameters name of those the
 channel holds, whatever its head is, and never back, with the steps by
@@ -71,7 +79,7 @@ which timber could not read holds the release back, its package unread with
 the reason, and one that says nothing is judged by its number (record
 0028). A release held back is in the report as `held_back`, and
 `headwater capture` offers it to a person at level `undecided`, under its
-key and then `held-back`: at once where an advisory names a pin, else a day
+key and then `held-back`: at once where it fixes an advisory, else a day
 after a run of the drive first could not read the version, which the store's
 table `unread_versions` keeps (record 0029). A dependency on a branch is
 pinned at the commit its locks record; a scan asks the branch lookup,
@@ -93,9 +101,13 @@ their schedule: `CAPTURE_TRIGGER` hands the run the event's number, which
 each question to timber names, so that the answer holds that move, and a run
 that timber did not answer in 120 seconds, or whose event it does not hold,
 fails each such package, so that it is run again.
+`headwater adapter --into <folder>` writes the adapter's declaration onto a
+computer, naming the program by the full path it was started by, since
+millpond trusts no other; the plugin's own `adapter.toml` keeps the bare name
+(`declaration.rs` in the plugin; record 0033).
 The plugin's default rules (`plugins/boomdrive/rules.toml`), each condition
 under `match`, start a bump
-at once for a patch or a minor that an advisory names or that a timber
+at once for a patch or a minor that fixes an advisory or that a timber
 channel lists, the second in each repository of `offered_to`, gather any
 other patch or minor once a day, and send every other release to a
 person. The store's events are
@@ -216,6 +228,14 @@ reads a Markdown file for its words (principle 16; record 0001).
 
 The drawing of the structure, in C4, is `structure/headwater.c4`, over the shared part that the shell lays in `.structure/`.
 A box or an arrow changes in the commit that changes its code, and `root:lint-structure` checks the drawing.
+
+## What other tools read
+
+`answers/capture/` holds one file for each sort of line that `headwater
+capture` prints, and one for a refusal, for the tests of the tools that read
+them (record 0035). A change of what it prints makes them anew in its commit,
+by `sluice exec main -- moon run command:answers`; `command:test` fails while
+one differs.
 
 ## The site
 
