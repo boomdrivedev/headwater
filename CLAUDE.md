@@ -3,8 +3,7 @@
 Reports every release newer than what a repository pins, with upstream's
 notes and the advisories that name it. The design is the statement of
 invariants in boomdrivedev/blueprints, `design/headwater/requirements.md`;
-this repository cites its clauses by number and never restates them. The
-design book is at https://boomdrivedev.github.io/blueprints/headwater/.
+this repository cites its clauses by number and never restates them.
 
 A first version is built: the core (`crates/headwater-core`), the release
 lookups and the OSV advisory lookup (`crates/headwater-lookups`), the
@@ -197,7 +196,7 @@ runs the whole suite of each crate but `cli`:
 
 | tag | what | who requires it |
 |---|---|---|
-| `check-static` | each project's format, lint and type check: each crate's rustfmt and clippy, which is its type check too (`one-task-per-check`); the flake's statix and its parse, which evaluates nothing; the site's Biome format and lint, astro check, and its build, which checks its links; the store's generated events against the schema (`store:schema-generated`); the root's treefmt, cargo-deny's read of the license of each crate the workspace's build resolves, against `deny.toml`, git-cliff's check of each commit's message since the newest release tag, under `cliff.toml` (`root:commits`), the drawing (`root:lint-structure`), the specs (`root:openspec`), and timber's policy and the workflows (`root:release`) with that check's cases (`root:release-cases`) | `main` and every bolt |
+| `check-static` | each project's format, lint and type check: each crate's rustfmt and clippy, which is its type check too (`one-task-per-check`); the flake's statix and its parse, which evaluates nothing; the site's Biome format and lint, astro check, its build, which checks its links, and the built pages' addresses, none an old `github.io` one (`site:links`); the store's generated events against the schema (`store:schema-generated`); the root's treefmt, cargo-deny's read of the license of each crate the workspace's build resolves, against `deny.toml`, git-cliff's check of each commit's message since the newest release tag, under `cliff.toml` (`root:commits`), the drawing (`root:lint-structure`), the specs (`root:openspec`), and timber's policy and the workflows (`root:release`) with that check's cases (`root:release-cases`) | `main` and every bolt |
 | `check-unit` | logic alone: `core:test`, `lookups:test`, `store:test`, `command:test`, `plugin-boomdrive:test` | `main` |
 | `check-subcutaneous` | headwater's own parts together over stand-ins: `store:test`, `command:test`, `plugin-boomdrive:test`, and the cases of the script that builds the program's archives (`cli:dist-cases`) | `main` |
 | `check-contract` | headwater's side against git, the system shell or a service's recorded answer: `core:test`, `lookups:test`, `plugin-boomdrive:test` | no branch by this tag |

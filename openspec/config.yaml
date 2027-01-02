@@ -8,8 +8,7 @@ context: |
   The design is the statement of invariants in boomdrivedev/blueprints,
   design/headwater/requirements.md (local:
   ~/Code/boomdrive/boomdrivedev/blueprints/design/headwater/requirements.md),
-  with its model, design/headwater/models/; the design book is
-  https://boomdrivedev.github.io/blueprints/headwater/. An artifact that
+  with its model, design/headwater/models/. An artifact that
   rests on a clause cites it by bare number, (70), a profile's section by
   its letter, (C.2), and a scenario by its name, (S16), and never restates
   it. A clause of another tool's statement names the tool: (millpond C.12),

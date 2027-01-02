@@ -31,6 +31,15 @@ tasks:
     deps: ['~:install']
     tags: [check-static]
     options: {mutex: 'astro'}
+  # The built pages alone, with what the theme draws in them: no task reads a
+  # Markdown file, so the READMEs' links are their writers' to keep
+  # (no-task-reads-markdown).
+  links:
+    command: 'bun scripts/links.mjs'
+    inputs: ['src/**/*', 'public/**/*', 'astro.config.mjs', 'package.json', 'bun.lock', 'tsconfig.json', 'scripts/links.mjs', '/devenv.nix', '/devenv.lock', '/.prototools']
+    deps: ['~:build']
+    tags: [check-static]
+    options: {mutex: 'astro'}
   # In no layer: the gates require it by name, on the pool, whose proto installs
   # bun alone. --production leaves out Wrangler, which timber's apply installs.
   # The gates' requirement is off since 28 December 2026 (.config/sluice.toml).
