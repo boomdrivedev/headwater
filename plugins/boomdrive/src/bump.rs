@@ -55,7 +55,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::io::{ErrorKind, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use headwater_core::check::Asked;
@@ -279,10 +279,12 @@ pub struct Release {
     pub steps: Steps,
 }
 
-/// The releases of a launch's parameters, in their order.
+/// The releases of a launch's parameters, in their order, and the one folder
+/// of the checkout that they are for; none where they are for the checkout.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Params {
     pub releases: Vec<Release>,
+    pub folder: Option<String>,
 }
 
 /// Parameters out of their form: the field, by its place in the list, and
@@ -322,9 +324,9 @@ fn unfit(version: &str) -> Option<String> {
 
 impl Params {
     /// The parameters `text` spells: a JSON list of at least one fact
-    /// object per release, each naming its `identity` and `version`, and
-    /// its `host-steps` where the capture gives them. Every other fact is
-    /// read as nothing.
+    /// object per release, each naming its `identity` and `version`, its
+    /// `host-steps` where the capture gives them, and the `folder` that the
+    /// bump is for, where it is for one. Every other fact is read as nothing.
     pub fn read(text: &str) -> Result<Params, Refusal> {
         let json: Value =
             serde_json::from_str(text).map_err(|e| refuse("params", format!("not JSON: {e}")))?;
@@ -337,12 +339,73 @@ impl Params {
         if list.is_empty() {
             return Err(refuse("params", "a list of no releases"));
         }
-        let releases = list
-            .iter()
-            .enumerate()
-            .map(|(n, given)| release(n, given))
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(Params { releases })
+        let mut releases = Vec::with_capacity(list.len());
+        let mut folder = None;
+        for (n, given) in list.iter().enumerate() {
+            releases.push(release(n, given)?);
+            let named = folder_named(n, given)?;
+            if n == 0 {
+                folder = named;
+            } else if named != folder {
+                let quoted = |folder: Option<String>, none: &str| {
+                    folder.map_or(none.to_string(), |folder| format!("{folder:?}"))
+                };
+                return Err(refuse(
+                    format!("params[{n}].folder"),
+                    format!(
+                        "{}, and params[0] names {}: a bump is for one folder",
+                        quoted(named, "absent"),
+                        quoted(folder, "none")
+                    ),
+                ));
+            }
+        }
+        Ok(Params { releases, folder })
+    }
+}
+
+/// The folder that the release `given` names, a path that stays inside the
+/// checkout by its text alone; none where it names none.
+fn folder_named(n: usize, given: &Value) -> Result<Option<String>, Refusal> {
+    let at = format!("params[{n}].folder");
+    match given.get("folder") {
+        None => Ok(None),
+        Some(Value::String(folder)) => {
+            let leaves = folder
+                .split('/')
+                .any(|part| matches!(part, "" | "." | ".."));
+            if leaves || folder.contains(char::is_control) {
+                return Err(refuse(
+                    at,
+                    format!("{folder:?} is no path of a folder inside the checkout, such as playgrounds/next"),
+                ));
+            }
+            Ok(Some(folder.clone()))
+        }
+        Some(_) => Err(refuse(at, "not text")),
+    }
+}
+
+/// The checkout that the bump of `params` moves: the one at `checkout`, or
+/// the folder of it that they name. A folder that git tracks no file under is
+/// refused, and git lists none under a file, a submodule or a link, so the
+/// bump never follows a link out of the checkout.
+pub fn folder(checkout: &Path, params: &Params) -> Result<PathBuf, Refusal> {
+    let Some(folder) = &params.folder else {
+        return Ok(checkout.to_path_buf());
+    };
+    let field = "params[0].folder";
+    let literal = format!(":(literal){folder}");
+    let tracked =
+        git(checkout, &["ls-files", "-z", "--", &literal]).map_err(|why| refuse(field, why))?;
+    let under = format!("{folder}/");
+    if paths(&tracked).iter().any(|path| path.starts_with(&under)) {
+        Ok(checkout.join(folder))
+    } else {
+        Err(refuse(
+            field,
+            format!("{folder:?} is no folder of the checkout that holds a file git tracks"),
+        ))
     }
 }
 
@@ -1455,7 +1518,8 @@ fn unchanged(checkout: &Path) -> Result<(), String> {
 /// commit holds its own dependency's move alone. Each dependency that
 /// reaches its release is one commit of the tracked files its moves
 /// changed; one that does not has those files restored to the last
-/// commit.
+/// commit. The checkout can be a folder of a repository: a move that changes
+/// a tracked file outside it is not made, and is undone there too.
 pub fn run(plan: &Plan, checkout: &Path, out: &mut dyn Write) -> Ended {
     if let Err(why) = unchanged(checkout) {
         return Ended::Refused(why);
@@ -1482,7 +1546,7 @@ pub fn run(plan: &Plan, checkout: &Path, out: &mut dyn Write) -> Ended {
                         moves: moves.clone(),
                         hook,
                     },
-                    Err(why) => match git(checkout, &["checkout", "HEAD", "--", "."]) {
+                    Err(why) => match git(checkout, &["checkout", "HEAD", "--", ":/"]) {
                         Ok(_) => End::NotMoved(why),
                         Err(failed) => {
                             unrestored = Some(failed.clone());
@@ -1500,11 +1564,14 @@ pub fn run(plan: &Plan, checkout: &Path, out: &mut dyn Write) -> Ended {
     Ended::Ran(outcomes)
 }
 
-/// Runs each move, holds every declaration that was read before the moves to
-/// be read after them, and the dependency's pin then to be its release,
-/// neither older nor newer, and commits the tracked files the moves changed;
-/// or says why not. It gives what a git hook of the repository changed as it
-/// committed, where one did ([`commit`]).
+/// Runs each move, holds them to change no tracked file outside the checkout
+/// where it is a folder of a repository, holds every declaration that was
+/// read before the moves to be read after them, and the dependency's pin then
+/// to be its release, neither older nor newer, and commits the tracked files
+/// the moves changed; or says why not. The commit's body gives the moves,
+/// after the folder that they ran in where it is not the repository's root.
+/// It gives what a git hook of the repository changed as it committed, where
+/// one did ([`commit`]).
 fn carry(
     planned: &Planned,
     moves: &[String],
@@ -1532,6 +1599,14 @@ fn carry(
     }
     if changed(checkout)?.is_empty() {
         return Err("its moves changed no tracked file".to_string());
+    }
+    let outside = changed_in(checkout, &[":/", ":(exclude)."])?;
+    if !outside.is_empty() {
+        return Err(format!(
+            "its moves changed files outside {}: {}",
+            folder_path(checkout)?,
+            outside.join(", ")
+        ));
     }
     let reading = read(checkout).map_err(|why| format!("after its moves, {why}"))?;
     let new: Vec<String> = newly_unread(&before.deps.unread, &reading.deps.unread)
@@ -1561,14 +1636,14 @@ fn carry(
             }
         },
     }
+    let mut body = moves.join("\n");
+    let folder = folder_path(checkout)?;
+    if !folder.is_empty() {
+        body = format!("In the folder {folder}:\n\n{body}");
+    }
     git(checkout, &["add", "--update"])?;
-    commit(
-        checkout,
-        "its moves",
-        &move_subject(planned),
-        &moves.join("\n"),
-    )
-    .map_err(|why| format!("its commit failed: {why}"))
+    commit(checkout, "its moves", &move_subject(planned), &body)
+        .map_err(|why| format!("its commit failed: {why}"))
 }
 
 /// The subject of the commit that moves `planned`.
@@ -1652,12 +1727,28 @@ fn not_as_made(checkout: &Path, made_by: &str, made: Result<String, String>) -> 
 /// The tracked files of the checkout that hold changes its commit does
 /// not, as git names them.
 fn changed(checkout: &Path) -> Result<Vec<String>, String> {
-    let status = git(checkout, &["status", "--porcelain", "--untracked-files=no"])?;
+    changed_in(checkout, &[])
+}
+
+/// Those of [`changed`] that `specs`, pathspecs of git's, name; all of the
+/// repository's where there are none.
+fn changed_in(checkout: &Path, specs: &[&str]) -> Result<Vec<String>, String> {
+    let mut args = vec!["status", "--porcelain", "--untracked-files=no", "--"];
+    args.extend(specs);
+    let status = git(checkout, &args)?;
     Ok(status
         .lines()
         .filter(|line| line.len() > 3)
         .map(|line| line[3..].to_string())
         .collect())
+}
+
+/// The path of the checkout from its repository's root, with no last `/`;
+/// empty where it is that root.
+fn folder_path(checkout: &Path) -> Result<String, String> {
+    let prefix = git(checkout, &["rev-parse", "--show-prefix"])?;
+    let prefix = prefix.trim_end_matches('\n');
+    Ok(prefix.strip_suffix('/').unwrap_or(prefix).to_string())
 }
 
 fn git(checkout: &Path, args: &[&str]) -> Result<String, String> {

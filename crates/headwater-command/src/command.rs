@@ -170,6 +170,11 @@ enum Command {
     /// already or left by its channel, or a file of it being not there yet,
     /// and 5 where a conflict is left to an agent.
     ///
+    /// The parameters can name one folder, by the fact `folder` of each
+    /// release, a path relative to --repo: the bump then goes by the pins and
+    /// the settings of that folder alone, and changes no tracked file outside
+    /// it.
+    ///
     /// Where FLUME_CONFLICT_REVISION names a revision, the base's that the
     /// place's submission is in conflict with, the bump first merges it into
     /// the checkout's branch, with the base's copy of each file that its
@@ -186,7 +191,7 @@ enum Command {
         #[arg(long)]
         drive: Option<String>,
         /// The parameters file a launch gives: a JSON list of each
-        /// release's facts
+        /// release's facts, which can name one folder
         params: PathBuf,
     },
 }
@@ -435,19 +440,28 @@ pub fn main(build: Build) -> ExitCode {
                     // the plan starts from the base's pins.
                     Ok(params) => match take_in(&repo, &mut out) {
                         Err(stopped) => stopped.into(),
-                        Ok(()) => match bump::read(&repo) {
-                            Err(unread) => Ended::Refused(unread),
-                            Ok(reading) => {
-                                beside = bump::unread_beside(&params, &reading);
-                                let plan = planned(
-                                    &params,
-                                    &reading,
-                                    &repo,
-                                    check::Lookups::of_host(drive),
-                                    &HostHttp::default(),
-                                    &now(),
-                                );
-                                bump::run(&plan, &repo, &mut out)
+                        // The base may have added the folder or removed it.
+                        Ok(()) => match bump::folder(&repo, &params) {
+                            Err(refusal) => Ended::Refused(refusal.to_string()),
+                            Ok(checkout) => {
+                                if let Some(folder) = &params.folder {
+                                    let _ = writeln!(out, "folder {folder}");
+                                }
+                                match bump::read(&checkout) {
+                                    Err(unread) => Ended::Refused(unread),
+                                    Ok(reading) => {
+                                        beside = bump::unread_beside(&params, &reading);
+                                        let plan = planned(
+                                            &params,
+                                            &reading,
+                                            &checkout,
+                                            check::Lookups::of_host(drive),
+                                            &HostHttp::default(),
+                                            &now(),
+                                        );
+                                        bump::run(&plan, &checkout, &mut out)
+                                    }
+                                }
                             }
                         },
                     },

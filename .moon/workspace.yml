@@ -1,11 +1,18 @@
-# The layers, one tag on each check. .config/sluice.toml requires check-static
-# and check-openspec of every branch. check-fast runs by hand while nobody uses
-# headwater.
-#   check-static    each project's format, lint and type check, and the commits'
-#                   messages; no test and no build. A crate's lint, clippy, is
-#                   its type check
-#   check-fast      the same, with the tests, the site's build and timber's policy
-#   check-openspec  the specs, and each open change as it would archive
+# The layers, a tag for each on the task whose checks are of it, by what they
+# touch. A task whose suite holds tests of several layers carries each one's
+# tag. .config/sluice.toml requires check-static of every bolt, and of main
+# check-static, check-unit and check-subcutaneous, as the preset that
+# .config/policy.toml extends asks.
+#   check-static        reads files alone and runs none of the program: format,
+#                       lint, type check, licenses, commits, specs, the site's
+#                       build and timber's policy
+#   check-unit          logic alone
+#   check-subcutaneous  headwater's own parts together over stand-ins
+#   check-contract      headwater's side against git, the system shell or a
+#                       service's recorded answer
+#   check-e2e           the whole program, started from outside
+#   check-openspec      the specs' task alone, by its own name, beside
+#                       check-static
 $schema: 'https://moonrepo.dev/schemas/workspace.json'
 
 projects:

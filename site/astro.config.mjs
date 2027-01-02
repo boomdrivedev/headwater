@@ -20,19 +20,22 @@ export default defineConfig({
       },
       favicon: "/favicon.svg",
       // The family's header, status banner and footer from
-      // @agentplot/site-theme, which find headwater by the title above; the
+      // @agentplot/site-theme, which find headwater by the title above, the
+      // header by way of a component that leaves eddy without a link; the
       // start page's hero, with the animated diagram, where every other page
       // keeps Starlight's.
       components: {
-        Header: "@agentplot/site-theme/starlight/Header.astro",
+        Header: "./src/components/Header.astro",
         Banner: "@agentplot/site-theme/starlight/Banner.astro",
         Footer: "@agentplot/site-theme/starlight/Footer.astro",
         Hero: "./src/components/Hero.astro",
       },
       // The family's type, layout and accent, then the diagrams' palette.
       customCss: ["@agentplot/site-theme/starlight.css", "./src/styles/diagrams.css"],
-      social: [{ icon: "github", label: "GitHub", href: "https://github.com/agentplot/headwater" }],
-      editLink: { baseUrl: "https://github.com/agentplot/headwater/edit/main/site/" },
+      social: [
+        { icon: "github", label: "GitHub", href: "https://github.com/boomdrivedev/headwater" },
+      ],
+      editLink: { baseUrl: "https://github.com/boomdrivedev/headwater/edit/main/site/" },
       plugins: [starlightLinksValidator()],
       sidebar: [
         { label: "Start", link: "/" },

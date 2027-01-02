@@ -8,8 +8,7 @@ context: |
   The design is the statement of invariants in boomdrivedev/blueprints,
   design/headwater/requirements.md (local:
   ~/Code/boomdrive/boomdrivedev/blueprints/design/headwater/requirements.md),
-  with its model, design/headwater/models/; the design book is
-  https://boomdrivedev.github.io/blueprints/headwater/. An artifact that
+  with its model, design/headwater/models/. An artifact that
   rests on a clause cites it by bare number, (70), a profile's section by
   its letter, (C.2), and a scenario by its name, (S16), and never restates
   it. A clause of another tool's statement names the tool: (millpond C.12),
@@ -37,4 +36,4 @@ rules:
   tasks:
     - "A task that edits a spec names `check-openspec`, run through sluice (`sluice exec main -- check-openspec`), as its check."
     - Every task names its verification; site pages and ADRs land with the group that changes the behaviour they describe
-    - A change that adds a language, a file type, a crate, a plugin directory or a directory under site/ has a task that puts it under treefmt, its linter and a check-fast moon task, its format, lint and type check tagged check-static too, a crate's clippy being both its lint and its type check; a verification is a moon task of a layer, which agents and people run by hand since the gate runs check-static alone, or the task says why no moon task can run it
+    - A change that adds a language, a file type, a crate, a plugin directory or a directory under site/ has a task that puts it under treefmt, its linter and a moon task for each check, its format, lint and type check tagged check-static, a crate's clippy being both its lint and its type check, and its tests tagged by each layer they are of; a verification is a moon task of a layer, or the task says why no moon task can run it

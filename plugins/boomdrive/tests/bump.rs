@@ -2,7 +2,7 @@
 //! makes from a reading of the checkout, and the end it gives.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 
 use headwater_boomdrive::bump::{
     self, asks, End, Ended, Head, Outcome, Params, Plan, Planned, Release, Steps, Verdict,
@@ -12,6 +12,7 @@ use headwater_core::declaration::{Declaration, Dependency, Deps, Pin};
 use headwater_core::release_files::{FileAnswer, FileAnswers};
 use headwater_core::seams::{ComponentNotes, NotesAnswer};
 use headwater_core::{Identity, Reading, RepositoryState, Rules, TagScheme};
+use proptest::prelude::*;
 
 /// The time of each plan here.
 const NOW: &str = "2026-12-24T09:02:00Z";
@@ -44,7 +45,8 @@ fn bump_params_read_two_releases() {
                     version: "0.98.0".into(),
                     steps: Steps::Unread,
                 },
-            ]
+            ],
+            folder: None,
         }
     );
 }
@@ -68,6 +70,50 @@ fn bump_params_read_one_step_as_its_text() {
             &Steps::Unread,
         ]
     );
+}
+
+/// Each release names the one folder that the bump is for, or none does.
+#[test]
+fn folder_params_read_one_folder() {
+    let both = params(
+        r#"[{"identity": "pkg:github/acme/forge", "version": "1.5.0", "folder": "playgrounds/next"},
+            {"identity": "pkg:github/acme/anvil", "version": "2.1.0", "folder": "playgrounds/next"}]"#,
+    );
+    assert_eq!(both.releases.len(), 2);
+    assert_eq!(both.folder.as_deref(), Some("playgrounds/next"));
+    let none = params(r#"[{"identity": "pkg:github/acme/forge", "version": "1.5.0"}]"#);
+    assert_eq!(none.folder, None);
+}
+
+proptest! {
+    /// Whatever text a launch gives as its folder, one that is read is a path
+    /// down from the checkout, spelled with nothing to normalise.
+    #[test]
+    fn folder_params_never_leave_the_checkout(
+        parts in prop::collection::vec(
+            prop::sample::select(vec!["..", ".", "", "/", "\n", "playgrounds", "next"]),
+            0..6,
+        ),
+        between in prop::sample::select(vec!["/", ""]),
+    ) {
+        let text = parts.join(between);
+        let given = serde_json::json!([
+            {"identity": "pkg:github/acme/forge", "version": "1.5.0", "folder": text}
+        ]);
+        if let Ok(params) = Params::read(&given.to_string()) {
+            let folder = params.folder.unwrap();
+            prop_assert_eq!(&folder, &text);
+            prop_assert!(!folder.contains(char::is_control));
+            let names: Option<Vec<&str>> = Path::new(&folder)
+                .components()
+                .map(|part| match part {
+                    Component::Normal(name) => name.to_str(),
+                    _ => None,
+                })
+                .collect();
+            prop_assert_eq!(names.map(|names| names.join("/")), Some(folder.clone()));
+        }
+    }
 }
 
 /// Each kind of refusal, its words compared whole
@@ -123,11 +169,69 @@ fn bump_params_refused_each_kind() {
             format!("[{{{react}, \"version\": \"19.0.0\", \"host-steps\": [\"Stop it.\", 3]}}]"),
             "params[0].host-steps[1]: not text",
         ),
+        (in_folders(&["3"]), "params[0].folder: not text"),
+        (
+            in_folders(&[r#""""#]),
+            r#"params[0].folder: "" is no path of a folder inside the checkout, such as playgrounds/next"#,
+        ),
+        (
+            in_folders(&[r#""playgrounds//next""#]),
+            r#"params[0].folder: "playgrounds//next" is no path of a folder inside the checkout, such as playgrounds/next"#,
+        ),
+        (
+            in_folders(&[r#""./next""#]),
+            r#"params[0].folder: "./next" is no path of a folder inside the checkout, such as playgrounds/next"#,
+        ),
+        (
+            in_folders(&[r#""../next""#]),
+            r#"params[0].folder: "../next" is no path of a folder inside the checkout, such as playgrounds/next"#,
+        ),
+        (
+            in_folders(&[r#""/playgrounds/next""#]),
+            r#"params[0].folder: "/playgrounds/next" is no path of a folder inside the checkout, such as playgrounds/next"#,
+        ),
+        (
+            in_folders(&[r#""playgrounds/next/""#]),
+            r#"params[0].folder: "playgrounds/next/" is no path of a folder inside the checkout, such as playgrounds/next"#,
+        ),
+        (
+            in_folders(&[r#""playgrounds\nnext""#]),
+            r#"params[0].folder: "playgrounds\nnext" is no path of a folder inside the checkout, such as playgrounds/next"#,
+        ),
+        (
+            in_folders(&[r#""playgrounds/next""#, r#""playgrounds/beta""#]),
+            r#"params[1].folder: "playgrounds/beta", and params[0] names "playgrounds/next": a bump is for one folder"#,
+        ),
+        (
+            in_folders(&[r#""playgrounds/next""#, ""]),
+            r#"params[1].folder: absent, and params[0] names "playgrounds/next": a bump is for one folder"#,
+        ),
+        (
+            in_folders(&["", r#""playgrounds/beta""#]),
+            r#"params[1].folder: "playgrounds/beta", and params[0] names none: a bump is for one folder"#,
+        ),
     ];
     for (text, words) in cases {
         let refused = Params::read(&text).expect_err(&text);
         assert_eq!(refused.to_string(), words, "the parameters {text}");
     }
+}
+
+/// The parameters of one release for each of `folders`, the JSON of the
+/// `folder` that it names, or an empty text where it names none.
+fn in_folders(folders: &[&str]) -> String {
+    let releases: Vec<String> = folders
+        .iter()
+        .map(|folder| {
+            let named = if folder.is_empty() {
+                String::new()
+            } else {
+                format!(r#", "folder": {folder}"#)
+            };
+            format!(r#"{{"identity": "pkg:npm/react", "version": "19.0.0"{named}}}"#)
+        })
+        .collect();
+    format!("[{}]", releases.join(","))
 }
 
 /// A declaration of `description` at `location`, pinned at `pin`.
