@@ -115,19 +115,28 @@ fn bump_binary_names_a_dependency_with_no_move() {
 /// A scratch repository whose one commit holds `file`, which pins sluice,
 /// at `text`, and the binding that holds sluice to timber's `stable`.
 fn sluice_checkout(file: &str, text: &str) -> tempfile::TempDir {
+    sluice_in(&[""], file, text)
+}
+
+/// The same, with the two files in each of `folders`, a path from the
+/// repository's root.
+fn sluice_in(folders: &[&str], file: &str, text: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path();
     git(path, &["init", "-q"]);
     git(path, &["config", "user.name", "headwater's tests"]);
     git(path, &["config", "user.email", "tests@headwater.invalid"]);
     git(path, &["config", "commit.gpgsign", "false"]);
-    std::fs::create_dir_all(path.join(".config")).unwrap();
-    std::fs::write(path.join(file), text).unwrap();
-    std::fs::write(
-        path.join(".config/headwater.toml"),
-        "[[timber]]\nidentities = [\"pkg:github/boomdrivedev/sluice\"]\nchannel = \"stable\"\n",
-    )
-    .unwrap();
+    for folder in folders {
+        let folder = path.join(folder);
+        std::fs::create_dir_all(folder.join(".config")).unwrap();
+        std::fs::write(folder.join(file), text).unwrap();
+        std::fs::write(
+            folder.join(BINDING),
+            "[[timber]]\nidentities = [\"pkg:github/boomdrivedev/sluice\"]\nchannel = \"stable\"\n",
+        )
+        .unwrap();
+    }
     git(path, &["add", "."]);
     git(path, &["commit", "-q", "-m", "chore: sluice on stable"]);
     git(
@@ -400,6 +409,37 @@ fn unread_binary_only_the_dependency_it_may_declare_is_not_moved() {
     assert_eq!(
         git(path, &["show", "--name-only", "--format=", "HEAD"]),
         "mise.toml\n"
+    );
+    assert_eq!(git(path, &["status", "--porcelain"]), "");
+}
+
+/// Two playgrounds pin sluice alike, and the parameters name one: the bump
+/// says so, asks timber once, and moves and commits that one's pin alone.
+#[test]
+fn folder_binary_moves_one_of_two() {
+    let dir = sluice_in(
+        &["playgrounds/next", "playgrounds/beta"],
+        "mise.toml",
+        "[tools]\n\"github:boomdrivedev/sluice\" = \"0.97.2\"\n",
+    );
+    let path = dir.path();
+    let beta = files(&path.join("playgrounds/beta"));
+    let in_next = SLUICE.replace('}', r#", "folder": "playgrounds/next"}"#);
+    let (out, drives) = bump_beside_sluice(path, &["0.98.0"], &in_next);
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "folder playgrounds/next\n\
+         $ mise use github:boomdrivedev/sluice@0.98.0\n\
+         moved pkg:github/boomdrivedev/sluice from 0.97.2 to 0.98.0: mise use github:boomdrivedev/sluice@0.98.0\n\
+         headwater bump: 1 moved, 0 met, 0 not moved, 0 with a step by hand\n"
+    );
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(drives, vec!["d1"]);
+    assert_eq!(files(&path.join("playgrounds/beta")), beta);
+    assert_eq!(commits(path), "2");
+    assert_eq!(
+        git(path, &["show", "--name-only", "--format=", "HEAD"]),
+        "playgrounds/next/mise.toml\n"
     );
     assert_eq!(git(path, &["status", "--porcelain"]), "");
 }
