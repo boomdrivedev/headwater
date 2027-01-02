@@ -22,9 +22,9 @@ github = { workflow = ".github/workflows/sluice.yml", ref = "refs/heads/main" }
 # workflows. `sluice init actions --force` writes it there, and sluice
 # refuses a comment it did not write, so the version stands here alone.
 [pools.forge]
-github = { workflow = ".github/workflows/sluice.yml", action = "b82aaa5baf80ff032b1fff0ff209e8b90b35089d" } # sluice-03e7f72
+github = { workflow = ".github/workflows/sluice.yml", action = "4e71149c7988746430c95e2d45870e3775527e7b" } # sluice-f06eab7
 signer = "forge"
-runners = { pool-macos-arm64 = "macos-15", linux-x64 = "ubuntu-24.04", linux-arm64 = "ubuntu-24.04-arm" }
+runners = { linux-x64 = "ubuntu-24.04", linux-arm64 = "ubuntu-24.04-arm" }
 setup = "proto"
 
 # A key names a check as a branch requires it, a tag or a task.
@@ -35,7 +35,7 @@ setup = "proto"
 "site:release" = ["forge"]
 "cli:dist-x86_64-linux" = ["forge"]
 "cli:dist-aarch64-linux" = ["forge"]
-"cli:dist-aarch64-darwin" = ["forge"]
+# "cli:dist-aarch64-darwin" = ["forge"]
 "nix:*" = ["hosts"]
 
 # Each gate requires what the preset of .config/policy.toml asks of it: a bolt
@@ -64,20 +64,19 @@ remote = "origin"
 "site:release" = ["linux-x64"]
 "cli:dist-x86_64-linux" = ["linux-x64"]
 "cli:dist-aarch64-linux" = ["linux-arm64"]
-"cli:dist-aarch64-darwin" = ["pool-macos-arm64"]
+# "cli:dist-aarch64-darwin" = ["pool-macos-arm64"]
 
 [branches.main]
 require = [
   "#check-static",
   "#check-unit",
   "#check-subcutaneous",
-  # Off since 30 December 2026, until GitHub's jobs run the Sluice that deneb
-  # runs. Then they come back here, all together.
   # "site:release",
-  # "cli:dist-x86_64-linux",
-  # "cli:dist-aarch64-linux",
   # "cli:dist-aarch64-darwin",
 ]
+# After each merge GitHub builds the Linux archives, and no merge waits for
+# them. The Mac's archive is built on no machine of GitHub's.
+after_merge = ["cli:dist-x86_64-linux", "cli:dist-aarch64-linux"]
 systems = ["macos-arm64"]
 trust = ["sessions", "forge"]
 parallel = 2
@@ -93,4 +92,4 @@ reviews = 0
 "site:release" = ["linux-x64"]
 "cli:dist-x86_64-linux" = ["linux-x64"]
 "cli:dist-aarch64-linux" = ["linux-arm64"]
-"cli:dist-aarch64-darwin" = ["pool-macos-arm64"]
+# "cli:dist-aarch64-darwin" = ["pool-macos-arm64"]
