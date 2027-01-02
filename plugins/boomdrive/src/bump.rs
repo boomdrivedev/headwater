@@ -1565,11 +1565,13 @@ pub fn run(plan: &Plan, checkout: &Path, out: &mut dyn Write) -> Ended {
 }
 
 /// Runs each move, holds them to change no tracked file outside the checkout
-/// where it is a folder of a repository, holds every declaration that was read before the moves to
-/// be read after them, and the dependency's pin then to be its release,
-/// neither older nor newer, and commits the tracked files the moves changed;
-/// or says why not. It gives what a git hook of the repository changed as it
-/// committed, where one did ([`commit`]).
+/// where it is a folder of a repository, holds every declaration that was
+/// read before the moves to be read after them, and the dependency's pin then
+/// to be its release, neither older nor newer, and commits the tracked files
+/// the moves changed; or says why not. The commit's body gives the moves,
+/// after the folder that they ran in where it is not the repository's root.
+/// It gives what a git hook of the repository changed as it committed, where
+/// one did ([`commit`]).
 fn carry(
     planned: &Planned,
     moves: &[String],
@@ -1634,14 +1636,14 @@ fn carry(
             }
         },
     }
+    let mut body = moves.join("\n");
+    let folder = folder_path(checkout)?;
+    if !folder.is_empty() {
+        body = format!("In the folder {folder}:\n\n{body}");
+    }
     git(checkout, &["add", "--update"])?;
-    commit(
-        checkout,
-        "its moves",
-        &move_subject(planned),
-        &moves.join("\n"),
-    )
-    .map_err(|why| format!("its commit failed: {why}"))
+    commit(checkout, "its moves", &move_subject(planned), &body)
+        .map_err(|why| format!("its commit failed: {why}"))
 }
 
 /// The subject of the commit that moves `planned`.

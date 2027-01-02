@@ -1756,3 +1756,24 @@ fn folder_run_a_failed_move_is_undone_outside_too() {
     );
     assert_eq!(tracked_changes(path), "");
 }
+
+/// The commit of a move in a folder has the subject of any move, and its body
+/// begins with the folder.
+#[test]
+fn folder_run_commit_names_its_folder() {
+    let dir = playground();
+    let path = dir.path();
+    let moves = vec![pin_move("1.2.0", "1.3.0")];
+    let plan = Plan {
+        planned: vec![planned("pkg:npm/acme-cli", "1.2.0", "1.3.0", moves.clone())],
+    };
+    let ended = run(&plan, &path.join(NEXT), &mut Vec::new());
+    assert_eq!(ends(&ended), vec![&moved(moves.clone())]);
+    assert_eq!(
+        git(path, &["log", "-1", "--format=%B"]).trim_end(),
+        format!(
+            "chore(deps): bump acme-cli from 1.2.0 to 1.3.0\n\nIn the folder {NEXT}:\n\n{}",
+            moves[0]
+        )
+    );
+}
