@@ -12,6 +12,12 @@
 # A submission the merge queue fails reaches `fix`, an agent that mends the
 # change.
 #
+# The parameters of a launch can name one folder of the repository, by the
+# fact `folder` of each release, such as `playgrounds/next`. The bump then
+# goes by the pins and the settings of that folder alone, says so in a line
+# `folder <path>` and in the body of each commit, and changes no tracked file
+# outside it. The command is the same with a folder and without one.
+#
 # A submission in conflict with its base goes back to `move`: the bump merges
 # the revision that Flume names in FLUME_CONFLICT_REVISION, and moves each
 # dependency again, with no agent. Past five submissions the conflict goes to
