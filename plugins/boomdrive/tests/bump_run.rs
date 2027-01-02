@@ -1700,3 +1700,59 @@ fn folder_run_refuses_what_git_tracks_no_file_under() {
     }
     assert_eq!(bump::folder(path, &launch_in(NEXT)), Ok(path.join(NEXT)));
 }
+
+/// A move that reaches its release and also changes a file at the
+/// repository's root is not made: nothing is committed, and both files are as
+/// they were.
+#[test]
+fn folder_run_a_move_that_reaches_outside_is_not_moved() {
+    let dir = playground();
+    let path = dir.path();
+    let plan = Plan {
+        planned: vec![planned(
+            "pkg:npm/acme-cli",
+            "1.2.0",
+            "1.3.0",
+            vec![format!(
+                "{} && echo 'acme-cli 1.3.0' > ../../versions.txt",
+                pin_move("1.2.0", "1.3.0")
+            )],
+        )],
+    };
+    let ended = run(&plan, &path.join(NEXT), &mut Vec::new());
+    assert_eq!(
+        ends(&ended),
+        vec![&End::NotMoved(format!(
+            "its moves changed files outside {NEXT}: versions.txt"
+        ))]
+    );
+    assert_eq!(commits(path), "1");
+    assert_eq!(tracked_changes(path), "");
+}
+
+/// A move that fails after it changed a file at the repository's root has
+/// that change undone, so zod's commit after it holds the watch list alone.
+#[test]
+fn folder_run_a_failed_move_is_undone_outside_too() {
+    let dir = playground();
+    let path = dir.path();
+    let failing = "echo 'acme-cli 1.3.0' > ../../versions.txt && exit 1".to_string();
+    let zod = vec![pin_move("3.22.0", "3.23.8")];
+    let plan = Plan {
+        planned: vec![
+            planned("pkg:npm/acme-cli", "1.2.0", "1.3.0", vec![failing.clone()]),
+            planned("pkg:npm/zod", "3.22.0", "3.23.8", zod.clone()),
+        ],
+    };
+    let ended = run(&plan, &path.join(NEXT), &mut Vec::new());
+    assert_eq!(
+        ends(&ended),
+        vec![&End::NotMoved(format!("{failing} exited 1")), &moved(zod)]
+    );
+    assert_eq!(commits(path), "2");
+    assert_eq!(
+        git(path, &["show", "--name-only", "--format=", "HEAD"]),
+        format!("{NEXT}/{WATCH}\n")
+    );
+    assert_eq!(tracked_changes(path), "");
+}

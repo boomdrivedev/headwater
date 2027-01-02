@@ -1518,7 +1518,8 @@ fn unchanged(checkout: &Path) -> Result<(), String> {
 /// commit holds its own dependency's move alone. Each dependency that
 /// reaches its release is one commit of the tracked files its moves
 /// changed; one that does not has those files restored to the last
-/// commit.
+/// commit. The checkout can be a folder of a repository: a move that changes
+/// a tracked file outside it is not made, and is undone there too.
 pub fn run(plan: &Plan, checkout: &Path, out: &mut dyn Write) -> Ended {
     if let Err(why) = unchanged(checkout) {
         return Ended::Refused(why);
@@ -1545,7 +1546,7 @@ pub fn run(plan: &Plan, checkout: &Path, out: &mut dyn Write) -> Ended {
                         moves: moves.clone(),
                         hook,
                     },
-                    Err(why) => match git(checkout, &["checkout", "HEAD", "--", "."]) {
+                    Err(why) => match git(checkout, &["checkout", "HEAD", "--", ":/"]) {
                         Ok(_) => End::NotMoved(why),
                         Err(failed) => {
                             unrestored = Some(failed.clone());
@@ -1563,7 +1564,8 @@ pub fn run(plan: &Plan, checkout: &Path, out: &mut dyn Write) -> Ended {
     Ended::Ran(outcomes)
 }
 
-/// Runs each move, holds every declaration that was read before the moves to
+/// Runs each move, holds them to change no tracked file outside the checkout
+/// where it is a folder of a repository, holds every declaration that was read before the moves to
 /// be read after them, and the dependency's pin then to be its release,
 /// neither older nor newer, and commits the tracked files the moves changed;
 /// or says why not. It gives what a git hook of the repository changed as it
@@ -1595,6 +1597,14 @@ fn carry(
     }
     if changed(checkout)?.is_empty() {
         return Err("its moves changed no tracked file".to_string());
+    }
+    let outside = changed_in(checkout, &[":/", ":(exclude)."])?;
+    if !outside.is_empty() {
+        return Err(format!(
+            "its moves changed files outside {}: {}",
+            folder_path(checkout)?,
+            outside.join(", ")
+        ));
     }
     let reading = read(checkout).map_err(|why| format!("after its moves, {why}"))?;
     let new: Vec<String> = newly_unread(&before.deps.unread, &reading.deps.unread)
@@ -1715,12 +1725,28 @@ fn not_as_made(checkout: &Path, made_by: &str, made: Result<String, String>) -> 
 /// The tracked files of the checkout that hold changes its commit does
 /// not, as git names them.
 fn changed(checkout: &Path) -> Result<Vec<String>, String> {
-    let status = git(checkout, &["status", "--porcelain", "--untracked-files=no"])?;
+    changed_in(checkout, &[])
+}
+
+/// Those of [`changed`] that `specs`, pathspecs of git's, name; all of the
+/// repository's where there are none.
+fn changed_in(checkout: &Path, specs: &[&str]) -> Result<Vec<String>, String> {
+    let mut args = vec!["status", "--porcelain", "--untracked-files=no", "--"];
+    args.extend(specs);
+    let status = git(checkout, &args)?;
     Ok(status
         .lines()
         .filter(|line| line.len() > 3)
         .map(|line| line[3..].to_string())
         .collect())
+}
+
+/// The path of the checkout from its repository's root, with no last `/`;
+/// empty where it is that root.
+fn folder_path(checkout: &Path) -> Result<String, String> {
+    let prefix = git(checkout, &["rev-parse", "--show-prefix"])?;
+    let prefix = prefix.trim_end_matches('\n');
+    Ok(prefix.strip_suffix('/').unwrap_or(prefix).to_string())
 }
 
 fn git(checkout: &Path, args: &[&str]) -> Result<String, String> {
