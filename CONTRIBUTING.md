@@ -5,11 +5,12 @@ headwater takes changes from anyone, as pull requests on
 checks are moon tasks, run in its devenv shell:
 
 ```sh
-devenv shell -- moon run ':#check-fast' ':#check-openspec'
+devenv shell -- moon run ':#check-static' ':#check-unit' ':#check-subcutaneous'
 ```
 
-While nobody uses headwater, a merge checks format, lint, types and
-specs, and the tests, in `#check-fast`, run by hand.
+A merge onto main runs all three: `#check-static` checks format, lint,
+types, licenses and specs and builds the site, and the other two are the
+tests.
 
 ## License
 
