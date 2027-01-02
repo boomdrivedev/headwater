@@ -17,7 +17,7 @@ tasks:
   # A script, since moon passes a script no argument after `--`: it always runs
   # the whole suite.
   test:
-    script: 'cargo test -p headwater'
+    script: 'cargo test -p headwater --no-fail-fast 2>&1'
     inputs: ['/crates/headwater/**/*', '!/crates/headwater/dist/**/*', '/crates/headwater-command/**/*', '/crates/headwater-core/**/*', '/crates/headwater-lookups/**/*', '/crates/headwater-store/**/*', '/schema/**/*', '/plugins/boomdrive/**/*', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.prototools', '/devenv.nix', '/devenv.lock']
     tags: [check-e2e]
     options: {runFromWorkspaceRoot: true}
@@ -29,7 +29,7 @@ tasks:
   dist-cases:
     command: 'sh crates/headwater/check-dist-cases.sh'
     inputs: ['dist.sh', 'check-dist-cases.sh', 'dist-cases/**/*', '/devenv.nix', '/devenv.lock']
-    tags: [check-subcutaneous]
+    tags: [check-contract]
     options: {runFromWorkspaceRoot: true}
   # No layer: every branch's gate requires each by name and sends it to the pool
   # on its own system, and dist.sh refuses any other host. The inputs are the

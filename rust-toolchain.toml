@@ -3,6 +3,8 @@
 # macOS archive's is the building Mac's own.
 [toolchain]
 channel = "1.99.1"
-components = ["clippy", "rustfmt"]
+# proto sets up this list alone, without the profile's own components, so they
+# are listed too: a fresh machine has no cargo otherwise.
+components = ["cargo", "clippy", "rust-std", "rustc", "rustfmt"]
 targets = ["x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl"]
 profile = "minimal"

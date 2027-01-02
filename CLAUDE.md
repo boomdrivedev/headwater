@@ -187,8 +187,9 @@ runs it in the same shell and counts it in the host's cores and memory
 runs the checks, one task each, tagged by layer (`.moon/workspace.yml`), and `main` lands only through sluice.
 `.config/policy.toml` extends the preset `boomdrive/prototype`, and
 `.config/sluice.toml` requires what it asks, for the projects a candidate
-affects: `#check-static` of every bolt, and `#check-static`, `#check-unit`
-and `#check-subcutaneous` of `main`. A task's layer is what it touches,
+affects: `#check-static` of every bolt, and `#check-static` and
+`#check-contract` of `main`. GitHub runs `#check-contract`, and `#check-e2e`
+after each merge to `main`. A task's layer is what it touches,
 never how long it takes
 (`logic-is-tested-as-units-and-few-tests-run-the-binary`), and a task whose
 suite holds tests of several layers carries each one's tag, so main's gate
@@ -197,10 +198,8 @@ runs the whole suite of each crate but `cli`:
 | tag | what | who requires it |
 |---|---|---|
 | `check-static` | each project's format, lint and type check: each crate's rustfmt and clippy, which is its type check too (`one-task-per-check`); the flake's statix and its parse, which evaluates nothing; the site's Biome format and lint, astro check, its build, which checks its links, and the built pages' addresses, none an old `github.io` one (`site:links`); the store's generated events against the schema (`store:schema-generated`); the root's treefmt, cargo-deny's read of the license of each crate the workspace's build resolves, against `deny.toml`, git-cliff's check of each commit's message since the newest release tag, under `cliff.toml` (`root:commits`), the drawing (`root:lint-structure`), the specs (`root:openspec`), and timber's policy and the workflows (`root:release`) with that check's cases (`root:release-cases`) | `main` and every bolt |
-| `check-unit` | logic alone: `core:test`, `lookups:test`, `store:test`, `command:test`, `plugin-boomdrive:test` | `main` |
-| `check-subcutaneous` | headwater's own parts together over stand-ins: `store:test`, `command:test`, `plugin-boomdrive:test`, and the cases of the script that builds the program's archives (`cli:dist-cases`) | `main` |
-| `check-contract` | headwater's side against git, the system shell or a service's recorded answer: `core:test`, `lookups:test`, `plugin-boomdrive:test` | no branch by this tag |
-| `check-e2e` | the program started from outside: `command:test`, `cli:test` | no branch by this tag |
+| `check-contract` | each crate's tests, from logic alone to headwater's side against git, the system shell or a service's recorded answer: `core:test`, `lookups:test`, `store:test`, `command:test`, `plugin-boomdrive:test`, and the cases of the script that builds the program's archives (`cli:dist-cases`) | `main`, at GitHub |
+| `check-e2e` | the whole program started from outside: `cli:test` | none: GitHub runs it after each merge to `main` |
 | `check-openspec` | the root's specs, and each open change as it would archive (`root:openspec`), by plugin-openspec's program `check-openspec`, pinned in `devenv.yaml` | no branch by this tag: the task is in `check-static` |
 
 The layers run on deneb, in the devenv shell. The tasks that sluice's
