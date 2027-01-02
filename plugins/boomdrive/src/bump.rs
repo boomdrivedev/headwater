@@ -55,7 +55,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::io::{ErrorKind, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use headwater_core::check::Asked;
@@ -383,6 +383,29 @@ fn folder_named(n: usize, given: &Value) -> Result<Option<String>, Refusal> {
             Ok(Some(folder.clone()))
         }
         Some(_) => Err(refuse(at, "not text")),
+    }
+}
+
+/// The checkout that the bump of `params` moves: the one at `checkout`, or
+/// the folder of it that they name. A folder that git tracks no file under is
+/// refused, and git lists none under a file, a submodule or a link, so the
+/// bump never follows a link out of the checkout.
+pub fn folder(checkout: &Path, params: &Params) -> Result<PathBuf, Refusal> {
+    let Some(folder) = &params.folder else {
+        return Ok(checkout.to_path_buf());
+    };
+    let field = "params[0].folder";
+    let literal = format!(":(literal){folder}");
+    let tracked =
+        git(checkout, &["ls-files", "-z", "--", &literal]).map_err(|why| refuse(field, why))?;
+    let under = format!("{folder}/");
+    if paths(&tracked).iter().any(|path| path.starts_with(&under)) {
+        Ok(checkout.join(folder))
+    } else {
+        Err(refuse(
+            field,
+            format!("{folder:?} is no folder of the checkout that holds a file git tracks"),
+        ))
     }
 }
 

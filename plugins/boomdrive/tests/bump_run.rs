@@ -47,15 +47,22 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8(out.stdout).unwrap()
 }
 
-/// A scratch repository with a committer of its own, signing nothing,
-/// whose one commit holds the watch list.
-fn checkout() -> tempfile::TempDir {
+/// A scratch repository with a committer of its own, signing nothing, and
+/// no commit.
+fn repository() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path();
     git(path, &["init", "-q"]);
     git(path, &["config", "user.name", "headwater's tests"]);
     git(path, &["config", "user.email", "tests@headwater.invalid"]);
     git(path, &["config", "commit.gpgsign", "false"]);
+    dir
+}
+
+/// A scratch repository whose one commit holds the watch list.
+fn checkout() -> tempfile::TempDir {
+    let dir = repository();
+    let path = dir.path();
     std::fs::create_dir_all(path.join(".config")).unwrap();
     std::fs::write(path.join(WATCH), WATCH_LIST).unwrap();
     git(path, &["add", WATCH]);
@@ -1645,4 +1652,51 @@ fn not_yet_run_leaves_every_line_and_the_next_try_moves_it() {
     assert_eq!(parents(path, "HEAD"), [before.trim()]);
     assert_eq!(subject(path), "chore(deps): bump cli from 1.2.3 to 1.3.0");
     assert_eq!(tracked_changes(path), "");
+}
+
+/// The folder that the bumps here are for, beside another of its kind.
+const NEXT: &str = "playgrounds/next";
+
+/// A scratch repository whose one commit holds the watch list in
+/// `playgrounds/next`, and `versions.txt` at its root.
+fn playground() -> tempfile::TempDir {
+    let dir = repository();
+    let path = dir.path();
+    std::fs::create_dir_all(path.join(NEXT).join(".config")).unwrap();
+    std::fs::write(path.join(NEXT).join(WATCH), WATCH_LIST).unwrap();
+    std::fs::write(path.join("versions.txt"), "acme-cli 1.2.0\n").unwrap();
+    git(path, &["add", "."]);
+    git(path, &["commit", "-q", "-m", "chore: the playground"]);
+    dir
+}
+
+/// The parameters of a launch that moves forge to 1.5.0 in `folder`.
+fn launch_in(folder: &str) -> Params {
+    Params::read(&format!(
+        r#"[{{"identity": "pkg:github/acme/forge", "version": "1.5.0", "host-steps": "none", "folder": "{folder}"}}]"#
+    ))
+    .unwrap()
+}
+
+/// Each name that git tracks no file under is refused, a link to a folder
+/// that it tracks among them, and that folder itself is taken.
+#[test]
+fn folder_run_refuses_what_git_tracks_no_file_under() {
+    let dir = playground();
+    let path = dir.path();
+    std::os::unix::fs::symlink(NEXT, path.join("current")).unwrap();
+    git(path, &["add", "current"]);
+    git(path, &["commit", "-q", "-m", "chore: the current one"]);
+    std::fs::create_dir(path.join("scratch")).unwrap();
+    std::fs::write(path.join("scratch/notes.txt"), "acme\n").unwrap();
+    for folder in ["playgrounds/nxt", "versions.txt", "scratch", "current"] {
+        let refused = bump::folder(path, &launch_in(folder)).expect_err(folder);
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "params[0].folder: \"{folder}\" is no folder of the checkout that holds a file git tracks"
+            )
+        );
+    }
+    assert_eq!(bump::folder(path, &launch_in(NEXT)), Ok(path.join(NEXT)));
 }
