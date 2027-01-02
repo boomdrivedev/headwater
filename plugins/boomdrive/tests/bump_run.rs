@@ -1777,3 +1777,48 @@ fn folder_run_commit_names_its_folder() {
         )
     );
 }
+
+/// Two folders pin forge and anvil alike, and the base took another bump of
+/// each: the bump made again keeps the merge, moves forge in its own folder
+/// from the base's copy, and leaves the other as the base holds it.
+#[test]
+fn folder_run_made_again_moves_its_folder_alone() {
+    let dir = repository();
+    let path = dir.path();
+    let (next, beta) = (path.join(NEXT), path.join("playgrounds/beta"));
+    let (watch, lock) = tools("1.4.0", "2.0.0");
+    for folder in [&next, &beta] {
+        std::fs::create_dir_all(folder.join(".config")).unwrap();
+        std::fs::write(folder.join(WATCH), &watch).unwrap();
+        std::fs::write(folder.join(LOCK), &lock).unwrap();
+    }
+    git(path, &["add", "."]);
+    git(path, &["commit", "-q", "-m", "chore: two playgrounds"]);
+    git(path, &["branch", "-M", "base"]);
+    git(path, &["switch", "-q", "-c", "bump"]);
+
+    let forge = [("forge", "1.5.0")];
+    assert_eq!(bump_tools(&next, &forge).exit(), 0);
+    let first = head(path).trim().to_string();
+    let base = on_base(path, || {
+        assert_eq!(bump_tools(&next, &[("anvil", "2.1.0")]).exit(), 0);
+        assert_eq!(bump_tools(&beta, &forge).exit(), 0);
+    });
+
+    assert_eq!(
+        taken(path, &base),
+        format!(
+            "took in {}: the base's copy of {NEXT}/{WATCH}, {NEXT}/{LOCK}\n",
+            &base[..12]
+        )
+    );
+    assert_eq!(held(&next), tools("1.4.0", "2.1.0"));
+    assert_eq!(bump_tools(&next, &forge).exit(), 0);
+    assert_eq!(held(&next), tools("1.5.0", "2.1.0"));
+    assert_eq!(held(&beta), tools("1.5.0", "2.0.0"));
+    assert_eq!(parents(path, "HEAD^"), vec![first, base.clone()]);
+    assert_eq!(
+        git(path, &["diff", "--name-only", &base, "HEAD"]),
+        format!("{NEXT}/{WATCH}\n{NEXT}/{LOCK}\n")
+    );
+}
