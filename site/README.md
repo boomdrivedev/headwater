@@ -12,7 +12,7 @@ each version that beta takes to its Worker, `headwater-site`, which
 ```sh
 devenv shell -- site-dev                      # http://localhost:4321/
 devenv shell -- moon run site:build           # dist/, with every internal link checked
-devenv shell -- moon run site:links           # no built page holds an old address at github.io
+devenv shell -- moon run site:links           # no built page holds an old address, or eddy's
 devenv shell -- bash -c 'cd site && bun run shots <dir>'   # screenshots, after a build
 ```
 
@@ -26,7 +26,8 @@ and the roadmap.
 
 The family's header, footer and diagram are `@agentplot/site-theme`'s,
 installed from GitHub by the commit that `package.json` names. Its family
-list gives each site's address in the header and the footer.
+list gives each site's address in the header and the footer, where eddy,
+whose site does not answer yet, is named with no link (`src/family.ts`).
 
 | file | what |
 |---|---|
@@ -39,7 +40,7 @@ list gives each site's address in the header and the footer.
 | `src/diagrams/surfaces.ts` | how it fits: one core, every surface, alone or feeding an inbox |
 | `src/components/Batches.astro` | how it works, on a canvas: each dependency asked where the repository asks, its package manager first |
 | `src/components/Figure.astro` | a diagram drawn wide and tall, the tall one on a phone |
-| `scripts/links.mjs` | fails on a built page that holds an old address, at `github.io` under boomdrivedev or agentplot |
+| `scripts/links.mjs` | fails on a built page that holds an old address, at `github.io` under boomdrivedev or agentplot, or eddy's, where no page answers yet |
 | `scripts/shots.mjs` | screenshots of every page at 1280 and 390 pixels in both themes, each diagram's still, and frames of each loop |
 
 Each diagram makes one claim, and its motion is the mechanism the claim

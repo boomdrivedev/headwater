@@ -151,7 +151,7 @@ headwater check --base origin/main             # the same, where a pin that the 
 One core answers four surfaces the same way: a command line, a Claude Code
 plugin, a herdr plugin with a sidebar of unread releases and a key that hands
 a release to an agent in its own worktree, and a Boomdrive plugin whose adapter
-hands each release to [millpond](https://github.com/agentplot/millpond), the
+hands each release to [millpond](https://github.com/boomdrivedev/millpond), the
 inbox.
 
 ## Install
@@ -170,13 +170,13 @@ headwater --version
 
 ## Design
 
-- [The statement of invariants](https://github.com/agentplot/blueprints/blob/main/design/headwater/requirements.md)
-  in agentplot/blueprints, which this repository cites by clause number
+- [The statement of invariants](https://github.com/boomdrivedev/blueprints/blob/main/design/headwater/requirements.md)
+  in boomdrivedev/blueprints, which this repository cites by clause number
 - [The site](https://headwater.boomdrive.dev), built from `site/`
 
 headwater is one of a family: millpond keeps the inbox, eddy lists recorded
-meetings, [sluice](https://github.com/agentplot/sluice) lands each change, and
-[Boomdrive](https://github.com/agentplot/boomdrive-web) runs the teams that make
+meetings, [sluice](https://github.com/boomdrivedev/sluice) lands each change, and
+[Boomdrive](https://boomdrive.dev) runs the teams that make
 them. Its first user is swancloud, a NixOS fleet whose watch list names the
 tools it pins.
 
