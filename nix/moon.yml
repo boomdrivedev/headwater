@@ -6,12 +6,12 @@ tasks:
   lint:
     command: 'statix check flake.nix'
     inputs: ['/flake.nix', '/devenv.nix', '/devenv.lock']
-    tags: [check-fast, check-static]
+    tags: [check-static]
     options: {runFromWorkspaceRoot: true}
   typecheck:
     command: 'sh nix/check.sh'
     inputs: ['/flake.nix', '/flake.lock', '/nix/check.sh', '/devenv.nix', '/devenv.lock']
-    tags: [check-fast, check-static]
+    tags: [check-static]
     options: {runFromWorkspaceRoot: true}
   # Needs Nix, so it runs on a host alone. The program names the whole tree, so
   # it never replays.

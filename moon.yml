@@ -37,29 +37,29 @@ tasks:
       - '!/site/headwater-site.tar.gz'
       - '!/target/**/*'
       - '!/crates/headwater/dist/**/*'
-    tags: [check-fast, check-static]
+    tags: [check-static]
     options: {runFromWorkspaceRoot: true}
   licenses:
     command: 'cargo deny --locked --workspace check licenses'
     inputs: ['/deny.toml', '/Cargo.toml', '/Cargo.lock', '/crates/*/Cargo.toml', '/plugins/*/Cargo.toml', '/devenv.nix', '/devenv.lock']
-    tags: [check-fast, check-static]
+    tags: [check-static]
     options: {runFromWorkspaceRoot: true}
   # The specs and each open change, by the program that plugin-openspec gives.
   # devenv's files pin it and openspec.
   openspec:
     command: 'check-openspec'
     inputs: ['/openspec/**/*', '/devenv.nix', '/devenv.yaml', '/devenv.lock']
-    tags: [check-openspec]
+    tags: [check-static, check-openspec]
     options: {runFromWorkspaceRoot: true}
   # Each commit since the last v* tag, under cliff.toml's require_conventional.
   # It reads the history, which is no input, so it never replays.
   commits:
     command: "git-cliff --offline --unreleased --use-branch-tags --tag-pattern '^v[0-9]' --output /dev/null"
     inputs: ['/cliff.toml']
-    tags: [check-fast, check-static]
+    tags: [check-static]
     options: {runFromWorkspaceRoot: true, cache: false}
-  # The drawing of the structure: its references, its layout and its format. In
-  # check-static alone, since GitHub's machines have no LikeC4.
+  # The drawing of the structure: its references, its layout and its format.
+  # It runs on a host, since GitHub's machines have no LikeC4.
   lint-structure:
     script: 'check-structure'
     inputs: ['/structure/**/*', '/devenv.nix', '/devenv.lock']
@@ -68,10 +68,10 @@ tasks:
   release:
     command: 'sh check-release.sh'
     inputs: ['/.config/timber.toml', '/Cargo.toml', '/cliff.toml', '/flake.nix', '/.github/workflows/**/*', '/check-release.sh', '/devenv.nix', '/devenv.lock']
-    tags: [check-fast]
+    tags: [check-static]
     options: {runFromWorkspaceRoot: true}
   release-cases:
     command: 'sh check-release-cases.sh'
     inputs: ['/check-release.sh', '/check-release-cases.sh', '/.config/timber.toml', '/Cargo.toml', '/cliff.toml', '/flake.nix', '/.github/workflows/**/*', '/devenv.nix', '/devenv.lock']
-    tags: [check-fast]
+    tags: [check-static]
     options: {runFromWorkspaceRoot: true}

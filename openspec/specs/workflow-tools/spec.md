@@ -112,7 +112,7 @@ declared. They come back all together.
 #### Scenario: The gates while the tasks are off
 
 - **WHEN** the tasks are off, and sluice gates a candidate onto main or onto a bolt
-- **THEN** the gate requires `check-static` and `check-openspec` alone, and no job of `sluice.yml` builds an archive
+- **THEN** the gate requires its layers alone, `check-static` and for main `check-unit` and `check-subcutaneous`, and no job of `sluice.yml` builds an archive
 
 ### Requirement: The flake's package builds by hand on a host
 
@@ -128,15 +128,14 @@ replay a cached run.
 - **WHEN** `nix:build` runs on a checkout with no uncommitted change
 - **THEN** it builds the flake's package and passes where `headwater --version` names the tree of the checkout's commit
 
-### Requirement: The gate runs the static checks and the specs' check on a host
+### Requirement: Each gate runs the layers of the preset Prototype on a host
 
-Every branch's gate SHALL require the tasks tagged `check-static` and
-`check-openspec`, for the projects a candidate affects, in headwater's
-devenv shell on deneb, where the checks of the flake and the root find
-Nix and the tools that only that shell gives. While nobody uses
-headwater, no gate SHALL require `check-fast`: a merge checks format,
-lint, types and specs, and the tests run by hand. No slow tier SHALL be
-in any gate.
+`.config/policy.toml` SHALL extend `boomdrive/prototype`. A bolt's gate
+SHALL require the tasks tagged `check-static`, and main's gate those
+tagged `check-static`, `check-unit` or `check-subcutaneous`, for the
+projects a candidate affects, in headwater's devenv shell on a host. A
+task whose suite holds tests of several layers SHALL carry each one's
+tag.
 
 #### Scenario: A lint that fails
 
@@ -145,13 +144,13 @@ in any gate.
 
 #### Scenario: A failing test
 
-- **WHEN** a test of a crate fails on a candidate
-- **THEN** no gate runs it, and `sluice exec main -- moon run ':#check-fast'` by hand fails
+- **WHEN** a test of `headwater-core` fails on a candidate
+- **THEN** main's gate refuses the candidate, and a bolt's gate does not run the test
 
 #### Scenario: A spec that OpenSpec refuses
 
 - **WHEN** a candidate's spec fails `openspec validate --strict`, or an open change of it would not archive
-- **THEN** `root:openspec`, tagged `check-openspec`, fails with OpenSpec's words, and the gate of main or of a bolt refuses the candidate
+- **THEN** `root:openspec`, tagged `check-static`, fails with OpenSpec's words, and the gate of main or of a bolt refuses the candidate
 
 ### Requirement: devenv.nix asserts the version of bun and of Biome
 

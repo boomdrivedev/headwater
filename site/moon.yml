@@ -7,11 +7,11 @@ tasks:
   format:
     command: 'biome format .'
     inputs: ['**/*', '!node_modules/**/*', '!dist/**/*', '!.astro/**/*', '!headwater-site.tar.gz', '/biome.json', '/devenv.nix', '/devenv.lock']
-    tags: [check-fast, check-static]
+    tags: [check-static]
   lint:
     command: 'biome lint .'
     inputs: ['**/*', '!node_modules/**/*', '!dist/**/*', '!.astro/**/*', '!headwater-site.tar.gz', '/biome.json', '/devenv.nix', '/devenv.lock']
-    tags: [check-fast, check-static]
+    tags: [check-static]
   # astro's bin asks for node, which the shell does not hold, so bun runs it.
   # typecheck and build both write .astro/, hence the mutex.
   typecheck:
@@ -20,7 +20,7 @@ tasks:
       ASTRO_TELEMETRY_DISABLED: '1'
     inputs: ['src/**/*', 'scripts/**/*', 'astro.config.mjs', 'package.json', 'bun.lock', 'tsconfig.json', '/devenv.nix', '/devenv.lock', '/.prototools']
     deps: ['~:install']
-    tags: [check-fast, check-static]
+    tags: [check-static]
     options: {mutex: 'astro'}
   build:
     command: 'bun ./node_modules/astro/bin/astro.mjs build'
@@ -29,7 +29,7 @@ tasks:
     inputs: ['src/**/*', 'public/**/*', 'astro.config.mjs', 'package.json', 'bun.lock', 'tsconfig.json', '/devenv.nix', '/devenv.lock', '/.prototools']
     outputs: ['dist']
     deps: ['~:install']
-    tags: [check-fast]
+    tags: [check-static]
     options: {mutex: 'astro'}
   # In no layer: the gates require it by name, on the pool, whose proto installs
   # bun alone. --production leaves out Wrangler, which timber's apply installs.

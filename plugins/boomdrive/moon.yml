@@ -7,19 +7,19 @@ tasks:
   format:
     command: 'cargo fmt -p headwater-boomdrive --check'
     inputs: ['/plugins/boomdrive/**/*', '/crates/headwater-core/**/*', '/Cargo.toml', '/rust-toolchain.toml', '/.prototools']
-    tags: [check-fast, check-static]
+    tags: [check-static]
     options: {runFromWorkspaceRoot: true}
   lint:
     command: 'cargo clippy -p headwater-boomdrive --all-targets -- -D warnings'
     inputs: ['/plugins/boomdrive/**/*', '/crates/headwater-core/**/*', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.prototools', '/devenv.nix', '/devenv.lock']
-    tags: [check-fast, check-static]
+    tags: [check-static]
     options: {runFromWorkspaceRoot: true}
   # A script, since moon passes a script no argument after `--`: it always runs
   # the whole suite.
   test:
     script: 'cargo test -p headwater-boomdrive'
     inputs: ['/plugins/boomdrive/**/*', '/crates/headwater-core/**/*', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.prototools', '/devenv.nix', '/devenv.lock']
-    tags: [check-fast]
+    tags: [check-unit, check-subcutaneous, check-contract]
     options: {runFromWorkspaceRoot: true}
   # Some of the tests, named after `--`. No gate runs it.
   test-files:
