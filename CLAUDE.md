@@ -63,7 +63,10 @@ v0.66.1 or later (record 0026). A bump in conflict is made again by its own
 script: it merges the revision that `FLUME_CONFLICT_REVISION` names, with the
 base's copy of each file that its moves changed, and moves each dependency
 again, and it leaves any other conflict to the agent of `fix`, at exit 5
-(record 0027). A bump is refused whole, at exit 2, where the binding cannot be
+(record 0027). Where each release in the parameters names the same `folder`, a
+bump goes by that folder's pins and settings alone, undoes a move that changes a
+tracked file outside it, and names the folder in its output and in each commit's
+body (record 0037). A bump is refused whole, at exit 2, where the binding cannot be
 read; a dependency that another unread declaration may declare is alone not
 moved, at exit 1, and the bump names each other unread declaration of a type
 it was asked to move (record 0032). The
@@ -168,8 +171,8 @@ When to run tests:
   --affected`. It runs only what your uncommitted edits touch. After a
   commit it finds nothing, so then add `--base origin/main`.
 - After a failure, run the failed test alone until it passes.
-- Then submit. The merge runs no tests here while the tool is being
-  shaped.
+- Then submit. A merge onto a bolt runs no tests, and main's gate runs the
+  unit and the subcutaneous ones.
 - Don't write tests to hold a shape that may still change.
 - Start tests through Moon, not `cargo test`: a run past Moon reuses
   nothing and saves nothing. One test while you debug is the exception.
@@ -182,17 +185,23 @@ quick or narrow, through sluice, `sluice exec main -- <command>`, which
 runs it in the same shell and counts it in the host's cores and memory
 (`every-build-and-test-of-an-agent-counts-in-its-hosts-room`). moon
 runs the checks, one task each, tagged by layer (`.moon/workspace.yml`), and `main` lands only through sluice.
-`.config/sluice.toml` requires `#check-static` and `#check-openspec` of
-every branch, for the projects a candidate affects. While nobody uses
-headwater, a merge checks format, lint, types and specs, and the tests
-run by hand. No slow tier is in any gate (the user, 2026-12-03: "we do
-not want the slow tests running anywhere"):
+`.config/policy.toml` extends the preset `boomdrive/prototype`, and
+`.config/sluice.toml` requires what it asks, for the projects a candidate
+affects: `#check-static` of every bolt, and `#check-static`, `#check-unit`
+and `#check-subcutaneous` of `main`. A task's layer is what it touches,
+never how long it takes
+(`logic-is-tested-as-units-and-few-tests-run-the-binary`), and a task whose
+suite holds tests of several layers carries each one's tag, so main's gate
+runs the whole suite of each crate but `cli`:
 
 | tag | what | who requires it |
 |---|---|---|
-| `check-static` | each project's format, lint and type check: each crate's rustfmt and clippy, which is its type check too (`one-task-per-check`); the flake's statix and its parse, which evaluates nothing; the site's Biome format and lint and astro check; the root's treefmt, cargo-deny's read of the license of each crate the workspace's build resolves, against `deny.toml`, and git-cliff's check of each commit's message since the newest release tag, under `cliff.toml` (`root:commits`) | `main` and every bolt |
-| `check-fast` | each crate's format, lint and type check (clippy, one task) and tests against recorded lookups; the flake's lint and type check; the site's format and lint (Biome), type check (astro check), build and the built pages' links, none at an old `github.io` address (`site:links`); the root's format (treefmt), crates' licenses (cargo-deny) and commits (`root:commits`), and timber's policy for headwater and its workflows (`root:release`) with that check's cases (`root:release-cases`), and the cases of the script that builds the program's archives (`cli:dist-cases`) | no branch: run by hand |
-| `check-openspec` | the root's specs, and each open change as it would archive (`root:openspec`), by plugin-openspec's program `check-openspec`, pinned in `devenv.yaml` | `main` and every bolt |
+| `check-static` | each project's format, lint and type check: each crate's rustfmt and clippy, which is its type check too (`one-task-per-check`); the flake's statix and its parse, which evaluates nothing; the site's Biome format and lint, astro check, its build, which checks its links, and the built pages' addresses, none an old `github.io` one (`site:links`); the store's generated events against the schema (`store:schema-generated`); the root's treefmt, cargo-deny's read of the license of each crate the workspace's build resolves, against `deny.toml`, git-cliff's check of each commit's message since the newest release tag, under `cliff.toml` (`root:commits`), the drawing (`root:lint-structure`), the specs (`root:openspec`), and timber's policy and the workflows (`root:release`) with that check's cases (`root:release-cases`) | `main` and every bolt |
+| `check-unit` | logic alone: `core:test`, `lookups:test`, `store:test`, `command:test`, `plugin-boomdrive:test` | `main` |
+| `check-subcutaneous` | headwater's own parts together over stand-ins: `store:test`, `command:test`, `plugin-boomdrive:test`, and the cases of the script that builds the program's archives (`cli:dist-cases`) | `main` |
+| `check-contract` | headwater's side against git, the system shell or a service's recorded answer: `core:test`, `lookups:test`, `plugin-boomdrive:test` | no branch by this tag |
+| `check-e2e` | the program started from outside: `command:test`, `cli:test` | no branch by this tag |
+| `check-openspec` | the root's specs, and each open change as it would archive (`root:openspec`), by plugin-openspec's program `check-openspec`, pinned in `devenv.yaml` | no branch by this tag: the task is in `check-static` |
 
 The layers run on deneb, in the devenv shell. The tasks that sluice's
 pool builds on GitHub's runners are off in every gate since 28 December
@@ -208,9 +217,9 @@ requires `nix:build`, the build of the flake's package with its
 `--version` held to the tree: it runs by hand, on a host with Nix
 (`nix-users-take-each-tool-from-the-boomdrive-flake`).
 
-`sluice exec main` runs what the gate requires, and so no test, once your
-work is committed, under the host's bound,
-`sluice exec main -- moon run ':#check-fast'` the fast layer, and
+`sluice exec main` runs what main's gate requires, its tests among it, once
+your work is committed, under the host's bound,
+`sluice exec main -- moon run ':#check-static'` the static layer, and
 `sluice exec main -- moon run <project>:<task>` one check, under the same
 bound (`every-build-and-test-of-an-agent-counts-in-its-hosts-room`): the
 projects are `core` (`crates/headwater-core`), `lookups` (`crates/headwater-lookups`), `store`

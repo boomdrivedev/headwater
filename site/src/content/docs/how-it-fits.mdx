@@ -299,6 +299,21 @@ git add .config/flume.lock
 git commit -m "chore: take headwater's bump" -- .config/flume.lock
 ```
 
+A launch of the kind can be for one folder of a repository, such as one
+playground of several, where each release in its parameters names that
+[folder](/how-it-works/):
+
+```sh
+cat > params.json <<'JSON'
+[{"identity": "pkg:github/acme/forge", "version": "1.5.0", "host-steps": "none", "folder": "playgrounds/next"}]
+JSON
+flume launch --kind headwater/bump --name forge-1-5-0-next \
+  --repository ~/Code/acme/examples --params-file params.json
+```
+
+No capture names a folder yet, so no rule starts such a bump: whoever launches
+it writes the folder into the parameters.
+
 The plugin also holds the default rules that a drive's policy takes, in
 their order, each with the drive's own repository in place of
 `<repository>`. A release that fixes an advisory comes first, at a high

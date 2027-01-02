@@ -10,6 +10,8 @@ You are the {{stage}} stage of the bump {{name}}, working in the place {{place}}
 
 Where the output begins with a line `took in`, the bump ran again after a conflict with the base. It has taken that revision of the base in already, in a merge on {{branch}}, with the base's copy of each file that its line names: make no merge of it yourself. It then moved each dependency again, so a dependency can have an older commit of its move too. An agent of this stage may have worked here before: a step that a commit of {{branch}} already carries is settled by that commit, so report it as carried by it, and make no second change for it.
 
+Where the output holds a line `folder <path>`, the bump is for that folder of the repository alone. Each path in the lines after it is relative to that folder, save the files that a line names as changed outside the folder or by a git hook, which are given from the repository's root. Make each move by hand in that folder, and leave each pin outside it where it is, one of the same dependency too. A dependency whose line says that its moves changed files outside the folder cannot be moved from there: do not move it by hand, and stop short to the drive's ops, naming the dependency, the folder and those files.
+
 What the bump's exit means:
 
 - 1: it left at least one dependency not moved that still has something to do, after it moved the rest it could.
@@ -24,6 +26,7 @@ Then settle each of the others:
 
 - For each step by hand, and each moved dependency whose notes are unread: read the notes of each release from its pin up to its new one, and find each step met by what this place already takes in; or carry it in the change, in a commit on {{branch}}; or stop short to the drive's ops, saying the step and why it is not met.
 - For each dependency not moved whose line says that its channel never held the version: leave it where it is, and stop short to the drive's ops, saying so.
+- For each dependency not moved whose line says that its moves changed files outside the folder: leave it where it is, and stop short to the drive's ops, as said above.
 - For each other dependency not moved: move it by hand to the version that its line names, and no further, as its ecosystem moves it, and commit that move on {{branch}}, one commit for the dependency; or stop short to the drive's ops, saying why it cannot move.
 - For exit 2: stop short to the drive's ops, saying what the bump refused.
 
