@@ -743,6 +743,52 @@ headwater bump: 0 moved, 0 met, 0 not moved, 0 with a step by hand
 The bump merges, and never rebases: each commit that the branch held stays
 where it is.
 
+A repository can hold several folders that each pin a tool for themselves.
+Say `playgrounds/next` and `playgrounds/beta` of acme/examples each have a
+`mise.toml` that pins forge at 1.4.0, and a `.config/headwater.toml` that
+holds it to timber's `stable`. The parameters of a bump can name one of the
+two, by the fact `folder` of each release:
+
+```json
+[
+  {
+    "identity": "pkg:github/acme/forge",
+    "version": "1.5.0",
+    "host-steps": "none",
+    "folder": "playgrounds/next"
+  }
+]
+```
+
+The bump then goes by the pins and the settings of that folder alone, runs
+each move there, and says so first:
+
+```text
+$ headwater bump params.json
+folder playgrounds/next
+$ mise use github:acme/forge@1.5.0
+moved pkg:github/acme/forge from 1.4.0 to 1.5.0: mise use github:acme/forge@1.5.0
+headwater bump: 1 moved, 0 met, 0 not moved, 0 with a step by hand
+```
+
+`playgrounds/beta` still pins 1.4.0. The commit has the subject of any move,
+and its body begins with the folder:
+
+```text
+chore(deps): bump forge from 1.4.0 to 1.5.0
+
+In the folder playgrounds/next:
+
+mise use github:acme/forge@1.5.0
+```
+
+One bump is for one folder: it refuses releases that do not all name the same
+one, a path that leaves the checkout, and a folder that git tracks no file
+under, and exits 2. Where a move changes a tracked file outside the folder,
+such as a lock at the repository's root, the bump restores every file, names
+the dependency not moved and names that file. In a conflict it takes in the
+base for the whole repository, and then moves the same folder again.
+
 The steps by hand of a move on a timber channel come from timber. The bump
 reads the notes of each version that the tool published after the pin and
 up to the version it moves to, whether or not a channel ever held it. So a

@@ -127,7 +127,10 @@ headwater check --base origin/main             # the same, where a pin that the 
   names each step by hand that the notes of any version published since the
   pin, up to that one, ask for. A bump in conflict with its base is made
   again by its own script, which takes the base's copy of each file that it
-  moved and moves each dependency again. It moves a flake input pinned at a tag to
+  moved and moves each dependency again. Where each release in the
+  parameters names one `folder`, such as `playgrounds/next`, the bump goes by
+  the pins and the settings of that folder alone, and changes no tracked file
+  outside it. It moves a flake input pinned at a tag to
   the tag of the version, and a tool's archive inputs with it, by one
   command and in one commit, a version in a file's name with its tag. While
   a file of the version is not there yet, in the first hour after the channel
